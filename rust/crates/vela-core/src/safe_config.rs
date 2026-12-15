@@ -219,9 +219,40 @@ pub struct AccountRecord {
     #[serde(default)]
     #[cfg_attr(feature = "bindings", ts(optional = nullable))]
     pub founding: Option<FoundingSet>,
+    /// Spec 114 (C2): the rpId of the current set's keys. Not on chain (the
+    /// contracts read neither rpId nor origin): named by the shell from the
+    /// stored account ([`crate::app::Account::annotate_record`]). `None` on
+    /// a record as read — a change of keys is then not judged by rpId.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub rp_id: Option<String>,
+    /// Spec 114 (C2): the rpId of the founding set's keys — the current
+    /// set's until a migration (C3) moves the current set to another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub founding_rp_id: Option<String>,
 }
 
 impl AccountRecord {
+    /// Spec 114 (C2): the rpId of the keys of `set` (one network's owners,
+    /// resolved): the current set's when every key it names is a current
+    /// key, else the founding set's (a network not updated since a
+    /// migration). `None` when the record names no rpId.
+    #[must_use]
+    pub fn rp_id_of(&self, set: &OwnerSet) -> Option<String> {
+        let founding = self.founding_rp_id.clone().or_else(|| self.rp_id.clone());
+        let all_current = set
+            .signable()
+            .iter()
+            .filter_map(|o| o.key.as_deref())
+            .all(|k| self.is_current_key(k));
+        if all_current {
+            self.rp_id.clone()
+        } else {
+            founding
+        }
+    }
+
     /// The keys a stored account lists for this record, in the order the
     /// signer rule reads them (`user_op::signer_address_for`: index 0 is the
     /// shared signer's): key 0, the rest of the founding set, then every
@@ -1030,6 +1061,8 @@ pub fn record_step(
                 key0: key0.clone(),
                 current: current.clone(),
                 founding,
+                rp_id: None,
+                founding_rp_id: None,
             },
         })
     };

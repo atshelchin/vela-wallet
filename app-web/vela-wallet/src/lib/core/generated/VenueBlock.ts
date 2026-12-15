@@ -5,4 +5,4 @@
  * Carries the fact the sentence needs; the words are the shells'
  * ([`VenueBlock::key`]).
  */
-export type VenueBlock = { "type": "no_sign_this", domain: string, };
+export type VenueBlock = { "type": "no_sign_this", domain: string, } | { "type": "legacy_needs_extension" };

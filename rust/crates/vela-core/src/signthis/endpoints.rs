@@ -13,9 +13,11 @@
 //! page is anything else is refused with the reason and never opened — there
 //! is no "unverified" endpoint.
 //!
-//! **An endpoint signs only for an rpId its host is under** (`DEPLOY.md`
-//! §2): `signthis.getvela.app` for `getvela.app`, a deployment on
-//! `sign.example.com` for `example.com` or `sign.example.com`. So an account
+//! **An endpoint serves only the rpId that is its host name**
+//! (SIGNTHIS-PROTOCOL-002 §4.1): `signthis.getvela.app` for
+//! `signthis.getvela.app` — never the legacy `getvela.app`, whose keys sign
+//! in SignThis's extension only (spec 114 C4) — a deployment on
+//! `sign.example.com` for `sign.example.com`. So an account
 //! is served by the default endpoint when it is compatible, else by the first
 //! compatible one ([`for_account`]); with none, nothing here can sign for it
 //! and the refusal says how to get one.
@@ -180,24 +182,18 @@ pub fn host_of(origin: &str) -> &str {
     rest.split_once(':').map_or(rest, |(host, _)| host)
 }
 
-/// Can a SignThis at `origin` sign for `rp_id` (`DEPLOY.md` §2)? Its host is
-/// the rpId, or a name under it, label by label — and an rpId other than the
-/// host itself is a domain (two labels at least). `evilgetvela.app` is not
-/// under `getvela.app`; `getvela.app.evil` is not either.
+/// Can a SignThis at `origin` sign for `rp_id`? SIGNTHIS-PROTOCOL-002 §4.1:
+/// **only when the rpId is the endpoint's host name** — a requester never
+/// opens a web endpoint for any other rpId, whichever release it would open
+/// there (a 001 release would sign for a parent domain; a 002 release
+/// refuses). `signthis.getvela.app` serves `signthis.getvela.app`, not
+/// `getvela.app` (spec 114 C4: legacy keys sign in the extension only) and
+/// not a name under it.
 #[must_use]
 pub fn compatible(rp_id: &str, origin: &str) -> bool {
     let rp_id = rp_id.trim().to_ascii_lowercase();
     let host = host_of(origin);
-    if rp_id.is_empty() || host.is_empty() {
-        return false;
-    }
-    if host == rp_id {
-        return true;
-    }
-    crate::prefs::rp_id_domain(&rp_id).as_deref() == Ok(rp_id.as_str())
-        && host
-            .strip_suffix(rp_id.as_str())
-            .is_some_and(|prefix| prefix.ends_with('.') && prefix.len() > 1)
+    !rp_id.is_empty() && !pins::is_legacy_rp_id(&rp_id) && host == rp_id
 }
 
 /// The person's endpoints from the stored value (`None`: nothing stored).
@@ -451,15 +447,29 @@ mod tests {
     #[test]
     fn an_endpoint_signs_only_for_an_rp_its_host_is_under() {
         let official = OFFICIAL;
-        assert!(compatible("getvela.app", official));
+        assert!(compatible("signthis.getvela.app", official));
+        // Spec 114 C4: a legacy key is never asked on a web page, the
+        // official one included (the browser would allow it).
+        assert!(!compatible("getvela.app", official));
+        assert!(!compatible("GetVela.app ", official));
+        assert!(!compatible("getvela.app", "https://sign.getvela.app"));
+        // SIGNTHIS-PROTOCOL-002 §4.1: the host name only — not a parent, not
+        // a name under it.
+        assert!(!compatible(
+            "signthis.getvela.app",
+            "https://x.signthis.getvela.app"
+        ));
+        assert!(!compatible(
+            "signthis.getvela.app",
+            "https://wallet.getvela.app"
+        ));
         assert!(!compatible("example.com", official));
-        assert!(compatible("example.com", "https://sign.example.com"));
+        assert!(!compatible("example.com", "https://sign.example.com"));
         assert!(compatible("sign.example.com", "https://sign.example.com"));
-        assert!(compatible("example.com", "https://a.b.example.com:8443"));
+        assert!(compatible("example.com", "https://example.com:8443"));
         assert!(!compatible("example.com", "https://evilexample.com"));
         assert!(!compatible("example.com", "https://example.com.evil"));
         assert!(!compatible("getvela.app", "https://signthis.example.com"));
-        // One label is not a domain an rpId may name — unless it is the host.
         assert!(!compatible("com", "https://example.com"));
         assert!(compatible("localhost", "http://localhost:8787"));
         assert!(!compatible("", official));
@@ -493,25 +503,27 @@ mod tests {
 
     #[test]
     fn an_account_uses_the_default_if_it_can_else_the_first_that_can() {
-        let raw = add(None, "https://sign.example.com").unwrap_or_default();
-        let raw = add(Some(&raw), "https://two.example.com").unwrap_or_default();
+        let raw = add(None, "https://example.com").unwrap_or_default();
+        let raw = add(Some(&raw), "https://example.com:8443").unwrap_or_default();
         let endpoints = read(Some(&raw));
-        // Default official: a getvela.app account uses it; example.com's the first compatible.
+        // Default official: a signthis.getvela.app account uses it; example.com's the first on its host.
         assert_eq!(
-            for_account(&endpoints, "getvela.app").as_deref(),
+            for_account(&endpoints, "signthis.getvela.app").as_deref(),
             Some(OFFICIAL)
         );
+        // A legacy getvela.app account has no web endpoint (C4).
+        assert_eq!(for_account(&endpoints, "getvela.app"), None);
         assert_eq!(
             for_account(&endpoints, "example.com").as_deref(),
-            Some("https://sign.example.com")
+            Some("https://example.com")
         );
-        let endpoints = read(Some(&set_default(Some(&raw), "https://two.example.com")));
+        let endpoints = read(Some(&set_default(Some(&raw), "https://example.com:8443")));
         assert_eq!(
             for_account(&endpoints, "example.com").as_deref(),
-            Some("https://two.example.com")
+            Some("https://example.com:8443")
         );
         assert_eq!(
-            for_account(&endpoints, "getvela.app").as_deref(),
+            for_account(&endpoints, "signthis.getvela.app").as_deref(),
             Some(OFFICIAL)
         );
         assert_eq!(for_account(&endpoints, "other.org"), None);

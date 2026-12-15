@@ -231,7 +231,7 @@ mod tests {
             found.launch.as_deref(),
             Some("chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl/sign.html#ch=post")
         );
-        assert_eq!(found.version, "624cc5a6");
+        assert_eq!(found.version, "0f236eeb");
         // Both builds are accepted from the extension (spec 110, step 6).
         for version in pins::EXTENSION_VERSIONS {
             assert_eq!(

@@ -14,8 +14,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -31,8 +30,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -48,8 +46,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -65,8 +62,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -82,8 +78,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -112,8 +107,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -129,8 +123,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -146,8 +139,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -163,8 +155,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -180,8 +171,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -318,8 +308,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -335,8 +324,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -352,8 +340,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -369,8 +356,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -386,8 +372,7 @@
    "expect": {
     "value": {
      "type": "signthis",
-     "channel": "web",
-     "endpoint": "https://signthis.getvela.app"
+     "channel": "extension"
     }
    }
   },
@@ -446,8 +431,8 @@
       "host": "signthis.getvela.app",
       "official": true,
       "default": true,
-      "compatible": true,
-      "in_use": true
+      "compatible": false,
+      "in_use": false
      },
      {
       "origin": "https://sign.example.com",
@@ -482,8 +467,8 @@
       "host": "sign.example.com",
       "official": false,
       "default": false,
-      "compatible": true,
-      "in_use": true
+      "compatible": false,
+      "in_use": false
      }
     ]
    }
@@ -524,6 +509,7 @@
    },
    "expect": {
     "value": [
+     "https://sign.example.com/b/0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6/sign.html",
      "https://sign.example.com/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html",
      "https://sign.example.com/b/3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895/sign.html"
     ]
@@ -543,14 +529,14 @@
    "name": "signthis_endpoint_admit/verified",
    "fn": "signthis_endpoint_admit",
    "input": {
-    "url": "https://sign.example.com/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html",
-    "observed": "624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f"
+    "url": "https://sign.example.com/b/0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6/sign.html",
+    "observed": "0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6"
    },
    "expect": {
     "value": {
      "state": "verified",
-     "version": "624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f",
-     "launch": "https://sign.example.com/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html#ch=post"
+     "version": "0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6",
+     "launch": "https://sign.example.com/b/0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6/sign.html#ch=post"
     }
    }
   },
@@ -558,7 +544,7 @@
    "name": "signthis_endpoint_admit/modified",
    "fn": "signthis_endpoint_admit",
    "input": {
-    "url": "https://sign.example.com/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html",
+    "url": "https://sign.example.com/b/0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6/sign.html",
     "observed": "abababababababababababababababababababababababababababababababab"
    },
    "expect": {
@@ -572,7 +558,7 @@
    "name": "signthis_endpoint_admit/unreachable",
    "fn": "signthis_endpoint_admit",
    "input": {
-    "url": "https://sign.example.com/b/624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f/sign.html",
+    "url": "https://sign.example.com/b/0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6/sign.html",
     "observed": null
    },
    "expect": {

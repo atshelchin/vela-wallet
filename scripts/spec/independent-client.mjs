@@ -340,7 +340,8 @@ function userOpHash(op, chainId) {
 
 /** A software WebAuthn assertion (what a passkey returns for navigator.credentials.get). */
 function webauthnAssert(privateKey, challenge, {
-	rpId = params.webauthn.rpIdDefault, flags = 0x05, signCount = 0,
+	// The legacy vectors' rpId (getvela.app); new passkeys are params.webauthn.rpId (spec 114).
+	rpId = params.webauthn.legacyRpIds[0], flags = 0x05, signCount = 0,
 	clientDataFields = '"origin":"https://getvela.app","crossOrigin":false'
 } = {}) {
 	const authenticatorData = concat([bytesToHex(sha256(new TextEncoder().encode(rpId))),
@@ -462,12 +463,20 @@ function answerProblems(answerText, { requestText, method, rpId, endpoint, chall
 	return out;
 }
 
-function runWalkthrough(v, check) {
-	const w = v.walkthrough;
+function runWalkthrough(w, outer, label = 'walkthrough') {
+	const check = (name, a, b) => outer(name.replace(/^walkthrough/, label), a, b);
 	const { rpId, endpoint, version } = w;
 	const launch = `${endpoint}/b/${version.slice(2)}/sign.html`;
 	check('walkthrough: the version opened is pinned', params.services.signThisWebVersions.includes(version), true);
-	check('walkthrough: the endpoint can serve the rpId (its host is under it)', new URL(endpoint).hostname.endsWith(`.${rpId}`), true);
+	if (params.webauthn.legacyRpIds.includes(rpId)) {
+		// Spec 114: the legacy walkthrough is history — made on a SIGNTHIS-PROTOCOL-001 page, which
+		// signed for a parent domain. Today a getvela.app key signs in the extension only.
+		check('walkthrough: (legacy, 001) the endpoint is under the rpId', new URL(endpoint).hostname.endsWith(`.${rpId}`), true);
+	} else {
+		// SIGNTHIS-PROTOCOL-002 §4.1: an endpoint serves the rpId that is its host name.
+		check('walkthrough: the endpoint serves the rpId (its host name)', new URL(endpoint).hostname, rpId);
+		check('walkthrough: the new rpId is parameters.json webauthn.rpId', rpId, params.webauthn.rpId);
+	}
 
 	// Step: create.
 	const c = w.create;
@@ -647,6 +656,7 @@ function runWalkthrough(v, check) {
 	check('walkthrough message: isValidSignature answers the EIP-1271 magic value', m.isValidSignature.result.slice(0, 10), params.selectors['isValidSignature(bytes32,bytes)']);
 
 	// A.13: the account record, and the one read that re-checks "saved".
+	if (!w.record) return;
 	const r = w.record;
 	check('walkthrough record: the keys derive the address', deriveAccount(r.keys.filter((k) => k.key0).concat(r.keys.filter((k) => !k.key0)).map((k) => k.publicKey)).address, r.address);
 	check('walkthrough record: saltNonce', acct.saltNonce, r.saltNonce);
@@ -782,10 +792,46 @@ function ownerList(account, set) {
 	return L;
 }
 
-/** One change (A.10), or the reason it is refused. */
-function keyChange(account, before, change) {
+/**
+ * One change (A.10), or the reason it is refused. `rpId`: the rpId of the wallet's keys, when
+ * named (spec 114 C2: a key joins only a wallet of its own rpId; a migration replaces every key).
+ */
+function keyChange(account, before, change, rpId = undefined) {
 	const n = before.owners.length;
-	const isKey = (k) => { try { return !!p256.Point.fromHex(k.slice(2)); } catch { return false; } };
+	const norm = (r) => (r ? r.trim().toLowerCase() : undefined);
+	if ((change.type === 'add_key' || change.type === 'replace_key') && norm(change.rp_id) !== norm(rpId))
+		return { refused: 'mixed_rp_ids' };
+	if (change.type === 'migrate_rp_id') {
+		if (!norm(rpId) || !norm(change.rp_id)) return { refused: 'rp_id_unknown' };
+		if (norm(rpId) === norm(change.rp_id)) return { refused: 'no_change' };
+		if (change.keys.length === 0) return { refused: 'too_few_keys' };
+		if (change.keys.length > params.account.maxKeys) return { refused: 'too_many_keys' };
+		if (change.threshold < 1) return { refused: 'threshold_too_low' };
+		if (change.threshold > change.keys.length) return { refused: 'threshold_too_high' };
+		const owners = [];
+		for (const k of change.keys) {
+			if (!isKeyHex(keyForm(k))) return { refused: 'invalid_key' };
+			const o = ownerOfKey(keyForm(k));
+			if (before.owners.some((x) => x.address === o.address || x.key === o.key) || owners.some((x) => x.address === o.address))
+				return { refused: 'key_already_added' };
+			owners.push(o);
+		}
+		const target = { owners, threshold: change.threshold };
+		let L;
+		if (before.owners.length === 1 && owners.length === 1 && change.threshold === 1) {
+			// One key for one: createSigner + one swapOwner (spec 114 §3).
+			L = ownerList(lower(account), before);
+			L.swap(before.owners[0].address, owners[0]);
+			if (L.threshold !== 1) L.change(1);
+		} else {
+			// Adds first, every old owner removed, then m: parameters.json keyChange.networkDiff.
+			const d = networkDiffList(account, before, target);
+			L = d;
+		}
+		if (L.owners.some((o) => !owners.some((t) => t.address === o.address))) return { refused: 'mixed_rp_ids' };
+		return { calls: L.calls, after: { owners: L.owners, threshold: L.threshold } };
+	}
+	const isKey = isKeyHex;
 	const L = ownerList(lower(account), before);
 	const named = (a) => before.owners.some((o) => o.address === lower(a));
 	const fresh = (k) => {
@@ -819,6 +865,21 @@ function keyChange(account, before, change) {
 	}
 	if (L.owners.filter((o) => o.kind !== 'other').length < L.threshold) return { refused: 'too_few_keys' };
 	return { calls: L.calls, after: { owners: L.owners, threshold: L.threshold } };
+}
+
+/** A P-256 point, `0x04‖x‖y`? */
+function isKeyHex(k) {
+	try { return !!p256.Point.fromHex(k.slice(2)); } catch { return false; }
+}
+
+/** {@link networkDiff}, the list it leaves as well as its calls. */
+function networkDiffList(account, from, to) {
+	const L = ownerList(lower(account), from);
+	for (const o of [...to.owners].reverse()) if (!L.owners.some((x) => x.address === o.address)) L.add(o, L.threshold);
+	for (const a of L.owners.filter((x) => !to.owners.some((o) => o.address === x.address)).map((x) => x.address))
+		L.remove(a, Math.max(1, Math.min(L.threshold, L.owners.length - 1)));
+	if (L.threshold !== to.threshold) L.change(to.threshold);
+	return L;
 }
 
 /** A network's owners to the target set: parameters.json keyChange.networkDiff. */
@@ -1009,7 +1070,9 @@ function runVectors() {
 	check('VELA-RELAY-API-001 example userOpHash', userOpHash(op, 1), example.result.value);
 
 	// walkthrough — the whitepaper's A.13 worked example, recomputed from A.13's steps.
-	runWalkthrough(v, check);
+	runWalkthrough(v.walkthrough, check);
+	// Spec 114: the same steps for a new account, its passkey under signthis.getvela.app.
+	runWalkthrough(v.walkthroughNewRpId, check, 'walkthroughNewRpId');
 
 	// record — A.9 item 1, A.10, A.13.10 step 2: the account's record on Ethereum, from the rules alone.
 	check('record: pinned verifiers word = parameters.json p256Verifiers', String(hexToBigInt(v.record.pinnedVerifiers)), String(VERIFIERS));
@@ -1067,6 +1130,32 @@ function runVectors() {
 		const last = normSet(k.changes.at(-1).after);
 		for (const r of k.refusals)
 			check(`keyChange refused: ${r.label}`, keyChange(k.address, last, r.change).refused, r.refused);
+	}
+
+	// rpIdMigration — spec 114 (A.2, A.10): one rpId per wallet; a legacy wallet moves to new keys in
+	// one change on Ethereum; every other network then answers to its legacy keys until updated.
+	{
+		const g = v.rpIdMigration;
+		check('rpIdMigration: the rpIds are parameters.json\'s', [g.rpId, g.legacyRpId], [params.webauthn.rpId, params.webauthn.legacyRpIds[0]]);
+		for (const c of g.migrations) {
+			const got = keyChange(c.address, normSet(c.before), c.change, c.beforeRpId);
+			check(`rpIdMigration "${c.label}" calls`, JSON.stringify(normCalls(got.calls ?? [])), JSON.stringify(normCalls(c.calls)));
+			check(`rpIdMigration "${c.label}" leaves`, JSON.stringify(got.after ? normSet(got.after) : got), JSON.stringify(normSet(c.after)));
+			check(`rpIdMigration "${c.label}" every owner after is a new key`,
+				normSet(c.after).owners.every((o) => c.change.keys.map(keyForm).includes(o.key)), true);
+			check(`rpIdMigration "${c.label}" signed by m legacy keys`, [c.signaturesNeeded, c.signersRpId, c.afterRpId],
+				[c.before.threshold, g.legacyRpId, g.rpId]);
+			check(`rpIdMigration "${c.label}" batch callData`, encodeFunctionData({ abi: ABI, functionName: 'executeUserOp',
+				args: [C.MultiSend, 0n, multiSendCall(c.calls.map((x) => ({ operation: 0, to: getAddress(x.to), data: x.data }))), 1] }), c.callData);
+		}
+		check('rpIdMigration: a 1-of-1 moves by one swapOwner', g.migrations[0].calls.length, 2);
+		for (const r of g.refusals) {
+			const before = normSet(g.migrations[1].before);
+			const set = r.recordRpId === g.rpId ? normSet(g.migrations[1].after) : before;
+			check(`rpIdMigration refused: ${r.label}`, keyChange(g.migrations[1].address, set, r.change, r.recordRpId ?? undefined).refused, r.refused);
+		}
+		for (const plan of g.plans)
+			check(`rpIdMigration chain ${plan.chain_id}: not updated yet, signed by its legacy keys`, [plan.type.startsWith('needs_'), plan.rp_id], [true, g.legacyRpId]);
 	}
 
 	// networkUpdate — A.10: every other network follows Ethereum.

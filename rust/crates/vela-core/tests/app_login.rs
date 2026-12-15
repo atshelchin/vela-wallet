@@ -1936,11 +1936,45 @@ fn a_new_wallet_is_saved_naming_its_sign_in_key() {
     authenticate(&mut sut, signed(&a, CRED, "Ann"));
     let account = saved(&sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] }));
     assert_eq!(account.sign_in_key, named(CRED, KeyMethod::SecurityKey));
-    assert_eq!(account.signing_domain, "getvela.app");
+    // No Vela rpId in its assertion (a development host's own passkey): the
+    // new default (spec 114 C1).
+    assert_eq!(account.signing_domain, "signthis.getvela.app");
     assert_eq!(
         account.signing_venue,
         vela_core::signing_venue::SigningVenue::InVela
     );
+}
+
+/// Spec 114 (C2): the account records the rpId of the key that signed in —
+/// read from its assertion — and a legacy key signs in the extension (C4).
+#[test]
+fn a_sign_in_records_the_rp_id_of_its_key() {
+    use vela_core::signing_venue::{SignThisChannel, SigningVenue};
+    for (rp, legacy) in [("getvela.app", true), ("signthis.getvela.app", false)] {
+        let a = support::test_key(3);
+        let mut chain = Chain::default();
+        let address = support::address_of_keys(&[pk(&a)]);
+        let mut sut = Sut::new();
+        let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
+        drive(&mut sut, &mut chain, next);
+        authenticate(
+            &mut sut,
+            support::assertion_by_rp(&a, CRED, "Ann", "dmVsYS1zaWduaW4tMQ", Some(rp)),
+        );
+        let account = saved(&sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] }));
+        assert_eq!(account.signing_domain, rp);
+        assert_eq!(account.is_legacy(), legacy);
+        if legacy {
+            assert_eq!(
+                account.signing_venue,
+                SigningVenue::SignThis {
+                    channel: SignThisChannel::Extension
+                }
+            );
+        } else {
+            assert_eq!(account.signing_venue, SigningVenue::InVela);
+        }
+    }
 }
 
 /// The refusal travels with its corpus keys; the retry prompt is a bare tag.

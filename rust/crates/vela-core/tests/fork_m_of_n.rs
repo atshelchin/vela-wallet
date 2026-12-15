@@ -453,6 +453,7 @@ fn an_m_of_n_account_changes_its_keys_on_a_fork() {
         KeyChange::AddKey {
             key: keys[3].2.clone(),
             threshold: 2,
+            rp_id: None,
         },
         KeyChange::RemoveKey {
             owner: key2_proxy.clone(),
@@ -678,7 +679,7 @@ fn wallet_journey_on_ethereum_and_base() {
         "public_key_hex": founding_keys[0], "created_at_iso": "2026-12-15T00:00:00.000Z",
         "keys": [row(4, "Trio"), row(5, "Phone"), row(6, "Key")],
         "signing_domain": "getvela.app", "signing_venue": {"type": "signthis", "channel": "web"},
-        "founding": StoredFounding { keys: founding_keys.clone(), threshold: 2 },
+        "founding": StoredFounding { keys: founding_keys.clone(), threshold: 2, rp_id: None },
     }))
     .unwrap();
     assert!(!account.signs_plainly());
@@ -730,6 +731,7 @@ fn wallet_journey_on_ethereum_and_base() {
         &KeyChange::AddKey {
             key: keys[3].2.clone(),
             threshold: 2,
+            rp_id: None,
         },
     )
     .unwrap();

@@ -298,11 +298,21 @@ pub struct Account {
 
 /// Spec 112: the founding set as an account stores it — keys in founding
 /// order (key 0 first), uncompressed `04‖x‖y` lowercase hex, and m.
+///
+/// Spec 114 (C2): and the rpId its keys are under. Absent on every record
+/// written before C1, and on any whose keys never moved to another rpId:
+/// then it is the account's own [`Account::signing_domain`] (every account
+/// made before C1 is `getvela.app`'s). Written when a migration moves the
+/// current set to another rpId (the founding keys still deploy the account
+/// on networks not yet updated, K6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct StoredFounding {
     pub keys: Vec<String>,
     pub threshold: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub rp_id: Option<String>,
 }
 
 /// Spec 111: the stored account with its activation cached — `activated`
@@ -388,6 +398,41 @@ pub fn account_with_current_json(
         None => None,
     };
     serde_json::to_string(&account.with_current(&resulting, added)).ok()
+}
+
+/// Spec 114 (C3): [`Account::after_migration`] over JSON — `resulting_json`
+/// the migration's resulting `OwnerSet`, `added_json` the `AccountKey[]` it
+/// added, `rp_id` theirs.
+#[must_use]
+pub fn account_after_migration_json(
+    account_json: &str,
+    resulting_json: &str,
+    added_json: &str,
+    rp_id: &str,
+) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let resulting: crate::safe_config::OwnerSet = serde_json::from_str(resulting_json).ok()?;
+    let added: Vec<AccountKey> = serde_json::from_str(added_json).ok()?;
+    serde_json::to_string(&account.after_migration(&resulting, added, rp_id)).ok()
+}
+
+/// Spec 114 (C2, C3): [`Account::annotate_record`] over JSON — `None` for a
+/// record this build cannot read.
+#[must_use]
+pub fn account_annotate_record_json(account_json: &str, record_json: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let record: crate::safe_config::AccountRecord = serde_json::from_str(record_json).ok()?;
+    serde_json::to_string(&account.annotate_record(record)).ok()
+}
+
+/// Spec 114 (C2): [`Account::rp_id_of_signers`] over JSON — the rpId a
+/// request to `signers_json` (an `OwnerSet`) names; `None` for a record
+/// this build cannot read.
+#[must_use]
+pub fn account_rp_id_of_signers_json(account_json: &str, signers_json: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let signers: crate::safe_config::OwnerSet = serde_json::from_str(signers_json).ok()?;
+    Some(account.rp_id_of_signers(&signers))
 }
 
 /// Spec 112 (B18): does the assertion (`Assertion` JSON) verify under
@@ -511,9 +556,25 @@ pub fn signing_route_json(
     method: &str,
     here: &crate::signing_venue::Here,
 ) -> Option<String> {
+    signing_route_for_rp_json(account_json, method, here, None)
+}
+
+/// [`signing_route_json`] for a request to keys of `rp_id` (spec 114 C2:
+/// after a migration, a network not yet updated answers to the founding
+/// keys' rpId, [`Account::rp_id_of_signers`]); `None`: the account's own.
+#[must_use]
+pub fn signing_route_for_rp_json(
+    account_json: &str,
+    method: &str,
+    here: &crate::signing_venue::Here,
+    rp_id: Option<&str>,
+) -> Option<String> {
     let account: Account = serde_json::from_str(account_json).ok()?;
-    let route =
-        crate::signing_venue::signing_route_for_method(&account.signing_plan(), method, here)?;
+    let mut plan = account.signing_plan();
+    if let Some(rp) = rp_id.map(str::trim).filter(|rp| !rp.is_empty()) {
+        plan.domain = rp.to_ascii_lowercase();
+    }
+    let route = crate::signing_venue::signing_route_for_method(&plan, method, here)?;
     serde_json::to_string(&route).ok()
 }
 
@@ -696,6 +757,139 @@ impl Account {
         self.current.is_none() && self.founding.as_ref().is_some_and(|f| f.threshold == 1)
     }
 
+    /// Spec 114 (C2): the rpId of the current set's keys — every key this
+    /// account signs with on Ethereum. One rpId: a wallet never mixes them.
+    #[must_use]
+    pub fn rp_id(&self) -> &str {
+        &self.signing_domain
+    }
+
+    /// Spec 114 (C2): the rpId of the founding set's keys — the current
+    /// set's unless a migration moved it ([`StoredFounding::rp_id`]).
+    #[must_use]
+    pub fn founding_rp_id(&self) -> String {
+        self.founding
+            .as_ref()
+            .and_then(|f| f.rp_id.clone())
+            .filter(|rp| !rp.trim().is_empty())
+            .unwrap_or_else(|| self.signing_domain.clone())
+    }
+
+    /// Spec 114 (C1, C4): are this account's current keys legacy
+    /// `getvela.app` passkeys (extension only; to be moved to new ones)?
+    #[must_use]
+    pub fn is_legacy(&self) -> bool {
+        crate::signing_venue::is_legacy_domain(&self.signing_domain)
+    }
+
+    /// Spec 114 (C2): the rpId of the keys `signers` (one network's owners,
+    /// [`Self::signers_for`]) are under — the current set's when each key it
+    /// names is a current key, else the founding set's (a network not yet
+    /// updated since a migration: its owners are the keys from before).
+    #[must_use]
+    pub fn rp_id_of_signers(&self, signers: &crate::safe_config::OwnerSet) -> String {
+        let founding = self.founding_rp_id();
+        if founding.eq_ignore_ascii_case(&self.signing_domain) {
+            return self.signing_domain.clone();
+        }
+        let current: Vec<String> = match &self.current {
+            Some(set) => set
+                .signable()
+                .iter()
+                .filter_map(|o| o.key.clone())
+                .collect(),
+            None => self
+                .founding
+                .as_ref()
+                .map(|f| f.keys.clone())
+                .unwrap_or_default(),
+        };
+        let all_current = signers
+            .signable()
+            .iter()
+            .filter_map(|o| o.key.as_deref())
+            .all(|k| current.iter().any(|c| c.eq_ignore_ascii_case(k)));
+        if all_current {
+            self.signing_domain.clone()
+        } else {
+            founding
+        }
+    }
+
+    /// Spec 114 (C3): this account once its migration to keys of `rp_id`
+    /// confirmed on Ethereum — `resulting` the new current set, `added` the
+    /// new keys as this device made them (the first is the one it signs with
+    /// from now on). The founding set keeps the rpId it had, so networks not
+    /// yet updated are still asked with the keys they answer to.
+    #[must_use]
+    pub fn after_migration(
+        mut self,
+        resulting: &crate::safe_config::OwnerSet,
+        added: Vec<AccountKey>,
+        rp_id: &str,
+    ) -> Self {
+        let founding_rp = self.founding_rp_id();
+        if let Some(f) = self.founding.as_mut() {
+            f.rp_id = Some(founding_rp);
+        }
+        let first = added.first().cloned();
+        let mut it = added.into_iter();
+        let one = it.next();
+        self = self.with_current(resulting, one);
+        for key in it {
+            let norm = crate::safe_config::normalized_key(&key.public_key_hex);
+            if !self
+                .keys
+                .iter()
+                .any(|k| crate::safe_config::normalized_key(&k.public_key_hex) == norm)
+            {
+                self.keys.push(AccountKey {
+                    public_key_hex: norm,
+                    ..key
+                });
+            }
+        }
+        self.signing_domain = rp_id.trim().to_ascii_lowercase();
+        if let Some(first) = first {
+            let method = crate::passkey::reported_method("", &first.transports).unwrap_or_default();
+            self.sign_in_key = Some(SignInKey {
+                credential_id: first.credential_id.clone(),
+                method,
+                transports: first.transports.clone(),
+            });
+        }
+        if self.signing_venue != crate::signing_venue::SigningVenue::InVela
+            && !crate::signing_venue::venue_allowed(&self.signing_domain, &self.signing_venue)
+        {
+            self.signing_venue = crate::signing_venue::SigningVenue::default();
+        }
+        self
+    }
+
+    /// Spec 114 (C2, C3): Ethereum's `record` of this account with what only
+    /// this device knows — the rpId of the current set's keys and of the
+    /// founding set's — and, when the record could not read the founding
+    /// set (a migration removed every founding key, B1), the founding set
+    /// this device stored, **only if it makes the address** (verified, not
+    /// trusted). A record of another address is returned unchanged.
+    #[must_use]
+    pub fn annotate_record(
+        &self,
+        mut record: crate::safe_config::AccountRecord,
+    ) -> crate::safe_config::AccountRecord {
+        if !record.address.eq_ignore_ascii_case(self.address.trim()) {
+            return record;
+        }
+        if record.founding.is_none() {
+            record.founding = self
+                .founding_set()
+                .filter(|f| crate::safe_keys::founding_init_code(&record.address, f).is_ok());
+        }
+        record.rp_id = Some(self.signing_domain.clone());
+        record.founding_rp_id = Some(self.founding_rp_id());
+        record
+    }
+
     /// Spec 112: the founding set as the record walk names it.
     #[must_use]
     pub fn founding_set(&self) -> Option<crate::safe_config::FoundingSet> {
@@ -785,9 +979,12 @@ impl Account {
     #[must_use]
     pub fn with_record(mut self, record: &crate::safe_config::AccountRecord) -> Self {
         if let Some(founding) = &record.founding {
+            // The chain knows no rpId: the one this device knew stays.
+            let rp_id = self.founding.as_ref().and_then(|f| f.rp_id.clone());
             self.founding = Some(StoredFounding {
                 keys: founding.keys.clone(),
                 threshold: founding.threshold,
+                rp_id,
             });
         }
         let unchanged = record.unchanged() == Some(true);
@@ -919,7 +1116,8 @@ impl Account {
 }
 
 /// How a new account signs, settled by the machine that makes it: the domain
-/// its keys live under — `getvela.app` — and the default venue.
+/// its keys live under — `signthis.getvela.app` since spec 114 (C1) — and
+/// the default venue.
 pub(crate) fn new_signing() -> (String, crate::signing_venue::SigningVenue) {
     (
         crate::signing_venue::APP_DOMAIN.to_owned(),
@@ -1064,6 +1262,7 @@ impl<'de> Deserialize<'de> for Account {
                     .map(|k| crate::safe_config::normalized_key(k))
                     .collect(),
                 threshold: 1,
+                rp_id: None,
             }),
             None => None,
         };
@@ -1148,7 +1347,7 @@ fn origin_of_record(origin: Option<&String>) -> Option<&str> {
 /// - no sign-in key at all → the route builds before it always took: the first
 ///   key's page if it lives behind one, else Vela's sheet.
 fn migrate(account: &Account, legacy: Option<&LegacySignIn>) -> Migrated {
-    use crate::signing_venue::{SigningVenue, APP_DOMAIN};
+    use crate::signing_venue::{SigningVenue, LEGACY_DOMAIN};
     let held = |credential_id: &str| {
         account
             .keys
@@ -1188,7 +1387,8 @@ fn migrate(account: &Account, legacy: Option<&LegacySignIn>) -> Migrated {
                 .filter_map(|key| origin_of_record(key.signer_origin.as_ref()))
                 .find_map(domain_of_origin)
         })
-        .unwrap_or_else(|| APP_DOMAIN.to_owned());
+        // Spec 114: every record from before spec 102 is a legacy one.
+        .unwrap_or_else(|| LEGACY_DOMAIN.to_owned());
     // A record that signed on a trusted page signs on SignThis now (B18).
     let venue = if page_origin.is_some() {
         SigningVenue::SignThis {
@@ -1233,28 +1433,43 @@ fn migrate(account: &Account, legacy: Option<&LegacySignIn>) -> Migrated {
 }
 
 /// The RP ID a retired signing page at `origin` minted and used keys for —
-/// its host, except that every `*.getvela.app` page folded to `getvela.app`.
+/// its host, except that every `*.getvela.app` page folded to `getvela.app`
+/// (but `signthis.getvela.app` and the hosts under it, spec 114).
 /// `None` for something that is not an address.
 fn domain_of_origin(origin: &str) -> Option<String> {
     let host = crate::service_defaults::url_host(origin)?;
-    let app = crate::signing_venue::APP_DOMAIN;
-    Some(if host == app || host.ends_with(&format!(".{app}")) {
-        app.to_owned()
-    } else {
-        host
-    })
+    // Spec 114: `signthis.getvela.app` is a key's rpId of its own, never
+    // folded into the legacy `getvela.app` (no retired page lived there).
+    let signthis = crate::signing_venue::APP_DOMAIN;
+    let legacy = crate::signing_venue::LEGACY_DOMAIN;
+    Some(
+        if host == signthis || host.ends_with(&format!(".{signthis}")) {
+            signthis.to_owned()
+        } else if host == legacy || host.ends_with(&format!(".{legacy}")) {
+            legacy.to_owned()
+        } else {
+            host
+        },
+    )
 }
 
 /// The venue a record is read with: the stored one (a retired page reads as
 /// SignThis, [`crate::signing_venue::SigningVenue`]'s reader), else the
-/// migrated one. SignThis's Chrome extension signs for `getvela.app` only: a
+/// migrated one. SignThis's Chrome extension signs for Vela's domains only: a
 /// record of another domain that names it reads as a SignThis web endpoint.
+/// Spec 114 C4: a legacy `getvela.app` record reads as the extension,
+/// whatever it says — its keys sign nowhere else.
 fn settle_venue(
     account: &Account,
     stored: Option<crate::signing_venue::SigningVenue>,
     migrated: crate::signing_venue::SigningVenue,
 ) -> crate::signing_venue::SigningVenue {
-    use crate::signing_venue::{is_app_domain, SignThisChannel, SigningVenue};
+    use crate::signing_venue::{is_app_domain, is_legacy_domain, SignThisChannel, SigningVenue};
+    if is_legacy_domain(&account.signing_domain) {
+        return SigningVenue::SignThis {
+            channel: SignThisChannel::Extension,
+        };
+    }
     match stored.unwrap_or(migrated) {
         SigningVenue::SignThis {
             channel: SignThisChannel::Extension,
@@ -1311,7 +1526,8 @@ impl Serialize for Account {
         let copy = self
             .sign_in_key
             .as_ref()
-            .filter(|_| !crate::signing_venue::is_custom_domain(&self.signing_domain))
+            // Only a legacy account: an older build knows no other Vela rpId.
+            .filter(|_| crate::signing_venue::is_legacy_domain(&self.signing_domain))
             .map(|key| OlderBuildsCopy {
                 credential_id: &key.credential_id,
                 method: key.method,
@@ -1842,6 +2058,7 @@ mod tests {
             founding: Some(StoredFounding {
                 keys: vec!["04ab".to_owned(), "04ab".to_owned()],
                 threshold: 1,
+                rp_id: None,
             }),
             current: None,
             deployment_block: None,
@@ -1926,7 +2143,7 @@ mod tests {
         use crate::signing_venue::{SignThisChannel, SigningVenue};
         let mut account = two_keys(signed_in("second", KeyMethod::SecurityKey));
         let plan = account.signing_plan();
-        assert_eq!(plan.domain, "getvela.app");
+        assert_eq!(plan.domain, "signthis.getvela.app");
         assert_eq!(plan.venue, SigningVenue::InVela);
         assert_eq!(plan.key, account.key_route());
         let ext = SigningVenue::SignThis {
@@ -1952,6 +2169,17 @@ mod tests {
         let mut account = two_keys(signed_in("second", KeyMethod::Hybrid));
         account.signing_venue = crate::signing_venue::SigningVenue::SignThis {
             channel: crate::signing_venue::SignThisChannel::Web,
+        };
+        // A new account (spec 114): an older build knows no key of it, so
+        // it gets no copy.
+        let value = serde_json::to_value(&account).unwrap_or_default();
+        assert_eq!(read(&value), account);
+        assert_eq!(value["signing_domain"], "signthis.getvela.app");
+        assert!(value.get("signed_in_with").is_none(), "{value}");
+        // A legacy one does — and signs in the extension (C4).
+        account.signing_domain = crate::signing_venue::LEGACY_DOMAIN.to_owned();
+        account.signing_venue = crate::signing_venue::SigningVenue::SignThis {
+            channel: crate::signing_venue::SignThisChannel::Extension,
         };
         let value = serde_json::to_value(&account).unwrap_or_default();
         assert_eq!(read(&value), account);
@@ -2047,12 +2275,48 @@ mod tests {
     }
 
     #[test]
-    fn a_new_record_is_on_getvela_app() {
+    fn a_new_record_is_on_signthis_getvela_app() {
         use crate::signing_venue::SigningVenue;
         assert_eq!(
             new_signing(),
-            ("getvela.app".to_owned(), SigningVenue::InVela)
+            ("signthis.getvela.app".to_owned(), SigningVenue::InVela)
         );
+    }
+
+    /// Spec 114 (C1, C4): a record from before (no domain) is legacy and
+    /// reads as the extension, whatever venue it stored; a web venue stays
+    /// for a new one.
+    #[test]
+    fn a_legacy_record_signs_in_the_extension() {
+        use crate::signing_venue::{SignThisChannel, SigningVenue};
+        let account = two_keys(signed_in("second", KeyMethod::Hybrid));
+        let mut value = serde_json::to_value(&account).unwrap_or_default();
+        value["signing_domain"] = "getvela.app".into();
+        value["signing_venue"] = serde_json::json!({"type": "signthis", "channel": "web"});
+        let legacy = read(&value);
+        assert!(legacy.is_legacy());
+        assert_eq!(
+            legacy.signing_venue,
+            SigningVenue::SignThis {
+                channel: SignThisChannel::Extension
+            }
+        );
+        if let Some(map) = value.as_object_mut() {
+            map.remove("signing_domain");
+            map.remove("signing_venue");
+        }
+        assert_eq!(read(&value).signing_domain, "getvela.app");
+        value["signing_domain"] = "signthis.getvela.app".into();
+        value["signing_venue"] = serde_json::json!({"type": "signthis", "channel": "web"});
+        let new = read(&value);
+        assert!(!new.is_legacy());
+        assert_eq!(
+            new.signing_venue,
+            SigningVenue::SignThis {
+                channel: SignThisChannel::Web
+            }
+        );
+        assert_eq!(new.founding_rp_id(), "signthis.getvela.app");
     }
 
     #[test]

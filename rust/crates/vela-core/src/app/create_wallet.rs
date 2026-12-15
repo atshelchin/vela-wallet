@@ -271,6 +271,8 @@ impl Prepared {
                     .map(|key| crate::safe_config::normalized_key(&key.public_key_hex))
                     .collect(),
                 threshold: self.threshold.max(1),
+                // Its keys are the account's own rpId (C2).
+                rp_id: None,
             }),
             current: None,
             deployment_block: None,

@@ -8,9 +8,12 @@
 //! - **where it confirms** ([`SigningVenue`]) — SignThis: a web endpoint, or
 //!   SignThis's own Chrome extension;
 //! - **its signing domain** — the RP ID its passkeys live under:
-//!   `getvela.app` for every account made on Vela's hosts; another domain
-//!   for one made before D15 in Vela's retired extension, or on a
-//!   self-hosted signing page before B18.
+//!   `signthis.getvela.app` for every account made on Vela's hosts since
+//!   spec 114 (C1); `getvela.app` for one made before — a **legacy**
+//!   credential, asked for only in SignThis's Chrome extension (C4); another
+//!   domain for one made before D15 in Vela's retired extension, or on a
+//!   self-hosted signing page before B18. A wallet's keys are all of one
+//!   rpId (C2).
 //!
 //! **The web wallet confirms only in SignThis** (owner, 2026-12-07). Its code
 //! is served fresh on every load, so a compromised server, CDN or deploy
@@ -28,12 +31,13 @@
 //!   [`crate::signthis::endpoints::for_account`]), the SignThis Chrome
 //!   extension (spec 110 D13), or nowhere and why ([`VenueBlock`]).
 //! - [`ceremony_route`] — where a key ceremony (create, sign in, a proof)
-//!   runs: SignThis for `getvela.app`.
+//!   runs: SignThis for `signthis.getvela.app` (web or extension), the
+//!   extension alone for a legacy `getvela.app` key ([`ceremony_route_for`]).
 //! - [`KeyRoute`] — the signer is told which key to use and where it lives,
 //!   so the browser goes straight to it; [`KeyLabel`] names it for the person.
 //!
-//! **A development host** (the web wallet served where its own passkeys are
-//! not `getvela.app`'s — `localhost`, a preview) signs in the wallet for its
+//! **A development host** (the web wallet served off Vela's hosts —
+//! `localhost`, a preview) signs in the wallet for its
 //! own passkeys, as before: no SignThis can reach them, and no production
 //! host takes that path ([`Here::shell_rp_id`]).
 //!
@@ -46,9 +50,19 @@ use ts_rs::TS;
 
 use crate::signthis::endpoints::{self, Endpoints};
 
-/// The signing domain of every account made on Vela's hosts: the RP ID the
-/// web wallet names by default.
-pub const APP_DOMAIN: &str = "getvela.app";
+/// Spec 114 (C1): the signing domain of every account made on Vela's hosts —
+/// the RP ID of every new passkey ([`crate::signthis::pins::RP_ID`]).
+pub const APP_DOMAIN: &str = crate::signthis::pins::RP_ID;
+
+/// Spec 114 (C1, C4): the signing domain of every account made on Vela's
+/// hosts before C1 — legacy credentials, extension only.
+pub const LEGACY_DOMAIN: &str = crate::signthis::pins::LEGACY_RP_ID;
+
+/// The relying party the web wallet's own host is under on Vela's hosts
+/// (`wallet.getvela.app` → `getvela.app`, the shell's rpId,
+/// [`crate::service_defaults::web_relying_party_id`]). Not a key's rpId: it
+/// only says that the shell is Vela's and not a development host.
+pub const SHELL_DOMAIN: &str = "getvela.app";
 
 /// Where an account's transactions and messages are confirmed on this
 /// device. Its JSON is `{type: 'in_vela'}` | `{type: 'signthis', channel}`.
@@ -137,21 +151,30 @@ impl Here {
         }
     }
 
-    /// A web wallet served where its own passkeys are not `getvela.app`'s.
+    /// A web wallet served off Vela's hosts (its own rpId is neither
+    /// `getvela.app` nor a Vela key's rpId a developer pinned).
     fn is_development_web(&self) -> bool {
-        !is_app_domain(&self.shell_rp_id)
+        !self.shell_rp_id.eq_ignore_ascii_case(SHELL_DOMAIN) && !is_app_domain(&self.shell_rp_id)
     }
 }
 
-/// Is this the apps' own signing domain?
+/// Is this one of Vela's own signing domains — `signthis.getvela.app` (new)
+/// or `getvela.app` (legacy)?
 #[must_use]
 pub fn is_app_domain(domain: &str) -> bool {
-    domain.trim().eq_ignore_ascii_case(APP_DOMAIN)
+    crate::signthis::pins::is_vela_rp_id(domain)
 }
 
-/// Is an account on this domain one whose passkeys are not `getvela.app`'s —
-/// a wallet made under the person's own domain (before D15, in Vela's
-/// retired extension; before B18, on a self-hosted signing page)?
+/// Spec 114 (C4): is this the legacy domain `getvela.app`, whose keys sign
+/// only in SignThis's Chrome extension?
+#[must_use]
+pub fn is_legacy_domain(domain: &str) -> bool {
+    crate::signthis::pins::is_legacy_rp_id(domain)
+}
+
+/// Is an account on this domain one whose passkeys are not Vela's — a wallet
+/// made under the person's own domain (before D15, in Vela's retired
+/// extension; before B18, on a self-hosted signing page)?
 #[must_use]
 pub fn is_custom_domain(domain: &str) -> bool {
     !is_app_domain(domain)
@@ -172,6 +195,12 @@ pub enum VenueBlock {
     /// for an rpId its host is under. The way forward: add a SignThis
     /// deployment on `domain`.
     NoSignThis { domain: String },
+    /// Spec 114 (C4): a legacy `getvela.app` key signs only in SignThis's
+    /// Chrome extension, and the shell found none it can use here. The way
+    /// forward: desktop Chrome with the extension (then move the wallet to
+    /// new passkeys). The core routes a legacy key to the extension; the
+    /// shell says this when that extension is not here.
+    LegacyNeedsExtension,
 }
 
 impl VenueBlock {
@@ -180,6 +209,7 @@ impl VenueBlock {
     pub const fn key(&self) -> &'static str {
         match self {
             Self::NoSignThis { .. } => "settings.signthis.noEndpoint",
+            Self::LegacyNeedsExtension => "settings.signthis.legacyNeedsExtension",
         }
     }
 
@@ -188,6 +218,7 @@ impl VenueBlock {
     pub fn vars(&self) -> Vec<(&'static str, String)> {
         match self {
             Self::NoSignThis { domain } => vec![("domain", domain.clone())],
+            Self::LegacyNeedsExtension => Vec::new(),
         }
     }
 }
@@ -277,10 +308,11 @@ fn signthis_web(here: &Here, domain: &str) -> SigningRoute {
 
 /// Where a signature of `kind` by an account with `plan` goes from `here`.
 ///
-/// - a development web host (its own passkeys are not `getvela.app`'s) → in
-///   the wallet, as before;
-/// - an account that chose SignThis's Chrome extension (`getvela.app` only,
-///   as spec 110 D13 has it) → that extension;
+/// - a development web host (off Vela's hosts) → in the wallet, as before;
+/// - a legacy `getvela.app` key (spec 114 C4) → SignThis's Chrome extension,
+///   whatever the record says: never a web page;
+/// - an account on `signthis.getvela.app` that chose SignThis's Chrome
+///   extension (spec 110 D13) → that extension;
 /// - otherwise → the SignThis endpoint that can sign for the account's
 ///   domain (the default, else the first that can), or blocked with why.
 ///
@@ -291,14 +323,22 @@ pub fn signing_route(plan: &SigningPlan, _kind: SignatureKind, here: &Here) -> S
     if here.is_development_web() {
         return SigningRoute::InVela;
     }
+    if is_legacy_domain(&plan.domain) {
+        return extension();
+    }
     match plan.venue {
         SigningVenue::SignThis {
             channel: SignThisChannel::Extension,
-        } if is_app_domain(&plan.domain) => SigningRoute::SignThis {
-            channel: SignThisChannel::Extension,
-            endpoint: None,
-        },
+        } if is_app_domain(&plan.domain) => extension(),
         _ => signthis_web(here, &plan.domain),
+    }
+}
+
+/// SignThis's Chrome extension.
+const fn extension() -> SigningRoute {
+    SigningRoute::SignThis {
+        channel: SignThisChannel::Extension,
+        endpoint: None,
     }
 }
 
@@ -316,29 +356,36 @@ pub fn signing_route_for_method(
 
 /// Where a key ceremony runs — creating a passkey, signing in, a proof —
 /// for a flow whose person chose `channel` on its first card (SignThis's
-/// extension, or its web page).
+/// extension, or its web page), for keys of `signthis.getvela.app` (every
+/// new passkey, spec 114 C1).
 ///
 /// - a development web host → in the wallet, as before;
-/// - otherwise → SignThis for `getvela.app`: the extension when chosen, else
-///   the endpoint that signs for `getvela.app` (the default, else Vela's own,
-///   which always can).
+/// - otherwise → SignThis for `signthis.getvela.app`: the extension when
+///   chosen, else the endpoint that signs for it (Vela's own, which always
+///   can).
 #[must_use]
 pub fn ceremony_route(here: &Here, channel: SignThisChannel) -> SigningRoute {
+    ceremony_route_for(here, channel, APP_DOMAIN)
+}
+
+/// [`ceremony_route`] for keys of `rp_id`: a legacy `getvela.app` key's
+/// ceremony (a sign-in, a proof) runs in SignThis's extension whatever the
+/// flow chose (spec 114 C4); any other as [`ceremony_route`] says.
+#[must_use]
+pub fn ceremony_route_for(here: &Here, channel: SignThisChannel, rp_id: &str) -> SigningRoute {
     if here.is_development_web() {
         return SigningRoute::InVela;
     }
-    if channel == SignThisChannel::Extension {
-        return SigningRoute::SignThis {
-            channel,
-            endpoint: None,
-        };
+    if channel == SignThisChannel::Extension || is_legacy_domain(rp_id) {
+        return extension();
     }
-    signthis_web(here, APP_DOMAIN)
+    signthis_web(here, rp_id)
 }
 
 /// May an account on `domain` choose to confirm in `venue`? Only in SignThis
 /// (D15: no shell has a confirm of its own); the SignThis Chrome extension
-/// signs for `getvela.app` only (spec 110 D13).
+/// signs for Vela's own domains only (spec 110 D13); a legacy `getvela.app`
+/// key signs in the extension only (spec 114 C4).
 #[must_use]
 pub fn venue_allowed(domain: &str, venue: &SigningVenue) -> bool {
     match venue {
@@ -348,7 +395,7 @@ pub fn venue_allowed(domain: &str, venue: &SigningVenue) -> bool {
         } => is_app_domain(domain),
         SigningVenue::SignThis {
             channel: SignThisChannel::Web,
-        } => true,
+        } => !is_legacy_domain(domain),
     }
 }
 
@@ -529,7 +576,7 @@ mod tests {
     use super::*;
 
     const ENDPOINTS: &str =
-        r#"{"list":["https://sign.example.com"],"default":"https://signthis.getvela.app"}"#;
+        r#"{"list":["https://example.com"],"default":"https://signthis.getvela.app"}"#;
 
     fn plan(domain: &str, venue: SigningVenue) -> SigningPlan {
         SigningPlan {
@@ -541,7 +588,7 @@ mod tests {
     }
 
     fn web() -> Here {
-        Here::new(APP_DOMAIN, Some(ENDPOINTS))
+        Here::new(SHELL_DOMAIN, Some(ENDPOINTS))
     }
 
     fn signthis(endpoint: &str) -> SigningRoute {
@@ -577,7 +624,7 @@ mod tests {
             // A custom domain: the endpoint under it, else blocked with why.
             assert_eq!(
                 signing_route(&plan("example.com", SigningVenue::InVela), kind, &web()),
-                signthis("https://sign.example.com")
+                signthis("https://example.com")
             );
             assert_eq!(
                 signing_route(&plan("other.org", SigningVenue::InVela), kind, &web()),
@@ -608,7 +655,7 @@ mod tests {
                 SignatureKind::Batch,
                 &web()
             ),
-            signthis("https://sign.example.com")
+            signthis("https://example.com")
         );
         assert!(venue_allowed(APP_DOMAIN, &ext));
         assert!(!venue_allowed("example.com", &ext));
@@ -624,16 +671,76 @@ mod tests {
     }
 
     #[test]
+    fn a_legacy_key_signs_only_in_the_extension() {
+        // Spec 114 C4: whatever the record says, a getvela.app key goes to
+        // SignThis's extension — never a web page, Vela's own included.
+        let ext = SigningRoute::SignThis {
+            channel: SignThisChannel::Extension,
+            endpoint: None,
+        };
+        for venue in [
+            SigningVenue::InVela,
+            SigningVenue::SignThis {
+                channel: SignThisChannel::Web,
+            },
+            SigningVenue::SignThis {
+                channel: SignThisChannel::Extension,
+            },
+        ] {
+            assert_eq!(
+                signing_route(&plan(LEGACY_DOMAIN, venue), SignatureKind::Batch, &web()),
+                ext
+            );
+        }
+        assert_eq!(
+            ceremony_route_for(&web(), SignThisChannel::Web, LEGACY_DOMAIN),
+            ext
+        );
+        // A new key's ceremony: web or extension, as the flow chose.
+        assert_eq!(
+            ceremony_route_for(&web(), SignThisChannel::Web, APP_DOMAIN),
+            signthis(OFFICIAL)
+        );
+        assert!(!venue_allowed(
+            LEGACY_DOMAIN,
+            &SigningVenue::SignThis {
+                channel: SignThisChannel::Web
+            }
+        ));
+        assert!(venue_allowed(
+            LEGACY_DOMAIN,
+            &SigningVenue::SignThis {
+                channel: SignThisChannel::Extension
+            }
+        ));
+        assert!(is_app_domain(LEGACY_DOMAIN) && is_app_domain(APP_DOMAIN));
+        assert!(is_legacy_domain(LEGACY_DOMAIN) && !is_legacy_domain(APP_DOMAIN));
+        // A development host still signs its own passkeys.
+        assert_eq!(
+            signing_route(
+                &plan(LEGACY_DOMAIN, SigningVenue::InVela),
+                SignatureKind::Batch,
+                &Here::new("localhost", None)
+            ),
+            SigningRoute::InVela
+        );
+        assert_eq!(
+            VenueBlock::LegacyNeedsExtension.key(),
+            "settings.signthis.legacyNeedsExtension"
+        );
+    }
+
+    #[test]
     fn the_default_endpoint_wins_when_it_can_sign() {
-        let raw = r#"{"list":["https://a.example.com","https://b.example.com"],"default":"https://b.example.com"}"#;
-        let here = Here::new(APP_DOMAIN, Some(raw));
+        let raw = r#"{"list":["https://example.com","https://example.com:8443"],"default":"https://example.com:8443"}"#;
+        let here = Here::new(SHELL_DOMAIN, Some(raw));
         assert_eq!(
             signing_route(
                 &plan("example.com", SigningVenue::InVela),
                 SignatureKind::Batch,
                 &here
             ),
-            signthis("https://b.example.com")
+            signthis("https://example.com:8443")
         );
         assert_eq!(
             signing_route(

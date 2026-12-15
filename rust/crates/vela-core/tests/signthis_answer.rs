@@ -665,18 +665,24 @@ fn an_answer_given_by_hand_is_held_to_the_deployment_its_origin_names() {
 fn an_answer_is_held_to_the_endpoint_the_request_was_handed_to() {
     let request = transaction().at("https://signthis.getvela.app/").unwrap();
     assert!(accept(&request, &Answer::to(&request, 7).get(), &keys()).is_ok());
-    // A getvela.app request cannot go to an endpoint outside getvela.app.
+    // A signthis.getvela.app request goes to no endpoint on another host.
     assert!(transaction().at("https://sign.example.com").is_err());
     assert!(transaction().at("http://sign.example.com").is_err());
+    // SIGNTHIS-PROTOCOL-002 §4.1: an endpoint serves its own host name only.
+    assert!(transaction()
+        .for_rp("example.com")
+        .unwrap()
+        .at("https://sign.example.com")
+        .is_err());
 
     let own = transaction()
         .for_rp("example.com")
         .unwrap()
-        .at("https://sign.example.com")
+        .at("https://example.com")
         .unwrap();
     assert_eq!(own.rp_id, "example.com");
     let mut answer = Answer::to(&own, 7);
-    answer.origin = "https://sign.example.com".into();
+    answer.origin = "https://example.com".into();
     answer.rp_id_hash = sha256(b"example.com");
     answer.signer_rp_id = "example.com".into();
     assert!(accept(&own, &answer.get(), &keys()).is_ok());
@@ -729,4 +735,51 @@ fn rule_8_an_unnamed_key_is_found_by_its_signature_only_when_no_credentials_were
         verified.public_key_hex,
         vela_core::safe_config::normalized_key(&wallet_key(8).public_key_hex)
     );
+}
+
+/// Spec 114 (C4): a legacy `getvela.app` key answers only from SignThis's
+/// extension. Handed to the extension, its answer is accepted; from Vela's
+/// web page — handed there, or given by hand — it is refused, although the
+/// browser would let that page ask. No legacy request can be handed to a web
+/// endpoint at all, and no passkey is created under `getvela.app` again (C1).
+#[test]
+fn a_legacy_key_answers_only_from_the_extension() {
+    let legacy = transaction().for_rp(pins::LEGACY_RP_ID).unwrap();
+    assert_eq!(legacy.rp_id, "getvela.app");
+    assert!(legacy.clone().at(pins::WEB_ORIGIN).is_err());
+
+    let on_extension = legacy.clone().on(SignThisChannel::Extension);
+    let answer = Answer::to(&on_extension, 7);
+    assert_eq!(answer.origin, pins::EXTENSION_ORIGIN);
+    assert!(accept(&on_extension, &answer.get(), &keys()).is_ok());
+
+    let mut from_web = answer.clone();
+    from_web.origin = pins::WEB_ORIGIN.into();
+    assert_eq!(refused(&legacy, &from_web.get()), AnswerError::WrongOrigin);
+    let by_hand = legacy.clone().by_hand();
+    assert_eq!(refused(&by_hand, &from_web.get()), AnswerError::WrongOrigin);
+    assert!(accept(&by_hand, &answer.get(), &keys()).is_ok());
+
+    // A new key: web or extension, as handed.
+    let new = transaction();
+    assert_eq!(new.rp_id, "signthis.getvela.app");
+    assert!(accept(&new, &Answer::to(&new, 7).get(), &keys()).is_ok());
+    let new_ext = new.on(SignThisChannel::Extension);
+    let mut ext_answer = Answer::to(&new_ext, 7);
+    ext_answer.origin = pins::EXTENSION_ORIGIN.into();
+    assert!(accept(&new_ext, &ext_answer.get(), &keys()).is_ok());
+}
+
+/// Spec 114 (C1): no passkey is created under `getvela.app` again.
+#[cfg(feature = "crux")]
+#[test]
+fn no_passkey_is_created_under_the_legacy_rp_id() {
+    let create = signthis_support::ceremonies::cases()
+        .into_iter()
+        .find(|c| c.request.kind == Kind::CreatePasskey)
+        .map(|c| c.request)
+        .expect("a creation case");
+    assert_eq!(create.rp_id, "signthis.getvela.app");
+    assert!(create.clone().for_rp(pins::LEGACY_RP_ID).is_err());
+    assert!(create.for_rp(pins::RP_ID).is_ok());
 }

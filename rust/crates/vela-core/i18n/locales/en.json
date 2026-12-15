@@ -75,7 +75,8 @@
       "keysOn": "Passkeys for {{domain}}",
       "verifiedMark": "Verified",
       "unreachableMark": "Unreachable",
-      "notReleaseMark": "Not official"
+      "notReleaseMark": "Not official",
+      "legacyNeedsExtension": "This wallet uses an older passkey. It signs only in the SignThis extension for Chrome on a computer. Open Vela there to move it to a new passkey."
     },
     "services": {
       "change": "Change",

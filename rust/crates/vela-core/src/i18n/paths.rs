@@ -3,12 +3,12 @@
 //! The SHARED key-path table: every dotted path in the corpus, sorted, interned
 //! once for all 2 locales. Regenerate with `node scripts/gen-i18n.mjs`.
 //!
-//! 1349 paths = 1255 leaf + 94 branch. Repeated per locale these key bytes
-//! would cost 75666 bytes; interned once they cost 39531.
+//! 1366 paths = 1272 leaf + 94 branch. Repeated per locale these key bytes
+//! would cost 76968 bytes; interned once they cost 40182.
 
 /// Every path in the corpus, strictly sorted. Lookup is a binary search here, then
 /// an O(1) index into the active locale's value table.
-pub(crate) static PATHS: [&str; 1349] = [
+pub(crate) static PATHS: [&str; 1366] = [
     "about",
     "about.footer",
     "about.linkGitHub",
@@ -447,6 +447,7 @@ pub(crate) static PATHS: [&str; 1349] = [
     "componentsUi.signing.signthis.blocked",
     "componentsUi.signing.signthis.ceremonyConfirm",
     "componentsUi.signing.signthis.ceremonyCreate",
+    "componentsUi.signing.signthis.ceremonyLegacy",
     "componentsUi.signing.signthis.ceremonyOpen",
     "componentsUi.signing.signthis.ceremonySignIn",
     "componentsUi.signing.signthis.checking",
@@ -454,6 +455,7 @@ pub(crate) static PATHS: [&str; 1349] = [
     "componentsUi.signing.signthis.declined",
     "componentsUi.signing.signthis.extensionGone",
     "componentsUi.signing.signthis.extensionNotAccepted",
+    "componentsUi.signing.signthis.legacyNeedsExtension",
     "componentsUi.signing.signthis.notAccepted",
     "componentsUi.signing.signthis.notOpened",
     "componentsUi.signing.signthis.offer",
@@ -661,9 +663,11 @@ pub(crate) static PATHS: [&str; 1349] = [
     "keyChange.refused",
     "keyChange.refused.invalidKey",
     "keyChange.refused.keyAlreadyAdded",
+    "keyChange.refused.mixedRpIds",
     "keyChange.refused.noChange",
     "keyChange.refused.notAnOwner",
     "keyChange.refused.notSavedOnEthereum",
+    "keyChange.refused.rpIdUnknown",
     "keyChange.refused.thresholdTooHigh",
     "keyChange.refused.thresholdTooLow",
     "keyChange.refused.tooFewKeys",
@@ -1173,6 +1177,7 @@ pub(crate) static PATHS: [&str; 1349] = [
     "settings.signthis.inUse",
     "settings.signthis.incompatible",
     "settings.signthis.keysOn",
+    "settings.signthis.legacyNeedsExtension",
     "settings.signthis.noEndpoint",
     "settings.signthis.notRelease",
     "settings.signthis.notReleaseMark",
@@ -1289,7 +1294,19 @@ pub(crate) static PATHS: [&str; 1349] = [
     "settingsModals.keys.change.foundingSign",
     "settingsModals.keys.change.foundingUnread",
     "settingsModals.keys.change.inStep",
+    "settingsModals.keys.change.keepOld",
     "settingsModals.keys.change.keyName",
+    "settingsModals.keys.change.legacyBody",
+    "settingsModals.keys.change.legacyLocked",
+    "settingsModals.keys.change.legacyNoExtension",
+    "settingsModals.keys.change.legacyTitle",
+    "settingsModals.keys.change.migrate",
+    "settingsModals.keys.change.migrateBody",
+    "settingsModals.keys.change.migrateConfirm",
+    "settingsModals.keys.change.migrateCreating",
+    "settingsModals.keys.change.migrateReview",
+    "settingsModals.keys.change.migrateSigned",
+    "settingsModals.keys.change.migrated",
     "settingsModals.keys.change.needed",
     "settingsModals.keys.change.needsUpdate",
     "settingsModals.keys.change.networks",
@@ -1364,22 +1381,22 @@ pub(crate) static PATHS: [&str; 1349] = [
 /// A branch is a distinct lookup outcome, not a miss: `t("home")` must return the
 /// byte-exact diagnostic `key 'home (en)' returned an object instead of string.`,
 /// which a flat map could never distinguish from an absent key.
-pub(crate) static IS_BRANCH: [u8; 169] = [
+pub(crate) static IS_BRANCH: [u8; 171] = [
     0x01, 0x06, 0x81, 0x08, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x0a, 0x64, 0x00, 0x10, 0x00,
     0x38, 0x92, 0x48, 0x00, 0x00, 0x10, 0x48, 0x28, 0x10, 0x00, 0x04, 0x00, 0x00, 0x04, 0x00, 0x00,
     0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40,
     0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x08, 0x00, 0x00, 0x04, 0x00, 0x03, 0x10, 0x08, 0x00, 0x08, 0x00, 0x08, 0x00, 0x00, 0x00,
-    0x00, 0x03, 0x08, 0x04, 0x00, 0x60, 0x00, 0x08, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x40, 0x08, 0x20, 0x00, 0x00, 0x09, 0x20, 0x00, 0x00, 0x08, 0x81, 0x91, 0x00, 0x09,
-    0x40, 0x02, 0x02, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x20, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x4c, 0x08, 0x04, 0x21, 0x40, 0x20, 0x24, 0x40,
-    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x06, 0x01, 0x08, 0x00, 0x00, 0x00, 0x04, 0x10, 0x0a, 0x00,
-    0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x41, 0x00, 0x00,
+    0x00, 0x20, 0x00, 0x00, 0x10, 0x00, 0x0c, 0x40, 0x20, 0x00, 0x20, 0x00, 0x20, 0x00, 0x00, 0x00,
+    0x00, 0x0c, 0x80, 0x40, 0x00, 0x00, 0x06, 0x80, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x84, 0x00, 0x02, 0x00, 0x90, 0x00, 0x02, 0x00, 0x80, 0x10, 0x18, 0x09, 0x90,
+    0x00, 0x24, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x84, 0x40, 0x10, 0x02, 0x04, 0x42, 0x02,
+    0x04, 0x00, 0x00, 0x20, 0x00, 0x00, 0xc0, 0x20, 0x00, 0x01, 0x00, 0x00, 0x80, 0x00, 0x42, 0x01,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x82, 0x00, 0x00,
 ];
 
 /// Number of entries in [`PATHS`]. Value tables carry `N_PATHS + 1` offsets.
-pub(crate) const N_PATHS: usize = 1349;
+pub(crate) const N_PATHS: usize = 1366;
 
 /// Index of `path` in [`PATHS`], or `None`.
 pub(crate) fn path_id(path: &str) -> Option<usize> {

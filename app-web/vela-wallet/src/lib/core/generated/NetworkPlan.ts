@@ -6,8 +6,18 @@ import type { SelfCall } from "./SelfCall";
 /**
  * What one network needs (K6).
  */
-export type NetworkPlan = { "type": "in_step", chain_id: number, } | { "type": "not_deployed", chain_id: number, } | { "type": "needs_update", chain_id: number, calls: Array<SelfCall>, signers: OwnerSet, } | { "type": "needs_deploy_and_update", chain_id: number, 
+export type NetworkPlan = { "type": "in_step", chain_id: number, } | { "type": "not_deployed", chain_id: number, } | { "type": "needs_update", chain_id: number, calls: Array<SelfCall>, signers: OwnerSet, 
+/**
+ * Spec 114 (C2): the rpId of `signers`' keys, when the record names
+ * one — after a migration, a network not yet updated answers to the
+ * keys from before it.
+ */
+rp_id?: string, } | { "type": "needs_deploy_and_update", chain_id: number, 
 /**
  * `0x` hex.
  */
-init_code: string, calls: Array<SelfCall>, signers: OwnerSet, } | { "type": "unknown", chain_id: number, reason: PlanUnknown, };
+init_code: string, calls: Array<SelfCall>, signers: OwnerSet, 
+/**
+ * Spec 114 (C2): the founding keys' rpId, when the record names one.
+ */
+rp_id?: string, } | { "type": "unknown", chain_id: number, reason: PlanUnknown, };

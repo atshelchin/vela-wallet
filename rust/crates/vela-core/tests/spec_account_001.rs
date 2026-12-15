@@ -294,12 +294,21 @@ fn the_code_uses_the_specified_parameters() {
         ACCOUNT_DEPLOYED_TOPIC
     );
 
-    // A.2 — the relying party, and A.8 — the services' defaults.
+    // A.2 — the relying party (spec 114: new keys and legacy ones), and A.8
+    // — the services' defaults.
+    assert_eq!(str_of(&p, "webauthn.rpId"), signthis::pins::RP_ID);
     assert_eq!(
-        str_of(&p, "webauthn.rpIdDefault"),
+        p["webauthn"]["legacyRpIds"],
+        json!([signthis::pins::LEGACY_RP_ID])
+    );
+    assert_eq!(
+        p["webauthn"]["legacyRpIds"][0],
         service_defaults::RELEASE_RP_ID
     );
-    assert_eq!(str_of(&p, "webauthn.rpIdDefault"), signthis::pins::RP_ID);
+    assert_eq!(
+        service_defaults::web_relying_party_id("signthis.getvela.app"),
+        signthis::pins::RP_ID
+    );
     assert_eq!(
         service_defaults::web_relying_party_id("getvela.app"),
         "getvela.app"
@@ -968,12 +977,17 @@ fn generate() -> Value {
         ),
     );
     out.insert("walkthrough".into(), walkthrough(&keys));
+    out.insert("walkthroughNewRpId".into(), walkthrough_new(&keys));
     let m_of_n = m_of_n_vectors(&keys);
     let changes = key_change_vectors(&keys, &m_of_n);
     out.insert("record".into(), record_vectors(&keys, &changes["final"]));
     out.insert(
         "networkUpdate".into(),
         network_update_vectors(&keys, &m_of_n, &changes),
+    );
+    out.insert(
+        "rpIdMigration".into(),
+        rp_id_migration_vectors(&keys, &m_of_n),
     );
     out.insert("mOfN".into(), m_of_n);
     out.insert("keyChange".into(), changes);
@@ -1494,6 +1508,8 @@ fn key_change_vectors(keys: &[(SigningKey, P256PublicKey)], m_of_n: &Value) -> V
         key0: bare(&key_hex(&ordered[0])),
         current: vela_core::safe_keys::founding_signers(&founding),
         founding: Some(founding),
+        rp_id: None,
+        founding_rp_id: None,
     };
     let proxy = |k: &P256PublicKey| {
         safe::compute_webauthn_signer_address(&k.x, &k.y)
@@ -1507,6 +1523,7 @@ fn key_change_vectors(keys: &[(SigningKey, P256PublicKey)], m_of_n: &Value) -> V
             KeyChange::AddKey {
                 key: k(3),
                 threshold: 2,
+                rp_id: None,
             },
         ),
         (
@@ -1521,6 +1538,7 @@ fn key_change_vectors(keys: &[(SigningKey, P256PublicKey)], m_of_n: &Value) -> V
             KeyChange::ReplaceKey {
                 owner: proxy(&pubs[2]),
                 key: k(4),
+                rp_id: None,
             },
         ),
         ("raise m to 3", KeyChange::ChangeThreshold { threshold: 3 }),
@@ -1548,7 +1566,7 @@ fn key_change_vectors(keys: &[(SigningKey, P256PublicKey)], m_of_n: &Value) -> V
     let refusals: Vec<Value> = [
         ("m above the keys", KeyChange::ChangeThreshold { threshold: 4 }),
         ("m of 0", KeyChange::ChangeThreshold { threshold: 0 }),
-        ("a key that is already one", KeyChange::AddKey { key: k(0), threshold: 3 }),
+        ("a key that is already one", KeyChange::AddKey { key: k(0), threshold: 3, rp_id: None, }),
         ("an address that is not an owner", KeyChange::RemoveKey { owner: proxy(&pubs[1]), threshold: 2 }),
         ("a removal that leaves fewer keys than m", KeyChange::RemoveKey { owner: proxy(&pubs[3]), threshold: 3 }),
     ]
@@ -1569,6 +1587,199 @@ fn key_change_vectors(keys: &[(SigningKey, P256PublicKey)], m_of_n: &Value) -> V
             "threshold": record.current.threshold,
             "set": owner_set_json(&record.current),
         },
+    })
+}
+
+/// Spec 114 (A.2, A.10): the keys of a wallet are of one rpId; a legacy
+/// (`getvela.app`) wallet moves to `signthis.getvela.app` keys in ONE key
+/// change on Ethereum (C3) — a 1-of-1 by one `swapOwner`, the 2-of-3 of
+/// `mOfN` by adding the new keys, removing every legacy one and setting m —
+/// then every other network follows, signed by the legacy keys it answers to
+/// (deployed) or the legacy founding keys (not deployed). Mixed sets refused.
+fn rp_id_migration_vectors(keys: &[(SigningKey, P256PublicKey)], m_of_n: &Value) -> Value {
+    use vela_core::safe_keys::{build_key_change, plan_updates, KeyChange, NetworkInput};
+    const LEGACY: &str = "getvela.app";
+    const NEW: &str = "signthis.getvela.app";
+    let pubs: Vec<P256PublicKey> = keys.iter().map(|(_, k)| k.clone()).collect();
+    let k = |i: usize| bare(&key_hex(&pubs[i]));
+    let built = |record: &safe_config::AccountRecord, label: &str, change: KeyChange| {
+        let plan = build_key_change(record, &change).unwrap();
+        assert!(vela_core::safe_keys::own_key_change(
+            &record.address,
+            &plan.calls
+        ));
+        // Every owner after is a new key: all-new, never mixed.
+        let new_keys: Vec<String> = match &change {
+            KeyChange::MigrateRpId { keys, .. } => keys.iter().map(|k| bare(k)).collect(),
+            _ => unreachable!(),
+        };
+        assert!(plan
+            .resulting
+            .owners
+            .iter()
+            .all(|o| o.key.as_ref().is_some_and(|k| new_keys.contains(k))));
+        let batch: Vec<MultiSendCall> = plan
+            .calls
+            .iter()
+            .map(|c| c.to_multi_send().unwrap())
+            .collect();
+        (
+            json!({
+                "label": label,
+                "address": record.address,
+                "before": owner_set_json(&record.current),
+                "beforeRpId": record.rp_id,
+                "change": change,
+                "signaturesNeeded": plan.signatures_needed,
+                "signersRpId": plan.signers_rp_id,
+                "calls": plan.calls,
+                "callData": hex(&user_op::build_multi_send_execute_call_data(&batch).unwrap()),
+                "after": owner_set_json(&plan.resulting),
+                "afterRpId": plan.resulting_rp_id,
+            }),
+            plan,
+        )
+    };
+
+    // (a) A legacy 1-of-1 (test key 1 alone, the walkthrough's account).
+    let one = safe_config::FoundingSet {
+        keys: vec![k(0)],
+        threshold: 1,
+        source: safe_config::FoundingSource::Derived,
+    };
+    let one_address = safe::compute_safe_address_multi(std::slice::from_ref(&pubs[0]))
+        .unwrap()
+        .address
+        .to_ascii_lowercase();
+    let one_record = safe_config::AccountRecord {
+        address: one_address,
+        key0: k(0),
+        current: vela_core::safe_keys::founding_signers(&one),
+        founding: Some(one),
+        rp_id: Some(LEGACY.into()),
+        founding_rp_id: Some(LEGACY.into()),
+    };
+    let (one_vector, one_plan) = built(
+        &one_record,
+        "a legacy 1-of-1 moves to one new key: createSigner + one swapOwner, signed by the legacy key",
+        KeyChange::MigrateRpId {
+            keys: vec![k(3)],
+            threshold: 1,
+            rp_id: NEW.into(),
+        },
+    );
+    assert_eq!(one_plan.calls.len(), 2);
+
+    // (b) The legacy 2-of-3 of `mOfN`.
+    let ordered = founding_order(&pubs[..3]);
+    let founding = safe_config::FoundingSet {
+        keys: ordered.iter().map(|k| bare(&key_hex(k))).collect(),
+        threshold: 2,
+        source: safe_config::FoundingSource::Derived,
+    };
+    let record = safe_config::AccountRecord {
+        address: m_of_n["address"].as_str().unwrap().to_ascii_lowercase(),
+        key0: bare(&key_hex(&ordered[0])),
+        current: vela_core::safe_keys::founding_signers(&founding),
+        founding: Some(founding.clone()),
+        rp_id: Some(LEGACY.into()),
+        founding_rp_id: Some(LEGACY.into()),
+    };
+    let (three_vector, three_plan) = built(
+        &record,
+        "the legacy 2-of-3 moves to three new keys, m = 2: for each new key createSigner + addOwnerWithThreshold, then every legacy owner removed (the shared signer included), one batch signed by 2 legacy keys",
+        KeyChange::MigrateRpId {
+            keys: vec![k(3), k(4), k(5)],
+            threshold: 2,
+            rp_id: NEW.into(),
+        },
+    );
+
+    // Then every other network: Base deployed with the legacy founding set,
+    // Polygon not deployed — signed by the legacy keys each answers to.
+    let mut after = record.clone();
+    after.current = three_plan.resulting.clone();
+    after.rp_id = Some(NEW.into());
+    let founders = vela_core::safe_keys::founding_signers(&founding);
+    let networks = vec![
+        NetworkInput {
+            chain_id: 8453,
+            reading: safe_config::NetworkReading::Deployed {
+                owners: founders.addresses(),
+                threshold: 2,
+            },
+        },
+        NetworkInput {
+            chain_id: 137,
+            reading: safe_config::NetworkReading::NotDeployed,
+        },
+    ];
+    let plans = plan_updates(Some(&after), &networks).unwrap();
+    for plan in &plans {
+        let value = serde_json::to_value(plan).unwrap();
+        assert_eq!(
+            value["rp_id"], LEGACY,
+            "a network not updated answers to legacy keys"
+        );
+    }
+
+    // Refused: a wallet's keys are of one rpId.
+    let mut moved = record.clone();
+    moved.current = three_plan.resulting.clone();
+    moved.rp_id = Some(NEW.into());
+    let mut unnamed = record.clone();
+    unnamed.rp_id = None;
+    let refusals: Vec<Value> = [
+        (
+            "a new key added to a legacy wallet",
+            &record,
+            KeyChange::AddKey { key: k(6), threshold: 2, rp_id: Some(NEW.into()) },
+        ),
+        (
+            "a legacy key added to a moved wallet",
+            &moved,
+            KeyChange::AddKey { key: k(6), threshold: 2, rp_id: Some(LEGACY.into()) },
+        ),
+        (
+            "a key of no stated rpId added to a wallet that names one",
+            &moved,
+            KeyChange::AddKey { key: k(6), threshold: 2, rp_id: None },
+        ),
+        (
+            "a legacy key replaced by a new one alone (the rest stay legacy)",
+            &record,
+            KeyChange::ReplaceKey { owner: founders.owners[1].address.clone(), key: k(6), rp_id: Some(NEW.into()) },
+        ),
+        (
+            "a migration to the rpId the wallet already has",
+            &moved,
+            KeyChange::MigrateRpId { keys: vec![k(6)], threshold: 1, rp_id: NEW.into() },
+        ),
+        (
+            "a migration that keeps a legacy key",
+            &record,
+            KeyChange::MigrateRpId { keys: vec![k(0), k(6)], threshold: 1, rp_id: NEW.into() },
+        ),
+        (
+            "a migration of a wallet whose rpId is not known",
+            &unnamed,
+            KeyChange::MigrateRpId { keys: vec![k(6)], threshold: 1, rp_id: NEW.into() },
+        ),
+    ]
+    .into_iter()
+    .map(|(label, record, change)| {
+        let refused = build_key_change(record, &change).unwrap_err();
+        json!({"label": label, "recordRpId": record.rp_id, "change": change, "refused": refused, "reasonKey": refused.reason_key()})
+    })
+    .collect();
+    json!({
+        "label": "spec 114 (A.2, A.10): one rpId per wallet; a legacy getvela.app wallet moves to signthis.getvela.app keys in one key change on Ethereum, then every other network follows, signed by the legacy keys it answers to",
+        "legacyRpId": LEGACY,
+        "rpId": NEW,
+        "migrations": [one_vector, three_vector],
+        "networks": networks,
+        "plans": plans,
+        "refusals": refusals,
     })
 }
 
@@ -1613,6 +1824,8 @@ fn network_update_vectors(
         key0: bare(&key_hex(&ordered[0])),
         current: current.clone(),
         founding: Some(founding.clone()),
+        rp_id: None,
+        founding_rp_id: None,
     };
     let networks = vec![
         NetworkInput {
@@ -1723,7 +1936,10 @@ fn network_update_vectors(
 // made with the public test key (see `about`).
 
 const WALK_ORIGIN: &str = "https://signthis.getvela.app";
+/// The legacy walkthrough's rpId (every account made before spec 114 C1).
 const WALK_RP_ID: &str = "getvela.app";
+/// Spec 114 (C1): the rpId of every new passkey — the second walkthrough's.
+const WALK_NEW_RP_ID: &str = "signthis.getvela.app";
 /// DER SubjectPublicKeyInfo of a P-256 key, before the 65-byte point.
 const SPKI_P256_PREFIX: &str = "3059301306072a8648ce3d020106082a8648ce3d030107034200";
 /// The settlement recipient Vela's relay quoted on 14 December 2026.
@@ -1744,10 +1960,22 @@ fn walk_id(n: u8) -> String {
     hex(&sha256(format!("VELA-ACCOUNT-001 A.13 request {n}").as_bytes())[..16])
 }
 
+/// The SignThis release a walkthrough signs on: the legacy one keeps the
+/// page it was made on (`25768ce`, SIGNTHIS-PROTOCOL-001 — still accepted);
+/// a new key's is the page opened now (SIGNTHIS-PROTOCOL-002, spec 114).
+fn walk_version(rp: &str) -> &'static str {
+    if signthis::pins::is_legacy_rp_id(rp) {
+        "624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f"
+    } else {
+        signthis::pins::WEB_LAUNCH
+    }
+}
+
 fn walk_url(request: &str) -> String {
+    let rp: Value = serde_json::from_str(request).unwrap();
     format!(
         "{WALK_ORIGIN}/b/{}/sign.html#r={}",
-        signthis::pins::WEB_LAUNCH,
+        walk_version(rp["rpId"].as_str().unwrap()),
         primitives::to_base64url(request.as_bytes())
     )
 }
@@ -1790,6 +2018,7 @@ fn cose_key(k: &P256PublicKey) -> Vec<u8> {
 }
 
 fn walk_request(
+    rp: &str,
     kind: signthis::Kind,
     id: &str,
     bytes: String,
@@ -1804,7 +2033,7 @@ fn walk_request(
         bytes,
         channel: vela_core::signing_venue::SignThisChannel::Web,
         endpoint: WALK_ORIGIN.to_owned(),
-        rp_id: WALK_RP_ID.to_owned(),
+        rp_id: rp.to_owned(),
         by_hand: false,
     }
 }
@@ -1884,6 +2113,7 @@ fn safe_op_recipe(op: &UserOperation, chain_id: u64) -> Value {
 
 /// The answer a SignThis page writes for a `get` (SPEC §6), members in the page's order.
 fn get_answer(
+    rp: &str,
     id: &str,
     request: &str,
     challenge: &[u8],
@@ -1899,8 +2129,8 @@ fn get_answer(
         ),
         id,
         hex(&sha256(request.as_bytes())),
-        signthis::pins::WEB_LAUNCH,
-        WALK_RP_ID,
+        walk_version(rp),
+        rp,
         hex(challenge),
         credential,
         a["authenticatorData"].as_str().unwrap(),
@@ -1911,6 +2141,8 @@ fn get_answer(
 }
 
 struct WalkStep<'a> {
+    /// The rpId of the account's key (spec 114: legacy or new).
+    rp_id: &'a str,
     label: &'a str,
     chain_id: u64,
     /// The Ethereum reads that come before (Base: the record read from Ethereum).
@@ -1964,7 +2196,8 @@ fn walk_operation(
         valid_until: 0,
         signature: Vec::new(),
     };
-    let mut dummy_auth = sha256(WALK_RP_ID.as_bytes());
+    let rp = step.rp_id;
+    let mut dummy_auth = sha256(rp.as_bytes());
     dummy_auth.extend([0x05, 0, 0, 0, 0]);
     let one = {
         let mut w = vec![0u8; 31];
@@ -2026,7 +2259,7 @@ fn walk_operation(
         "v": 1,
         "id": id,
         "method": "get",
-        "rpId": WALK_RP_ID,
+        "rpId": rp,
         "params": {
             "challenge": safe_op_recipe(&op, step.chain_id),
             "expect": hex(&safe_op_hash),
@@ -2035,11 +2268,22 @@ fn walk_operation(
         "claims": {"requester": WALK_CLAIMS_REQUESTER},
     }))
     .unwrap();
-    let a = assertion(sk, &safe_op_hash, WALK_RP_ID, WALK_ORIGIN, step.counter);
-    let answer = get_answer(&id, &request, &safe_op_hash, credential, &a, user_handle);
-    // The core's own acceptance (SIGNTHIS-PROTOCOL-001 §4.3) takes the answer.
+    let a = assertion(sk, &safe_op_hash, rp, WALK_ORIGIN, step.counter);
+    let answer = get_answer(
+        rp,
+        &id,
+        &request,
+        &safe_op_hash,
+        credential,
+        &a,
+        user_handle,
+    );
+    // The core's own acceptance (SIGNTHIS-PROTOCOL-001 §4.3) takes the answer
+    // — for a new key; a legacy key's answer from the web page is refused
+    // (spec 114 C4: extension only).
     let accepted = signthis::answer::accept_over(
         &walk_request(
+            rp,
             signthis::Kind::Transaction,
             &id,
             request.clone(),
@@ -2053,11 +2297,7 @@ fn walk_operation(
         }],
         &safe_op_hash,
     );
-    assert!(
-        accepted.is_ok(),
-        "{}: the core refuses the answer: {accepted:?}",
-        step.label
-    );
+    held_to_c4(rp, accepted.map(|_| ()), step.label);
 
     let r = primitives::from_hex(&bare(a["r"].as_str().unwrap())).unwrap();
     let s = primitives::from_hex(&bare(a["s"].as_str().unwrap())).unwrap();
@@ -2198,18 +2438,39 @@ fn price_e8(text: &str) -> u128 {
 }
 
 #[allow(clippy::too_many_lines)]
-fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
-    let key = &keys[0];
-    let pk = &key.1;
+/// Spec 114 (C1, C4): the core accepts a new key's answer from Vela's web
+/// SignThis, and refuses a legacy `getvela.app` key's from there — the
+/// legacy walkthrough's answers are history, made before C1.
+fn held_to_c4(rp: &str, accepted: Result<(), signthis::answer::AnswerError>, what: &str) {
+    if signthis::pins::is_legacy_rp_id(rp) {
+        assert_eq!(
+            accepted,
+            Err(signthis::answer::AnswerError::WrongOrigin),
+            "{what}: a legacy key's web answer is refused (C4)"
+        );
+    } else {
+        assert!(
+            accepted.is_ok(),
+            "{what}: the core refuses the answer: {accepted:?}"
+        );
+    }
+}
 
-    // 1. create: a passkey in SignThis, its public key back, the address.
+/// The walkthrough's step 1, for a key of `rp`: the create request, its
+/// answer, and what follows from it — `(create, credential, user handle,
+/// account)`.
+fn walk_create(
+    key: &(SigningKey, P256PublicKey),
+    rp: &str,
+) -> (Value, String, Vec<u8>, vela_core::types::SafeAddressInfo) {
+    let pk = &key.1;
     let challenge_text = "vela-create-1797206400000-5a17c0ffee5a17c0";
     let create_id = walk_id(1);
     let create_request = serde_json::to_string(&json!({
         "v": 1,
         "id": create_id,
         "method": "create",
-        "rpId": WALK_RP_ID,
+        "rpId": rp,
         "params": {
             "name": WALK_NAME,
             "algs": [-7],
@@ -2221,7 +2482,7 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
     .unwrap();
     let credential_bytes = sha256(b"VELA-ACCOUNT-001 A.13 credential")[..16].to_vec();
     let credential = hex(&credential_bytes);
-    let mut auth_data = sha256(WALK_RP_ID.as_bytes());
+    let mut auth_data = sha256(rp.as_bytes());
     auth_data.push(0x45); // UP | UV | AT
     auth_data.extend([0, 0, 0, 0]);
     auth_data.extend([0u8; 16]); // AAGUID
@@ -2242,8 +2503,8 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
         ),
         create_id,
         hex(&sha256(create_request.as_bytes())),
-        signthis::pins::WEB_LAUNCH,
-        WALK_RP_ID,
+        walk_version(rp),
+        rp,
         credential,
         spki,
         hex(&attestation),
@@ -2251,6 +2512,7 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
     );
     let created = signthis::answer::accept_create(
         &walk_request(
+            rp,
             signthis::Kind::CreatePasskey,
             &create_id,
             create_request.clone(),
@@ -2258,18 +2520,34 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
             None,
         ),
         &create_answer,
-    )
-    .unwrap_or_else(|e| panic!("the core refuses the create answer: {e:?}"));
-    assert_eq!(
-        format!("0x{}", created.public_key_hex.trim_start_matches("0x")),
-        key_hex(pk)
     );
+    if let Ok(created) = &created {
+        assert_eq!(
+            format!("0x{}", created.public_key_hex.trim_start_matches("0x")),
+            key_hex(pk)
+        );
+    }
+    held_to_c4(rp, created.map(|_| ()), "create");
     let account = safe::compute_safe_address_multi(std::slice::from_ref(pk)).unwrap();
     let mut user_handle = WALK_NAME.as_bytes().to_vec();
     user_handle.push(0);
     user_handle.extend(WALK_UUID.as_bytes());
+    let create = json!({
+        "signThisRequest": create_request,
+        "requestHash": hex(&sha256(create_request.as_bytes())),
+        "signThisUrl": walk_url(&create_request),
+        // A `text` challenge is not a hash: the page's fingerprint is the start of its SHA-256.
+        "fingerprint": hex(&sha256(challenge_text.as_bytes())[..4]),
+        "answer": create_answer,
+        "credentialId": credential,
+        "publicKey": key_hex(pk),
+        "userHandle": hex(&user_handle),
+    });
+    (create, credential, user_handle, account)
+}
 
-    // 2. Save to Ethereum: the first operation on chain 1 carries initCode and pays only the fee.
+/// The eth figures of the walkthrough's save to Ethereum (14 December 2026).
+fn walk_save_step(account: &str, rp: &'static str) -> WalkStep<'static> {
     let eth_estimate = json!({"callGasLimit": "0x14e02", "paymasterPostOpGasLimit": "0x0", "paymasterVerificationGasLimit": "0x0",
         "preVerificationGas": "0x1ab01", "settlementGas": "0x91c2e", "verificationGasLimit": "0x96e8e"});
     let eth_standard = json!({"inBandFeePerGas": "0x7dcff2e", "maxFeePerGas": "0x725ff41", "maxPriorityFeePerGas": "0x179898c",
@@ -2283,30 +2561,88 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
     };
     let nonce_call = {
         let mut d = function_selector_of("getNonce(address,uint192)");
+        d.extend(primitives::abi_encode_address(account).unwrap());
+        d.extend([0u8; 32]);
+        hex(&d)
+    };
+    WalkStep {
+        rp_id: rp,
+        label: "save to Ethereum: the account's first operation on chain 1 (deploys it; pays only the fee, in ETH)",
+        chain_id: 1,
+        reads: json!({
+            "getCode": {"method": "eth_getCode", "params": [account, "latest"], "result": "0x"},
+            "getNonce": {"method": "eth_call", "params": [{"to": safe::ENTRY_POINT, "data": nonce_call}, "latest"],
+                "result": hex(&[0u8; 32])},
+        }),
+        inner: Vec::new(),
+        fee_token: None,
+        estimate: eth_estimate,
+        standard: eth_standard,
+        own_gas_price: 0x3d5_c085,
+        quote: eth_quote,
+        fee: eth_fee,
+        fee_rule: "max(settlementGas × inBandFeePerGas[standard], minimumAmount) = max(597038 × 131923758, 6893746682385) = 78763496628804 wei",
+        request_n: 2,
+        counter: 1,
+    }
+}
+
+/// Spec 114 (C1): the walkthrough for a new account — its passkey under
+/// `signthis.getvela.app`, made and used on Vela's SignThis: the create, the
+/// save to Ethereum and the message, each answer accepted by the core. The
+/// relay's figures are the legacy walkthrough's (the rpId changes no gas:
+/// its hash is 32 bytes either way, and the origin is the same); the save's
+/// fork receipt is the legacy walkthrough's own and is not repeated here.
+fn walkthrough_new(keys: &[(SigningKey, P256PublicKey)]) -> Value {
+    let key = &keys[0];
+    let (create, credential, user_handle, account) = walk_create(key, WALK_NEW_RP_ID);
+    let save = walk_operation(
+        &walk_save_step(&account.address, WALK_NEW_RP_ID),
+        key,
+        &credential,
+        &user_handle,
+    );
+    let message = walk_message(
+        WALK_NEW_RP_ID,
+        key,
+        &credential,
+        &user_handle,
+        &account.address,
+    );
+    json!({
+        "label": "VELA-ACCOUNT-001 A.13 (spec 114): the walkthrough for a new account — test key 1 alone, rpId signthis.getvela.app, signed on https://signthis.getvela.app",
+        "about": "As `walkthrough`, whose relay figures, gas and fee it reuses (an rpIdHash is 32 bytes for any rpId); only the rpId, and so the passkey's outputs and every hash over them, differ. The save's receipt on a fork is `walkthrough`'s and is not repeated.",
+        "rpId": WALK_NEW_RP_ID,
+        "endpoint": WALK_ORIGIN,
+        "version": format!("0x{}", walk_version(WALK_NEW_RP_ID)),
+        "create": create,
+        "account": {
+            "address": account.address,
+            "saltNonce": hex(&account.salt_nonce),
+            "factory": safe::SAFE_PROXY_FACTORY,
+            "factoryData": hex(&user_op::build_init_code_for_keys(&[key_hex(&key.1)]).unwrap()[20..]),
+        },
+        "operations": [save],
+        "message": message,
+    })
+}
+
+fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
+    let key = &keys[0];
+    let pk = &key.1;
+
+    // 1. create: a passkey in SignThis, its public key back, the address.
+    let (create, credential, user_handle, account) = walk_create(key, WALK_RP_ID);
+
+    // 2. Save to Ethereum: the first operation on chain 1 carries initCode and pays only the fee.
+    let nonce_call = {
+        let mut d = function_selector_of("getNonce(address,uint192)");
         d.extend(primitives::abi_encode_address(&account.address).unwrap());
         d.extend([0u8; 32]);
         hex(&d)
     };
     let mut save = walk_operation(
-        &WalkStep {
-            label: "save to Ethereum: the account's first operation on chain 1 (deploys it; pays only the fee, in ETH)",
-            chain_id: 1,
-            reads: json!({
-                "getCode": {"method": "eth_getCode", "params": [account.address, "latest"], "result": "0x"},
-                "getNonce": {"method": "eth_call", "params": [{"to": safe::ENTRY_POINT, "data": nonce_call}, "latest"],
-                    "result": hex(&[0u8; 32])},
-            }),
-            inner: Vec::new(),
-            fee_token: None,
-            estimate: eth_estimate,
-            standard: eth_standard,
-            own_gas_price: 0x3d5_c085,
-            quote: eth_quote,
-            fee: eth_fee,
-            fee_rule: "max(settlementGas × inBandFeePerGas[standard], minimumAmount) = max(597038 × 131923758, 6893746682385) = 78763496628804 wei",
-            request_n: 2,
-            counter: 1,
-        },
+        &walk_save_step(&account.address, WALK_RP_ID),
         key,
         &credential,
         &user_handle,
@@ -2363,6 +2699,7 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
     };
     let base = walk_operation(
         &WalkStep {
+            rp_id: WALK_RP_ID,
             label: "a later transfer on Base: 25 USDC to 0x2222…2222, the fee in USDC (first operation on chain 8453: initCode from the keys read on Ethereum)",
             chain_id: 8453,
             reads: json!({
@@ -2393,7 +2730,7 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
         &user_handle,
     );
 
-    let message = walk_message(key, &credential, &user_handle, &account.address);
+    let message = walk_message(WALK_RP_ID, key, &credential, &user_handle, &account.address);
 
     // The account record an agent keeps (A.13), and the one read that re-checks "saved".
     let record = json!({
@@ -2417,18 +2754,8 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
         "about": "Gas estimates: a local Vela relay over forks of Ethereum and Base (scripts/spec/agent-acceptance), 14 December 2026. Gas prices and quotes: Vela's relay, the same day (Ethereum block 26,628,599; Base block 70,309,555); own gas prices: public RPCs' eth_gasPrice. The passkey's outputs are made with test key 1 (RFC 6979, counter 1 and 2); the attestation is fmt \"none\". validUntil is fixed far in the future so the operations stay executable on a fork; an agent signs now + 1800.",
         "rpId": WALK_RP_ID,
         "endpoint": WALK_ORIGIN,
-        "version": format!("0x{}", signthis::pins::WEB_LAUNCH),
-        "create": {
-            "signThisRequest": create_request,
-            "requestHash": hex(&sha256(create_request.as_bytes())),
-            "signThisUrl": walk_url(&create_request),
-            // A `text` challenge is not a hash: the page's fingerprint is the start of its SHA-256.
-            "fingerprint": hex(&sha256(challenge_text.as_bytes())[..4]),
-            "answer": create_answer,
-            "credentialId": credential,
-            "publicKey": key_hex(pk),
-            "userHandle": hex(&user_handle),
-        },
+        "version": format!("0x{}", walk_version(WALK_RP_ID)),
+        "create": create,
         "account": {
             "address": account.address,
             "saltNonce": hex(&account.salt_nonce),
@@ -2446,6 +2773,7 @@ fn walkthrough(keys: &[(SigningKey, P256PublicKey)]) -> Value {
 /// (the account has code there now), and the same signature in ERC-6492's
 /// envelope, as a chain where the account has no code takes it.
 fn walk_message(
+    rp: &str,
     key: &(SigningKey, P256PublicKey),
     credential: &str,
     user_handle: &[u8],
@@ -2471,7 +2799,7 @@ fn walk_message(
         "v": 1,
         "id": id,
         "method": "get",
-        "rpId": WALK_RP_ID,
+        "rpId": rp,
         "params": {
             "challenge": recipe,
             "expect": hex(&safe_message_hash),
@@ -2480,8 +2808,9 @@ fn walk_message(
         "claims": {"requester": WALK_CLAIMS_REQUESTER},
     }))
     .unwrap();
-    let a = assertion(sk, &safe_message_hash, WALK_RP_ID, WALK_ORIGIN, 3);
+    let a = assertion(sk, &safe_message_hash, rp, WALK_ORIGIN, 3);
     let answer = get_answer(
+        rp,
         &id,
         &request,
         &safe_message_hash,
@@ -2495,6 +2824,7 @@ fn walk_message(
     }];
     let accepted = signthis::answer::accept_over(
         &walk_request(
+            rp,
             signthis::Kind::PersonalSign,
             &id,
             request.clone(),
@@ -2505,10 +2835,7 @@ fn walk_message(
         &keys,
         &safe_message_hash,
     );
-    assert!(
-        accepted.is_ok(),
-        "the core refuses the message answer: {accepted:?}"
-    );
+    held_to_c4(rp, accepted.map(|_| ()), "message");
     let r = primitives::from_hex(&bare(a["r"].as_str().unwrap())).unwrap();
     let s = primitives::from_hex(&bare(a["s"].as_str().unwrap())).unwrap();
     let auth = primitives::from_hex(&bare(a["authenticatorData"].as_str().unwrap())).unwrap();

@@ -300,10 +300,11 @@ pub fn write_verdict_json(ask_json: &str) -> String {
 // The relying party a build's passkeys live under (§35, review 0-1)
 // ---------------------------------------------------------------------------
 
-/// The relying party every Vela account's passkeys are bound to. The web
-/// wallet on `wallet.getvela.app` uses it ([`web_relying_party_id`]), and
-/// SignThis signs for it — its web page on `signthis.getvela.app`, or its
-/// own Chrome extension, which holds `https://getvela.app/*`. Since spec 111
+/// The relying party of the web wallet's own host on `wallet.getvela.app`
+/// ([`web_relying_party_id`]), and of every Vela passkey made before spec 114
+/// (C1: legacy credentials, signed for only by SignThis's Chrome extension,
+/// which holds `https://getvela.app/*`). Every new passkey is
+/// `signthis.getvela.app`'s ([`crate::signthis::pins::RP_ID`]). Since spec 111
 /// (D8, D9) no native app does,
 /// and `getvela.app` serves no app-association files: only browsers on
 /// `getvela.app` and its subdomains are offered these passkeys.
@@ -404,7 +405,10 @@ pub fn relying_party_id(
 /// shared vector:
 ///
 /// - `localhost`, `127.0.0.1` or any IPv4 address → itself (the dev server);
-/// - `getvela.app` or any host under it → [`RELEASE_RP_ID`];
+/// - `signthis.getvela.app` or a host under it → itself (spec 114: the
+///   rpId of every new passkey, SignThis's own host);
+/// - `getvela.app` or any other host under it → [`RELEASE_RP_ID`] — the
+///   shell's rpId, and the legacy keys' (spec 114 C1), not a new key's;
 /// - anything else (a preview deployment, a self-hosted copy) → its own host,
 ///   so a test deployment's passkeys are its own.
 #[must_use]
@@ -416,6 +420,12 @@ pub fn web_relying_party_id(host: &str) -> String {
             .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
     if host == "localhost" || ipv4 {
         return host;
+    }
+    // Spec 114: SignThis's host is the rpId of every new passkey — never
+    // folded into `getvela.app`.
+    let signthis = crate::signthis::pins::RP_ID;
+    if host == signthis || host.ends_with(&format!(".{signthis}")) {
+        return signthis.to_owned();
     }
     if host == RELEASE_RP_ID || host.ends_with(".getvela.app") {
         return RELEASE_RP_ID.to_owned();

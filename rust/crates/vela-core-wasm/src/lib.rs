@@ -715,6 +715,41 @@ pub fn account_with_current(
     vela_core::app::account_with_current_json(account_json, resulting_json, added_json.as_deref())
 }
 
+/// Spec 114 (C3): the stored account once its migration to keys of `rp_id`
+/// confirmed on Ethereum — `resulting_json` the plan's `resulting` set,
+/// `added_json` the `AccountKey[]` made for it (the first signs from now on).
+/// The founding set keeps its rpId. `undefined` for a record this build
+/// cannot read.
+#[wasm_bindgen(js_name = accountAfterMigration)]
+#[must_use]
+pub fn account_after_migration(
+    account_json: &str,
+    resulting_json: &str,
+    added_json: &str,
+    rp_id: &str,
+) -> Option<String> {
+    vela_core::app::account_after_migration_json(account_json, resulting_json, added_json, rp_id)
+}
+
+/// Spec 114 (C2): the rpId a request to `signers_json` (an `OwnerSet`, from
+/// `accountSigners`) names for the stored account — its own, or the
+/// founding keys' on a network not updated since a migration.
+#[wasm_bindgen(js_name = accountRpIdOfSigners)]
+#[must_use]
+pub fn account_rp_id_of_signers(account_json: &str, signers_json: &str) -> Option<String> {
+    vela_core::app::account_rp_id_of_signers_json(account_json, signers_json)
+}
+
+/// Spec 114 (C2, C3): Ethereum's record (`AccountRecord`) with what this
+/// device knows — both sets' rpIds, and the stored founding set when the
+/// record could not read one and it makes the address. What a key change
+/// and a network plan are built from.
+#[wasm_bindgen(js_name = accountAnnotateRecord)]
+#[must_use]
+pub fn account_annotate_record(account_json: &str, record_json: &str) -> Option<String> {
+    vela_core::app::account_annotate_record_json(account_json, record_json)
+}
+
 /// Spec 112 (B18): does `assertion_json` (`{credential_id,
 /// signature_der_hex, authenticator_data_hex, client_data_json_hex}`) verify
 /// under `public_key_hex`, as Safe's verifier would accept it? The proof a

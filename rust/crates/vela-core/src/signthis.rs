@@ -182,9 +182,11 @@ pub struct SignThisRequest {
     /// ([`Self::at`]) — Vela's own deployment unless the shell names
     /// another. Rule 3 holds a web answer's origin to exactly this one.
     pub endpoint: String,
-    /// SPEC §1 `rpId`: the relying party the account's passkeys are under —
-    /// `getvela.app`, or the account's own domain ([`Self::for_rp`]). Part of
-    /// the bytes; rules 2 and 4 hold the answer to it.
+    /// SPEC §1 `rpId`: the relying party the keys asked are under —
+    /// `signthis.getvela.app` ([`pins::RP_ID`], the default), the legacy
+    /// `getvela.app` (extension only, spec 114 C4), or the account's own
+    /// domain ([`Self::for_rp`]). Part of the bytes; rules 2 and 4 hold the
+    /// answer to it.
     pub rp_id: String,
     /// Spec 110, "Requests given by hand": the request was given to the
     /// person (paste, camera), who takes it to a SignThis of their choosing —
@@ -235,6 +237,12 @@ impl SignThisRequest {
     pub fn for_rp(mut self, rp_id: &str) -> Result<Self, BuildError> {
         let rp_id = crate::prefs::rp_id_domain(rp_id)
             .map_err(|_| BuildError::Malformed(format!("`{rp_id}` is not an rpId")))?;
+        // Spec 114 C1: no passkey is created under the legacy rpId again.
+        if self.kind == Kind::CreatePasskey && pins::is_legacy_rp_id(&rp_id) {
+            return Err(BuildError::Malformed(format!(
+                "no new passkey is made under {rp_id}"
+            )));
+        }
         if rp_id == self.rp_id {
             return Ok(self);
         }

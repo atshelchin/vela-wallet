@@ -26,4 +26,16 @@ current: OwnerSet,
  * could not be read: a founding signer proxy is no longer an owner and
  * no deployment block was given to read `SafeSetup` at.
  */
-founding?: FoundingSet | null, };
+founding?: FoundingSet | null, 
+/**
+ * Spec 114 (C2): the rpId of the current set's keys. Not on chain (the
+ * contracts read neither rpId nor origin): named by the shell from the
+ * stored account ([`crate::app::Account::annotate_record`]). `None` on
+ * a record as read — a change of keys is then not judged by rpId.
+ */
+rp_id?: string, 
+/**
+ * Spec 114 (C2): the rpId of the founding set's keys — the current
+ * set's until a migration (C3) moves the current set to another.
+ */
+founding_rp_id?: string, };

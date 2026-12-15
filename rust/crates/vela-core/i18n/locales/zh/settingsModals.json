@@ -131,7 +131,19 @@
         "foundingSign": "这里还没部署：由创建时的密钥签署这次更新。",
         "updated": "已更新",
         "failed": "这次更改没有完成，这个网络上什么都没变。",
-        "unpayable": "这个网络上没有足以支付手续费的币。"
+        "unpayable": "这个网络上没有足以支付手续费的币。",
+        "legacyTitle": "旧版通行密钥",
+        "legacyBody": "这个钱包的通行密钥属于 getvela.app。新的通行密钥属于 signthis.getvela.app，只有 SignThis 能使用。",
+        "migrate": "迁移到新的通行密钥",
+        "migrateBody": "先创建新的通行密钥，再由以太坊上的一次更改替换所有旧版通行密钥。地址不变。",
+        "migrateCreating": "新通行密钥 {{n}} / {{total}}",
+        "migrateReview": "用新的通行密钥逐一替换所有旧版通行密钥 · 所需签名：{{m}} / {{n}}",
+        "migrateSigned": "由 {{m}} 个旧版通行密钥在 SignThis 扩展中签名。",
+        "migrateConfirm": "在以太坊上迁移",
+        "migrated": "已在以太坊上迁移到新的通行密钥。接下来更新所有网络。",
+        "keepOld": "请保留旧版通行密钥。在尚未更新的网络上，它仍然控制这个钱包；要在新网络上部署这个地址，也需要它。",
+        "legacyLocked": "要添加或替换密钥，请先把这个钱包迁移到新的通行密钥。",
+        "legacyNoExtension": "这个钱包使用旧版通行密钥，只能在电脑上 Chrome 的 SignThis 扩展中签名。请在那里打开 Vela，把它迁移到新的通行密钥。"
       }
     }
   },
@@ -145,7 +157,9 @@
       "thresholdTooHigh": "所需签名数不能多于密钥数。",
       "tooManyKeys": "一个账户最多 7 个密钥。",
       "tooFewKeys": "剩下的、Vela 能用来签名的密钥会少于所需签名数。",
-      "noChange": "这不会改变任何内容。"
+      "noChange": "这不会改变任何内容。",
+      "mixedRpIds": "一个钱包的所有通行密钥属于同一个域名，这个属于另一个域名。",
+      "rpIdUnknown": "这台设备不知道这个钱包的通行密钥属于哪个域名。"
     }
   }
 }

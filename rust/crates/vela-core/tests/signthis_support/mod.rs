@@ -435,18 +435,25 @@ pub struct Answer {
 }
 
 impl Answer {
-    /// The honest answer to `request` from the web deployment, by `seed`.
+    /// The honest answer to `request` from the web deployment, by `seed` —
+    /// for the request's rpId; a legacy `getvela.app` request is answered by
+    /// the extension, the only place it is asked (spec 114 C4).
     pub fn to(request: &SignThisRequest, seed: u8) -> Self {
+        let origin = if pins::is_legacy_rp_id(&request.rp_id) {
+            pins::EXTENSION_ORIGIN
+        } else {
+            pins::WEB_ORIGIN
+        };
         Self {
             challenge: request.expect.clone(),
             credential: credential(seed),
             signer: seed,
             kind: "webauthn.get",
-            origin: pins::WEB_ORIGIN.to_owned(),
-            rp_id_hash: sha256(pins::RP_ID.as_bytes()),
+            origin: origin.to_owned(),
+            rp_id_hash: sha256(request.rp_id.as_bytes()),
             flags: 0x05,
             version: format!("0x{}", pins::WEB_LAUNCH),
-            signer_rp_id: pins::RP_ID.to_owned(),
+            signer_rp_id: request.rp_id.clone(),
             id: request.id.clone(),
             request_hash: request.request_hash(),
         }

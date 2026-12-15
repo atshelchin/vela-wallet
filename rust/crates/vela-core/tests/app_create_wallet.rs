@@ -844,7 +844,8 @@ fn the_heading_keys_are_in_the_corpus() {
     }
 }
 
-/// Spec 102: three places, always, and the app's domain.
+/// Spec 102: three places, always, and the app's domain — spec 114 (C1):
+/// `signthis.getvela.app`.
 #[test]
 fn a_new_wallet_offers_three_places_and_the_apps_domain() {
     let mut sut = filled("Ann");
@@ -852,7 +853,7 @@ fn a_new_wallet_offers_three_places_and_the_apps_domain() {
     sut.resolve(ShellResult::PasskeySupport { supported: true });
     let view = sut.view();
     assert_eq!(view.add_methods, KeyMethod::ALL.to_vec());
-    assert_eq!(view.signing_domain, "getvela.app");
+    assert_eq!(view.signing_domain, "signthis.getvela.app");
 }
 
 /// The creation-time verification must run on the route that MINTED the key.

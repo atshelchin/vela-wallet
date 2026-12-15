@@ -931,13 +931,17 @@ fn an_expo_era_record_restores_the_session() {
         }],
         sign_in_key: None,
         signing_domain: "getvela.app".to_owned(),
-        signing_venue: vela_core::signing_venue::SigningVenue::InVela,
+        // Spec 114 (C4): a legacy record signs in the extension only.
+        signing_venue: vela_core::signing_venue::SigningVenue::SignThis {
+            channel: vela_core::signing_venue::SignThisChannel::Extension,
+        },
         identity: Default::default(),
         activated: false,
         // Spec 112: a record from before m-of-n reads as its keys, m = 1.
         founding: Some(vela_core::app::StoredFounding {
             keys: vec!["04ab".to_owned()],
             threshold: 1,
+            rp_id: None,
         }),
         current: None,
         deployment_block: None,
@@ -1224,6 +1228,90 @@ fn keys_learned_replace_only_the_keys_state() {
         .is_empty());
 }
 
+/// Spec 114 (C3): a move to new passkeys, learned — the account takes the new
+/// rpId, the key it signs with and its venue; the founding set keeps the legacy
+/// rpId. A record that changes the rpId with no founding rpId (no move) does
+/// not change it.
+#[test]
+fn a_move_to_new_passkeys_is_learned() {
+    let mut legacy = multi("m1", "Duo", ADDR_B);
+    legacy.signing_domain = "getvela.app".to_owned();
+    // Stored before the move (spec 114 §3): its founding set.
+    legacy.founding = Some(vela_core::app::StoredFounding {
+        keys: legacy
+            .keys
+            .iter()
+            .map(|k| vela_core::safe_config::normalized_key(&k.public_key_hex))
+            .collect(),
+        threshold: 1,
+        rp_id: None,
+    });
+    let mut sut = restored(vec![legacy], 0);
+    let stored = sut.view().accounts[0].account.clone();
+    assert!(stored.is_legacy());
+    // Not a move: no founding rpId named.
+    let mut stray = stored.clone();
+    stray.signing_domain = "signthis.getvela.app".to_owned();
+    let _ = sut.dispatch(Event::AccountKeysKnown {
+        address: stored.address.clone(),
+        account: Box::new(stray),
+    });
+    assert!(sut.view().accounts[0].account.is_legacy());
+    // A move.
+    let new_key = AccountKey {
+        credential_id: "new-1".to_owned(),
+        public_key_hex: format!("04{}", "22".repeat(64)),
+        name: "Duo".to_owned(),
+        transports: "internal,hybrid".to_owned(),
+        signer_origin: None,
+    };
+    let resulting = vela_core::safe_config::OwnerSet {
+        owners: vec![vela_core::safe_config::Owner {
+            address: "0x00000000000000000000000000000000000000aa".to_owned(),
+            kind: vela_core::safe_config::OwnerKind::SignerProxy,
+            key: Some(new_key.public_key_hex.clone()),
+        }],
+        threshold: 1,
+    };
+    let learned = stored.clone().after_migration(
+        &resulting,
+        vec![new_key.clone()],
+        "signthis.getvela.app",
+    );
+    assert_eq!(
+        learned.founding.as_ref().and_then(|f| f.rp_id.as_deref()),
+        Some("getvela.app")
+    );
+    let ops = sut.dispatch(Event::AccountKeysKnown {
+        address: stored.address.clone(),
+        account: Box::new(learned),
+    });
+    let [Op::SaveAccount { account }] = ops.as_slice() else {
+        panic!("saved: {ops:?}");
+    };
+    assert_eq!(account.signing_domain, "signthis.getvela.app");
+    assert!(!account.is_legacy());
+    assert_eq!(account.founding_rp_id(), "getvela.app");
+    assert_eq!(
+        account.sign_in_key.as_ref().map(|k| k.credential_id.as_str()),
+        Some("new-1")
+    );
+    assert_eq!(account.rp_id_of_signers(&resulting), "signthis.getvela.app");
+    let founders = vela_core::safe_config::OwnerSet {
+        owners: vec![vela_core::safe_config::Owner {
+            address: "0x00000000000000000000000000000000000000bb".to_owned(),
+            kind: vela_core::safe_config::OwnerKind::SharedSigner,
+            key: account.founding.as_ref().map(|f| f.keys[0].clone()),
+        }],
+        threshold: 1,
+    };
+    assert_eq!(account.rp_id_of_signers(&founders), "getvela.app");
+    // It reads back the same.
+    let json = serde_json::to_string(account).unwrap();
+    let back: vela_core::app::Account = serde_json::from_str(&json).unwrap();
+    assert_eq!(&back, account);
+}
+
 /// Spec 112: invariant ② derives from the FOUNDING set and its m — a 2-of-2
 /// account and one with a key added since keep their addresses on restore.
 #[test]
@@ -1245,6 +1333,7 @@ fn an_m_of_n_address_is_not_rewritten_on_restore() {
     duo.founding = Some(vela_core::app::StoredFounding {
         keys: founding,
         threshold: 2,
+        rp_id: None,
     });
     let mut grown = duo.clone();
     grown.keys.push(AccountKey {

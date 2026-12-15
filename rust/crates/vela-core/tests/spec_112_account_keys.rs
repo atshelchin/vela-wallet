@@ -100,6 +100,7 @@ fn signers_on_a_network_resolve_its_owners_or_take_the_founding_set_where_undepl
     account.founding = Some(StoredFounding {
         keys: vec![a.clone(), b.clone(), c.clone()],
         threshold: 2,
+        rp_id: None,
     });
     let undeployed = account.signers_for(&NetworkReading::NotDeployed).unwrap();
     assert_eq!(undeployed.threshold, 2);
@@ -151,6 +152,8 @@ fn the_record_folds_in_an_added_key_and_a_removed_founding_key_stays_listed() {
             threshold: 1,
             source: FoundingSource::Derived,
         }),
+        rp_id: None,
+        founding_rp_id: None,
     };
     let after = account.with_record(&record);
     assert_eq!(after.threshold(), 2);

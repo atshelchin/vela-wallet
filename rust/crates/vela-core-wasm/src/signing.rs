@@ -27,10 +27,13 @@ fn here(shell_rp_id: &str, endpoints_raw: Option<&str>) -> vela_core::signing_ve
 /// Spec 111 B18 — where a request of `method` by the stored account goes
 /// (`signing_venue::signing_route`): `{type: 'signthis', channel, endpoint?}`,
 /// `{type: 'blocked', block}`, or `{type: 'in_vela'}` on a development host
-/// whose own passkeys are not `getvela.app`'s. The web wallet confirms only
-/// in SignThis. `method` is the JSON-RPC method (`""` for the wallet's own
-/// send). `null` for a record this build cannot read or a method nothing
-/// signs (`eth_sign`) — refuse it.
+/// (off Vela's hosts). The web wallet confirms only in SignThis; a legacy
+/// `getvela.app` key only in SignThis's extension (spec 114 C4). `method` is
+/// the JSON-RPC method (`""` for the wallet's own send). `rp_id`: the rpId
+/// of the keys asked when it is not the account's own (spec 114 C2, a
+/// network not yet updated since a migration — `accountRpIdOfSigners`).
+/// `null` for a record this build cannot read or a method nothing signs
+/// (`eth_sign`) — refuse it.
 #[wasm_bindgen(js_name = signingRoute)]
 #[must_use]
 pub fn signing_route(
@@ -38,29 +41,44 @@ pub fn signing_route(
     method: &str,
     shell_rp_id: &str,
     endpoints_raw: Option<String>,
+    rp_id: Option<String>,
 ) -> Option<String> {
-    vela_core::app::signing_route_json(
+    vela_core::app::signing_route_for_rp_json(
         account_json,
         method,
         &here(shell_rp_id, endpoints_raw.as_deref()),
+        rp_id.as_deref(),
     )
 }
 
 /// Spec 111 B18 — where a key ceremony runs
-/// (`signing_venue::ceremony_route`) for a flow whose person chose `channel`
-/// (`'web'` | `'extension'`: SignThis's extension, by its line on the first
-/// card). A `SigningRoute`.
+/// (`signing_venue::ceremony_route_for`) for a flow whose person chose
+/// `channel` (`'web'` | `'extension'`: SignThis's extension, by its line on
+/// the first card), for keys of `rp_id` (`undefined`: a new key's,
+/// `signthis.getvela.app`; a legacy `getvela.app` key's ceremony runs in the
+/// extension, spec 114 C4). A `SigningRoute`.
 #[wasm_bindgen(js_name = ceremonyRoute)]
 #[must_use]
-pub fn ceremony_route(shell_rp_id: &str, endpoints_raw: Option<String>, channel: &str) -> String {
+pub fn ceremony_route(
+    shell_rp_id: &str,
+    endpoints_raw: Option<String>,
+    channel: &str,
+    rp_id: Option<String>,
+) -> String {
     let channel = if channel == "extension" {
         vela_core::signing_venue::SignThisChannel::Extension
     } else {
         vela_core::signing_venue::SignThisChannel::Web
     };
-    serde_json::to_string(&vela_core::signing_venue::ceremony_route(
+    let rp_id = rp_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|rp| !rp.is_empty())
+        .unwrap_or(vela_core::signing_venue::APP_DOMAIN);
+    serde_json::to_string(&vela_core::signing_venue::ceremony_route_for(
         &here(shell_rp_id, endpoints_raw.as_deref()),
         channel,
+        rp_id,
     ))
     .unwrap_or_default()
 }

@@ -1723,10 +1723,13 @@ for (let i = 1; i < PATHS.length; i++) {
 //   `componentsUi.signing.multi` (10: k of m, the deadline, a key on another
 //   device), + `settingsModals.keys.change` (32: m of n, add / remove /
 //   replace / threshold, the review, the networks and their update), +
-//   `receive.notInStep` (2), + `…keys.change.{failed, unpayable}` (2): 1349
-//   paths, 1255 leaves, 94 branches.
-if (PATHS.length !== 1349) fail(`expected 1349 paths (1255 leaf + 94 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1255) fail(`expected 1255 leaf paths, got ${leafSet.size}`);
+//   `receive.notInStep` (2), + `…keys.change.{failed, unpayable}` (2), +
+//   spec 114 (17: `componentsUi.signing.signthis.{legacyNeedsExtension,
+//   ceremonyLegacy}`, `settings.signthis.legacyNeedsExtension`,
+//   `keyChange.refused.{mixedRpIds, rpIdUnknown}`, `settingsModals.keys.change`
+//   ×12 for moving to new passkeys): 1366 paths, 1272 leaves, 94 branches.
+if (PATHS.length !== 1366) fail(`expected 1366 paths (1272 leaf + 94 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1272) fail(`expected 1272 leaf paths, got ${leafSet.size}`);
 
 if (branchSet.size !== 94) fail(`expected 94 branch paths, got ${branchSet.size}`);
 

@@ -16,6 +16,8 @@
 //!    ([`SignThisRequest::by_hand`]: paste, camera) the deployment is the one
 //!    whose origin the signed `clientDataJSON` names — Vela's own, the
 //!    extension or the request's endpoint — with the version listed for it.
+//!    Spec 114 C4: for the legacy rpId `getvela.app` that deployment is the
+//!    extension, and only the extension.
 //! 4. `authenticatorData` starts with SHA-256(the request's rpId) and has
 //!    user verification set.
 //! 5. The signature verifies under one of the account's own keys; for a new
@@ -490,6 +492,12 @@ fn client_data(
         }
     };
     if origin != expected {
+        return Err(AnswerError::WrongOrigin);
+    }
+    // Spec 114 C4: a legacy `getvela.app` key answers only from SignThis's
+    // extension — never a web page, Vela's own included, whatever channel
+    // (or hand) carried the request.
+    if pins::is_legacy_rp_id(&request.rp_id) && expected != pins::EXTENSION_ORIGIN {
         return Err(AnswerError::WrongOrigin);
     }
     if !versions.contains(&version) {

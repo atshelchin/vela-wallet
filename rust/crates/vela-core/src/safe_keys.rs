@@ -521,6 +521,11 @@ impl SelfCall {
 
 /// A change the Keys screen asks for (K11). Keys are uncompressed `04‖x‖y`
 /// hex; owners are addresses as `getOwners()` lists them.
+///
+/// Spec 114 (C2): a new key names its rpId (`rp_id`), which must be the
+/// wallet's ([`AccountRecord::rp_id`]): a wallet's keys are of one rpId,
+/// never mixed. Absent on both sides (a record and a key that name none, as
+/// before C1) the change is not judged by rpId.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -529,6 +534,9 @@ pub enum KeyChange {
     AddKey {
         key: String,
         threshold: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "bindings", ts(optional))]
+        rp_id: Option<String>,
     },
     /// An owner removed, and the threshold after.
     RemoveKey {
@@ -539,9 +547,22 @@ pub enum KeyChange {
     ReplaceKey {
         owner: String,
         key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "bindings", ts(optional))]
+        rp_id: Option<String>,
     },
     ChangeThreshold {
         threshold: u32,
+    },
+    /// Spec 114 (C3): every key of the wallet replaced by `keys`, all of
+    /// `rp_id` (another rpId than the wallet's), and m set to `threshold` —
+    /// one operation, signed by m of the keys it replaces. Each new key gets
+    /// its own signer proxy; then every old owner is removed. Each network is
+    /// all-old or all-new at every moment.
+    MigrateRpId {
+        keys: Vec<String>,
+        threshold: u32,
+        rp_id: String,
     },
 }
 
@@ -569,6 +590,12 @@ pub enum KeyChangeRefusal {
     TooFewKeys,
     /// The change changes nothing.
     NoChange,
+    /// Spec 114 (C2): the new key is of another rpId than the wallet's keys —
+    /// a wallet's keys are of one rpId, never mixed.
+    MixedRpIds,
+    /// Spec 114 (C3): a migration of a wallet whose keys' rpId this device
+    /// does not know.
+    RpIdUnknown,
 }
 
 impl KeyChangeRefusal {
@@ -585,12 +612,14 @@ impl KeyChangeRefusal {
             Self::TooManyKeys => "keyChange.refused.tooManyKeys",
             Self::TooFewKeys => "keyChange.refused.tooFewKeys",
             Self::NoChange => "keyChange.refused.noChange",
+            Self::MixedRpIds => "keyChange.refused.mixedRpIds",
+            Self::RpIdUnknown => "keyChange.refused.rpIdUnknown",
         }
     }
 }
 
 /// A built change: the self-calls for Ethereum (chain 1, K5), and the owners
-/// and threshold they leave.
+/// and threshold they leave (and, spec 114, the rpId of their keys).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct KeyChangePlan {
@@ -602,6 +631,22 @@ pub struct KeyChangePlan {
     pub resulting: OwnerSet,
     /// m before the change — the signatures this change needs on Ethereum.
     pub signatures_needed: u32,
+    /// Spec 114 (C2): the rpId of the keys that sign this change (the
+    /// current set's), when the record names it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub signers_rp_id: Option<String>,
+    /// Spec 114 (C2): the rpId of the resulting set's keys, when known — a
+    /// migration's target, else the wallet's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub resulting_rp_id: Option<String>,
+}
+
+/// An rpId as compared: trimmed, lowercase; empty reads as none.
+fn rp_norm(rp: Option<&str>) -> Option<String> {
+    rp.map(|r| r.trim().to_ascii_lowercase())
+        .filter(|r| !r.is_empty())
 }
 
 fn lower(address: &str) -> String {
@@ -799,8 +844,23 @@ pub fn build_key_change(
         }
         Ok(owner)
     };
+    // C2: a key joins only a wallet of its own rpId.
+    let wallet_rp = rp_norm(record.rp_id.as_deref());
+    let same_rp = |rp: Option<&String>| -> Result<(), KeyChangeRefusal> {
+        if rp_norm(rp.map(String::as_str)) == wallet_rp {
+            Ok(())
+        } else {
+            Err(KeyChangeRefusal::MixedRpIds)
+        }
+    };
+    let mut resulting_rp = wallet_rp.clone();
     match change {
-        KeyChange::AddKey { key, threshold } => {
+        KeyChange::AddKey {
+            key,
+            threshold,
+            rp_id,
+        } => {
+            same_rp(rp_id.as_ref())?;
             let owner = new_key(key)?;
             if *threshold == 0 {
                 return Err(KeyChangeRefusal::ThresholdTooLow);
@@ -823,10 +883,69 @@ pub fn build_key_change(
             }
             list.remove(&owner, *threshold).map_err(fail)?;
         }
-        KeyChange::ReplaceKey { owner, key } => {
+        KeyChange::ReplaceKey { owner, key, rp_id } => {
+            same_rp(rp_id.as_ref())?;
             let owner = owner_named(owner)?;
             let new = new_key(key)?;
             list.swap(&owner, new).map_err(fail)?;
+        }
+        KeyChange::MigrateRpId {
+            keys,
+            threshold,
+            rp_id,
+        } => {
+            let target = rp_norm(Some(rp_id)).ok_or(KeyChangeRefusal::RpIdUnknown)?;
+            let from = wallet_rp.clone().ok_or(KeyChangeRefusal::RpIdUnknown)?;
+            if from == target {
+                return Err(KeyChangeRefusal::NoChange);
+            }
+            if keys.is_empty() {
+                return Err(KeyChangeRefusal::TooFewKeys);
+            }
+            if keys.len() > safe::MAX_MULTI_KEYS {
+                return Err(KeyChangeRefusal::TooManyKeys);
+            }
+            if *threshold == 0 {
+                return Err(KeyChangeRefusal::ThresholdTooLow);
+            }
+            if *threshold as usize > keys.len() {
+                return Err(KeyChangeRefusal::ThresholdTooHigh);
+            }
+            let mut owners: Vec<Owner> = Vec::with_capacity(keys.len());
+            for key in keys {
+                let owner = new_key(key)?;
+                if owners.iter().any(|o| o.address == owner.address) {
+                    return Err(KeyChangeRefusal::KeyAlreadyAdded);
+                }
+                owners.push(owner);
+            }
+            let target_set = OwnerSet {
+                owners,
+                threshold: *threshold,
+            };
+            if current.owners.len() == 1 && target_set.owners.len() == 1 && *threshold == 1 {
+                // One key for one: a single `swapOwner`, no state between
+                // (spec 114 §3, measured on the fork).
+                let old = current.owners[0].address.clone();
+                list.swap(&old, target_set.owners[0].clone())
+                    .map_err(fail)?;
+                if list.threshold != 1 {
+                    list.change_threshold(1).map_err(fail)?;
+                }
+            } else {
+                // Adds first (each proxy created before it), then every old
+                // owner removed, m carried so each call is valid in turn,
+                // then m — one batch: on chain all-old or all-new (C3).
+                list.reach(&target_set).map_err(fail)?;
+            }
+            if list
+                .owners
+                .iter()
+                .any(|o| !target_set.owners.iter().any(|t| t.address == o.address))
+            {
+                return Err(KeyChangeRefusal::MixedRpIds);
+            }
+            resulting_rp = Some(target);
         }
         KeyChange::ChangeThreshold { threshold } => {
             if *threshold == current.threshold {
@@ -848,6 +967,8 @@ pub fn build_key_change(
         calls: list.calls,
         resulting,
         signatures_needed: current.threshold,
+        signers_rp_id: wallet_rp,
+        resulting_rp_id: resulting_rp,
     })
 }
 
@@ -870,30 +991,40 @@ pub fn diff_calls(
         threshold: from.threshold,
         calls: Vec::new(),
     };
-    let has = |set: &[Owner], a: &str| set.iter().any(|o| o.address == a);
-    // `to` in reverse, so the added owners end up in `to`'s own order at the
-    // head of the list.
-    for owner in to.owners.iter().rev() {
-        if !has(&list.owners, &owner.address) {
-            let t = list.threshold;
-            list.add(owner.clone(), t)?;
-        }
-    }
-    let gone: Vec<String> = list
-        .owners
-        .iter()
-        .filter(|o| !has(&to.owners, &o.address))
-        .map(|o| o.address.clone())
-        .collect();
-    for owner in gone {
-        let remaining = u32::try_from(list.owners.len() - 1).unwrap_or(u32::MAX);
-        let t = list.threshold.min(remaining).max(1);
-        list.remove(&owner, t)?;
-    }
-    if list.threshold != to.threshold {
-        list.change_threshold(to.threshold)?;
-    }
+    list.reach(to)?;
     Ok(list.calls)
+}
+
+impl OwnerList {
+    /// The calls that take this list to `to` (B5, `networkDiff`): `to`'s
+    /// owners it lacks added first, in reverse so they end up in `to`'s own
+    /// order at the head, with the list's threshold; then the owners `to`
+    /// does not have removed in list order with min(threshold, owners left);
+    /// then the threshold, if it still differs.
+    fn reach(&mut self, to: &OwnerSet) -> Result<(), CoreError> {
+        let has = |set: &[Owner], a: &str| set.iter().any(|o| o.address == a);
+        for owner in to.owners.iter().rev() {
+            if !has(&self.owners, &owner.address) {
+                let t = self.threshold;
+                self.add(owner.clone(), t)?;
+            }
+        }
+        let gone: Vec<String> = self
+            .owners
+            .iter()
+            .filter(|o| !has(&to.owners, &o.address))
+            .map(|o| o.address.clone())
+            .collect();
+        for owner in gone {
+            let remaining = u32::try_from(self.owners.len() - 1).unwrap_or(u32::MAX);
+            let t = self.threshold.min(remaining).max(1);
+            self.remove(&owner, t)?;
+        }
+        if self.threshold != to.threshold {
+            self.change_threshold(to.threshold)?;
+        }
+        Ok(())
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -942,6 +1073,12 @@ pub enum NetworkPlan {
         chain_id: u32,
         calls: Vec<SelfCall>,
         signers: OwnerSet,
+        /// Spec 114 (C2): the rpId of `signers`' keys, when the record names
+        /// one — after a migration, a network not yet updated answers to the
+        /// keys from before it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "bindings", ts(optional))]
+        rp_id: Option<String>,
     },
     /// Not deployed, and the current set is not the founding set: one
     /// operation whose `initCode` deploys the founding set and whose calls
@@ -953,6 +1090,10 @@ pub enum NetworkPlan {
         init_code: String,
         calls: Vec<SelfCall>,
         signers: OwnerSet,
+        /// Spec 114 (C2): the founding keys' rpId, when the record names one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "bindings", ts(optional))]
+        rp_id: Option<String>,
     },
     Unknown {
         chain_id: u32,
@@ -1054,6 +1195,7 @@ pub fn plan_updates(
                         Ok(calls) => NetworkPlan::NeedsUpdate {
                             chain_id,
                             calls,
+                            rp_id: record.rp_id_of(&from),
                             signers: from,
                         },
                         Err(_) => unknown(PlanUnknown::NotASafe),
@@ -1076,6 +1218,10 @@ pub fn plan_updates(
                                 init_code: primitives::to_hex(&init_code, true),
                                 calls,
                                 signers: from,
+                                rp_id: record
+                                    .founding_rp_id
+                                    .clone()
+                                    .or_else(|| record.rp_id.clone()),
                             },
                             _ => unknown(PlanUnknown::FoundingUnread),
                         }

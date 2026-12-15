@@ -16,7 +16,11 @@
 		"onchainVerification": "WebAuthn.verifySignature (safe-modules passkey v0.2.1): rebuild clientDataJSON from the challenge and clientDataFields, require the UV flag (0x04), STATICCALL 0x100 with sha256(authenticatorData || sha256(clientDataJSON)) || r || s || x || y via P256.verifySignatureAllowMalleability; rpIdHash, origin and signCount are not checked"
 	},
 	"webauthn": {
-		"rpIdDefault": "getvela.app",
+		"rpId": "signthis.getvela.app",
+		"legacyRpIds": [
+			"getvela.app"
+		],
+		"rpIdRule": "spec 114: every new passkey is created under rpId signthis.getvela.app (SignThis's own host; no other page can use it). getvela.app passkeys are legacy credentials: still accepted, never created again, asked for only in SignThis's Chrome extension. All keys of a wallet are of one rpId; the rpId belongs to a key set (the current set and the founding set each have one; they differ after a migration). The chain checks neither rpIdHash nor origin: one-rpId-per-wallet is a client rule.",
 		"userVerification": "required",
 		"residentKey": "required",
 		"requireResidentKey": true,
@@ -135,12 +139,14 @@
 		],
 		"signThisOrigin": "https://signthis.getvela.app",
 		"signThisWebVersions": [
+			"0x0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6",
 			"0x624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f",
 			"0x3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895"
 		],
 		"signThisVersionFormat": "H = SHA-256 of sign.html, 32 bytes: written here and in an answer's signer.version as 0x + 64 lowercase hex digits; in a URL path (<origin>/b/<H>/sign.html) as the same 64 digits without 0x",
 		"signThisExtensionId": "akjipodoldpmankbgdefhiljmfjeemhl",
 		"signThisExtensionVersions": [
+			"0x0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6",
 			"0x624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f",
 			"0x3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895"
 		]

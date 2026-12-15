@@ -45,7 +45,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const RP_ID = 'getvela.app';
+// Spec 114: each request names its own rpId (`signthis.getvela.app` for every
+// new key); the page serves the rpId the request names.
+const rpOf = (request) => JSON.parse(request).rpId;
 const RUST_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
 const VECTORS = join(RUST_DIR, 'crates', 'vela-core', 'tests', 'vectors', 'signthis');
 
@@ -91,7 +93,7 @@ function check(file) {
     const bytes = new TextEncoder().encode(c.request);
     let prepared;
     try {
-      prepared = prepare(bytes, RP_ID);
+      prepared = prepare(bytes, rpOf(c.request));
     } catch (error) {
       if (error instanceof RequestError) {
         fail(`${c.name}: the page answers ${error.code} / ${error.reason} (${error.message})`);
@@ -114,7 +116,7 @@ function check(file) {
     const last = parseInt(tampered.params.expect.slice(-1), 16) ^ 1;
     tampered.params.expect = tampered.params.expect.slice(0, -1) + last.toString(16);
     try {
-      prepare(new TextEncoder().encode(JSON.stringify(tampered)), RP_ID);
+      prepare(new TextEncoder().encode(JSON.stringify(tampered)), rpOf(c.request));
       fail(`${c.name}: a flipped expect was not refused`);
       continue;
     } catch (error) {
@@ -172,7 +174,7 @@ function checkAnswers(file) {
   const bytesOrNull = (hex) => (hex === null ? null : hexToBytes(hex));
   console.log(`${file}: ${cases.length} answers`);
   for (const c of cases) {
-    const prepared = prepare(new TextEncoder().encode(c.request), RP_ID);
+    const prepared = prepare(new TextEncoder().encode(c.request), rpOf(c.request));
     const ours = JSON.parse(c.answer);
     let theirs;
     if (ours.result.assertion) {

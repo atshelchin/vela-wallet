@@ -4,7 +4,7 @@ import type { SelfCall } from "./SelfCall";
 
 /**
  * A built change: the self-calls for Ethereum (chain 1, K5), and the owners
- * and threshold they leave.
+ * and threshold they leave (and, spec 114, the rpId of their keys).
  */
 export type KeyChangePlan = { 
 /**
@@ -19,4 +19,14 @@ resulting: OwnerSet,
 /**
  * m before the change — the signatures this change needs on Ethereum.
  */
-signatures_needed: number, };
+signatures_needed: number, 
+/**
+ * Spec 114 (C2): the rpId of the keys that sign this change (the
+ * current set's), when the record names it.
+ */
+signers_rp_id?: string, 
+/**
+ * Spec 114 (C2): the rpId of the resulting set's keys, when known — a
+ * migration's target, else the wallet's own.
+ */
+resulting_rp_id?: string, };

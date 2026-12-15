@@ -1018,6 +1018,7 @@ fn account_of(
         founding: Some(super::StoredFounding {
             keys: founding_keys,
             threshold: 1,
+            rp_id: None,
         }),
         current: None,
         deployment_block: None,
@@ -1308,11 +1309,52 @@ fn begin_save(model: &mut Model, mut account: Account) -> Command<Effect, Event>
     }
     account.sign_in_key = sign_in_key(model);
     let (domain, venue) = super::new_signing();
+    // Spec 114 (C2): the rpId of the key that signed in — read from its
+    // assertion's rpIdHash; a development host's own passkeys (no Vela
+    // rpId) keep the new default.
+    let domain = model
+        .assertion
+        .as_ref()
+        .and_then(rp_id_of_assertion)
+        .map_or(domain, str::to_owned);
+    if !crate::signing_venue::is_legacy_domain(&domain) {
+        if let Some(founding) = account.founding.as_mut() {
+            // A new key signed in, and no founding key is among the current
+            // ones: the founding keys are the legacy ones a migration
+            // replaced (spec 114 C3) — the one way Vela replaces every key
+            // of another rpId. A wrong reading fails safe: the extension
+            // finds no legacy passkey and nothing is signed.
+            let disjoint = account.current.as_ref().is_some_and(|set| {
+                !set.signable().iter().any(|o| {
+                    o.key
+                        .as_deref()
+                        .is_some_and(|k| founding.keys.iter().any(|f| f.eq_ignore_ascii_case(k)))
+                })
+            });
+            if disjoint {
+                founding.rp_id = Some(crate::signing_venue::LEGACY_DOMAIN.to_owned());
+            }
+        }
+    }
     account.signing_domain = domain;
     account.signing_venue = venue;
+    if crate::signing_venue::is_legacy_domain(&account.signing_domain) {
+        // A legacy key signs in the extension only (C4).
+        account.signing_venue = crate::signing_venue::SigningVenue::SignThis {
+            channel: crate::signing_venue::SignThisChannel::Extension,
+        };
+    }
     model.pending = Some(account.clone());
     model.stage = Stage::Saving;
     request(model, ShellOperation::SaveAccount { account })
+}
+
+/// Spec 114 (C2): the Vela rpId an assertion was made for, read from its
+/// `authenticatorData` (bytes 0–31 are SHA-256 of the rpId); `None` for any
+/// other (a development host's own passkeys).
+fn rp_id_of_assertion(assertion: &Assertion) -> Option<&'static str> {
+    let auth = crate::primitives::from_hex(&assertion.authenticator_data_hex).ok()?;
+    crate::signthis::pins::vela_rp_id_of_hash(auth.get(..32)?)
 }
 
 /// The key that just signed in, in the place the person chose for it — how

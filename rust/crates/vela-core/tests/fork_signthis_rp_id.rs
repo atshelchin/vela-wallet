@@ -744,6 +744,7 @@ fn the_contracts_would_take_a_mixed_set() {
         &[KeyChange::AddKey {
             key: m.hex.clone(),
             threshold: 1,
+            rp_id: None,
         }],
     );
     let receipt = send(
@@ -852,6 +853,7 @@ fn legacy_accounts_migrate_to_new_keys() {
         &[KeyChange::ReplaceKey {
             owner: shared,
             key: n.hex.clone(),
+            rp_id: None,
         }],
     );
     let receipt = send(
@@ -922,6 +924,7 @@ fn legacy_accounts_migrate_to_new_keys() {
         .map(|k| KeyChange::AddKey {
             key: k.hex.clone(),
             threshold: 2,
+            rp_id: None,
         })
         .collect();
     for k in &ls {
@@ -1020,6 +1023,7 @@ fn legacy_keys_on_other_networks() {
         &[KeyChange::ReplaceKey {
             owner: owner_of(&before, &l),
             key: n.hex.clone(),
+            rp_id: None,
         }],
     );
     send(
@@ -1160,6 +1164,7 @@ fn legacy_keys_on_other_networks() {
         .map(|k| KeyChange::AddKey {
             key: k.hex.clone(),
             threshold: 2,
+            rp_id: None,
         })
         .collect();
     for k in &ls {
@@ -1252,6 +1257,280 @@ fn legacy_keys_on_other_networks() {
     .unwrap();
     println!(
         "    legacy keys refused there ({refused}); 2 new keys sign: tx {}",
+        tx_of(&receipt)
+    );
+}
+
+// ---- the product path (spec 114 implementation) ----
+
+/// The account as the wallet holds it, for `record`: both sets' rpIds, and the founding set this
+/// device stored (`Account::annotate_record`) — here the founding set read before the migration.
+fn annotated(
+    record: &safe_config::AccountRecord,
+    founding: &FoundingSet,
+    rp_id: &str,
+    founding_rp_id: &str,
+) -> safe_config::AccountRecord {
+    let mut r = record.clone();
+    if r.founding.is_none() {
+        // What `annotate_record` does: the stored founding set, only if it makes the address.
+        assert!(safe_keys::founding_init_code(&r.address, founding).is_ok());
+        r.founding = Some(founding.clone());
+    }
+    r.rp_id = Some(rp_id.to_owned());
+    r.founding_rp_id = Some(founding_rp_id.to_owned());
+    r
+}
+
+/// Spec 114 C3, built as the wallet builds it: ONE `KeyChange::MigrateRpId` per account, signed
+/// by the legacy keys from SignThis's extension (C4: the only place a legacy key is asked); the
+/// core refuses a mixed change first; then each other network follows through the core's update
+/// plan, whose rpId names the legacy keys it must be signed by.
+#[test]
+fn migrate_rp_id_through_the_core() {
+    let Some(eth) = fork("VELA_FORK_RPC") else {
+        eprintln!("VELA_FORK_RPC not set: skipped");
+        return;
+    };
+    // (a) Legacy 1-of-1.
+    let l = key("core migrate 1 legacy", LEGACY_RP);
+    let n = key("core migrate 1 new", NEW_RP);
+    let (address, _) = deploy(&eth, &[&l], 1, &[&l], SIGNTHIS_EXTENSION);
+    let (_, founding, _) = found(&[&l], 1);
+    let before = annotated(
+        &read_record(&eth, &address),
+        &founding,
+        LEGACY_RP,
+        LEGACY_RP,
+    );
+    // C2 first: a new key added alone is refused.
+    assert_eq!(
+        safe_keys::build_key_change(
+            &before,
+            &KeyChange::AddKey {
+                key: n.hex.clone(),
+                threshold: 1,
+                rp_id: Some(NEW_RP.into()),
+            },
+        ),
+        Err(safe_keys::KeyChangeRefusal::MixedRpIds)
+    );
+    let plan = safe_keys::build_key_change(
+        &before,
+        &KeyChange::MigrateRpId {
+            keys: vec![n.hex.clone()],
+            threshold: 1,
+            rp_id: NEW_RP.into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(plan.calls.len(), 2, "createSigner + one swapOwner");
+    assert_eq!(plan.signers_rp_id.as_deref(), Some(LEGACY_RP));
+    assert_eq!(plan.resulting_rp_id.as_deref(), Some(NEW_RP));
+    assert!(safe_keys::own_key_change(&address, &plan.calls));
+    let batch: Vec<MultiSendCall> = plan
+        .calls
+        .iter()
+        .map(|c| c.to_multi_send().unwrap())
+        .collect();
+    let receipt = send(
+        &eth,
+        1,
+        &address,
+        &batch,
+        &[&l],
+        SIGNTHIS_EXTENSION,
+        &before.current,
+    )
+    .unwrap();
+    println!(
+        "core a. legacy 1-of-1 {address}: MigrateRpId, one operation signed by the legacy key in the extension: tx {}",
+        tx_of(&receipt)
+    );
+    let after = read_record(&eth, &address);
+    assert_eq!(after.current, plan.resulting);
+    let receipt = send(
+        &eth,
+        1,
+        &address,
+        &[ping()],
+        &[&n],
+        SIGNTHIS_WEB,
+        &after.current,
+    )
+    .unwrap();
+    println!(
+        "   the new key signs on the web SignThis: tx {}",
+        tx_of(&receipt)
+    );
+    let refused = send(
+        &eth,
+        1,
+        &address,
+        &[ping()],
+        &[&l],
+        SIGNTHIS_EXTENSION,
+        &before.current,
+    )
+    .unwrap_err();
+    assert!(refused.contains("AA24"), "{refused}");
+    println!("   the legacy key is refused: {refused}");
+
+    // (b) Legacy 2-of-3, deployed on Ethereum (and on chain 137 when that fork is given).
+    let ls = [
+        key("core migrate 3 legacy a", LEGACY_RP),
+        key("core migrate 3 legacy b", LEGACY_RP),
+        key("core migrate 3 legacy c", LEGACY_RP),
+    ];
+    let ns = [
+        key("core migrate 3 new a", NEW_RP),
+        key("core migrate 3 new b", NEW_RP),
+        key("core migrate 3 new c", NEW_RP),
+    ];
+    let lr: Vec<&Key> = ls.iter().collect();
+    let (address, _) = deploy(&eth, &lr, 2, &[&ls[0], &ls[1]], SIGNTHIS_EXTENSION);
+    let (_, founding, init) = found(&lr, 2);
+    let other = fork("VELA_FORK_RPC_137");
+    if let Some(other) = &other {
+        rpc(
+            other,
+            "anvil_setBalance",
+            json!([address, "0xde0b6b3a7640000"]),
+        );
+        let legacy_set = read_record(&eth, &address).current;
+        let mut op = op_for(&address, "0x0".into(), init.clone(), &[ping()]);
+        sign(
+            &mut op,
+            137,
+            &[&ls[1], &ls[2]],
+            SIGNTHIS_EXTENSION,
+            &legacy_set,
+        );
+        handle_ops(other, &op).expect("deployed on chain 137 by its legacy founding set");
+    }
+    // The founding set is stored BEFORE the migration (spec 114 §3): after it, Ethereum's owners
+    // no longer derive it.
+    let before = annotated(
+        &read_record(&eth, &address),
+        &founding,
+        LEGACY_RP,
+        LEGACY_RP,
+    );
+    assert!(before.founding.is_some());
+    let plan = safe_keys::build_key_change(
+        &before,
+        &KeyChange::MigrateRpId {
+            keys: ns.iter().map(|k| k.hex.clone()).collect(),
+            threshold: 2,
+            rp_id: NEW_RP.into(),
+        },
+    )
+    .unwrap();
+    assert_eq!(plan.signatures_needed, 2);
+    let batch: Vec<MultiSendCall> = plan
+        .calls
+        .iter()
+        .map(|c| c.to_multi_send().unwrap())
+        .collect();
+    let receipt = send(
+        &eth,
+        1,
+        &address,
+        &batch,
+        &[&ls[0], &ls[2]],
+        SIGNTHIS_EXTENSION,
+        &before.current,
+    )
+    .unwrap();
+    println!(
+        "core b. legacy 2-of-3 {address}: MigrateRpId ({} calls), one operation signed by 2 legacy keys in the extension: tx {}",
+        plan.calls.len(),
+        tx_of(&receipt)
+    );
+    let read = read_record(&eth, &address);
+    assert_eq!(read.current, plan.resulting);
+    assert_eq!(read.founding, None, "not derivable after the migration");
+    let after = annotated(&read, &founding, NEW_RP, LEGACY_RP);
+    let receipt = send(
+        &eth,
+        1,
+        &address,
+        &[ping()],
+        &[&ns[0], &ns[1]],
+        SIGNTHIS_WEB,
+        &after.current,
+    )
+    .unwrap();
+    println!(
+        "   2 new keys sign on the web SignThis: tx {}",
+        tx_of(&receipt)
+    );
+
+    // Every other network: the plan names the legacy keys' rpId.
+    let undeployed = safe_keys::plan_updates(
+        Some(&after),
+        &[NetworkInput {
+            chain_id: 10,
+            reading: NetworkReading::NotDeployed,
+        }],
+    )
+    .unwrap();
+    let NetworkPlan::NeedsDeployAndUpdate { rp_id, .. } = &undeployed[0] else {
+        panic!("{undeployed:?}")
+    };
+    assert_eq!(rp_id.as_deref(), Some(LEGACY_RP));
+    let Some(other) = other else {
+        eprintln!("VELA_FORK_RPC_137 not set: the other network's update skipped");
+        return;
+    };
+    let reading = read_network(&other, &address, 137);
+    let plans = safe_keys::plan_updates(
+        Some(&after),
+        &[NetworkInput {
+            chain_id: 137,
+            reading,
+        }],
+    )
+    .unwrap();
+    let NetworkPlan::NeedsUpdate {
+        calls,
+        signers,
+        rp_id,
+        ..
+    } = &plans[0]
+    else {
+        panic!("{plans:?}")
+    };
+    assert_eq!(
+        rp_id.as_deref(),
+        Some(LEGACY_RP),
+        "signed by chain 137's legacy keys"
+    );
+    let batch: Vec<MultiSendCall> = calls.iter().map(|c| c.to_multi_send().unwrap()).collect();
+    let receipt = send(
+        &other,
+        137,
+        &address,
+        &batch,
+        &[&ls[0], &ls[1]],
+        SIGNTHIS_EXTENSION,
+        signers,
+    )
+    .unwrap();
+    let reading = read_network(&other, &address, 137);
+    assert_eq!(
+        safe_keys::plan_updates(
+            Some(&after),
+            &[NetworkInput {
+                chain_id: 137,
+                reading
+            }]
+        )
+        .unwrap(),
+        vec![NetworkPlan::InStep { chain_id: 137 }]
+    );
+    println!(
+        "   chain 137 updated in one operation signed by 2 legacy keys in the extension: tx {} — in step, all-new",
         tx_of(&receipt)
     );
 }

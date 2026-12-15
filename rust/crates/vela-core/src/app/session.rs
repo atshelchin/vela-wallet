@@ -575,10 +575,26 @@ fn account_keys_known(
         return Command::done();
     }
     let before = account.clone();
+    // Spec 114 (C3): a move to new passkeys — the learned record names the
+    // rpId its founding keys keep (the one this account has now) and a new
+    // rpId for its current keys: the account signs with those from now on.
+    let migrated = !learned
+        .signing_domain
+        .eq_ignore_ascii_case(&account.signing_domain)
+        && learned
+            .founding
+            .as_ref()
+            .and_then(|f| f.rp_id.as_deref())
+            .is_some_and(|rp| rp.eq_ignore_ascii_case(&account.signing_domain));
     account.keys.clone_from(&learned.keys);
     account.founding.clone_from(&learned.founding);
     account.current.clone_from(&learned.current);
     account.deployment_block = learned.deployment_block.or(account.deployment_block);
+    if migrated {
+        account.signing_domain.clone_from(&learned.signing_domain);
+        account.sign_in_key.clone_from(&learned.sign_in_key);
+        account.signing_venue.clone_from(&learned.signing_venue);
+    }
     if *account == before {
         return Command::done();
     }

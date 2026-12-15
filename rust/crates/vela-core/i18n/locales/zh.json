@@ -75,7 +75,8 @@
       "keysOn": "通行密钥属于 {{domain}}",
       "verifiedMark": "已校验",
       "unreachableMark": "无法访问",
-      "notReleaseMark": "非官方版本"
+      "notReleaseMark": "非官方版本",
+      "legacyNeedsExtension": "这个钱包使用旧版通行密钥，只能在电脑上 Chrome 的 SignThis 扩展中签名。请在那里打开 Vela，把它迁移到新的通行密钥。"
     },
     "services": {
       "change": "更改",

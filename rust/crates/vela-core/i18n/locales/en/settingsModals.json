@@ -131,7 +131,19 @@
         "foundingSign": "Not deployed here yet: the founding keys sign this update.",
         "updated": "Updated",
         "failed": "The change didn’t go through. Nothing changed on this network.",
-        "unpayable": "No coin on this network covers the fee."
+        "unpayable": "No coin on this network covers the fee.",
+        "legacyTitle": "Older passkeys",
+        "legacyBody": "This wallet's passkeys belong to getvela.app. New passkeys belong to signthis.getvela.app, which only SignThis can use.",
+        "migrate": "Move to new passkeys",
+        "migrateBody": "Create the new passkeys, then one change on Ethereum replaces every older one. The address stays the same.",
+        "migrateCreating": "New passkey {{n}} of {{total}}",
+        "migrateReview": "Replace every older passkey with a new one · Signatures needed: {{m}} of {{n}}",
+        "migrateSigned": "Signed by {{m}} of the older passkeys, in the SignThis extension.",
+        "migrateConfirm": "Move on Ethereum",
+        "migrated": "Moved to new passkeys on Ethereum. Now update every network.",
+        "keepOld": "Keep your older passkey. It still controls this wallet on any network not yet updated, and it's needed to open this address on a new network.",
+        "legacyLocked": "To add or replace a key, move this wallet to new passkeys first.",
+        "legacyNoExtension": "This wallet uses an older passkey. It signs only in the SignThis extension for Chrome on a computer. Open Vela there to move it to a new passkey."
       }
     }
   },
@@ -145,7 +157,9 @@
       "thresholdTooHigh": "The signatures needed can't be more than the keys.",
       "tooManyKeys": "An account has at most 7 keys.",
       "tooFewKeys": "Fewer keys Vela can sign with would remain than the signatures needed.",
-      "noChange": "That changes nothing."
+      "noChange": "That changes nothing.",
+      "mixedRpIds": "All of a wallet's passkeys belong to one domain. This one belongs to another.",
+      "rpIdUnknown": "This device doesn't know which domain this wallet's passkeys belong to."
     }
   }
 }

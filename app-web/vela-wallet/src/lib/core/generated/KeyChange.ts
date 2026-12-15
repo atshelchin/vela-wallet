@@ -3,5 +3,10 @@
 /**
  * A change the Keys screen asks for (K11). Keys are uncompressed `04‖x‖y`
  * hex; owners are addresses as `getOwners()` lists them.
+ *
+ * Spec 114 (C2): a new key names its rpId (`rp_id`), which must be the
+ * wallet's ([`AccountRecord::rp_id`]): a wallet's keys are of one rpId,
+ * never mixed. Absent on both sides (a record and a key that name none, as
+ * before C1) the change is not judged by rpId.
  */
-export type KeyChange = { "type": "add_key", key: string, threshold: number, } | { "type": "remove_key", owner: string, threshold: number, } | { "type": "replace_key", owner: string, key: string, } | { "type": "change_threshold", threshold: number, };
+export type KeyChange = { "type": "add_key", key: string, threshold: number, rp_id?: string, } | { "type": "remove_key", owner: string, threshold: number, } | { "type": "replace_key", owner: string, key: string, rp_id?: string, } | { "type": "change_threshold", threshold: number, } | { "type": "migrate_rp_id", keys: Array<string>, threshold: number, rp_id: string, };

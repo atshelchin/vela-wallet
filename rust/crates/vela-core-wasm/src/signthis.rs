@@ -222,7 +222,7 @@ struct CeremonyRequestArgs {
     /// 8 random bytes from the shell, hex.
     nonce_hex: String,
     /// Spec 111 B18: the rpId the ceremony is for (`undefined`:
-    /// `getvela.app`).
+    /// `signthis.getvela.app`, spec 114 C1).
     #[serde(default)]
     rp_id: Option<String>,
 }
@@ -495,7 +495,7 @@ pub fn signthis_accept_create(args_json: &str) -> Result<String, JsValue> {
 // ---------------------------------------------------------------------------
 
 /// The deployments this build accepts an answer from, as JSON: `{rpId,
-/// webOrigin, launchVersion, webVersions,
+/// legacyRpId, webOrigin, launchVersion, webVersions,
 /// extensionId, extensionOrigin, extensionPage, extensionVersions,
 /// newChannelVersions, webHasPaste}`: `webHasPaste` — the page opened has a
 /// paste screen (spec 110 O5: true since `25768ce` was deployed and opened,
@@ -507,6 +507,7 @@ pub fn signthis_accept_create(args_json: &str) -> Result<String, JsValue> {
 pub fn signthis_pins() -> String {
     serde_json::json!({
         "rpId": pins::RP_ID,
+        "legacyRpId": pins::LEGACY_RP_ID,
         "webOrigin": pins::WEB_ORIGIN,
         "launchVersion": pins::WEB_LAUNCH,
         "webVersions": pins::WEB_VERSIONS,

@@ -5,25 +5,25 @@
       "expect": "0x76656c612d6372656174652d313830303030303030303032302d30313233343536373839616263646566",
       "kind": "create_passkey",
       "name": "ceremony/create-passkey",
-      "request": "{\"claims\":{\"wallet\":\"Alice\"},\"id\":\"0x51515151515151515151515151515114\",\"method\":\"create\",\"params\":{\"algs\":[-7],\"challenge\":{\"op\":\"text\",\"text\":\"vela-create-1800000000020-0123456789abcdef\"},\"exclude\":[\"0x0808c0ffee01\"],\"expect\":\"0x76656c612d6372656174652d313830303030303030303032302d30313233343536373839616263646566\",\"name\":\"Alice\",\"route\":{\"hints\":[\"client-device\"]}},\"rpId\":\"getvela.app\",\"v\":1}"
+      "request": "{\"claims\":{\"wallet\":\"Alice\"},\"id\":\"0x51515151515151515151515151515114\",\"method\":\"create\",\"params\":{\"algs\":[-7],\"challenge\":{\"op\":\"text\",\"text\":\"vela-create-1800000000020-0123456789abcdef\"},\"exclude\":[\"0x0808c0ffee01\"],\"expect\":\"0x76656c612d6372656174652d313830303030303030303032302d30313233343536373839616263646566\",\"name\":\"Alice\",\"route\":{\"hints\":[\"client-device\"]}},\"rpId\":\"signthis.getvela.app\",\"v\":1}"
     },
     {
       "expect": "0x76656c612d7369676e696e2d313830303030303030303032312d30313233343536373839616263646566",
       "kind": "sign_in",
       "name": "ceremony/sign-in",
-      "request": "{\"claims\":{\"wallet\":\"Alice\"},\"id\":\"0x51515151515151515151515151515115\",\"method\":\"get\",\"params\":{\"challenge\":{\"op\":\"text\",\"text\":\"vela-signin-1800000000021-0123456789abcdef\"},\"expect\":\"0x76656c612d7369676e696e2d313830303030303030303032312d30313233343536373839616263646566\",\"route\":{\"hints\":[\"hybrid\"]}},\"rpId\":\"getvela.app\",\"v\":1}"
+      "request": "{\"claims\":{\"wallet\":\"Alice\"},\"id\":\"0x51515151515151515151515151515115\",\"method\":\"get\",\"params\":{\"challenge\":{\"op\":\"text\",\"text\":\"vela-signin-1800000000021-0123456789abcdef\"},\"expect\":\"0x76656c612d7369676e696e2d313830303030303030303032312d30313233343536373839616263646566\",\"route\":{\"hints\":[\"hybrid\"]}},\"rpId\":\"signthis.getvela.app\",\"v\":1}"
     },
     {
       "expect": "0x76656c612d7665726966792d31383030303030303030303232",
       "kind": "proof",
       "name": "ceremony/proof-verify",
-      "request": "{\"claims\":{\"wallet\":\"Alice\"},\"id\":\"0x51515151515151515151515151515116\",\"method\":\"get\",\"params\":{\"challenge\":{\"op\":\"text\",\"text\":\"vela-verify-1800000000022\"},\"credentials\":[{\"id\":\"0x0707c0ffee01\",\"transports\":[\"internal\"]}],\"expect\":\"0x76656c612d7665726966792d31383030303030303030303232\",\"route\":{\"hints\":[\"client-device\"]}},\"rpId\":\"getvela.app\",\"v\":1}"
+      "request": "{\"claims\":{\"wallet\":\"Alice\"},\"id\":\"0x51515151515151515151515151515116\",\"method\":\"get\",\"params\":{\"challenge\":{\"op\":\"text\",\"text\":\"vela-verify-1800000000022\"},\"credentials\":[{\"id\":\"0x0707c0ffee01\",\"transports\":[\"internal\"]}],\"expect\":\"0x76656c612d7665726966792d31383030303030303030303232\",\"route\":{\"hints\":[\"client-device\"]}},\"rpId\":\"signthis.getvela.app\",\"v\":1}"
     },
     {
       "expect": "0x76656c612d7265636f7665722d31383030303030303030303233",
       "kind": "proof",
       "name": "ceremony/proof-recover-first",
-      "request": "{\"claims\":{\"wallet\":\"Alice\"},\"id\":\"0x51515151515151515151515151515117\",\"method\":\"get\",\"params\":{\"challenge\":{\"op\":\"text\",\"text\":\"vela-recover-1800000000023\"},\"credentials\":[{\"id\":\"0x0707c0ffee01\",\"transports\":[\"usb\",\"nfc\"]}],\"expect\":\"0x76656c612d7265636f7665722d31383030303030303030303233\",\"route\":{\"hints\":[\"security-key\"]}},\"rpId\":\"getvela.app\",\"v\":1}"
+      "request": "{\"claims\":{\"wallet\":\"Alice\"},\"id\":\"0x51515151515151515151515151515117\",\"method\":\"get\",\"params\":{\"challenge\":{\"op\":\"text\",\"text\":\"vela-recover-1800000000023\"},\"credentials\":[{\"id\":\"0x0707c0ffee01\",\"transports\":[\"usb\",\"nfc\"]}],\"expect\":\"0x76656c612d7265636f7665722d31383030303030303030303233\",\"route\":{\"hints\":[\"security-key\"]}},\"rpId\":\"signthis.getvela.app\",\"v\":1}"
     }
   ]
 }

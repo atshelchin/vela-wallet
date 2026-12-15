@@ -3,4 +3,4 @@
 /**
  * Why a change is refused (K11).
  */
-export type KeyChangeRefusal = "not_saved_on_ethereum" | "invalid_key" | "key_already_added" | "not_an_owner" | "threshold_too_low" | "threshold_too_high" | "too_many_keys" | "too_few_keys" | "no_change";
+export type KeyChangeRefusal = "not_saved_on_ethereum" | "invalid_key" | "key_already_added" | "not_an_owner" | "threshold_too_low" | "threshold_too_high" | "too_many_keys" | "too_few_keys" | "no_change" | "mixed_rp_ids" | "rp_id_unknown";

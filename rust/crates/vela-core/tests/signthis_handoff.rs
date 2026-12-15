@@ -83,12 +83,12 @@ fn bytes_that_are_not_a_request_of_that_kind_are_refused() {
     // An rpId that is not a domain, no id, no expect.
     assert!(malformed(
         case.request.kind,
-        &bytes.replace("\"getvela.app\"", "\"localhost\"")
+        &bytes.replace("\"signthis.getvela.app\"", "\"localhost\"")
     ));
     // Another domain is read as the request's (B18): its answer is held to it.
     let other = SignThisRequest::sent(
         case.request.kind,
-        &bytes.replace("\"getvela.app\"", "\"example.com\""),
+        &bytes.replace("\"signthis.getvela.app\"", "\"example.com\""),
     )
     .unwrap();
     assert_eq!(other.rp_id, "example.com");

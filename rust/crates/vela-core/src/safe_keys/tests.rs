@@ -57,6 +57,8 @@ fn record_2_of_3() -> AccountRecord {
             threshold: 2,
             source: FoundingSource::Derived,
         }),
+        rp_id: None,
+        founding_rp_id: None,
     }
 }
 
@@ -207,6 +209,7 @@ fn add_key_creates_its_proxy_then_adds_it() {
         &KeyChange::AddKey {
             key: new_key.clone(),
             threshold: 2,
+            rp_id: None,
         },
     ));
     assert_eq!(plan.chain_id, 1);
@@ -234,14 +237,16 @@ fn add_key_creates_its_proxy_then_adds_it() {
     assert_eq!(
         refuse(KeyChange::AddKey {
             key: KEY_B.to_owned(),
-            threshold: 2
+            threshold: 2,
+            rp_id: None,
         }),
         Some(KeyChangeRefusal::KeyAlreadyAdded)
     );
     assert_eq!(
         refuse(KeyChange::AddKey {
             key: KEY_A.to_owned(),
-            threshold: 2
+            threshold: 2,
+            rp_id: None,
         }),
         Some(KeyChangeRefusal::KeyAlreadyAdded),
         "key 0 is already a key"
@@ -249,14 +254,16 @@ fn add_key_creates_its_proxy_then_adds_it() {
     assert_eq!(
         refuse(KeyChange::AddKey {
             key: new_key.clone(),
-            threshold: 5
+            threshold: 5,
+            rp_id: None,
         }),
         Some(KeyChangeRefusal::ThresholdTooHigh)
     );
     assert_eq!(
         refuse(KeyChange::AddKey {
             key: "04abcd".to_owned(),
-            threshold: 1
+            threshold: 1,
+            rp_id: None,
         }),
         Some(KeyChangeRefusal::InvalidKey)
     );
@@ -352,6 +359,7 @@ fn replace_key_swaps_in_place() {
         &KeyChange::ReplaceKey {
             owner: old.clone(),
             key: new_key.clone(),
+            rp_id: None,
         },
     ));
     assert_eq!(plan.calls.len(), 2);
@@ -433,6 +441,7 @@ fn every_network_follows_ethereum() {
         &KeyChange::AddKey {
             key: d.clone(),
             threshold: 2,
+            rp_id: None,
         },
     ))
     .resulting;

@@ -284,7 +284,7 @@ pub fn account(id: &str, name: &str, address: &str) -> Account {
         created_at_iso: "2026-08-05T00:00:00.000Z".to_owned(),
         keys: Vec::new(),
         sign_in_key: None,
-        signing_domain: "getvela.app".to_owned(),
+        signing_domain: "signthis.getvela.app".to_owned(),
         signing_venue: vela_core::signing_venue::SigningVenue::InVela,
         identity: Default::default(),
         activated: false,
@@ -562,9 +562,25 @@ pub fn assertion_by(
     user_name: &str,
     challenge: &str,
 ) -> Assertion {
+    assertion_by_rp(key, credential_id, user_name, challenge, None)
+}
+
+/// [`assertion_by`] for a passkey of `rp_id` (its `authenticatorData` starts
+/// with SHA-256 of it); `None`: a hash of no Vela rpId (a development host's
+/// own passkey).
+pub fn assertion_by_rp(
+    key: &p256::ecdsa::SigningKey,
+    credential_id: &str,
+    user_name: &str,
+    challenge: &str,
+    rp_id: Option<&str>,
+) -> Assertion {
     use p256::ecdsa::signature::Signer;
     use sha2::Digest;
-    let mut authenticator_data = vec![0x11u8; 32];
+    let mut authenticator_data = match rp_id {
+        Some(rp) => sha2::Sha256::digest(rp.as_bytes()).to_vec(),
+        None => vec![0x11u8; 32],
+    };
     authenticator_data.push(0x05); // UP | UV
     authenticator_data.extend_from_slice(&[0, 0, 0, 1]);
     let client_data = format!(

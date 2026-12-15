@@ -1,7 +1,9 @@
 # 113 — Signing domain isolation: a compromised web wallet cannot bypass informed authorization
 
-**Status:** architecture review (2026-12-15), awaiting the owner's decisions O1–O3 before implementation.
-Branch `feat/slim-vela`. Closes whitepaper principle 4.9's open limit (A.11).
+**Status:** decided 2026-12-15 — **option B**: the wallet stays at `wallet.getvela.app`, rpId `getvela.app`
+unchanged; zone controls outside the wallet's deploy; built and tested hermetically (§2.4, §4). The zone rules are
+**not applied in production yet** (the owner applies them, `docs/ops/signing-boundary.md`). Branch `feat/slim-vela`.
+Narrows, and does not close, whitepaper principle 4.9's open limit (A.11): see §4.1 and §5.
 
 ## The ask (owner, 2026-12-15)
 
@@ -56,6 +58,10 @@ code. **Only the browser's origin rule can, and only if the wallet is not under 
 
 ## 2. Architecture
 
+Sections 2.1–2.3 are **option A** (the wallet on a separate registrable domain), as proposed. It was not chosen on
+2026-12-15. It stays here because it is the only layout in which the browser itself refuses every page of the wallet
+(§4.1). Section 2.4 is what was built.
+
 ### 2.1 Principle
 
 The **signing domain** `getvela.app` is the trust anchor of every existing passkey. Everything that can run script
@@ -105,7 +111,39 @@ through SignThis (page or extension), where the person reviews facts the page de
 5. **Docs and specs**: whitepaper 4.9 and A.8/A.9, VELA-RELAY-API-001 endpoints, llms.txt, A.13 (agents already
    sign only through SignThis — unchanged), SECURITY-MODEL.
 
-## 3. Owner decisions needed
+### 2.4 Option B, as built (2026-12-15)
+
+The wallet stays under `getvela.app`. What stops a compromised wallet build is set outside its deploy, in the zone
+(`infra/cloudflare/getvela-zone-guard.json`, applied by `scripts/ops/zone-guard.mjs`):
+
+| Control | Where | What it does |
+| --- | --- | --- |
+| `Permissions-Policy` with `publickey-credentials-get=()` and `publickey-credentials-create=()`, the wallet's other features kept | zone response header transform, every host but `signthis.getvela.app` | Chromium refuses WebAuthn in every document **a response delivers** on those hosts, and in iframes of them, whatever their script does |
+| Block `Service-Worker: script` | zone custom rule, same hosts | No service worker can be registered to answer pages itself, without the header |
+| Block `getvela.app/.well-known/webauthn` | zone custom rule | No deploy of the site can add Related Origins |
+
+In the wallet (defence in depth; a compromised build is not bound by it):
+
+- `passkey.ts`: `register`, `authenticate`, `sign` and `signWithAny` refuse rpId `getvela.app` (or a name under it)
+  before `navigator.credentials` (`directCeremonyRefused`, `SIGNTHIS_ONLY`). Creation, the "who are you?" sign-in,
+  every signature and spec 112's add-key proof already go to SignThis for those accounts (`ceremonyRoute`,
+  `signingRoute`, `keys/new-key.ts`); now no route can reach the direct call. A development host's and a self-hosted
+  wallet's own rpId keep the direct calls.
+- `security-headers.ts`, `_headers`, `hooks.server.ts`: under `getvela.app` the wallet sends the zone's value itself
+  (`SIGNING_DOMAIN_PERMISSIONS_POLICY`); elsewhere `(self)` as before. `security-headers.test.ts` pins the zone file's
+  value to the wallet's.
+- The wallet registers no service worker (checked).
+
+## 3. Owner decisions
+
+| # | Question | Decision (2026-12-15) |
+| --- | --- | --- |
+| — | Separate domain (A) or zone controls (B) | **B** |
+| O1 | The wallet's domain W | Moot (no move) |
+| O2 | The website at the apex | **(b) eventually: move the site off the apex**, pending a domain the owner has not named. Until then the apex is covered by the same zone rules as every other host |
+| O3 | Transition length | Moot (no move) |
+
+The proposal as it stood before the decision:
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -117,6 +155,8 @@ through SignThis (page or extension), where the person reviews facts the page de
 
 All in Chromium with a virtual authenticator holding credentials for rpId `getvela.app`; the "compromised wallet"
 is a build of the wallet with an injected attacker module (not a mock of the browser). Each must fail closed.
+
+As proposed for option A (N1 there means the wallet on W; N8 is the handover, which option B has no need of):
 
 | # | A compromised web wallet tries to … | Expected | Where |
 |---|---|---|---|
@@ -131,7 +171,80 @@ is a build of the wallet with an injected attacker module (not a mock of the bro
 | N9 | sign through the SignThis extension without the person | the extension's own window asks for confirmation; `wrong_rp` for any other rpId | existing extension e2e, extended |
 | N10 | positive control: the same attacker module on a host **under** `getvela.app` **does** get an assertion, and it verifies on a fork | demonstrates the residual risk N7 guards, so the test suite cannot pass vacuously | Playwright + fork |
 
-## 5. Trust that remains, stated plainly
+### 4.1 Results under option B (hermetic; Chromium 159; 2026-12-15)
+
+`app-web/vela-wallet/e2e/signing-boundary.e2e.ts`. Chromium reaches every host of the zone through a local edge
+(`e2e/zone/edge.ts`) that ends TLS for `getvela.app` and its hosts and applies the rules **read from
+`infra/cloudflare/getvela-zone-guard.json`** (`scripts/ops/lib/zone-rules.mjs`), as a layer apart from the origins: the
+real wallet build with the attacker's module injected and its own headers set to allow passkeys and no page CSP (a
+compromised deploy controls them), SignThis built from `services/signthis`, stand-ins for the site and other services.
+A virtual authenticator holds one `getvela.app` P-256 credential in every page. Each refused attack asserts no
+assertion event and an unchanged sign count. Each assertion that comes back is verified with Node's P-256 and the
+core's `assertionSignedBy`: `rpIdHash` of `getvela.app`, UV, the attacker's digest as challenge.
+
+| # | Attack | Result | Mechanism |
+|---|---|---|---|
+| N10 | the attacker module, no zone controls | **assertion, verifies** (control) | — |
+| N1a | `get` / `create` from the wallet's page | **held** | zone `Permissions-Policy` |
+| N1b | `window.open()` → `about:blank` popup, call from it (on a click) | **hole** (`KNOWN HOLE`, `get` and `create` succeed) | a document no response delivered has no Permissions-Policy; the default (`self`) applies |
+| N1c | `blob:` page of the wallet's origin, opened top-level or navigated to | **hole** (`KNOWN HOLE`) | as N1b |
+| N1d | `srcdoc` / `about:blank` iframe with `allow="publickey-credentials-get *"` | **held** | a frame cannot be delegated what its parent is denied |
+| N1e | register a service worker | **held** | zone custom rule (403 on `Service-Worker: script`); control: with the header but without the block, the worker serves a header-less page that **gets a verifying assertion** |
+| N1f | the apex, other hosts (`vela-relay-cf`, `sign`, an unknown one), other paths | **held**; SignThis carries no such header | zone `Permissions-Policy` on every host but SignThis |
+| N1g | `data:` iframe; top-level `data:` window | **held** | opaque origin (no `navigator.credentials`); Chromium does not open top-level `data:` |
+| N2 | a site deploy lists the attacker's site in `/.well-known/webauthn` | **held** (`SecurityError`); control without the zone: the attacker's site **gets an assertion** | zone custom rule; the site's source has no such route (getvela.app `security-headers.test.ts`) |
+| N3 | SignThis asked to sign with `expect` ≠ its recipe | **held**: `mismatch`, nothing signed | SignThis |
+| N4 | claims say 2.5 USDC, the SafeOp sends 25 USDC | **held**: SignThis shows "Send tokens 25 USDC", the recipient, "Base (8453)"; the claim under "The requester says … not checked"; "The requester says 2.5 USDC. What is signed is 25 USDC." | SignThis. It shows the wallet as `From https://wallet.getvela.app ✓ verified` with no caution: a site of the rpId (CHANNELS §2.1) |
+| N5 | a request posted, no click for 5 s | **held**: no answer, no assertion; the click on SignThis's own page signs | SignThis |
+| N6 | frame SignThis | **held**: no `ready`, nothing delegated | SignThis's `frame-ancestors 'none'` |
+| N9 | the SignThis extension, asked by the wallet: another rpId; a transfer with no click | **held**: `wrong_rp`; no answer until the click in the extension's window, then an assertion from `chrome-extension://…` | the extension |
+
+**What this means.** The zone controls stop the direct call, iframes, a service worker, Related Origins and every
+other host. They do not stop N1b and N1c: two lines of script in a compromised wallet build open a document of the
+wallet's own origin that no response delivered, and the browser applies no policy to it. No header or rule at the zone
+reaches such a document (a CSP `sandbox` without `allow-same-origin` would make every page of the wallet an opaque
+origin, which takes away its storage; not viable). Under option B, a compromised wallet build can still ask the
+passkeys to sign without SignThis. The browser refuses that only for a wallet on another registrable domain
+(option A).
+
+Not tested: Firefox and Safari (the local world cannot give them a certificate without errors, so they refuse
+WebAuthn for that reason first).
+
+### 4.2 Production (N7), before the zone rules are applied (2026-12-15)
+
+`scripts/ops/check-signing-boundary.mjs`, no token (the hosts of §1.2):
+
+| Host | Header | Service worker | `get` from the page | `get` from a popup |
+|---|---|---|---|---|
+| `getvela.app` | denied (the site's own) | open | denied | **allowed** |
+| `signthis.getvela.app` | — | open (exempt) | allowed (as it must) | allowed |
+| `wallet.getvela.app`, `wallet-sveltekit.getvela.app` | allows (`self`) | open | **allowed** | **allowed** |
+| the 10 other hosts | none | open | **allowed** | **allowed** |
+
+After `zone-guard.mjs --apply`, the same probe must show every host but SignThis `denied`, `blocked`, `denied`; the
+popup column stays `allowed` (N1b).
+
+## 5. Trust that remains, stated plainly (option B)
+
+1. **A compromised wallet build can still sign without SignThis** through a same-origin `about:blank` window or a
+   `blob:` page (§4.1 N1b, N1c). The zone controls raise the bar for a careless or partial compromise; they do not
+   stop a deliberate one. Only option A closes it in the browser.
+2. **Whoever controls the zone** (its DNS, the Cloudflare account) or **SignThis's deploy** can serve a page that asks
+   these passkeys to sign, and can remove the zone rules. The authenticator prompt names only the domain. The SignThis
+   **extension** path removes DNS from this for people who install it.
+3. **Until the owner applies the rules and the probe passes**, every host but the site allows the direct call
+   (§4.2). Whether the transform rule reaches Worker responses is for the probe to show; if it does not, each Worker
+   must send the header itself, which a compromised deploy of that Worker controls (`docs/ops/signing-boundary.md`).
+4. **The website stays on the apex** (O2 pending a domain): covered by the same zone rules, and in the same circle.
+5. **A service worker registered before the block** would keep running. The wallet has never registered one.
+6. **SignThis itself** must decode correctly and be the pinned release. **The person must read** what it shows.
+7. **The chain does not enforce origin** (1.1). A custom EIP-1271 signer pinning `clientDataJSON.origin` is not
+   proposed (not Safe-official, principle 4.3; needs an audit and an owner swap on every network).
+8. **Browser, operating system and authenticator** are trusted as before (whitepaper 5.4, 5.5). Firefox and Safari
+   are untested here.
+9. **Passkeys of a self-hosted wallet's own rpId** are outside this spec.
+
+The section as proposed for option A:
 
 1. **Whoever controls `getvela.app`** (its DNS, its Cloudflare account, or SignThis's deployment there) can serve a
    page that asks these passkeys to sign, and the authenticator prompt still names only the domain. Isolation moves
@@ -149,7 +262,16 @@ is a build of the wallet with an injected attacker module (not a mock of the bro
 6. **Browser, operating system and authenticator** are trusted as before (whitepaper 5.4, 5.5).
 7. **Passkeys of a self-hosted wallet's own rpId** are outside this spec: that owner's domain is their TCB.
 
-## 6. Build order (after O1–O3)
+## 6. Build status (option B)
+
+1. Done: wallet — no direct WebAuthn for `getvela.app`; Permissions-Policy denied under `getvela.app`; tests.
+2. Done: zone rules as reviewable config (`infra/cloudflare/getvela-zone-guard.json`), `scripts/ops/zone-guard.mjs`,
+   `scripts/ops/check-signing-boundary.mjs`, `docs/ops/signing-boundary.md`; the hermetic suite (§4.1).
+3. Owner: `zone-guard.mjs --apply`, then the probe; record its table here and in A.11.
+4. Open: N1b/N1c. Whitepaper 4.9 stays "Partly delivered" while they hold, and in any case until the probe passes.
+5. Pending a domain: the website off the apex (O2).
+
+The build order as proposed for option A:
 
 1. Wallet: SignThis-only build for `getvela.app` accounts (creation, sign-in, every signature); direct WebAuthn
    only for other rpIds; Permissions-Policy on W; N1, N3–N6, N9, N10.

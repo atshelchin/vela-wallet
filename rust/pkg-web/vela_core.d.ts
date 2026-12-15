@@ -701,6 +701,23 @@ export function abiEncodeBytes32(data: Uint8Array): Uint8Array;
 export function abiEncodeUint256(value_hex: string): Uint8Array;
 
 /**
+ * **An account's record, read from Ethereum** (spec 112 K3, `vela_core::
+ * safe_config::record_step`): the next reads on chain 1 through the RPC
+ * pool (`eth_getCode`; together `getOwners()`, `getThreshold()`, three
+ * `getStorageAt` slots, `getModulesPaginated`, key 0's `getConfiguration`;
+ * each further owner's `getConfiguration()`; with `deployment_block`, an
+ * `eth_getLogs` of `SafeSetup` at that one block — `{type: "get_logs",
+ * address, topics, from_block, to_block}`, its answer's `body` the logs
+ * array as JSON text), or the verdict: `{type: "done", outcome}` with
+ * `outcome` one of `{type: "record", record: AccountRecord}`,
+ * `{type: "not_deployed"}`, `{type: "unreadable"}`, `{type: "refused",
+ * reason: "not_a_safe"|"not_vela_setup"|"founding_mismatch"}`.
+ * `answers_json` is the transcript (`LookupAnswer[]`; a node's JSON-RPC
+ * error is `outcome: "not_found"`, no answer `"failed"`).
+ */
+export function accountRecordStep(address: string, deployment_block: number | null | undefined, answers_json: string): string;
+
+/**
  * Spec 111: the stored account with its activation cached — `activated: true`
  * when `activation` is `active`, unchanged otherwise. `undefined` for a
  * record this build cannot read.
@@ -1056,6 +1073,12 @@ export function displayRateFromRoundData(code: string, result_hex: string, now: 
  */
 export function dpermSettleOnClose(): string;
 
+/**
+ * Spec 112: the gas-estimation dummy for m signatures — `input_json`
+ * `{signers: OwnerSet, rpId, clientDataFields, forOperation}`; `0x` hex.
+ */
+export function dummySignature(input_json: string): string;
+
 export function encodeSplitterDeployCall(treasury_hex: string): Uint8Array;
 
 export function encodeType(typed_data_json: string): string;
@@ -1280,9 +1303,9 @@ export function incomingScanWindows(ask_json: string): string;
 
 /**
  * Spec 111 B10: the `initCode` (`0x` hex) of the account at `account` from
- * its key set (`key_hexes_json`: `["04…", …]`, the shared signer's key
- * first — on a network other than Ethereum, the keys `keySetStep` read from
- * Ethereum). Refused when the keys do not make `account`.
+ * its key set (`key_hexes_json`: `["04…", …]`, key 0 first). Spec 112: the
+ * founding set inside the keys (key 0, a subset of the rest, and its m) that
+ * makes `account` is what is deployed. Refused when none does.
  */
 export function initCodeForAccount(account: string, key_hexes_json: string): string;
 
@@ -1321,25 +1344,19 @@ export function isLocalhostHttp(url: string): boolean;
 export function keccak256(data: Uint8Array): Uint8Array;
 
 /**
+ * Spec 112 (K4, K11): a key change on Ethereum — `input_json` `{record:
+ * AccountRecord | null, change: KeyChange}`; `{type: "plan", plan:
+ * KeyChangePlan}` | `{type: "refused", reason, reason_key}` | `{type:
+ * "error", message}`.
+ */
+export function keyChangeBuild(input_json: string): string;
+
+/**
  * A key-method row's words as JSON (`{title_key, line_key, line_name}`), or
  * `null` for a wire name the core does not know (087 F01, F02). See
  * `vela_core::app::method_words`.
  */
 export function keyMethodWords(method: string, chooser: string, unlock: string): string | undefined;
-
-/**
- * **A wallet's key set, read from Ethereum** (spec 111 B10, `vela_core::
- * safe_config::key_set_step`): the next read (`eth_getCode`, `getOwners()`,
- * each owner's `getConfiguration`) on chain 1 through the RPC pool, or the
- * verdict — `{type:"done", outcome}` with `outcome` one of `{type:"keys",
- * keys}` (verified: they derive `address`; shared signer's key first),
- * `{type:"not_deployed"}`, `{type:"unreadable"}` or `{type:"refused",
- * reason: "not_a_safe"|"foreign_owner"|"keys_changed", owner?}`.
- * `answers_json` is the transcript (`LookupAnswer[]`; a node's JSON-RPC
- * error is `outcome: "not_found"`, no answer `"failed"`). Every network but
- * Ethereum builds its `initCode` from these keys.
- */
-export function keySetStep(address: string, answers_json: string): string;
 
 /**
  * The landing's countdown (spec 099 R6), from the relay's send time: a
@@ -1354,6 +1371,13 @@ export function landingPace(sent_at_ms: number | null | undefined, typical_s: nu
 export function launchAnimationDue(stored_last_played_ms: number | null | undefined, now_ms: number, disabled: boolean): boolean;
 
 export function launchAnimationStorageKey(): string;
+
+/**
+ * Spec 112 (K2): the m-of-n account of `keys_json` (`["04…", …]`, key 0
+ * first) — `{address, saltNonce, setupData, initCode}`. m = 1 is every
+ * account made so far.
+ */
+export function mOfNAccount(keys_json: string, threshold: number): string;
 
 /**
  * How long a remote image that did not load stays failed, ms — `undefined` for the
@@ -1414,6 +1438,14 @@ export function networkDescribeForm(): string;
 export function networkDescribeIssues(chain_id: string, name: string, native_symbol: string, rpc_url: string, explorer_url: string): string;
 
 /**
+ * Spec 112 (K6): what `chain_id` holds for the account — the next reads
+ * (`eth_getCode`, then `getOwners()` + `getThreshold()`) or `{type: "done",
+ * reading}`, `reading` one of `{type: "not_deployed"}`, `{type: "deployed",
+ * owners, threshold}`, `{type: "unreadable"}`, `{type: "not_a_safe"}`.
+ */
+export function networkOwnersStep(address: string, chain_id: number, answers_json: string): string;
+
+/**
  * The chain ids of `space`'s networks (spec 105), from `NetView.networks`
  * as JSON. A JSON array.
  */
@@ -1430,6 +1462,21 @@ export function networkSpaceRead(stored?: string | null): string;
  * (`network_space::shows_fiat`) — the testnet space shows none anywhere.
  */
 export function networkSpaceShowsFiat(space: string): boolean;
+
+/**
+ * Spec 112 (K5–K7): per network, what following Ethereum takes —
+ * `input_json` `{record: AccountRecord | null, networks: [{chain_id,
+ * reading}]}`; `{type: "plans", plans: NetworkPlan[]}` | `{type:
+ * "refused", reason: "not_saved_on_ethereum"}` | `{type: "error", message}`.
+ */
+export function networkUpdatePlan(input_json: string): string;
+
+/**
+ * Spec 112 (K11): are `calls_json` (`SelfCall[]`, the batch before its fee
+ * leg) exactly a key change of `account`? The Keys screen's send path asks
+ * before submitting.
+ */
+export function ownKeyChange(account: string, calls_json: string): boolean;
 
 /**
  * `parent_safe_guard::check` over JSON: a `CheckInput` in, a
@@ -1937,6 +1984,17 @@ export function signThisReadPasteAnswer(text: string): string;
 export function signThisSignatureRequest(args_json: string, id_hex: string): string;
 
 /**
+ * Spec 112 (K8, K9): k of m collected — `request_json` a `SignatureRequest`
+ * (`{use: {type: "user_operation", valid_after, valid_until} | {type:
+ * "safe_message"}, challenge, signers: OwnerSet, assertions:
+ * CollectedAssertion[]}`); `{type: "progress", progress:
+ * SignatureProgress}` (`collected`, `threshold`, `signed_keys`,
+ * `missing_keys` — what the next SignThis request's `credentials` lists —,
+ * `signature` once k = m, `refused`) or `{type: "error", message}`.
+ */
+export function signatureProgress(request_json: string): string;
+
+/**
  * An amount already written in the person's marks, signed the one way
  * money is signed in Vela (r11 S4): U+2212 when `outgoing`, `+` when not,
  * nothing when `undefined`. See `vela_core::l10n::signed_amount_text`.
@@ -2203,6 +2261,13 @@ export function userOpSubmitStep(reply_json: string, attempt: number, maybe_deli
 export function userOpValidityWindow(now_ms: number): Float64Array;
 
 /**
+ * Spec 112 (K10): `[validAfter, validUntil]` for an account of threshold
+ * `threshold` stamped at `now_ms`: m = 1 → now + 1800 s; m > 1 → now +
+ * `lifetime_secs` (default and at most 86,400).
+ */
+export function userOpValidityWindowFor(now_ms: number, threshold: number, lifetime_secs?: number | null): Float64Array;
+
+/**
  * How long the page waits for `ClearToPost` after `OpSigned` before it gives
  * up without POSTing (spec 082 RJ1), in ms.
  */
@@ -2290,6 +2355,7 @@ export interface InitOutput {
     readonly abiEncodeAddress: (a: number, b: number) => [number, number, number, number];
     readonly abiEncodeBytes32: (a: number, b: number) => [number, number, number, number];
     readonly abiEncodeUint256: (a: number, b: number) => [number, number, number, number];
+    readonly accountRecordStep: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly accountWithActivation: (a: number, b: number, c: number, d: number) => [number, number];
     readonly accountWithIdentity: (a: number, b: number, c: number, d: number) => [number, number];
     readonly activateCard: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
@@ -2388,6 +2454,7 @@ export interface InitOutput {
     readonly displaycurrencycore_skip_unchanged_views: (a: number, b: number) => void;
     readonly displaycurrencycore_view: (a: number) => [number, number, number, number];
     readonly dpermSettleOnClose: () => [number, number];
+    readonly dummySignature: (a: number, b: number) => [number, number, number, number];
     readonly encodeSplitterDeployCall: (a: number, b: number) => [number, number, number, number];
     readonly encodeType: (a: number, b: number) => [number, number, number, number];
     readonly ensNamehash: (a: number, b: number) => [number, number];
@@ -2469,8 +2536,8 @@ export interface InitOutput {
     readonly intentWorldNeeds: (a: number, b: number) => [number, number];
     readonly isLocalhostHttp: (a: number, b: number) => number;
     readonly keccak256: (a: number, b: number) => [number, number];
+    readonly keyChangeBuild: (a: number, b: number) => [number, number];
     readonly keyMethodWords: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
-    readonly keySetStep: (a: number, b: number, c: number, d: number) => [number, number];
     readonly landingPace: (a: number, b: number, c: number, d: number) => [number, number];
     readonly launchAnimationDue: (a: number, b: number, c: number, d: number) => number;
     readonly launchAnimationStorageKey: () => [number, number];
@@ -2479,6 +2546,7 @@ export interface InitOutput {
     readonly logincore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly logincore_skip_unchanged_views: (a: number, b: number) => void;
     readonly logincore_view: (a: number) => [number, number, number, number];
+    readonly mOfNAccount: (a: number, b: number, c: number) => [number, number, number, number];
     readonly managetokenscore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly managetokenscore_new: () => number;
     readonly managetokenscore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
@@ -2492,14 +2560,17 @@ export interface InitOutput {
     readonly networkChainIsTestnet: (a: number, b: number, c: number) => number;
     readonly networkDescribeForm: () => [number, number];
     readonly networkDescribeIssues: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly networkOwnersStep: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly networkSpaceChainIds: (a: number, b: number, c: number, d: number) => [number, number];
     readonly networkSpaceRead: (a: number, b: number) => [number, number];
     readonly networkSpaceShowsFiat: (a: number, b: number) => number;
+    readonly networkUpdatePlan: (a: number, b: number) => [number, number];
     readonly networkadmincore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly networkadmincore_new: () => number;
     readonly networkadmincore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly networkadmincore_skip_unchanged_views: (a: number, b: number) => void;
     readonly networkadmincore_view: (a: number) => [number, number, number, number];
+    readonly ownKeyChange: (a: number, b: number, c: number, d: number) => number;
     readonly parentSafeCheck: (a: number, b: number) => [number, number];
     readonly parsePublicKey: (a: number, b: number) => [number, number, number];
     readonly parseUserOpStatus: (a: number, b: number) => [number, number];
@@ -2591,6 +2662,7 @@ export interface InitOutput {
     readonly signThisReadCameraAnswer: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly signThisReadPasteAnswer: (a: number, b: number) => [number, number, number, number];
     readonly signThisSignatureRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly signatureProgress: (a: number, b: number) => [number, number];
     readonly signedAmountText: (a: number, b: number, c: number) => [number, number];
     readonly signingPlan: (a: number, b: number) => [number, number];
     readonly signingRoute: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
@@ -2643,6 +2715,7 @@ export interface InitOutput {
     readonly userOpStatusMethod: () => [number, number];
     readonly userOpSubmitStep: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly userOpValidityWindow: (a: number) => [number, number];
+    readonly userOpValidityWindowFor: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly validateClientData: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly venueBlockLine: (a: number, b: number) => [number, number];
     readonly verifiedNameStep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];

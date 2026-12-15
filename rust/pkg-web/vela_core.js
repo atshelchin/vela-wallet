@@ -2760,6 +2760,42 @@ export function abiEncodeUint256(value_hex) {
 }
 
 /**
+ * **An account's record, read from Ethereum** (spec 112 K3, `vela_core::
+ * safe_config::record_step`): the next reads on chain 1 through the RPC
+ * pool (`eth_getCode`; together `getOwners()`, `getThreshold()`, three
+ * `getStorageAt` slots, `getModulesPaginated`, key 0's `getConfiguration`;
+ * each further owner's `getConfiguration()`; with `deployment_block`, an
+ * `eth_getLogs` of `SafeSetup` at that one block — `{type: "get_logs",
+ * address, topics, from_block, to_block}`, its answer's `body` the logs
+ * array as JSON text), or the verdict: `{type: "done", outcome}` with
+ * `outcome` one of `{type: "record", record: AccountRecord}`,
+ * `{type: "not_deployed"}`, `{type: "unreadable"}`, `{type: "refused",
+ * reason: "not_a_safe"|"not_vela_setup"|"founding_mismatch"}`.
+ * `answers_json` is the transcript (`LookupAnswer[]`; a node's JSON-RPC
+ * error is `outcome: "not_found"`, no answer `"failed"`).
+ * @param {string} address
+ * @param {number | null | undefined} deployment_block
+ * @param {string} answers_json
+ * @returns {string}
+ */
+export function accountRecordStep(address, deployment_block, answers_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.accountRecordStep(ptr0, len0, !isLikeNone(deployment_block), isLikeNone(deployment_block) ? 0 : deployment_block, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * Spec 111: the stored account with its activation cached — `activated: true`
  * when `activation` is `active`, unchanged otherwise. `undefined` for a
  * record this build cannot read.
@@ -3913,6 +3949,33 @@ export function dpermSettleOnClose() {
 }
 
 /**
+ * Spec 112: the gas-estimation dummy for m signatures — `input_json`
+ * `{signers: OwnerSet, rpId, clientDataFields, forOperation}`; `0x` hex.
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function dummySignature(input_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.dummySignature(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * @param {string} treasury_hex
  * @returns {Uint8Array}
  */
@@ -4741,9 +4804,9 @@ export function incomingScanWindows(ask_json) {
 
 /**
  * Spec 111 B10: the `initCode` (`0x` hex) of the account at `account` from
- * its key set (`key_hexes_json`: `["04…", …]`, the shared signer's key
- * first — on a network other than Ethereum, the keys `keySetStep` read from
- * Ethereum). Refused when the keys do not make `account`.
+ * its key set (`key_hexes_json`: `["04…", …]`, key 0 first). Spec 112: the
+ * founding set inside the keys (key 0, a subset of the rest, and its m) that
+ * makes `account` is what is deployed. Refused when none does.
  * @param {string} account
  * @param {string} key_hexes_json
  * @returns {string}
@@ -4911,6 +4974,29 @@ export function keccak256(data) {
 }
 
 /**
+ * Spec 112 (K4, K11): a key change on Ethereum — `input_json` `{record:
+ * AccountRecord | null, change: KeyChange}`; `{type: "plan", plan:
+ * KeyChangePlan}` | `{type: "refused", reason, reason_key}` | `{type:
+ * "error", message}`.
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function keyChangeBuild(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.keyChangeBuild(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * A key-method row's words as JSON (`{title_key, line_key, line_name}`), or
  * `null` for a wire name the core does not know (087 F01, F02). See
  * `vela_core::app::method_words`.
@@ -4933,38 +5019,6 @@ export function keyMethodWords(method, chooser, unlock) {
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
     return v4;
-}
-
-/**
- * **A wallet's key set, read from Ethereum** (spec 111 B10, `vela_core::
- * safe_config::key_set_step`): the next read (`eth_getCode`, `getOwners()`,
- * each owner's `getConfiguration`) on chain 1 through the RPC pool, or the
- * verdict — `{type:"done", outcome}` with `outcome` one of `{type:"keys",
- * keys}` (verified: they derive `address`; shared signer's key first),
- * `{type:"not_deployed"}`, `{type:"unreadable"}` or `{type:"refused",
- * reason: "not_a_safe"|"foreign_owner"|"keys_changed", owner?}`.
- * `answers_json` is the transcript (`LookupAnswer[]`; a node's JSON-RPC
- * error is `outcome: "not_found"`, no answer `"failed"`). Every network but
- * Ethereum builds its `initCode` from these keys.
- * @param {string} address
- * @param {string} answers_json
- * @returns {string}
- */
-export function keySetStep(address, answers_json) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.keySetStep(ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
 }
 
 /**
@@ -5014,6 +5068,35 @@ export function launchAnimationStorageKey() {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * Spec 112 (K2): the m-of-n account of `keys_json` (`["04…", …]`, key 0
+ * first) — `{address, saltNonce, setupData, initCode}`. m = 1 is every
+ * account made so far.
+ * @param {string} keys_json
+ * @param {number} threshold
+ * @returns {string}
+ */
+export function mOfNAccount(keys_json, threshold) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(keys_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.mOfNAccount(ptr0, len0, threshold);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -5204,6 +5287,33 @@ export function networkDescribeIssues(chain_id, name, native_symbol, rpc_url, ex
 }
 
 /**
+ * Spec 112 (K6): what `chain_id` holds for the account — the next reads
+ * (`eth_getCode`, then `getOwners()` + `getThreshold()`) or `{type: "done",
+ * reading}`, `reading` one of `{type: "not_deployed"}`, `{type: "deployed",
+ * owners, threshold}`, `{type: "unreadable"}`, `{type: "not_a_safe"}`.
+ * @param {string} address
+ * @param {number} chain_id
+ * @param {string} answers_json
+ * @returns {string}
+ */
+export function networkOwnersStep(address, chain_id, answers_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.networkOwnersStep(ptr0, len0, chain_id, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * The chain ids of `space`'s networks (spec 105), from `NetView.networks`
  * as JSON. A JSON array.
  * @param {string} space
@@ -5258,6 +5368,46 @@ export function networkSpaceShowsFiat(space) {
     const ptr0 = passStringToWasm0(space, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.networkSpaceShowsFiat(ptr0, len0);
+    return ret !== 0;
+}
+
+/**
+ * Spec 112 (K5–K7): per network, what following Ethereum takes —
+ * `input_json` `{record: AccountRecord | null, networks: [{chain_id,
+ * reading}]}`; `{type: "plans", plans: NetworkPlan[]}` | `{type:
+ * "refused", reason: "not_saved_on_ethereum"}` | `{type: "error", message}`.
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function networkUpdatePlan(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.networkUpdatePlan(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * Spec 112 (K11): are `calls_json` (`SelfCall[]`, the batch before its fee
+ * leg) exactly a key change of `account`? The Keys screen's send path asks
+ * before submitting.
+ * @param {string} account
+ * @param {string} calls_json
+ * @returns {boolean}
+ */
+export function ownKeyChange(account, calls_json) {
+    const ptr0 = passStringToWasm0(account, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(calls_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.ownKeyChange(ptr0, len0, ptr1, len1);
     return ret !== 0;
 }
 
@@ -6868,6 +7018,32 @@ export function signThisSignatureRequest(args_json, id_hex) {
 }
 
 /**
+ * Spec 112 (K8, K9): k of m collected — `request_json` a `SignatureRequest`
+ * (`{use: {type: "user_operation", valid_after, valid_until} | {type:
+ * "safe_message"}, challenge, signers: OwnerSet, assertions:
+ * CollectedAssertion[]}`); `{type: "progress", progress:
+ * SignatureProgress}` (`collected`, `threshold`, `signed_keys`,
+ * `missing_keys` — what the next SignThis request's `credentials` lists —,
+ * `signature` once k = m, `refused`) or `{type: "error", message}`.
+ * @param {string} request_json
+ * @returns {string}
+ */
+export function signatureProgress(request_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signatureProgress(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * An amount already written in the person's marks, signed the one way
  * money is signed in Vela (r11 S4): U+2212 when `outgoing`, `+` when not,
  * nothing when `undefined`. See `vela_core::l10n::signed_amount_text`.
@@ -7669,6 +7845,25 @@ export function userOpSubmitStep(reply_json, attempt, maybe_delivered, local_has
  */
 export function userOpValidityWindow(now_ms) {
     const ret = wasm.userOpValidityWindow(now_ms);
+    var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v1;
+}
+
+/**
+ * Spec 112 (K10): `[validAfter, validUntil]` for an account of threshold
+ * `threshold` stamped at `now_ms`: m = 1 → now + 1800 s; m > 1 → now +
+ * `lifetime_secs` (default and at most 86,400).
+ * @param {number} now_ms
+ * @param {number} threshold
+ * @param {number | null} [lifetime_secs]
+ * @returns {Float64Array}
+ */
+export function userOpValidityWindowFor(now_ms, threshold, lifetime_secs) {
+    const ret = wasm.userOpValidityWindowFor(now_ms, threshold, !isLikeNone(lifetime_secs), isLikeNone(lifetime_secs) ? 0 : lifetime_secs);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
     var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
     return v1;

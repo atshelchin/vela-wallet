@@ -4,8 +4,7 @@
   "optInName": "VELA_ALLOW_PRODUCTION_WRITES",
   "defaults": {
     "bundlerServiceUrl": "https://vela-relay-cf.getvela.app",
-    "aaguidDirectoryUrl": "https://aaguid-explorer.awesometools.dev",
-    "bugReportUrl": "https://getvela.app/api/bug-report"
+    "aaguidDirectoryUrl": "https://aaguid-explorer.awesometools.dev"
   },
   "builds": [
     {
@@ -188,16 +187,6 @@
       "host": "getvela.app"
     },
     {
-      "about": "a bug report",
-      "testBuild": true,
-      "allowProductionWrites": false,
-      "method": "POST",
-      "url": "https://getvela.app/api/bug-report",
-      "body": "{}",
-      "verdict": "refused",
-      "host": "getvela.app"
-    },
-    {
       "about": "a read of a production service is allowed",
       "testBuild": true,
       "allowProductionWrites": false,
@@ -230,7 +219,7 @@
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://notgetvela.app/api/bug-report",
+      "url": "https://notgetvela.app/api/anything",
       "body": "{}",
       "verdict": "allowed"
     },
@@ -239,7 +228,7 @@
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://getvela.app.evil.test/api/bug-report",
+      "url": "https://getvela.app.evil.test/api/anything",
       "body": "{}",
       "verdict": "allowed"
     },
@@ -257,7 +246,7 @@
       "testBuild": true,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "http://localhost:8787/api/bug-report",
+      "url": "http://localhost:8787/api/anything",
       "body": "{}",
       "verdict": "allowed"
     },
@@ -266,16 +255,16 @@
       "testBuild": true,
       "allowProductionWrites": true,
       "method": "POST",
-      "url": "https://getvela.app/api/bug-report",
+      "url": "https://getvela.app/api/anything",
       "body": "{}",
       "verdict": "allowed"
     },
     {
-      "about": "a release build is never refused: a bug report",
+      "about": "a release build is never refused: a write to the production domain",
       "testBuild": false,
       "allowProductionWrites": false,
       "method": "POST",
-      "url": "https://getvela.app/api/bug-report",
+      "url": "https://getvela.app/api/anything",
       "body": "{}",
       "verdict": "allowed"
     },

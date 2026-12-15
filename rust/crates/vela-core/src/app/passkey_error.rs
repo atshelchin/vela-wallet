@@ -13,7 +13,7 @@
 //! (an exception class, an `NSError` domain, a `DOMException` name), its code,
 //! and its raw message — and gets back a coarse [`PasskeyErrorKind`], the
 //! corpus key the sheet draws, and the [`FailureKind`] the onboarding machines
-//! branch on. The raw message stays the shell's, for the bug report and the
+//! branch on. The raw message stays the shell's, for the console and the
 //! technical details; it is never the sentence on the screen.
 //!
 //! Classification reads identities, never prose: a class name, a domain, a

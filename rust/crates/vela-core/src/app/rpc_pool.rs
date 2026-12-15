@@ -164,7 +164,7 @@
 //! Time never originates here: every shell result carries `now_ms` (epoch
 //! milliseconds, f64). Randomness never originates here: the backoff jitter
 //! is drawn by the shell via [`RpcOperation::DrawJitter`]. The two global
-//! failure sets consumed by balance_dashboard and bug-report become
+//! failure sets the balance dashboard consumes become
 //! [`RpcPoolView`] fields (view push, not module-global reads).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};

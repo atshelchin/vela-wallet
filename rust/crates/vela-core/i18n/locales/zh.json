@@ -89,10 +89,6 @@
       "endpointsTitle": "服务节点",
       "endpointsSubtitle": "交易中继和签名"
     },
-    "feedback": {
-      "title": "反馈",
-      "subtitle": "报告问题或提出建议"
-    },
     "about": {
       "title": "关于",
       "subtitle": "Vela 钱包 v{{version}}"

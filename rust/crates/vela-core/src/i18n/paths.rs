@@ -3,15 +3,16 @@
 //! The SHARED key-path table: every dotted path in the corpus, sorted, interned
 //! once for all 2 locales. Regenerate with `node scripts/gen-i18n.mjs`.
 //!
-//! 1329 paths = 1239 leaf + 90 branch. Repeated per locale these key bytes
-//! would cost 74638 bytes; interned once they cost 38934.
+//! 1286 paths = 1198 leaf + 88 branch. Repeated per locale these key bytes
+//! would cost 71760 bytes; interned once they cost 37456.
 
 /// Every path in the corpus, strictly sorted. Lookup is a binary search here, then
 /// an O(1) index into the active locale's value table.
-pub(crate) static PATHS: [&str; 1329] = [
+pub(crate) static PATHS: [&str; 1286] = [
     "about",
     "about.footer",
     "about.linkGitHub",
+    "about.linkIssues",
     "about.linkPrivacy",
     "about.linkSupport",
     "about.linkTerms",
@@ -72,7 +73,6 @@ pub(crate) static PATHS: [&str; 1329] = [
     "assets",
     "assets.addByAddress",
     "assets.addToken",
-    "assets.chainFallback",
     "assets.emptySubtext",
     "assets.emptyTitle",
     "assets.lastSeen",
@@ -90,7 +90,6 @@ pub(crate) static PATHS: [&str; 1329] = [
     "assets.rpcFixWarning",
     "assets.rpcFixWrongChain",
     "assets.rpcProvidersTitle",
-    "assets.rpcReport",
     "assets.searchPlaceholder",
     "assets.sectionTitle",
     "assets.switcherTotal",
@@ -147,43 +146,6 @@ pub(crate) static PATHS: [&str; 1329] = [
     "componentsUi.browserStatus.reason.signerFailed",
     "componentsUi.browserStatus.reason.signerNotDiscoverable",
     "componentsUi.browserStatus.reason.signerUnavailable",
-    "componentsUi.bugReport",
-    "componentsUi.bugReport.attachScreenshot",
-    "componentsUi.bugReport.closeViewer",
-    "componentsUi.bugReport.detailsHide",
-    "componentsUi.bugReport.detailsIncluded",
-    "componentsUi.bugReport.detailsView",
-    "componentsUi.bugReport.done",
-    "componentsUi.bugReport.dropHint",
-    "componentsUi.bugReport.fallbackBody",
-    "componentsUi.bugReport.fallbackScreenshots",
-    "componentsUi.bugReport.fallbackTitle",
-    "componentsUi.bugReport.followUpGithub",
-    "componentsUi.bugReport.helpPlaceholder",
-    "componentsUi.bugReport.helpSubtitle",
-    "componentsUi.bugReport.helpTitle",
-    "componentsUi.bugReport.openGithub",
-    "componentsUi.bugReport.previewFailures",
-    "componentsUi.bugReport.previewLanguage",
-    "componentsUi.bugReport.previewNone",
-    "componentsUi.bugReport.previewPlatform",
-    "componentsUi.bugReport.previewRpc",
-    "componentsUi.bugReport.previewVersion",
-    "componentsUi.bugReport.removeFromViewer",
-    "componentsUi.bugReport.removeScreenshot",
-    "componentsUi.bugReport.screenshotUnsupported",
-    "componentsUi.bugReport.screenshotsDropped",
-    "componentsUi.bugReport.screenshotsFull",
-    "componentsUi.bugReport.screenshotsLabel",
-    "componentsUi.bugReport.screenshotsLimit",
-    "componentsUi.bugReport.screenshotsPublic",
-    "componentsUi.bugReport.sendHelp",
-    "componentsUi.bugReport.sending",
-    "componentsUi.bugReport.thanksBody",
-    "componentsUi.bugReport.thanksTitle",
-    "componentsUi.bugReport.viewIssue",
-    "componentsUi.bugReport.viewScreenshot",
-    "componentsUi.bugReport.whatLabel",
     "componentsUi.currency",
     "componentsUi.currency.searchPlaceholder",
     "componentsUi.currency.title",
@@ -240,7 +202,6 @@ pub(crate) static PATHS: [&str; 1329] = [
     "componentsUi.relayUnreachable.closeBtn",
     "componentsUi.relayUnreachable.customLead",
     "componentsUi.relayUnreachable.operatorLead",
-    "componentsUi.relayUnreachable.reportBtn",
     "componentsUi.relayUnreachable.retryBtn",
     "componentsUi.relayUnreachable.settingsHint",
     "componentsUi.relayUnreachable.title",
@@ -593,7 +554,6 @@ pub(crate) static PATHS: [&str; 1329] = [
     "componentsUi.treasuryBootstrap.lead",
     "componentsUi.treasuryBootstrap.operatorLead",
     "componentsUi.treasuryBootstrap.qrLabel",
-    "componentsUi.treasuryBootstrap.reportBtn",
     "componentsUi.treasuryBootstrap.retryBtn",
     "componentsUi.treasuryBootstrap.selfFundToggle",
     "componentsUi.treasuryBootstrap.title",
@@ -1133,9 +1093,6 @@ pub(crate) static PATHS: [&str; 1329] = [
     "settings.appearance.themeDark",
     "settings.appearance.themeLight",
     "settings.appearance.themeTitle",
-    "settings.feedback",
-    "settings.feedback.subtitle",
-    "settings.feedback.title",
     "settings.formatNote",
     "settings.formatNote.h12",
     "settings.formatNote.h24",
@@ -1344,22 +1301,22 @@ pub(crate) static PATHS: [&str; 1329] = [
 /// A branch is a distinct lookup outcome, not a miss: `t("home")` must return the
 /// byte-exact diagnostic `key 'home (en)' returned an object instead of string.`,
 /// which a flat map could never distinguish from an absent key.
-pub(crate) static IS_BRANCH: [u8; 167] = [
-    0x01, 0x83, 0x40, 0x04, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x14, 0xc8, 0x00, 0x20, 0x00,
-    0x70, 0x04, 0x00, 0x00, 0x00, 0x80, 0x24, 0x12, 0x00, 0x00, 0x04, 0x12, 0x0a, 0x08, 0x00, 0x02,
-    0x00, 0x00, 0x02, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x40, 0x00, 0x60, 0x00, 0x02, 0x01, 0x00, 0x01, 0x00,
-    0x01, 0x00, 0x00, 0x00, 0x20, 0x10, 0x00, 0x80, 0x01, 0x20, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x04, 0x00, 0x20, 0x01, 0x04, 0x00, 0x00, 0x84, 0xc0, 0x48,
-    0x80, 0x00, 0x24, 0x20, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xc0, 0x84, 0x40, 0x90, 0x10, 0x20, 0x10,
-    0x12, 0x20, 0x00, 0x00, 0x80, 0x00, 0x00, 0x00, 0x83, 0x00, 0x04, 0x00, 0x00, 0x00, 0x02, 0x08,
-    0x01, 0x08, 0x00, 0x10, 0x04, 0x00, 0x00,
+pub(crate) static IS_BRANCH: [u8; 161] = [
+    0x01, 0x06, 0x81, 0x08, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x0a, 0x64, 0x00, 0x10, 0x00,
+    0x38, 0x92, 0x48, 0x00, 0x00, 0x10, 0x48, 0x28, 0x10, 0x00, 0x04, 0x00, 0x00, 0x04, 0x00, 0x00,
+    0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x80, 0x00, 0x40, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x01, 0x00, 0x80, 0x00, 0x60, 0x00, 0x02, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x20,
+    0x10, 0x00, 0x80, 0x01, 0x20, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x01, 0x04, 0x00, 0x20, 0x01, 0x04, 0x00, 0x00, 0x84, 0xc0, 0x48, 0x80, 0x00, 0x24, 0x20, 0x10,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0xc0, 0x84, 0x40, 0x10, 0x02, 0x04, 0x42, 0x02, 0x04, 0x00, 0x00, 0x10,
+    0x00, 0x00, 0x60, 0x10, 0x80, 0x00, 0x00, 0x00, 0x40, 0x00, 0x21, 0x00, 0x01, 0x00, 0x82, 0x00,
+    0x00,
 ];
 
 /// Number of entries in [`PATHS`]. Value tables carry `N_PATHS + 1` offsets.
-pub(crate) const N_PATHS: usize = 1329;
+pub(crate) const N_PATHS: usize = 1286;
 
 /// Index of `path` in [`PATHS`], or `None`.
 pub(crate) fn path_id(path: &str) -> Option<usize> {

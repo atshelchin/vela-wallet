@@ -3,7 +3,7 @@
 //!
 //! ## One source of service defaults
 //!
-//! The relay (bundler and gas quotes), the bug report —
+//! The relay (bundler and gas quotes) and the passkey model directory —
 //! each shell used to carry its own copy of these addresses (the phone and
 //! desktop apps', until spec 111 removed them, and the web's
 //! `DEFAULT_SERVICE_ENDPOINTS`). A copy is a second place to forget: the
@@ -41,8 +41,6 @@ pub const BUNDLER_SERVICE_URL: &str = "https://vela-relay-cf.getvela.app";
 /// The passkey model directory: answers for models the compiled catalog does
 /// not carry. Read only.
 pub const AAGUID_DIRECTORY_URL: &str = "https://aaguid-explorer.awesometools.dev";
-/// Where a bug report is filed.
-pub const BUG_REPORT_URL: &str = "https://getvela.app/api/bug-report";
 
 /// The production domain: `getvela.app` and every host under it is a
 /// production host, whether or not a default above names it.
@@ -67,7 +65,6 @@ pub const REFUSED_ENGLISH: &str =
 pub struct ServiceDefaults {
     pub bundler_service_url: String,
     pub aaguid_directory_url: String,
-    pub bug_report_url: String,
 }
 
 /// The defaults (the constants above).
@@ -76,7 +73,6 @@ pub fn service_defaults() -> ServiceDefaults {
     ServiceDefaults {
         bundler_service_url: BUNDLER_SERVICE_URL.to_owned(),
         aaguid_directory_url: AAGUID_DIRECTORY_URL.to_owned(),
-        bug_report_url: BUG_REPORT_URL.to_owned(),
     }
 }
 
@@ -86,7 +82,7 @@ pub fn service_defaults_json() -> String {
     serde_json::to_string(&service_defaults()).unwrap_or_default()
 }
 
-const ALL_DEFAULTS: [&str; 3] = [BUNDLER_SERVICE_URL, AAGUID_DIRECTORY_URL, BUG_REPORT_URL];
+const ALL_DEFAULTS: [&str; 2] = [BUNDLER_SERVICE_URL, AAGUID_DIRECTORY_URL];
 
 // ---------------------------------------------------------------------------
 // Production hosts

@@ -1703,10 +1703,19 @@ for (let i = 1; i < PATHS.length; i++) {
 //   opinion on the signing sheet) and `send.draftedByAgent`;
 //   `settings.advanced.endpointsSubtitle` names relay and signing only
 //   (value only): 1329 paths, 1239 leaves, 90 branches.
-if (PATHS.length !== 1329) fail(`expected 1329 paths (1239 leaf + 90 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1239) fail(`expected 1239 leaf paths, got ${leafSet.size}`);
+// Spec 111 D18 (2026-12-15, the wallet files no reports — no Send feedback,
+//   no "Report this" on a relay stop): − the `componentsUi.bugReport` branch
+//   (36, the report sheet), − the `settings.feedback` branch (its row),
+//   − `componentsUi.{treasuryBootstrap, relayUnreachable}.reportBtn`,
+//   `assets.rpcReport` (the RPC fix's "Still not working? Report it") and
+//   `assets.chainFallback` (only the report's device details read it); the
+//   relay stops' `operatorLead`s no longer say "telling them" (value only);
+//   + `about.linkIssues` (About's plain link to GitHub issues): 1286 paths,
+//   1198 leaves, 88 branches.
+if (PATHS.length !== 1286) fail(`expected 1286 paths (1198 leaf + 88 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1198) fail(`expected 1198 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 90) fail(`expected 90 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 88) fail(`expected 88 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

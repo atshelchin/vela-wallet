@@ -22,8 +22,6 @@
     "rpcFixSaveBtn": "Save & Retry",
     "rpcFixWrongChain": "That RPC serves a different network (chain {{actual}}, expected {{expected}}).",
     "rpcProvidersTitle": "Where to get a reliable RPC",
-    "rpcReport": "Still not working? Report it",
-    "chainFallback": "Chain {{chainId}}",
     "rpcFixRestored": "Connection restored — re-fetching this network’s balances and records.",
     "addByAddress": "Add a token by address",
     "notShowingTitle": "Received a token but don’t see it?",

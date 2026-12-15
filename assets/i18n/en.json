@@ -89,10 +89,6 @@
    "endpointsTitle": "Service Endpoints",
    "endpointsSubtitle": "Relay and signing"
   },
-  "feedback": {
-   "title": "Send feedback",
-   "subtitle": "Report a bug or share an idea"
-  },
   "about": {
    "title": "About",
    "subtitle": "Vela Wallet v{{version}}"
@@ -477,8 +473,6 @@
   "rpcFixSaveBtn": "Save & Retry",
   "rpcFixWrongChain": "That RPC serves a different network (chain {{actual}}, expected {{expected}}).",
   "rpcProvidersTitle": "Where to get a reliable RPC",
-  "rpcReport": "Still not working? Report it",
-  "chainFallback": "Chain {{chainId}}",
   "rpcFixRestored": "Connection restored — re-fetching this network’s balances and records.",
   "addByAddress": "Add a token by address",
   "notShowingTitle": "Received a token but don’t see it?",
@@ -799,6 +793,7 @@
   "linkPrivacy": "Privacy Policy",
   "linkTerms": "Terms of Service",
   "linkSupport": "Support",
+  "linkIssues": "Report a problem",
   "footer": "The Ethereum wallet that's truly yours",
   "sectionLinks": "Links"
  },
@@ -842,44 +837,6 @@
   "funding": {
    "showQr": "Show QR code",
    "checking": "Checking…"
-  },
-  "bugReport": {
-   "whatLabel": "What happened?",
-   "screenshotsLabel": "Screenshots",
-   "screenshotsPublic": "Screenshots are public on GitHub. Crop out anything you'd rather keep private.",
-   "removeScreenshot": "Remove screenshot {{index}}",
-   "viewScreenshot": "View screenshot {{index}}",
-   "closeViewer": "Close",
-   "removeFromViewer": "Remove",
-   "screenshotsLimit": "Only {{max}} fit in one report — the rest weren't added.",
-   "screenshotUnsupported": "That file couldn't be opened as an image.",
-   "dropHint": "Drop or paste images here",
-   "sending": "Sending…",
-   "screenshotsDropped": "Your screenshots couldn't be uploaded. You can add them on the issue page.",
-   "viewIssue": "View on GitHub",
-   "fallbackTitle": "Couldn't send from the app",
-   "fallbackBody": "Your report is ready in a GitHub form — open it to finish.",
-   "fallbackScreenshots": "Screenshots can't be carried over. Add them in the GitHub form.",
-   "openGithub": "Open GitHub form",
-   "done": "Done",
-   "previewVersion": "App version",
-   "previewPlatform": "Platform",
-   "previewLanguage": "Language",
-   "previewRpc": "Unreachable networks",
-   "previewFailures": "Recent failures",
-   "previewNone": "none",
-   "helpTitle": "Need help?",
-   "helpSubtitle": "Tell us what happened — a sentence is enough.",
-   "helpPlaceholder": "e.g. Nothing happened after I tapped Send",
-   "attachScreenshot": "Attach a screenshot",
-   "screenshotsFull": "{{max}} screenshots — that's the most one message can take.",
-   "detailsIncluded": "Version and device info are included",
-   "detailsView": "View",
-   "detailsHide": "Hide",
-   "sendHelp": "Send",
-   "thanksTitle": "Got it — thank you.",
-   "thanksBody": "We'll take a look soon.",
-   "followUpGithub": "You can also follow up on GitHub →"
   },
   "signing": {
    "verdictBelow": "New check result below ↓",
@@ -1282,8 +1239,7 @@
    "disclaimer": "Non-refundable. This gas goes to the bundler operator (not Vela), to start this network's relayer — it does not pay for your transaction.",
    "copyBtn": "Copy address to fund",
    "retryBtn": "I've funded · Retry",
-   "operatorLead": "Vela's operator runs this network's relayer, and it is out of gas. Telling them is the fastest fix — and it stays fixed for everyone.",
-   "reportBtn": "Report this",
+   "operatorLead": "Vela's operator runs this network's relayer, and it is out of gas. Refilling it is theirs to do.",
    "selfFundToggle": "Can't wait? Start it yourself",
    "customLead": "You added this network, so Vela's operator may have no way to hold gas on it — a local or private chain is nobody else's to fund. Starting its relayer is up to you.",
    "balanceLine": "Has {{balance}} of the {{floor}} {{symbol}} it needs",
@@ -1292,10 +1248,9 @@
   },
   "relayUnreachable": {
    "title": "The relay can't reach this network",
-   "operatorLead": "Vela's relay can't reach this network right now. It's the operator's to fix — telling them is the fastest way.",
+   "operatorLead": "Vela's relay can't reach this network right now. It's the operator's to fix.",
    "customLead": "You added this network, and the relay can't reach it. The relay reads it through the RPC you set, so that RPC must be a public https address — a node on your own computer or network needs a relay running beside it.",
    "settingsHint": "Change the network's RPC, or set Settings → Service endpoints → Vela Relay to one that reaches it.",
-   "reportBtn": "Report this",
    "retryBtn": "Try again",
    "closeBtn": "Close"
   },

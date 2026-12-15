@@ -120,11 +120,13 @@ pub const ITEMS: [StorageItem; 5] = [
 /// ClientMCP bridge, no clientmcp.dev sign-in): the agent's settings
 /// (`vela.agent`: on/off, the bridge address, its client token, the wallets
 /// it could use), and under `vela.agent.` the installation id made for
-/// clientmcp.dev and the pending sign-in a tab kept in `sessionStorage`.
+/// clientmcp.dev and the pending sign-in a tab kept in `sessionStorage`; and
+/// D18's — the wallet files no reports, so the failure counts a tab kept in
+/// `sessionStorage` for the report's device details (`vela.panel.counts`) go.
 /// Nothing reads or writes them now, and no row draws them; a shell deletes
 /// one when it finds it ([`is_retired_key`]), so a device that had them does
 /// not keep counting data nobody can open.
-pub const RETIRED_KEYS: [&str; 24] = [
+pub const RETIRED_KEYS: [&str; 25] = [
     "vela.contacts",
     "vela.contactGroups",
     "vela.contacts.dismissed",
@@ -149,6 +151,7 @@ pub const RETIRED_KEYS: [&str; 24] = [
     "vela.surface.panel",
     "vela.sw.counts",
     "vela.agent",
+    "vela.panel.counts",
 ];
 
 /// Prefixes of retired stores that wrote one key per subject or version — a
@@ -289,6 +292,8 @@ mod tests {
             "vela.agent",
             "vela.agent.installation",
             "vela.agent.link",
+            // Spec 111 D18: the report's failure counts (a tab's session).
+            "vela.panel.counts",
         ] {
             assert_eq!(row(key), None, "{key}");
             assert!(is_retired_key(key), "{key}");

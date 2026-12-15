@@ -3248,7 +3248,7 @@ fn a_persons_own_endpoint_and_a_chains_last_one_are_kept() {
 /// with no endpoints. That is not a network that cannot be reached — there
 /// is nothing to reach, and nothing a person could fix — so the call fails
 /// at once, with no request and no second pass, and the chain is in none of
-/// the lists a banner, a notice or a report reads. It used to be in
+/// the lists a banner or a notice reads. It used to be in
 /// `failed_chains` after every launch, and the feedback sheet said
 /// "Unreachable RPCs: 1625".
 #[test]

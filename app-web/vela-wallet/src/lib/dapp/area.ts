@@ -1,21 +1,18 @@
 /**
  * Where a site's grant, its network and the wallet's published facts live
- * (spec 027 T330; spec 109 for the web).
+ * (spec 027 T330; spec 109).
  *
- * In the extension this is `chrome.storage.local`: BOTH halves read it — the
- * wallet writes a grant, the service worker answers an already-connected site
- * from it. On the hosted web wallet there is no worker, and since spec 109
- * (Vela Connect) there is a dApp channel all the same: a site opens
- * `wallet.getvela.app/dapp` and asks there. Its grant has to outlive that
- * window, show in Settings and be revocable there — so off the extension the
- * same keys are kept in this origin's `localStorage`, behind the same
- * `chrome.storage.local`-shaped interface every reader already speaks.
+ * Vela Connect is the dApp channel: a site opens `wallet.getvela.app/dapp`
+ * and asks there. Its grant has to outlive that window, show in Settings and
+ * be revocable there — so the keys are kept in this origin's `localStorage`,
+ * behind a `chrome.storage.local`-shaped interface (the shape the extension
+ * this came from spoke).
  *
  * Stored under `vela.area.<key>` so the area's keys (`vela.perm.<origin>`,
  * `vela.chain.<origin>`, …) can never meet a key the wallet keeps for itself.
  * Values are JSON, as `chrome.storage` would keep them.
  *
- * `null` only where neither exists (a server render, a storage the browser
+ * `null` where there is none (a server render, a storage the browser
  * refuses): every caller already reads `null` as "no grants, nothing stored".
  */
 
@@ -27,12 +24,6 @@ export interface StorageAreaLike {
 
 /** The web's own prefix for the area's keys. */
 export const WEB_AREA_PREFIX = 'vela.area.';
-
-function chromeLocal(): StorageAreaLike | null {
-	const local = (globalThis as { chrome?: { storage?: { local?: unknown } } }).chrome?.storage
-		?.local;
-	return (local as StorageAreaLike | undefined) ?? null;
-}
 
 function webStorage(): Storage | null {
 	try {
@@ -86,10 +77,8 @@ export function localStorageArea(storage: Storage): StorageAreaLike {
 	};
 }
 
-/** The extension's `chrome.storage.local`, else this origin's `localStorage`, else `null`. */
+/** This origin's `localStorage`, else `null`. */
 export function dappArea(): StorageAreaLike | null {
-	const chrome = chromeLocal();
-	if (chrome) return chrome;
 	const storage = webStorage();
 	return storage ? localStorageArea(storage) : null;
 }

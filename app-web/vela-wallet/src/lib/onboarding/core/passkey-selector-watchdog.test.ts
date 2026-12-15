@@ -24,7 +24,9 @@ function hangingGet(): ReturnType<typeof vi.fn> {
 }
 
 function browser(userAgent: string, get: ReturnType<typeof vi.fn>): void {
-	const location = { protocol: 'https:', hostname: 'getvela.app' };
+	// A self-hosted wallet's own rpId: on `getvela.app` a sign-in runs on
+	// SignThis, never here (spec 113, `directCeremonyRefused`).
+	const location = { protocol: 'https:', hostname: 'wallet.example.org' };
 	vi.stubGlobal('window', { location, PublicKeyCredential: class {} });
 	vi.stubGlobal('location', location);
 	vi.stubGlobal('navigator', { userAgent, credentials: { get } });

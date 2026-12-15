@@ -1,5 +1,5 @@
 {
-  "about": "r10-1 / r9-3 — the hero's \"Updated …\" (BalanceView.last_refreshed_at_ms) speaks only for the networks the shown account lives on: those it holds something on (read or restored) and those the shell says it lives on (event lives_on: a multisig's networks, the networks its history used). Steps are replayed in order through the balance-dashboard machine: an `event` is dispatched, an `answer` resolves the outstanding operation of its kind (fetch_settled -> fetch_tokens, cached_total_loaded -> read_balance_cache). `stamp` after a step is the view's last_refreshed_at_ms (null: no stamp is drawn). Every shell (web, desktop, Android, iOS) drives the same machine: send lives_on, pass read_chain_ids (every chain the round asked) and read_at_ms (a token-cache hit), draw last_refreshed_at_ms as it is.",
+  "about": "r10-1 / r9-3 — the hero's \"Updated …\" (BalanceView.last_refreshed_at_ms) speaks only for the networks the shown account lives on: those it holds something on (read or restored) and those the shell says it lives on (event lives_on: the networks its history used). Steps are replayed in order through the balance-dashboard machine: an `event` is dispatched, an `answer` resolves the outstanding operation of its kind (fetch_settled -> fetch_tokens, cached_total_loaded -> read_balance_cache). `stamp` after a step is the view's last_refreshed_at_ms (null: no stamp is drawn). Every shell (web, desktop, Android, iOS) drives the same machine: send lives_on, pass read_chain_ids (every chain the round asked) and read_at_ms (a token-cache hit), draw last_refreshed_at_ms as it is.",
   "cases": [
     {
       "name": "cold start, Arc dead, Sepolia answers: no 'Updated now' over Arc's restored rows",
@@ -23,7 +23,7 @@
       ]
     },
     {
-      "name": "a multisig holding nothing lives on Arc (lives_on): Sepolia answering alone is not its read",
+      "name": "an account holding nothing lives on Arc (lives_on): Sepolia answering alone is not its read",
       "address": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
       "steps": [
         { "event": { "type": "lives_on", "address": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "chain_ids": [5042002] } },

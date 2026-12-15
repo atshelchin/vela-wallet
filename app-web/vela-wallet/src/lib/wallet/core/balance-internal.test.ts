@@ -76,9 +76,9 @@ const settled = (
 	pull: false,
 	tokens: [
 		{
-			chain_id: 100,
-			symbol: 'XDAI',
-			name: 'xDAI',
+			chain_id: 137,
+			symbol: 'POL',
+			name: 'POL',
 			balance: '10',
 			decimals: 18,
 			token_address: null,
@@ -88,7 +88,7 @@ const settled = (
 	],
 	failed_chain_ids: failed,
 	rate_limited_chain_ids: [],
-	read_chain_ids: [1, 100],
+	read_chain_ids: [1, 137],
 	internal_chain_ids: internal,
 	registry_chain_ids: registry,
 	own_node_chain_ids: [],
@@ -121,7 +121,7 @@ describe('home with a fault inside the app (PR 2 note 11)', () => {
 		// The integration's follow-up: every chain asked failed and nothing is
 		// cached — "nothing known", as a fetch that threw, never "$0.00" and
 		// "Deposit your first asset" under Vela's own error.
-		const view = homeAfter(() => ({ ...settled([1, 100], [1, 100]), tokens: [] }));
+		const view = homeAfter(() => ({ ...settled([1, 137], [1, 137]), tokens: [] }));
 		expect(view.unreachable).toBe(true);
 		// PR 2 polish: the core gives no figure for a round that read nothing.
 		expect(view.display_total_usd).toBeNull();
@@ -147,7 +147,7 @@ describe('home with a fault inside the app (PR 2 note 11)', () => {
 			m.assets.internal['componentsUi.gas.reasonInternal']
 		);
 		// …and the same with every chain simply down: the network's sentence.
-		const down = homeAfter(() => ({ ...settled([1, 100], []), tokens: [] }));
+		const down = homeAfter(() => ({ ...settled([1, 137], []), tokens: [] }));
 		expect(down.unreachable).toBe(true);
 		expect(down.display_total_usd).toBeNull();
 		expect(down.internal_key).toBeNull();
@@ -183,7 +183,7 @@ describe('home with a fault inside the app (PR 2 note 11)', () => {
  */
 describe('the switcher over a home that read nothing (PR 2 polish)', () => {
 	it('the active row is not given a figure nobody read', () => {
-		const view = homeAfter(() => ({ ...settled([1, 100], []), tokens: [] }));
+		const view = homeAfter(() => ({ ...settled([1, 137], []), tokens: [] }));
 		expect(view.unreachable).toBe(true);
 		const balances = switcherBalances(view, ADDRESS);
 		expect(balances.has(ADDRESS.toLowerCase())).toBe(false);
@@ -197,29 +197,29 @@ describe('the switcher over a home that read nothing (PR 2 polish)', () => {
 });
 
 /**
- * PR 3 note 4: Tempo's token list (its registry document) away read "Can't
+ * PR 3 note 4: Arbitrum's token list (its registry document) away read "Can't
  * reach Tempo" on home, and the list under it offered "Fix" — the RPC editor —
  * for a network whose RPC nobody had asked. The executor now says which failed
  * chains failed for that reason (`registry_chain_ids`); the REAL core words
  * the line and decides the fix, and the builders draw both.
  */
 describe('a token list that cannot be loaded is not a network out of reach (PR 3 note 4)', () => {
-	const TEMPO = 4217;
+	const ARBITRUM = 42161;
 	const rescue = pickRescueMessages(resolveSettingsMessages('en'));
 
-	it('home says the token list, by name — never "Can’t reach Tempo"', () => {
+	it('home says the token list, by name — never "Can’t reach" it', () => {
 		const view = homeAfter(() => ({
-			...settled([TEMPO], [], [TEMPO]),
-			read_chain_ids: [100, TEMPO]
+			...settled([ARBITRUM], [], [ARBITRUM]),
+			read_chain_ids: [137, ARBITRUM]
 		}));
 		expect(view.unreachable_key).toBe('assets.tokenListUnreachable');
 		expect(view.unreachable_networks).toMatchObject([
-			{ chain_id: TEMPO, cause: 'token_list', rpc_fixable: false }
+			{ chain_id: ARBITRUM, cause: 'token_list', rpc_fixable: false }
 		]);
 		const status = liveBalance(view, USD, m).status;
 		expect(status).toEqual({
 			kind: 'warning',
-			text: "Can't load Tempo's token list right now",
+			text: "Can't load Arbitrum's token list right now",
 			unread: true
 		});
 		expect(status?.text).not.toMatch(/reach/i);
@@ -227,34 +227,34 @@ describe('a token list that cannot be loaded is not a network out of reach (PR 3
 
 	it('its row in the list offers no "Fix": there is no endpoint to repair', () => {
 		const view = homeAfter(() => ({
-			...settled([TEMPO], [], [TEMPO]),
-			read_chain_ids: [100, TEMPO]
+			...settled([ARBITRUM], [], [ARBITRUM]),
+			read_chain_ids: [137, ARBITRUM]
 		}));
 		const panel = liveUnreachable(view, USD, rescue);
-		expect(panel.title).toBe("Can't load Tempo's token list right now");
+		expect(panel.title).toBe("Can't load Arbitrum's token list right now");
 		expect(panel.rows).toHaveLength(1);
-		expect(panel.rows[0]).toMatchObject({ name: 'Tempo', chainId: TEMPO });
+		expect(panel.rows[0]).toMatchObject({ name: 'Arbitrum', chainId: ARBITRUM });
 		expect(panel.rows[0].action).toBeUndefined();
 		expect('action' in panel.rows[0]).toBe(false);
 	});
 
 	it('a network that did not answer keeps its "Fix", beside one that has none', () => {
 		const view = homeAfter(() => ({
-			...settled([1, TEMPO], [], [TEMPO]),
-			read_chain_ids: [1, 100, TEMPO]
+			...settled([1, ARBITRUM], [], [ARBITRUM]),
+			read_chain_ids: [1, 137, ARBITRUM]
 		}));
 		// Several: the counted line, unchanged.
 		expect(view.unreachable_key).toBe('assets.unreachableMany');
 		const panel = liveUnreachable(view, USD, rescue);
 		expect(panel.title).toBe("Can't reach 2 networks right now");
 		const byName = Object.fromEntries(panel.rows.map((row) => [row.name, row.action]));
-		expect(byName).toEqual({ Ethereum: rescue.rescue.rpcFix, Tempo: undefined });
+		expect(byName).toEqual({ Ethereum: rescue.rescue.rpcFix, Arbitrum: undefined });
 	});
 
 	it('the breakdown never says "RPC unavailable" of it', () => {
 		const view = homeAfter(() => ({
-			...settled([1, TEMPO], [], [TEMPO]),
-			read_chain_ids: [1, 100, TEMPO]
+			...settled([1, ARBITRUM], [], [ARBITRUM]),
+			read_chain_ids: [1, 137, ARBITRUM]
 		}));
 		const detail = liveBalanceDetail(view, USD, rescue, m.balance.unpriced);
 		const status = Object.fromEntries(detail.pending.map((row) => [row.name, row.status]));
@@ -263,9 +263,9 @@ describe('a token list that cannot be loaded is not a network out of reach (PR 3
 		// for the token-list row.
 		expect(view.unreachable_networks.map((row) => [row.chain_id, row.status_key])).toEqual([
 			[1, 'home.balanceDetailStatusFailed'],
-			[TEMPO, 'home.balanceDetailStatusTokenList']
+			[ARBITRUM, 'home.balanceDetailStatusTokenList']
 		]);
-		expect(status).toEqual({ Ethereum: 'RPC unavailable', Tempo: 'Token list unavailable' });
+		expect(status).toEqual({ Ethereum: 'RPC unavailable', Arbitrum: 'Token list unavailable' });
 	});
 
 	it('every status the core’s source names has words here, in every language', () => {
@@ -287,14 +287,14 @@ describe('a token list that cannot be loaded is not a network out of reach (PR 3
 
 	it('the breakdown’s status is the core’s key, looked up — in Chinese too', () => {
 		const view = homeAfter(() => ({
-			...settled([1, TEMPO], [], [TEMPO]),
-			read_chain_ids: [1, 100, TEMPO]
+			...settled([1, ARBITRUM], [], [ARBITRUM]),
+			read_chain_ids: [1, 137, ARBITRUM]
 		}));
 		const zh = pickRescueMessages(resolveSettingsMessages('zh'));
 		const detail = liveBalanceDetail(view, USD, zh, m.balance.unpriced);
 		expect(Object.fromEntries(detail.pending.map((row) => [row.name, row.status]))).toEqual({
 			Ethereum: 'RPC 无法连接',
-			Tempo: '代币列表无法读取'
+			Arbitrum: '代币列表无法读取'
 		});
 		// A key this build has no words for is the one status there was, never
 		// a dotted path on the screen.
@@ -318,7 +318,10 @@ describe('a token list that cannot be loaded is not a network out of reach (PR 3
 
 	it('a chain named in the set that did not fail is not in the list at all', () => {
 		// Only a chain that failed can have failed for this reason (the core's rule).
-		const view = homeAfter(() => ({ ...settled([], [], [TEMPO]), read_chain_ids: [100, TEMPO] }));
+		const view = homeAfter(() => ({
+			...settled([], [], [ARBITRUM]),
+			read_chain_ids: [137, ARBITRUM]
+		}));
 		expect(view.unreachable_networks).toEqual([]);
 		expect(view.unreachable_key).toBeNull();
 	});

@@ -14,10 +14,10 @@
  */
 import type { QrCode } from '#lib/wallet/qr.ts';
 import type { UtilityIconId } from '#lib/wallet/icons.ts';
-import type { SigningVenue } from '#lib/core/generated/SigningVenue.ts';
+import type { DescribeNetworkWords } from './messages';
 
 /**
- * Mobile mocks ST1–ST16 plus the SR1–SR5 rescue set, and spec 102's
+ * Mobile mocks ST1–ST16 plus the SR1–SR4 rescue set (SR5, the passkey index down, went with the index — spec 111), and spec 102's
  * ST17/ST17b ("Where you review and sign", a `getvela.app` account and one on
  * its own domain) and ST18/ST18b (Settings → Signing pages, and an address
  * refused).
@@ -43,27 +43,20 @@ export type MobileSettingsStateId =
 	| 'st13'
 	| 'st13b'
 	| 'st14'
-	| 'st15'
-	| 'st16'
-	| 'st17'
-	| 'st17b'
-	| 'st18'
-	| 'st18b'
 	| 'sr1'
 	| 'sr2'
 	| 'sr2b'
 	| 'sr3'
-	| 'sr4'
-	| 'sr5';
+	| 'sr4';
 
 /**
- * Desktop mocks DST1–DST8 (+ DST4b dialog), the DSR1 rescue dialog, and spec
- * 102's DST9 (Settings → Signing pages; DST1's account panel carries "Where
- * you review and sign"). DST5 (and the phone's ST11) drew RPC Providers, a
- * page retired 2026-10-29; their numbers are not reused.
+ * Desktop mocks DST1–DST8 (+ DST4b dialog) and the DSR1 rescue dialog. DST5
+ * (and the phone's ST11) drew RPC Providers, a page retired 2026-10-29; spec
+ * 102's DST9 (Signing pages) and the phone's ST17/ST18 went with the trusted
+ * signing page (spec 111 B18); their numbers are not reused.
  */
 export type DesktopSettingsStateId =
-	'dst1' | 'dst2' | 'dst3' | 'dst4' | 'dst4b' | 'dst6' | 'dst7' | 'dst8' | 'dst9' | 'dsr1';
+	'dst1' | 'dst2' | 'dst3' | 'dst4' | 'dst4b' | 'dst6' | 'dst7' | 'dst8' | 'dsr1';
 
 export const MOBILE_SETTINGS_STATES: MobileSettingsStateId[] = [
 	'st1',
@@ -86,18 +79,11 @@ export const MOBILE_SETTINGS_STATES: MobileSettingsStateId[] = [
 	'st13',
 	'st13b',
 	'st14',
-	'st15',
-	'st16',
-	'st17',
-	'st17b',
-	'st18',
-	'st18b',
 	'sr1',
 	'sr2',
 	'sr2b',
 	'sr3',
-	'sr4',
-	'sr5'
+	'sr4'
 ];
 
 export const DESKTOP_SETTINGS_STATES: DesktopSettingsStateId[] = [
@@ -109,7 +95,6 @@ export const DESKTOP_SETTINGS_STATES: DesktopSettingsStateId[] = [
 	'dst6',
 	'dst7',
 	'dst8',
-	'dst9',
 	'dsr1'
 ];
 
@@ -125,53 +110,17 @@ export type SettingsPageId =
 	| 'home'
 	| 'account'
 	| 'appearance'
-	| 'localization'
 	| 'networks'
 	| 'network-detail'
 	| 'add-network'
 	| 'endpoints'
+	/**
+	 * Spec 111 B18 — each service's own page under Service endpoints: the
+	 * summary lists them, calm, and a row opens its page (a pushed screen on
+	 * the phone, a sub-panel with a way back on the desktop).
+	 */
+	| ServicePageId
 	| 'storage'
-	/** Spec 068 — the stored default transaction speed (desktop page; on the
-	 *  phone the same preference is a row that opens a sheet). */
-	| 'fee-speed'
-	/**
-	 * Spec 081 FR-016 — the report, as a desktop panel. The phone opens the
-	 * same body in a sheet; a wide layout has no sheets (founder, 2026-09-05),
-	 * so the nav gains a destination rather than the panel gaining a modal.
-	 */
-	| 'feedback'
-	/**
-	 * The official X / Telegram / Discord links (founder, 2026-09-27): the
-	 * phone's Community group, as a desktop nav destination beside About.
-	 */
-	| 'community'
-	/**
-	 * Spec 102 — where THIS account's transactions and messages are reviewed
-	 * and signed (a pushed page on the phone; part of the account panel on the
-	 * desktop).
-	 */
-	| 'signing-venue'
-	/** Spec 102 — the signing pages this device trusts (Settings → Signing pages). */
-	| 'signing-pages'
-	/**
-	 * Spec 103 — the AI agent: whether this wallet answers a remote agent
-	 * through a ClientMCP bridge, and which bridge. Web only, so the route adds
-	 * its row and nav entry; the fixtures draw neither.
-	 */
-	| 'agent'
-	/**
-	 * dapp-11 — the sites that hold a grant, each with Disconnect. Extension
-	 * only (no grants elsewhere), so the route adds its row and nav entry.
-	 */
-	| 'sites'
-	/**
-	 * "Share anonymous usage statistics", a desktop panel beside the AI
-	 * agent's (the phone draws the switch in 高级, under those rows). Web and
-	 * extension only, so the route adds its nav entry.
-	 */
-	| 'privacy'
-	/** R22: "Refuse blind signing" — the Security panel (the phone's Security section). */
-	| 'security'
 	| 'about';
 
 /**
@@ -188,8 +137,6 @@ export type SettingsOverlayId =
 	| 'number-format'
 	| 'date-format'
 	| 'time-format'
-	/** Spec 068: the stored default transaction speed. */
-	| 'fee-speed'
 	| 'clear-caches'
 	/** Spec 058: one storage row's Clear, asked before it happens. */
 	| 'clear-storage-item'
@@ -199,8 +146,6 @@ export type SettingsOverlayId =
 	| 'reset-endpoints'
 	/** set-5: leaving the add-network wizard with something entered, asked first. */
 	| 'discard-add-network'
-	| 'erase-device'
-	| 'feedback'
 	| 'add-network'
 	| 'rpc-fix'
 	| 'balance-detail'
@@ -226,7 +171,7 @@ export interface CalloutModel {
 	icon?: UtilityIconId;
 }
 
-/** Row emphasis. `danger` is the red 退出登录/清理数据 family. */
+/** Row emphasis. `danger` is the red 退出登录 family. */
 export type RowTone = 'default' | 'accent' | 'danger';
 
 /** What sits at the end of a settings row. */
@@ -344,8 +289,6 @@ export interface AccountsSheetModel {
 		/** ms-24: no figure yet, and it is being read: drawn as loading. */
 		loading?: boolean;
 		selected: boolean;
-		/** ob-2: a quiet line under the address — "saved on this device · syncing…". */
-		note?: string;
 	}[];
 	primary: string;
 	secondary: string;
@@ -368,13 +311,14 @@ export interface AccountsSheetModel {
 /** ST3/ST13b/ST16 all share this shape; only the tone and the callout differ. */
 export interface ConfirmSheetModel {
 	title: string;
-	body: string;
+	/** The first paragraph; absent when the note says it all (the sign-out sheet). */
+	body?: string;
 	/** Second, quieter paragraph — the sign-out sheet's "keeps" line. */
 	note?: string;
 	callout?: CalloutModel;
 	/**
-	 * A loss this action would cause that nothing brings back — the erase's
-	 * wallets not yet synced, by name (ob-2). Drawn as its own danger callout,
+	 * A loss this action would cause that nothing brings back — wallets not
+	 * yet saved to Ethereum, by name (ob-2). Drawn as its own danger callout,
 	 * so a failure that replaces `callout` does not take it away.
 	 */
 	warning?: string;
@@ -494,6 +438,11 @@ export interface AddNetworkModel {
 	query?: string;
 	/** Search-result rows; empty once a candidate is chosen. */
 	results: NetworkRowModel[];
+	/**
+	 * Spec 111 B3: under the search, the form that describes a network Vela
+	 * does not ship — nothing is looked up. Absent once a candidate is chosen.
+	 */
+	describe?: DescribeNetworkWords;
 	/** The chosen candidate's header, once one is chosen. */
 	candidate?: {
 		mark: ChainMarkModel;
@@ -534,10 +483,32 @@ export interface AddNetworkModel {
 	discard?: ConfirmSheetModel;
 }
 
+/** Spec 111 B18: the services Service endpoints lists, each with its own page. */
+export type ServiceId = 'relay' | 'signing';
+export type ServicePageId = `service-${ServiceId}`;
+
+/**
+ * One row of Service endpoints' summary: the service, one line of what it
+ * is set to and how it is (`relay.getvela.app · 45ms`, `SignThis ·
+ * signthis.getvela.app`, `Not connected`), and a dot only where a state has
+ * something to say — the relay's latency, or a warning.
+ */
+export interface ServiceRowModel {
+	id: ServiceId;
+	title: string;
+	value: string;
+	dot?: StatusTone;
+	/** What the dot means, said to assistive technology. */
+	dotLabel?: string;
+}
+
 export interface EndpointsModel {
 	title: string;
 	description: string;
 	fields: UrlFieldModel[];
+	/** Spec 111 B18: the relay page's "Change" and its own "Reset". */
+	change?: string;
+	resetOne?: string;
 	reset: string;
 	/** Spec 072 (FR-010): what Reset asks before every field goes back. */
 	resetSheet: ConfirmSheetModel;
@@ -568,16 +539,6 @@ export interface StorageGroupModel {
 	items: StorageItemModel[];
 	/** The 清除全部缓存 link under the cache group. */
 	action?: string;
-}
-
-/** dapp-11: Settings › Connected sites. */
-export interface SitesPanelModel {
-	title: string;
-	subtitle: string;
-	/** Said when no site holds a grant. */
-	empty: string;
-	/** One row per site (`id` = its origin), under the consequence of disconnecting one. */
-	group: StorageGroupModel;
 }
 
 export interface StorageModel {
@@ -614,69 +575,6 @@ export interface SwitchRowModel {
 	on: boolean;
 }
 
-/** Spec 103: Settings → AI agent, built by the route from what is stored and the live connection. */
-export interface AgentPanelModel {
-	title: string;
-	description: string;
-	enable: SwitchRowModel;
-	bridge: UrlFieldModel;
-	token: UrlFieldModel;
-	/** The connection, as the bridge last said. */
-	status: StatusPillModel;
-	/** Another tab of this wallet has the agent: the button that takes it back here. */
-	useHere?: string;
-	/** Where the agent connects, derived from the bridge address — absent until it parses. */
-	endpoint?: { label: string; value: string; hint: string };
-	/** The control the agent pressed last. */
-	lastAction?: { label: string; value: string };
-	/** Spec 106: connecting with clientmcp.dev — the usual way in. */
-	link: AgentLinkModel;
-	/** Spec 107 E8: the wallets the agent may use, a switch each. */
-	wallets: {
-		title: string;
-		hint: string;
-		/** Said when none is on: the agent can do nothing. */
-		none?: string;
-		rows: SwitchRowModel[];
-	};
-}
-
-/** Spec 106: Settings → AI agent's clientmcp.dev part. */
-export interface AgentLinkModel {
-	/** "Connected as @login" — present when clientmcp.dev issued the token. */
-	connectedAs?: string;
-	/** "Client c-…": which of the person's clients this wallet is (spec 106). */
-	clientId?: string;
-	connect: string;
-	connectHint: string;
-	/** On the way to clientmcp.dev, or trading the code: what the button says meanwhile. */
-	busy?: string;
-	/** Why the last attempt did not connect, in the person's words. */
-	problem?: string;
-	/** Where the person connects their AI agent (the site's account page). */
-	agent?: { label: string; hint: string; href: string };
-	/**
-	 * The MCP server address for the person's AI agent, to copy from here —
-	 * masked until Show (a credential).
-	 */
-	agentAddress?: {
-		label: string;
-		hint: string;
-		value: string;
-		show: string;
-		hide: string;
-		copy: string;
-		copied: string;
-		share: string;
-	};
-	reconnect: string;
-	disconnect: string;
-	/** "Use your own bridge": the address and token fields, folded. */
-	ownBridge: string;
-	/** The fields start unfolded: a bridge address or token is configured by hand. */
-	ownOpen: boolean;
-}
-
 export interface AboutModel {
 	title: string;
 	/** The wordmark beside the mark — a brand, never translated. */
@@ -690,110 +588,14 @@ export interface AboutModel {
 	copiedLabel: string;
 	sectionLinks?: string;
 	links: KeyValueRowModel[];
+	/**
+	 * The official accounts (X, Telegram, Discord), under the links: each row
+	 * leaves for its link in a new tab. Settings has no Community section of
+	 * its own (owner, 2026-12-07): they are part of what Vela is.
+	 */
+	community: { title: string; rows: SettingsRowModel[] };
 	/** The page's one slogan. */
 	footer: string;
-}
-
-/**
- * "This account is a standard Safe — you can also open it in Safe{Wallet}":
- * the sentence around the link, and where the link goes.
- */
-export interface SafeWalletLineModel {
-	before: string;
-	app: string;
-	after: string;
-	href: string;
-}
-
-export interface FeedbackModel {
-	title: string;
-	subtitle: string;
-	placeholder: string;
-	/** The box's accessible name: the placeholder goes as soon as typing starts. */
-	label: string;
-	/**
-	 * The diagnostics, folded into one quiet line (round 3, owner): "Version
-	 * and device info are included · View". `view` opens the rows below and
-	 * the consent with them; `hide` folds them again.
-	 */
-	details: { included: string; view: string; hide: string };
-	/**
-	 * What the folded rows show — and, since spec 081, literally the payload's
-	 * `environment` field. The consent note with them says "only what you see
-	 * is sent"; these lines are the only reason that sentence is true.
-	 */
-	previewLines: string[];
-	consent: string;
-	send: string;
-	/** The button's own busy label — busy is never disabled (founder's rule). */
-	sending: string;
-	/**
-	 * Filed: a thank-you (`title`, `body`), the issue it became as a quiet
-	 * link (`followUp`), `dropped` when some screenshots could not be stored,
-	 * and `done`, which closes.
-	 */
-	success: {
-		title: string;
-		body: string;
-		followUp: string;
-		dropped: string;
-		done: string;
-	};
-	/**
-	 * The endpoint could not file it: `title` and `body` are separate lines
-	 * (never glued with a dash), `screenshots` a paragraph of its own — the
-	 * form cannot carry them — and `retry` (common.tryAgain) is what the send
-	 * button reads in this state.
-	 */
-	fallback: { title: string; body: string; open: string; screenshots: string; retry: string };
-	/**
-	 * Screenshots (078 round 3). Copy only; which images are attached is the
-	 * sheet's own state until Send. `limit` (a sixth refused) and `full` (five
-	 * attached) are filled with the cap; `remove` keeps `{{index}}` (1-based)
-	 * for each tile.
-	 */
-	screenshots: {
-		/** The tiles' list, for assistive tech. */
-		label: string;
-		add: string;
-		public: string;
-		remove: string;
-		limit: string;
-		full: string;
-		unsupported: string;
-		dropHint: string;
-		max: number;
-		/**
-		 * The viewer a tile opens (078 §C): `view` is each tile's a11y label
-		 * and keeps `{{index}}` (1-based); `close` is the ✕; `removeFromViewer`
-		 * the visible button under the picture.
-		 */
-		view: string;
-		close: string;
-		removeFromViewer: string;
-	};
-}
-
-/**
- * How the last send ended (spec 081 FR-016).
- *
- * `filed: false` is not an error state — it carries `fallbackUrl`, the
- * prefilled issue form, which is the road that still works when the endpoint
- * is unprovisioned (503), rate-limited (429) or unreachable. A sheet that
- * showed only an apology would be dropping the person's report.
- */
-export interface FeedbackResult {
-	filed: boolean;
-	/** Filed: the issue number and its page. */
-	number?: number;
-	url?: string;
-	deduped?: boolean;
-	/** Filed, but this many screenshots could not be stored. */
-	screenshotsDropped?: number;
-	/** Not filed: the prefilled form, with the person's own words in it. */
-	fallbackUrl?: string;
-	/** The send carried screenshots — the fallback says they cannot follow. */
-	withScreenshots?: boolean;
 }
 
 /** SR1: the amber "these networks are down" banner and its per-chain fixes. */
@@ -815,7 +617,6 @@ export interface RpcFixModel {
 	/** Where to get a working endpoint — absent once the fix succeeds. */
 	providersLabel?: string;
 	providers?: { label: string; href: string }[];
-	report?: string;
 }
 
 /**
@@ -883,8 +684,6 @@ export interface RelayUnreachableModel {
 	name: string;
 	/** Where to change it — the network's RPC, or the relay endpoint. */
 	hint?: string;
-	/** Present on a network Vela ships: the operator's to fix, so report it. */
-	report?: { label: string };
 	primary: string;
 }
 
@@ -912,145 +711,13 @@ export interface RelayerModel {
 	code?: QrCode;
 	/**
 	 * Present when this is a network Vela ships, i.e. one whose relayer the
-	 * OPERATOR is expected to keep funded. Then telling them is the fix, and
-	 * the funding path below is a secondary, folded-away option — nobody
-	 * should be nudged into paying for something that is not theirs to pay
-	 * for. Absent on a network the person added, where the operator may have
-	 * no way to hold gas at all and funding it is the only path there is.
+	 * OPERATOR is expected to keep funded: the funding path is then a
+	 * folded-away option behind this disclosure — nobody should be nudged
+	 * into paying for something that is not theirs to pay for. Absent on a
+	 * network the person added, where the operator may have no way to hold
+	 * gas at all and funding it is the only path there is.
 	 */
-	report?: {
-		label: string;
-		/** The disclosure that opens the funding half. */
-		selfFundLabel: string;
-	};
-}
-
-/** SR5: the passkey index is unreachable, and onboarding needs it. */
-export interface IndexDownModel {
-	title: string;
-	subtitle: string;
-	callout: CalloutModel;
-	field: UrlFieldModel;
-	primary: string;
-	secondary: string;
-	footer: string;
-}
-
-// ---------------------------------------------------------------------------
-// Spec 102 — where you review and sign, and the pages you trust
-// ---------------------------------------------------------------------------
-
-/**
- * One line about a signing page's integrity, in words: "Version 0ba8ee8c ·
- * matches Vela's published build list · checked 14:32", or why it will not be
- * opened. The words and the state are the core's (`IntegrityLine`); the tone
- * is only how loud the line is drawn.
- *
- * `ok` — it matches the published list, or the person trusts it here;
- * `checking` — the check is running: no verdict yet, so neither a warning
- * nor a pass (a clock, quietly);
- * `warn` — a caution, never a refusal: checking is off, or a self-hosted
- * build asks to be trusted (a question, with its answer beside it);
- * `error` — refused: it will not open.
- */
-export interface IntegrityLineModel {
-	text: string;
-	tone: 'ok' | 'checking' | 'warn' | 'error';
-}
-
-/** One choice of "Where you review and sign" (spec 102 R1, R2). */
-export interface VenueRowModel {
-	/** `in_vela`, or the page's address. */
-	id: string;
-	/** The venue as the core names it — what choosing this row sends back. */
-	venue: SigningVenue;
-	icon: UtilityIconId;
-	/** "In Vela" / "On a trusted page". */
-	title: string;
-	/** What it is: "Vela's own signing sheet" / "A zero-dependency page shows exactly what you sign". */
-	body: string;
-	/**
-	 * A page's name ("Vela's official signing page", the person's label for
-	 * it, else "Self-hosted · {{domain}}") and host — drawn beside the name
-	 * only where the name does not already say it (`hostShown`): a row never
-	 * names the same address twice.
-	 */
-	page?: { name: string; host: string; official: boolean; hostShown: boolean };
-	/** "Keys on getvela.app" — whose keys this choice can use (R1), drawn on every row. */
-	keysOn: string;
-	/** A page's integrity line, where the shell checks pages. */
-	integrity?: IntegrityLineModel;
-	/** Where this account reviews and signs now. */
-	active: boolean;
-	/** The core's reason this choice cannot reach the account's keys, in words — drawn disabled. */
-	blocked?: string;
-}
-
-/** The account's "Where you review and sign" (spec 102, D1: per account, on this device). */
-export interface VenueModel {
-	title: string;
-	subtitle: string;
-	/** The settings row's value: where this account signs now, in two words. */
-	value: string;
-	/** The active page's label and host, or why nothing here can sign. */
-	note?: string;
-	/**
-	 * The settings row's one line under its title: "On a trusted page ·
-	 * sign.getvela.app", "In Vela", or why nothing here can sign.
-	 */
-	summary: string;
-	/** "Keys on {{domain}}" — the account's signing domain. */
-	domainLine: string;
-	rows: VenueRowModel[];
-	/**
-	 * The rows are a statement, not a choice: where the account signs is
-	 * marked and nothing is offered (a board of a shell that opens no page).
-	 * Absent — every shell today, the web and the extension included since
-	 * 2026-10-30 — every reachable row is a choice.
-	 */
-	readOnly?: boolean;
-	/**
-	 * What a signing page protects against, and what it does not (owner,
-	 * 2026-10-30) — said under the choice, in two lines: a tampered app
-	 * interface cannot make the person sign something else there; a fully
-	 * compromised wallet on the same passkey domain can still ask the passkey
-	 * itself.
-	 */
-	pageNotes?: string[];
-}
-
-/** One row of Settings → Signing pages. */
-export interface SigningPageRowModel {
-	url: string;
-	/** "Vela's official signing page", the person's label for it, or "Self-hosted · {{domain}}". */
-	name: string;
-	/** Its host — absent when the name already says it ("Self-hosted · sign.example.com"). */
-	host?: string;
-	/**
-	 * "Keys on {{domain}}" — which accounts it can sign for, seen before
-	 * choosing it (R1). Absent when that domain is the page's own host: the
-	 * address already says it.
-	 */
-	keysOn?: string;
-	official: boolean;
-	integrity?: IntegrityLineModel;
-	/**
-	 * Its check asks to trust a version it does not know (a self-hosted page
-	 * only): "Trust this version", and the version that answer stores.
-	 */
-	trust?: { label: string; version: string };
-}
-
-/** Settings → Signing pages (spec 102): the official page first, then the self-hosted ones. */
-export interface SigningPagesModel {
-	title: string;
-	subtitle: string;
-	rows: SigningPageRowModel[];
-	/** "Add a page": the address field (its hint is the refusal, when there is one) and its button. */
-	add: UrlFieldModel;
-	addAction: string;
-	renameLabel: string;
-	removeLabel: string;
+	selfFundLabel?: string;
 }
 
 /** Everything one phone settings state needs. */
@@ -1060,21 +727,14 @@ export interface SettingsHomeModel {
 	page: SettingsPageId;
 	overlay: SettingsOverlayId;
 	/** Which tab the bottom bar highlights — 钱包 for the SR rescue states. */
-	tab: 'wallet' | 'contacts' | 'explore' | 'settings';
-	tabs: { wallet: string; contacts: string; explore: string; settings: string };
+	tab: 'wallet' | 'settings';
+	tabs: { wallet: string; settings: string };
 	account: AccountRowModel;
 	/** Live only (spec 062): the keys that control the wallet, and their Ethereum backup. */
 	keys?: WalletKeysModel;
-	/** Under the account's keys, a Vela account's or a multisig's: it is a Safe. */
-	safeWallet: SafeWalletLineModel;
-	/** Spec 102: where this account reviews and signs — a row under the account, and its page. */
-	venue?: VenueModel;
-	/** Spec 102: Settings → Signing pages. Absent where no page is ever opened (the web). */
-	signingPages?: SigningPagesModel;
 	sections: SettingsSectionModel[];
 	appearance: { theme: SegmentedModel; textScale: TextScaleModel };
 	signOut: { label: string };
-	erase: { title: string; subtitle: string };
 	/** Pages, all pre-built so the state switcher is a pure choice. */
 	networks: {
 		title: string;
@@ -1101,17 +761,12 @@ export interface SettingsHomeModel {
 	numberSheet: SelectSheetModel;
 	dateSheet: SelectSheetModel;
 	timeSheet: SelectSheetModel;
-	/** Spec 068 — the default transaction speed, three rows named by what they buy. */
-	feeSpeedSheet: SelectSheetModel;
 	clearCachesSheet: ConfirmSheetModel;
-	eraseSheet: ConfirmSheetModel;
-	feedback: FeedbackModel;
 	/** Rescue states. */
 	rpcBanner?: RpcBannerModel;
 	rpcFix: RpcFixModel;
 	balanceDetail: BalanceDetailModel;
 	relayer: RelayerModel;
-	indexDown: IndexDownModel;
 	/** Scrim title behind a sheet — "设置", "钱包", "转账", "设备存储". */
 	backdropTitle: string;
 	closeLabel: string;
@@ -1147,40 +802,7 @@ export interface DropdownModel {
 }
 
 /**
- * The Ethereum copy's row (spec 062). One line; the words, the tone and the
- * tap are the core's (`registry_backup::BackupRow`). The row is a button only
- * while there is something to do — a link is not a verdict, so the route
- * checks again before it opens the sheet.
- */
-export interface EthereumBackupRowModel {
-	title: string;
-	subtitle: string;
-	/**
-	 * The core's tone (`registry_backup::BackupTone`). Never a caution: a
-	 * copy is optional and costs a fee, so "not copied yet" is a state, not a
-	 * defect.
-	 */
-	tone: 'neutral' | 'positive';
-	/**
-	 * What a tap does (`registry_backup::BackupAction`): `copy` opens the
-	 * signing sheet, `retry` asks the chain again (only "couldn't check" —
-	 * the founder's ruling of 2026-09-23), `none` is a statement and takes no
-	 * tap at all.
-	 */
-	action: 'none' | 'copy' | 'retry';
-	/**
-	 * The paragraph under the row: what the copy makes public (the wallet's
-	 * name, each key's name, public key, credential ID and authenticator
-	 * model) and that it costs a network fee. The core names it per state
-	 * (`BackupRow.explain_key`) and names none for a record that can never be
-	 * copied — absent, no paragraph is drawn and no room is kept for one.
-	 */
-	explain?: string;
-}
-
-/**
- * The keys that control this wallet (spec 062) — drawn above the backup, because
- * a person offered "back up your keys" is owed the sight of them first.
+ * The keys that control this wallet (spec 062).
  *
  * `rows` is empty only before the device's record is read; while the registry
  * is being asked they are that record's (`asking`). `note` is set when the
@@ -1188,7 +810,8 @@ export interface EthereumBackupRowModel {
  */
 export interface WalletKeysModel {
 	title: string;
-	subtitle: string;
+	/** The line under the title; absent for a lone key. */
+	subtitle?: string;
 	/**
 	 * "3" — how many keys, beside the title. The device's own record says it,
 	 * so it is there while the registry is still being asked; empty only before
@@ -1212,19 +835,13 @@ export interface WalletKeysModel {
 	 */
 	domain?: string;
 	rows: WalletKeyRowModel[];
-	/**
-	 * The wallet record's standing on Ethereum, and the paragraph under it;
-	 * absent = nothing to draw.
-	 */
-	backup?: EthereumBackupRowModel;
-	/**
-	 * Every second line the copy's row can say, in this language. The line
-	 * keeps the room of the tallest, so the row is one height through
-	 * "Checking…" and whatever the chain answers (ru: "couldn't check" is two
-	 * lines on a phone where "checking" is one).
-	 */
-	backupLines: string[];
 	copy: { action: string; done: string };
+	/**
+	 * Spec 112: the Keys screen's changes — "Signatures needed", the actions
+	 * (closed until the wallet is saved to Ethereum), the change's review and
+	 * every network's state. Absent where nothing about changes is drawn.
+	 */
+	change?: import('./key-change-model').KeyChangeView;
 }
 
 export interface WalletKeyPillModel {
@@ -1266,6 +883,15 @@ export interface WalletKeyRowModel {
 	details: { label: string; value: string; mono: boolean; copy: boolean }[];
 	/** The row in the create flow's shape — what `PasskeyProviderMark` draws from. */
 	key: import('#lib/onboarding/generated/CreateKeyRow.ts').CreateKeyRow;
+	/** Spec 112: the key itself (`04‖x‖y` hex) — how a row is matched to an owner on Ethereum. */
+	publicKeyHex?: string;
+	/**
+	 * Spec 112: the row is an owner on Ethereum — founding or added later, and
+	 * what can be done with it. Absent until the record is read.
+	 */
+	owner?: import('./key-change-model').KeyOwnerLine;
+	/** Spec 112 (K12): an owner Vela can't sign with here — no passkey mark. */
+	other?: boolean;
 }
 
 export interface SettingsDesktopModel {
@@ -1290,34 +916,17 @@ export interface SettingsDesktopModel {
 		/** §18 item 2: a stored record this browser cannot read, said under the list. */
 		unreadable?: string;
 		signOutLabel: string;
-		signOutNote: string;
-		erase: { title: string; subtitle: string; action: string };
 		/** Live only (spec 062): the keys that control the wallet, and their Ethereum backup. */
 		keys?: WalletKeysModel;
-		/** Spec 102: where this account reviews and signs, under its keys. */
-		venue?: VenueModel;
 	};
-	/** Spec 102: Settings → Signing pages (DST9). Absent where no page is ever opened (the web). */
-	signingPages?: SigningPagesModel;
 	appearance: {
 		title: string;
 		language: FormRowModel;
 		textScale: FormRowModel & { scale: TextScaleModel };
 		theme: FormRowModel & { segmented: SegmentedModel };
 	};
+	/** Region format: drawn on the Appearance page, under the theme (owner, 2026-12-07). */
 	localization: {
-		title: string;
-		description: string;
-		rows: FormRowModel[];
-	};
-	/**
-	 * Spec 068 — the same shape as `localization` on purpose: one dropdown
-	 * row, so the desktop's control is the desktop's usual control and not a
-	 * second pattern invented for one preference.
-	 */
-	feeSpeed: {
-		title: string;
-		description: string;
 		rows: FormRowModel[];
 	};
 	networks: {
@@ -1335,23 +944,6 @@ export interface SettingsDesktopModel {
 	storage: StorageModel;
 	/** The desktop's clear-all-caches confirm, as a dialog (spec 028 Phase 8). */
 	clearCachesSheet: ConfirmSheetModel;
-	/**
-	 * The phone's erase sheet, as a dialog (specs 072 and 081 FR-017) — the same
-	 * words and the same failure, because it is the same sheet.
-	 *
-	 * The wide layout drew the danger card from the first day and had nowhere to
-	 * go from it: the card had no handler and the model had no sheet, so the one
-	 * irreversible control on the screen was a picture.
-	 */
-	eraseSheet: ConfirmSheetModel;
-	/** The report panel (spec 081 FR-016) — the phone's sheet, as a page. */
-	feedback: FeedbackModel;
-	/** The phone's Community group, as a panel: the same three link rows. */
-	community: { title: string; rows: SettingsRowModel[] };
-	/** The panel "Share anonymous usage statistics" stands in, beside the AI agent's. */
-	privacy: { title: string };
-	/** Under the account's keys, as on the phone. */
-	safeWallet: SafeWalletLineModel;
 	about: AboutModel;
 	addNetwork: AddNetworkModel;
 	rpcFix: RpcFixModel;

@@ -17,7 +17,7 @@ sources:
   - rust/crates/vela-core/src/app/send.rs#L1-L31
   - rust/crates/vela-core/src/app/send.rs#L4995-L5012
   - specs/080-site-content-accuracy/claim-ledger.md#L18-L21
-  - https://github.com/mondaylabsltd/vela-relay/blob/main/docs/fees.md
+  - https://github.com/atshelchin/vela-wallet/blob/main/services/vela-relay/docs/fees.md
   - https://github.com/safe-global/safe-modules/blob/4337/v0.3.0/modules/4337/contracts/Safe4337Module.sol#L155-L176
   - https://github.com/safe-fndn/safe-smart-account/blob/v1.4.1/contracts/libraries/MultiSend.sol
 docs: networks-and-fees
@@ -40,7 +40,7 @@ change it afterwards.
    that puts your signed transaction on chain.
 
 2. Vela adds the fee as the last call in your transaction: a transfer of the network's coin to the
-   relay, or a stablecoin `transfer` to it. On Tempo the fee is paid in pathUSD.
+   relay, or a stablecoin `transfer` to it. On Tempo, a network you can add yourself, the fee is paid in pathUSD.
 
 3. You sign the whole transaction with one of your keys.
 

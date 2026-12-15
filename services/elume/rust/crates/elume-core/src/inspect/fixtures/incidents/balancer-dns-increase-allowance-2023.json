@@ -1,0 +1,44 @@
+{
+  "id": "balancer-dns-increase-allowance-2023",
+  "name": "Balancer front-end hijack (stETH)",
+  "date": "2023-09",
+  "chain": "Ethereum",
+  "loss": "part of about $238 thousand",
+  "sources": [
+    "https://www.theblock.co/news/regulation/2023-09-20-balancer-dns-attack-frontend-251970"
+  ],
+  "what_happened": "increaseAllowance on stETH to a drainer.",
+  "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date and drainer address (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the transaction 0x61427d3cd9abb865924f91c1d996a8b0390ef211ae295a9a0613ed51256e8e9a itself, as mined in block 18173255 (status 0x1)",
+  "kind": "transaction",
+  "tx": "0x61427d3cd9abb865924f91c1d996a8b0390ef211ae295a9a0613ed51256e8e9a",
+  "block": 18173255,
+  "digest": null,
+  "decisive": [
+    "Grants an unlimited token allowance"
+  ],
+  "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it.",
+  "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+      {
+        "from": "0x24c7d87c85151a996154e5a1bb1ce7666d67b67c",
+        "to": "0xae7ab96520de3a18e5e111b5eaab095312d7fe84",
+        "value": "0x0",
+        "data": "0x3950935100000000000000000000000000006deacd9ad19db3d81f8410ea2b45ea570000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "chainId": "0x1",
+        "nonce": "0x71"
+      }
+    ]
+  },
+  "observed_at_block": {
+    "heuristics": [
+      "Grants an allowance"
+    ]
+  }
+}

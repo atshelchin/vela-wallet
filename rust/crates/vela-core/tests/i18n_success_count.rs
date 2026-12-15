@@ -2,10 +2,10 @@
 //!
 //! It read "Any of your 1 keys can sign in on its own." for a one-key wallet —
 //! a single `{{count}}` sentence written for several keys. The key is now
-//! plural (`successMessage_one` / `_few` / `_many` / `_other`), and the form is
+//! plural (`successMessage_one` / `_other`), and the form is
 //! chosen HERE, by the language's CLDR rule, for every shell that passes the
 //! count. These tests pin what each shell then draws, for every founding-set
-//! size a wallet can have (1..=7), in all fifteen languages.
+//! size a wallet can have (1..=7), in every shipped language.
 //!
 //! Run with `--features i18n-all` (the workspace test command does).
 
@@ -96,7 +96,7 @@ fn every_language_has_a_sentence_for_every_wallet_size() {
                 "{lang}: one key reads as the several-keys sentence with a 1 in it"
             );
         } else {
-            // zh, zh-TW, zh-HK, ja, ko, vi, id: CLDR gives these ONE form for
+            // zh: CLDR gives it ONE form for
             // every count, so the one sentence must read right at one key and
             // at seven — it cannot carry the number ("1 把密钥都能…" was this
             // same bug in Chinese).
@@ -111,17 +111,15 @@ fn every_language_has_a_sentence_for_every_wallet_size() {
     }
 }
 
-/// Russian has four forms, and 2–4 is `few`: a shell that picked
-/// `count == 1 ? _one : _other` itself would be choosing a different form from
-/// the one CLDR does. Through the core, each count lands on its own category.
+/// Chinese has one form for every count: through the core, a one-key and a
+/// six-key wallet read the same sentence, which names no number.
 #[test]
-fn russian_counts_land_on_their_own_categories() {
-    let ru = engine("ru");
-    assert_eq!(plural_category("ru", 2.0), Category::Few);
-    assert_eq!(plural_category("ru", 5.0), Category::Many);
-    assert!(line(&ru, KEY, 1).starts_with("Ваш ключ"));
-    assert!(line(&ru, KEY, 3).contains("из 3 ключей"));
-    assert!(line(&ru, KEY, 6).contains("из 6 ключей"));
+fn chinese_reads_one_sentence_at_every_count() {
+    let zh = engine("zh");
+    assert_eq!(plural_category("zh", 1.0), Category::Other);
+    assert_eq!(plural_category("zh", 6.0), Category::Other);
+    assert_eq!(line(&zh, KEY, 1), line(&zh, KEY, 6));
+    assert!(!line(&zh, KEY, 6).contains('6'));
 }
 
 /// A shell that interpolates `{{count}}` WITHOUT passing it as the plural

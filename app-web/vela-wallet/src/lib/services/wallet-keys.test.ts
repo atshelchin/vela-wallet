@@ -22,7 +22,6 @@ import type { Account } from '#lib/core/generated/Account.ts';
 import { walletKeysStep } from '#lib/core/client.ts';
 import { resolveSettingsMessages } from '#lib/i18n/engine.server.ts';
 import { walletKeysModel } from '#lib/settings/live.ts';
-import { CHECKING_ROW } from './registry-backup';
 import {
 	deviceOnlyKeys,
 	keysWorthAskingAgain,
@@ -76,19 +75,10 @@ describe('the keys walk', () => {
 	});
 });
 
-/** The core's row for a record already on Ethereum (`BackupState::BackedUp.row()`). */
-const COPIED = {
-	title_key: 'settingsModals.backup.title',
-	subtitle_key: 'settingsModals.backup.backedUp',
-	tone: 'positive',
-	action: 'none'
-} as const;
-
 describe('the row model', () => {
 	it('puts the one filled pill first, on that row alone', async () => {
 		const model = walletKeysModel(
 			await readWalletKeys(wallet({ credential_id: 'cc03', method: 'hybrid' })),
-			COPIED,
 			m
 		);
 		const marked = model.rows.filter((row) => row.pills.some((p) => p.tone === 'signs_here'));
@@ -96,8 +86,34 @@ describe('the row model', () => {
 		expect(marked[0].pills[0]).toEqual({ text: m.keys.signsHere, tone: 'signs_here' });
 	});
 
+	// Spec 110: how a key is backed up is the core's `backup`, so an AirKeys
+	// key reads "Recoverable by phrase", not "Cloud-synced", though BS is set.
+	it('says a key its provider recovers from a phrase is just that', () => {
+		const [row] = deviceOnlyKeys(wallet())?.keys ?? [];
+		const said = (over: Partial<typeof row>) =>
+			walletKeysModel({ source: 'registry', chainId: 100, keys: [{ ...row, ...over }] }, m).rows[0];
+		const airkeys = said({
+			synced: true,
+			backup: 'recovery_phrase',
+			aaguid: '64f0777a-f0b6-4091-890c-dfa2058e27b6',
+			provider_name: 'AirKeys',
+			method: 'security_key'
+		});
+		expect(m.keys.phrase).toBe('Recoverable by phrase');
+		expect(airkeys.pills.map((p) => p.text)).toEqual([m.keys.phrase]);
+		expect(airkeys.key.backup).toBe('recovery_phrase');
+		expect(said({ synced: true, backup: 'synced' }).pills.map((p) => p.text)).toEqual([
+			m.keys.synced
+		]);
+		expect(said({ synced: false, backup: 'device_bound' }).pills.map((p) => p.text)).toEqual([
+			m.keys.notSynced
+		]);
+		expect(said({ synced: null, backup: null }).pills).toEqual([]);
+		expect(resolveSettingsMessages('zh').keys.phrase).toBe('可用助记词恢复');
+	});
+
 	it('draws no such pill for a legacy record', async () => {
-		const model = walletKeysModel(await readWalletKeys(wallet()), COPIED, m);
+		const model = walletKeysModel(await readWalletKeys(wallet()), m);
 		const tones = model.rows.flatMap((row) => row.pills.map((p) => p.tone));
 		expect(tones).not.toContain('signs_here');
 	});
@@ -121,7 +137,7 @@ describe('before any chain is asked', () => {
 	it('the block has its rows and its count from that record, and no word the registry may contradict', () => {
 		const account = wallet({ credential_id: 'bb02', method: 'security_key' });
 		account.keys[2].name = '';
-		const model = walletKeysModel(deviceOnlyKeys(account), CHECKING_ROW, m);
+		const model = walletKeysModel(deviceOnlyKeys(account), m);
 		expect(model).toMatchObject({ loading: false, asking: true, count: '3' });
 		// A key the device has no name for is called by its place (r10 #5b):
 		// never blank, and nothing the registry's answer contradicts.
@@ -144,81 +160,55 @@ describe('before any chain is asked', () => {
 	it('a row keeps room for the fullest badges it can end with, either wording of "synced"', () => {
 		const model = walletKeysModel(
 			deviceOnlyKeys(wallet({ credential_id: 'bb02', method: 'security_key' })),
-			CHECKING_ROW,
 			m
 		);
 		const room = (index: number) =>
 			model.rows[index].pillRoom.map((set) => set.map((pill) => pill.text));
 		expect(room(0)).toEqual([
 			[m.keys.userVerified, m.keys.synced],
-			[m.keys.userVerified, m.keys.notSynced]
+			[m.keys.userVerified, m.keys.notSynced],
+			[m.keys.userVerified, m.keys.phrase]
 		]);
 		expect(room(1)).toEqual([
 			[m.keys.signsHere, m.keys.userVerified, m.keys.synced],
-			[m.keys.signsHere, m.keys.userVerified, m.keys.notSynced]
+			[m.keys.signsHere, m.keys.userVerified, m.keys.notSynced],
+			[m.keys.signsHere, m.keys.userVerified, m.keys.phrase]
 		]);
 		// …and keeps it once answered, whatever the answer could vouch for.
 		const answered = walletKeysModel(
 			{ source: 'not_registered', chainId: null, keys: deviceOnlyKeys(wallet())?.keys ?? [] },
-			COPIED,
 			m
 		);
 		expect(answered.asking).toBe(false);
 		expect(answered.rows.map((row) => row.pills)).toEqual([[], [], []]);
 		expect(answered.rows.map((row) => row.pillRoom.map((set) => set.length))).toEqual([
-			[2, 2],
-			[2, 2],
-			[2, 2]
+			[2, 2, 2],
+			[2, 2, 2],
+			[2, 2, 2]
 		]);
 		// A key nobody named is "Key n", after the registry as before it.
 		const unnamed = wallet();
 		unnamed.keys[0].name = '';
 		const done = walletKeysModel(
 			{ source: 'not_registered', chainId: null, keys: deviceOnlyKeys(unnamed)?.keys ?? [] },
-			COPIED,
 			m
 		);
 		expect(done.rows[0].name).toBe('Key 1');
 	});
 
-	// One key is "This passkey signs…", several "Any one of them signs…" — a
-	// difference of meaning, chosen by exactly one key in every locale. Not a
-	// plural form: Chinese has one for every count and would never say it.
-	it('says the one-key line for exactly one key, in every locale', () => {
+	// Several keys say "Any one of them signs…"; a lone key has no line under
+	// the title (owner, 2026-12-07).
+	it('says the several-keys line for several keys, and nothing for one, in every locale', () => {
 		const one = wallet();
 		one.keys = one.keys.slice(0, 1);
 		const subtitle = (locale: Parameters<typeof resolveSettingsMessages>[0], account: Account) =>
-			walletKeysModel(deviceOnlyKeys(account), COPIED, resolveSettingsMessages(locale)).subtitle;
-		expect(subtitle('en', one)).toBe('This passkey signs for this account on every network.');
-		expect(subtitle('en', wallet())).toBe(
-			'Any one of them signs for this account on every network.'
-		);
-		expect(subtitle('zh', one)).toBe('这把通行密钥可在所有网络为这个账户签名。');
-		expect(subtitle('zh', wallet())).toBe('任意一把都能在所有网络为这个账户签名。');
-		for (const locale of ['ja', 'ru', 'fr'] as const) {
-			const words = resolveSettingsMessages(locale).keys;
-			expect(subtitle(locale, one), locale).toBe(words.subtitleSingle);
-			expect(subtitle(locale, wallet()), locale).toBe(words.subtitle);
-			expect(words.subtitleSingle, locale).not.toBe(words.subtitle);
-		}
-		// Before the list is known: the general line.
-		const loading = walletKeysModel(null, CHECKING_ROW, m);
-		expect(loading.subtitle).toBe(m.keys.subtitle);
-	});
-
-	it('the copy’s row keeps room for every second line it can say', () => {
-		const model = walletKeysModel(deviceOnlyKeys(wallet()), CHECKING_ROW, m);
-		expect(model.backup?.subtitle).toBe(m.backup.words['componentsUi.funding.checking']);
-		expect([...model.backupLines].sort()).toEqual(
-			[
-				m.backup.words['settingsModals.backup.backedUp'],
-				m.backup.words['settingsModals.backup.notBackedUp'],
-				m.backup.words['settingsModals.backup.couldNotCheck'],
-				m.backup.words['settingsModals.backup.cannotCopy'],
-				m.backup.words['componentsUi.funding.checking']
-			].sort()
-		);
-		expect(model.backupLines).not.toContain(model.backup?.title);
+			walletKeysModel(deviceOnlyKeys(account), resolveSettingsMessages(locale)).subtitle;
+		// No line under the title, for one key or several (owner, 2026-12-07).
+		expect(subtitle('en', one)).toBeUndefined();
+		expect(subtitle('en', wallet())).toBeUndefined();
+		expect(subtitle('zh', one)).toBeUndefined();
+		expect(subtitle('zh', wallet())).toBeUndefined();
+		expect(walletKeysModel(null, m).subtitle).toBeUndefined();
 	});
 });
 
@@ -279,12 +269,11 @@ describe('a key row is always called something (vectors)', () => {
 			expect(done.keys.map((k) => [k.name, k.label_key, k.label_n])).toEqual(vector.rows);
 			const model = walletKeysModel(
 				{ source: 'device', chainId: null, keys: done.keys, asking: true },
-				CHECKING_ROW,
 				m
 			);
 			expect(model.rows.map((row) => row.name)).toEqual(vector.say_en);
 			// …and the same once nobody answered: a label does not wait for the registry.
-			const silent = walletKeysModel({ source: 'device', chainId: null, keys: done.keys }, null, m);
+			const silent = walletKeysModel({ source: 'device', chainId: null, keys: done.keys }, m);
 			expect(silent.rows.map((row) => row.name)).toEqual(vector.say_en);
 		});
 	}

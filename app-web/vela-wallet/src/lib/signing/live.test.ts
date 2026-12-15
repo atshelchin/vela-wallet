@@ -11,7 +11,6 @@ import { describe, expect, it } from 'vitest';
 import type { ClearOperation } from '#lib/core/generated/ClearOperation.ts';
 import type { ClearShellResult } from '#lib/core/generated/ClearShellResult.ts';
 import type { ClearSigningEvent } from '#lib/core/generated/ClearSigningEvent.ts';
-import type { ClearProvenance } from '#lib/core/generated/ClearProvenance.ts';
 import type { ClearReading } from '#lib/core/generated/ClearReading.ts';
 import type { ClearSignField } from '#lib/core/generated/ClearSignField.ts';
 import type { ClearSigningView } from '#lib/core/generated/ClearSigningView.ts';
@@ -175,7 +174,6 @@ function field(over: Partial<ClearSignField> = {}): ClearSignField {
 const READING: ClearReading = {
 	source: 'vela',
 	descriptor_owner: null,
-	descriptor_path: null,
 	contract_named_by: null,
 	contradictions: [],
 	selector_name: null,
@@ -183,7 +181,6 @@ const READING: ClearReading = {
 	dust_minimum: false,
 	allowance: false,
 	allowance_adds: false,
-	shape_intent: null,
 	collection_name: null
 };
 
@@ -227,7 +224,7 @@ function requestBlocks(model: { blocks: Block[] }): Block[] {
  * the person's moves — a transaction Vela checked, so its confirm is plain.
  * Without one a transaction is unread and signs only "… anyway".
  */
-function checked(chainId = 100): SimEnded {
+function checked(chainId = 137): SimEnded {
 	const verdict = simOutcome(
 		identity.address,
 		witnessed(JSON.stringify({ result: [{ calls: [{ status: '0x1', logs: [] }] }] }))
@@ -877,6 +874,41 @@ describe('after the approval the sheet is a status', () => {
 		expect(refused?.captions).toEqual([SUMMARY, m.receipt.refused]);
 	});
 
+	/**
+	 * §28 (r18-8): the submission was refused by this test build's guard
+	 * before it left — the executor's words are the guard's sentence. The
+	 * sheet says it in the person's language in place of "couldn't be
+	 * submitted"; the failure and its Try again are the core's, unchanged.
+	 */
+	it('a submission this test build refused says so, in the person’s language, and Try again stays', () => {
+		const sentence = "This test build won't write to the live service; point it at a local one.";
+		const refused = signingStatus(
+			at({
+				error: { kind: 'submit_failed', detail: sentence },
+				failure_retryable: true
+			}),
+			UNSIGNED,
+			SUMMARY,
+			m
+		);
+		expect(m.status.testBuildRefused).toBe(sentence);
+		expect(refused).toMatchObject({
+			stage: 'failed',
+			captions: [SUMMARY, m.status.testBuildRefused],
+			actions: { close: m.receipt.done, retry: m.status.retry }
+		});
+		const zh = resolveSigningMessages('zh');
+		expect(zh.status.testBuildRefused).not.toBe(sentence);
+		expect(
+			signingStatus(
+				at({ error: { kind: 'submit_failed', detail: sentence }, failure_retryable: true }),
+				UNSIGNED,
+				SUMMARY,
+				zh
+			)?.captions
+		).toEqual([SUMMARY, zh.status.testBuildRefused]);
+	});
+
 	it('round 7 (S4): while the signing page has it, "Waiting for the signing page…" — no biometric prompt here', () => {
 		const onPage = { signed: false, ceremonyUp: false, onPage: true };
 		expect(
@@ -1142,40 +1174,6 @@ describe('a decoded request', () => {
 		for (const warning of warnings) {
 			expect(JSON.stringify(warning)).not.toContain('{{');
 		}
-	});
-
-	/*
-	 * Spec 081 FR-008. The old rule was `!verified` → "selector not listed",
-	 * which named the wrong problem for three of the five sources: the
-	 * descriptor service answered, the selector WAS listed, and nobody
-	 * authenticated the answer. Only a fetched descriptor gets a line, and it
-	 * is a line about authentication.
-	 */
-	it('says where a fetched description came from, and nothing about the other sources', () => {
-		const said = (provenance: ClearProvenance, source: ClearReading['source']) =>
-			buildSigningModel(
-				inputs({
-					m: { ...m, warnDescriptorFetched: 'Not authenticated.' },
-					clear: {
-						...DECODED,
-						result: {
-							...DECODED.result!,
-							verified: false,
-							provenance,
-							reading: { ...READING, source }
-						}
-					}
-				})
-			)!.blocks.filter((b) => b.kind === 'warning');
-
-		expect(said('fetched', 'fetched')).toMatchObject([
-			{ tone: 'caution', text: 'Not authenticated.' }
-		]);
-		expect(said('standard', 'vela')).toHaveLength(0);
-		expect(said('pinned_match', 'built_in')).toHaveLength(0);
-		expect(said('none', 'vela')).toHaveLength(0);
-		// cs-15: a shape match is nobody's description — not blamed on the service.
-		expect(said('fetched', 'shape')).toHaveLength(0);
 	});
 
 	it("the wallet's own registry backup is drawn verified, with rows and no warning", () => {
@@ -1865,13 +1863,15 @@ describe('the fee coin can be switched, as it can when sending', () => {
 		short: null,
 		...over
 	});
+	const BASE_USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 	const two: FeeView = {
 		...QUOTED_FEE,
 		options: [
 			option({}),
 			option({
 				symbol: 'USDC',
-				contract: '0x' + 'a0'.repeat(20),
+				// Base's built-in USDC: the token that wears USDC's bundled logo.
+				contract: BASE_USDC,
 				decimals: 6,
 				balance: '42000000',
 				amount: '1270000',
@@ -1904,7 +1904,7 @@ describe('the fee coin can be switched, as it can when sending', () => {
 			fee.selector.options.map((o) => [o.id, o.name, o.fee, o.selected, o.insufficient])
 		).toEqual([
 			['native', 'ETH', '~0.0021 ETH', true, false],
-			['0x' + 'a0'.repeat(20), 'USDC', '~1.27 USDC', false, false],
+			[BASE_USDC, 'USDC', '~1.27 USDC', false, false],
 			// Drawn, and not pickable: hiding it would be a second filter beside the core's.
 			['0x' + '6b'.repeat(20), 'DAI', '~1.27 DAI', false, true]
 		]);
@@ -1920,9 +1920,9 @@ describe('the fee coin can be switched, as it can when sending', () => {
 		if (fee.kind !== 'onchain' || !fee.selector) throw new Error('no selector');
 		const [eth, usdc] = fee.selector.options;
 		expect(eth.mark).toEqual(tokenMarkFor(8453, 'ETH', null));
-		expect(usdc.mark).toEqual(tokenMarkFor(8453, 'USDC', '0x' + 'a0'.repeat(20)));
+		expect(usdc.mark).toEqual(tokenMarkFor(8453, 'USDC', BASE_USDC));
 		expect(usdc.mark.ticker).toBe('USDC');
-		expect(usdc.mark.logoUrls?.[0]).toContain('eip155-8453');
+		expect(usdc.mark.logoUrls?.[0]).toBe('/logos/tokens/USDC.png');
 		// The coin on its own chain wears its logo once; a token wears its chain's badge.
 		expect(usdc.mark.badgeHidden).toBe(false);
 		expect(usdc.mark.badgeLogoUrl).toContain('eip155-8453');
@@ -2147,94 +2147,6 @@ describe("localizedTerms — the core names the word, the sheet says it in the r
 });
 
 /**
- * The wallet's own key backup (spec 062), read by the REAL core: every word on
- * it is a core term, so the sheet says it in the reader's language with no
- * relabel of its own — and it is the wallet's own because the request says so
- * (`first_party`), never because of its bytes or its origin.
- */
-describe("the wallet's own backup, as the core reads it", () => {
-	const REGISTRY = '0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9';
-	const DATA = `0x${readFileSync('../../rust/crates/vela-core/tests/fixtures/registry-register-unit10.hex', 'utf8').trim()}`;
-	const backup = (first_party: boolean): SignView => ({
-		...OPEN_SIGN,
-		request: {
-			...REQUEST,
-			first_party,
-			params_json: JSON.stringify([{ to: REGISTRY, data: DATA, value: '0x0' }])
-		}
-	});
-
-	function coreView(): ClearSigningView {
-		const core = new ClearSigningCore();
-		try {
-			core.dispatch(
-				JSON.stringify({
-					type: 'resolve_transaction',
-					to: REGISTRY,
-					data: DATA,
-					value: '0x0',
-					chain_id: 1,
-					locale: toClearLocale({ number: 'comma_dot', date: 'iso', time: 'h24' })
-				})
-			);
-			return JSON.parse(core.view()) as ClearSigningView;
-		} finally {
-			core.free();
-		}
-	}
-
-	it('names the network, the address and the keys in the reader’s words, and confirms with the intent', () => {
-		const zh = resolveSigningMessages('zh');
-		const model = buildSigningModel(
-			inputs({ m: zh, sign: backup(true), clear: coreView(), sim: checked(1) })
-		)!;
-		// The intent is the header's headline, and is not said again below it.
-		// The core grades it safe; the headline keeps the title's ink for that.
-		expect(model.headline).toEqual({ text: zh.terms.intentBackUpPublicKeys, tone: 'success' });
-		expect(model.blocks.some((b) => b.kind === 'intent')).toBe(false);
-		const rows = model.blocks.find((b) => b.kind === 'rows');
-		expect(rows && 'rows' in rows ? rows.rows.map((r) => [r.label, r.value]) : null).toEqual([
-			[zh.terms.labelNetwork, 'Ethereum'],
-			[zh.terms.labelAddress, '0x88cCA0…266894'],
-			// What the copy makes public beyond the keys: the wallet's own name,
-			// read by the core from the record's bytes.
-			[zh.terms.labelWalletName, 'Interleave'],
-			[zh.terms.labelPublicKeys, '3']
-		]);
-		expect(model.confirm.action).toBe(zh.terms.intentBackUpPublicKeys);
-		// The reader's words, and honest ones: it is a copy of the wallet's
-		// record, not "a backup of public keys".
-		expect(zh.terms.intentBackUpPublicKeys).toBe('复制钱包记录');
-		expect(zh.terms.labelWalletName).toBe('钱包名称');
-		expect(zh.terms.labelPublicKeys).toBe('包含的钥匙');
-		const en = resolveSigningMessages('en');
-		expect(en.terms.intentBackUpPublicKeys).toBe("Copy this wallet's record");
-		expect(en.terms.labelWalletName).toBe('Wallet name');
-		expect(en.terms.labelPublicKeys).toBe('Keys included');
-	});
-
-	it('is the wallet’s own only when the request says so — a site sending the same bytes stays a site', () => {
-		const clear = coreView();
-		const own = buildSigningModel(inputs({ sign: backup(true), clear }))!;
-		expect(own.headline?.text).toBe(m.terms.intentBackUpPublicKeys);
-		// The toggle names no contract on the wallet's own request…
-		expect(own.tech.summary).toBeUndefined();
-		const site = buildSigningModel(inputs({ sign: backup(false), clear }))!;
-		expect(site.headline).toBeUndefined();
-		expect(site.dapp.name).toBe('app.example');
-		// …and a site's request still opens on its intent, under the site's name.
-		expect(site.blocks[0]).toMatchObject({ kind: 'intent', text: m.terms.intentBackUpPublicKeys });
-		expect(site.tech.summary).toBe('Vela passkey registry');
-	});
-
-	it('holds the headline’s line with the sheet’s title while the reading is still out', () => {
-		const loading = { ...coreView(), surface: 'loading' as const, result: null };
-		const model = buildSigningModel(inputs({ sign: backup(true), clear: loading }))!;
-		expect(model.headline).toEqual({ text: m.panelTitle, tone: 'neutral' });
-	});
-});
-
-/**
  * Spec 082 G14 (RC1–RC6): a dApp's plain value transfer — no calldata — is a
  * SEND, whatever the recipient. It used to be the red "Blind signature" over
  * bytes that did not exist.
@@ -2245,7 +2157,7 @@ describe('a plain send is a send (G14)', () => {
 		...OPEN_SIGN,
 		request: {
 			...REQUEST,
-			chain_id: 100,
+			chain_id: 137,
 			method: 'eth_sendTransaction',
 			params_json: JSON.stringify([{ to: TO, value }])
 		}
@@ -2262,7 +2174,7 @@ describe('a plain send is a send (G14)', () => {
 					to: params.to,
 					data: null,
 					value: params.value === undefined ? null : String(params.value),
-					chain_id: 100,
+					chain_id: 137,
 					locale: toClearLocale({ number: 'comma_dot', date: 'iso', time: 'h24' })
 				})
 			);
@@ -2272,7 +2184,7 @@ describe('a plain send is a send (G14)', () => {
 		}
 	}
 
-	it('−0.001 xDAI to the recipient: "Send", the amount card, the party, "Confirm send"', () => {
+	it('−0.001 POL to the recipient: "Send", the amount card, the party, "Confirm send"', () => {
 		const clear = coreView('0x38d7ea4c68000');
 		expect(clear.surface).toBe('plain_send');
 		const model = buildSigningModel(
@@ -2283,7 +2195,7 @@ describe('a plain send is a send (G14)', () => {
 			{
 				kind: 'amount',
 				// U+2212, never an ASCII hyphen (spec 082 G19/RJ15).
-				line: { sign: '\u2212', value: '0.001', symbol: 'xDAI', tone: 'neutral' }
+				line: { sign: '\u2212', value: '0.001', symbol: 'POL', tone: 'neutral' }
 			},
 			{
 				kind: 'party',
@@ -2303,7 +2215,7 @@ describe('a plain send is a send (G14)', () => {
 		expect(clear.surface).toBe('plain_send');
 		const model = buildSigningModel(inputs({ sign: tx('0x0'), clear, sim: checked() }))!;
 		const amount = model.blocks.find((b) => b.kind === 'amount');
-		expect(amount).toMatchObject({ line: { sign: '', value: '0', symbol: 'xDAI' } });
+		expect(amount).toMatchObject({ line: { sign: '', value: '0', symbol: 'POL' } });
 		expect(model.confirm.action).toBe(m.confirmPlain);
 	});
 
@@ -2472,8 +2384,8 @@ describe('the words after a refusal, the fiat, and the estimate’s warning (spe
 });
 
 /**
- * 089 S1 — what you see is what you sign, for a batch. `[1 wei → A, 1 xDAI →
- * B]` read "Send 0.000…1 xDAI to A"; the 1 xDAI to B was only in the raw
+ * 089 S1 — what you see is what you sign, for a batch. `[1 wei → A, 1 POL →
+ * B]` read "Send 0.000…1 POL to A"; the 1 POL to B was only in the raw
  * JSON. The sheet the REAL core and the REAL kickoff build must list every
  * call, and its headline must not be call 1's.
  */
@@ -2484,7 +2396,7 @@ describe('a batch shows every call (089 S1)', () => {
 		...OPEN_SIGN,
 		request: {
 			...REQUEST,
-			chain_id: 100,
+			chain_id: 137,
 			method: 'wallet_sendCalls',
 			kind: 'batch',
 			params_json: JSON.stringify([
@@ -2516,7 +2428,7 @@ describe('a batch shows every call (089 S1)', () => {
 
 	const text = (blocks: unknown) => JSON.stringify(blocks);
 
-	it('[1 wei → A, 1 xDAI → B]: both sends, both recipients, the total — and no "Send" headline', () => {
+	it('[1 wei → A, 1 POL → B]: both sends, both recipients, the total — and no "Send" headline', () => {
 		const sign = batchSign([
 			{ to: A, value: '0x1' },
 			{ to: B, value: '0xde0b6b3a7640000' }
@@ -2526,8 +2438,8 @@ describe('a batch shows every call (089 S1)', () => {
 		const all = text(model.blocks).toLowerCase();
 		expect(all).toContain(A.toLowerCase());
 		expect(all).toContain(B.toLowerCase());
-		expect(all).toContain('0.000000000000000001 xdai');
-		expect(all).toContain('\u22121 xdai');
+		expect(all).toContain('0.000000000000000001 pol');
+		expect(all).toContain('\u22121 pol');
 		// Every call its own card, in the order they run.
 		const cards = model.blocks.filter((b) => b.kind === 'card');
 		expect(cards).toEqual([
@@ -2536,7 +2448,7 @@ describe('a batch shows every call (089 S1)', () => {
 				title: fill(m.batchStep, { index: '1', action: m.intentSend }),
 				tone: 'neutral',
 				rows: [
-					{ label: m.labelAmount, value: '\u22120.000000000000000001 xDAI' },
+					{ label: m.labelAmount, value: '\u22120.000000000000000001 POL' },
 					{ label: m.labelRecipient, value: clear.batch!.calls[0].plain_send!.to, mono: true }
 				]
 			},
@@ -2545,7 +2457,7 @@ describe('a batch shows every call (089 S1)', () => {
 				title: fill(m.batchStep, { index: '2', action: m.intentSend }),
 				tone: 'neutral',
 				rows: [
-					{ label: m.labelAmount, value: '\u22121 xDAI' },
+					{ label: m.labelAmount, value: '\u22121 POL' },
 					{ label: m.labelRecipient, value: clear.batch!.calls[1].plain_send!.to, mono: true }
 				]
 			}
@@ -2553,7 +2465,7 @@ describe('a batch shows every call (089 S1)', () => {
 		// And what the whole batch moves.
 		expect(model.blocks).toContainEqual({
 			kind: 'rows',
-			rows: [{ label: m.labelTotal, value: '\u22121.000000000000000001 xDAI' }]
+			rows: [{ label: m.labelTotal, value: '\u22121.000000000000000001 POL' }]
 		});
 		// The headline names the batch, not call 1.
 		expect(model.blocks[0]).toEqual({ kind: 'intent', text: m.intentBatch, tone: 'neutral' });
@@ -2731,7 +2643,7 @@ describe('a batch shows every call (089 S1)', () => {
 		expect(blind.tone).toBe('caution');
 		expect(blind.rows).toEqual([
 			{ label: m.labelInteracting, value: B, mono: true },
-			{ label: m.labelAmount, value: '\u22120.01 xDAI' }
+			{ label: m.labelAmount, value: '\u22120.01 POL' }
 		]);
 		// The second call's unlimited approval keeps its cap card and its warning.
 		expect(model.blocks.filter((b) => b.kind === 'allowance')).toHaveLength(1);
@@ -2770,7 +2682,7 @@ describe('what the approve carries (spec 093)', () => {
 					to: '0x1111111111111111111111111111111111111111',
 					data: null,
 					value: '0x38d7ea4c68000',
-					chain_id: 100,
+					chain_id: 137,
 					locale: toClearLocale({ number: 'comma_dot', date: 'iso', time: 'h24' })
 				})
 			);
@@ -2804,8 +2716,7 @@ describe('what the approve carries (spec 093)', () => {
 
 	/**
 	 * §41 (P2-5): the approve hands the core what the sheet showed — the
-	 * reading, the guard, the verdict, the person's "Refuse blind signing" —
-	 * and whether this press was the "… anyway" confirm; the core works the
+	 * reading, the guard, the verdict — and whether this press was the "… anyway" confirm; the core works the
 	 * posture out again from them and signs no "… anyway" without it.
 	 */
 	it('§41: the approve carries the review and the "… anyway" press', () => {
@@ -2817,19 +2728,17 @@ describe('what the approve carries (spec 093)', () => {
 		const sim = { kind: 'unconfirmed' } as unknown as SimVerdict;
 		const held = approveOptsOf(QUOTED_FEE, clear, INITIAL_GUARD_VIEW, undefined, {
 			sim,
-			refuseBlind: true,
 			anyway: true
 		});
 		expect(held.anyway_confirmed).toBe(true);
 		expect(held.review).toEqual({
 			clear,
 			guard: INITIAL_GUARD_VIEW,
-			sim,
-			refuse_blind: true
+			sim
 		});
 		const plain = approveOptsOf(QUOTED_FEE, INITIAL_CLEAR_VIEW, INITIAL_GUARD_VIEW);
 		expect(plain.anyway_confirmed).toBe(false);
-		expect(plain.review?.refuse_blind).toBe(false);
+		expect(plain.review?.sim).toBeNull();
 	});
 
 	/**
@@ -3050,8 +2959,8 @@ describe('the readable part says what the call does (096)', () => {
 /**
  * Spec 097 part A: the pass's own requests, read by the REAL core and drawn —
  * so what the sheet says is what the core decided. The scripted shell answers
- * as the pass's did: the descriptor service serves the native order's
- * descriptor, the chain names WBNB and USDC (unless it is down).
+ * as the pass's did, less the descriptor service (spec 111: none is fetched):
+ * the chain names WBNB and USDC (unless it is down).
  */
 describe('the sheet never states the false or the unknown as certain (097)', () => {
 	const FIXTURES = '../../rust/crates/vela-core/tests/fixtures/dapp097';
@@ -3060,10 +2969,6 @@ describe('the sheet never states the false or the unknown as certain (097)', () 
 	const TOKENS: Record<string, string> = {
 		'0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': 'WBNB',
 		'0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d': 'USDC'
-	};
-	const DESCRIPTORS: Record<string, string> = {
-		'/erc7730/calldata/eip155-56/0xe12e0f117d23a5ccc57f8935cd8c4e80cd91ff01.json':
-			'calldata-eip155-56-0xe12e0f117d23a5ccc57f8935cd8c4e80cd91ff01.json'
 	};
 	const fixture = (name: string) =>
 		JSON.parse(readFileSync(`${FIXTURES}/${name}`, 'utf8')) as {
@@ -3080,14 +2985,6 @@ describe('the sheet never states the false or the unknown as certain (097)', () 
 		switch (op.type) {
 			case 'now':
 				return { type: 'clock', now_ms: 1_790_957_000_000 };
-			case 'http_get': {
-				const file = DESCRIPTORS[op.path];
-				return {
-					type: 'descriptor_fetched',
-					path: op.path,
-					json: file ? readFileSync(`${FIXTURES}/descriptors/${file}`, 'utf8') : null
-				};
-			}
 			case 'rpc_eth_call': {
 				const symbol = chainDown ? undefined : TOKENS[op.to.toLowerCase()];
 				const result =
@@ -3196,7 +3093,9 @@ describe('the sheet never states the false or the unknown as certain (097)', () 
 				sign: '\u2212',
 				value: '1.16 USDC',
 				symbol: '',
-				fiat: '≈ $1.16',
+				// BNB Chain's USDC is Binance's bridged token: not in the built-in
+				// table since spec 111 (B4), so unpriced — never a guessed $1.
+				fiat: undefined,
 				caption: undefined,
 				tone: 'neutral'
 			},
@@ -3240,45 +3139,16 @@ describe('the sheet never states the false or the unknown as certain (097)', () 
 		expect(JSON.stringify(model.blocks)).not.toContain('0x00000000');
 	});
 
-	it('the native order reads its beneficiary as the account, and an unscaled amount as unknown (N1)', () => {
-		const read_ = read('oneinch-native-order.json');
-		const model = buildSigningModel(inputs({ sign: BNB, clear: read_ }))!;
-		expect(model.blocks).toContainEqual({
-			kind: 'party',
-			label: 'Beneficiary',
-			name: '0x88cca0...266894',
-			address: WALLET,
-			badge: undefined,
-			source: fill(m.certain.labelFrom, {
-				source: fill(m.certain.sourceFetched, { host: 'ethereum-data.getvela.app' })
-			})
-		});
-		expect(model.blocks.find((b) => b.kind === 'swap')).toMatchObject({
-			receive: { value: '2.418146082462759045 USDC', tone: 'success' }
-		});
-		expect(model.blocks).not.toContainEqual({
-			kind: 'warning',
-			tone: 'caution',
-			text: m.warnPartial
-		});
-
-		// A token the wallet does not know on this chain, and the chain is down:
-		// no figure, a caution, and the reading says it is incomplete. (BNB
-		// Chain's USDC is the registry's, 097 D: the derived fixture names an
-		// unlisted token.)
-		const down = buildSigningModel(
-			inputs({ sign: BNB, clear: read('oneinch-native-order-unlisted.json', true) })
+	it('the native order, with no description fetched, is not read — and claims no beneficiary (N1, spec 111 B1)', () => {
+		// Its reading came from a descriptor the chain-data service served; no
+		// descriptor is fetched any more and none is built in for it, so the
+		// sheet says Vela cannot decode it — never a beneficiary it guessed.
+		const model = buildSigningModel(
+			inputs({ sign: BNB, clear: read('oneinch-native-order.json') })
 		)!;
-		expect(down.blocks.find((b) => b.kind === 'swap')).toMatchObject({
-			receive: { sign: '', value: '\u2014 0xa0b8...', tone: 'caution' }
-		});
-		expect(down.blocks).toContainEqual({ kind: 'warning', tone: 'caution', text: m.warnPartial });
-		expect(down.blocks).toContainEqual({
-			kind: 'warning',
-			tone: 'caution',
-			text: m.warnUnverifiedAmount
-		});
-		expect(m.warnPartial).not.toBe(m.warnBestEffort);
+		expect(model.blocks[0]).toMatchObject({ kind: 'intent', tone: 'danger' });
+		expect(model.blocks.some((b) => b.kind === 'party')).toBe(false);
+		expect(model.blocks.some((b) => b.kind === 'swap')).toBe(false);
 	});
 
 	it('an Aave borrow is money coming in (N2)', () => {
@@ -4199,11 +4069,11 @@ describe('typed data nobody describes reads as a structured message (dapp-9)', (
 
 /**
  * R22 (review 1-3): how hard the confirm is — the core's posture
- * (`signConfirmState(… sim, refuseBlind)` → `anyway`, `danger`, `hold_ms`),
+ * (`signConfirmState(… sim)` → `anyway`, `danger`, `hold_ms`),
  * drawn: a request Vela checked is a plain press; anything it could not read
  * (one node's word, no verdict, a node that does not simulate, a revert) is
- * "Sign anyway" in the danger style and HELD; "Refuse blind signing" refuses
- * every such request with the core's line.
+ * "Sign anyway" in the danger style and HELD — and always the person's to
+ * make (the "Refuse blind signing" switch is gone, spec 111 B18).
  */
 describe('R22: the confirm’s friction is the core’s', () => {
 	const USER = identity.address;
@@ -4218,7 +4088,6 @@ describe('R22: the confirm’s friction is the core’s', () => {
 					: null
 		};
 	};
-	const BLIND_KEY = 'componentsUi.signing.confirmBlock.blindRefused';
 
 	it('a check two independent nodes agree on: a plain press, nothing held', () => {
 		const model = buildSigningModel(inputs({ sim: endedOf(witnessed(NOTHING)) }))!;
@@ -4285,18 +4154,13 @@ describe('R22: the confirm’s friction is the core’s', () => {
 		expect(model.confirm.holdMs).toBeUndefined();
 	});
 
-	it('"Refuse blind signing" on: an "… anyway" is refused, with the core’s line; a check is not', () => {
-		const refused = buildSigningModel(inputs({ sim: endedOf(NOTHING), refuseBlind: true }))!;
-		expect(refused.confirm.enabled).toBe(false);
-		expect(refused.confirm.note).toBe(m.confirmBlock[BLIND_KEY]);
-		expect(m.confirmBlock[BLIND_KEY]).toMatch(/Refuse blind signing/);
-		const checked = buildSigningModel(
-			inputs({ sim: endedOf(witnessed(NOTHING)), refuseBlind: true })
-		)!;
-		expect(checked.confirm.enabled).toBe(true);
-		// Off (the default): the same "… anyway" is offered, held.
+	it('an "… anyway" is offered and held — never refused for the person', () => {
 		const offered = buildSigningModel(inputs({ sim: endedOf(NOTHING) }))!;
 		expect(offered.confirm.enabled).toBe(true);
+		expect(offered.confirm.note).toBeUndefined();
+		expect(Object.keys(m.confirmBlock)).not.toContain(
+			'componentsUi.signing.confirmBlock.blindRefused'
+		);
 	});
 
 	it('the unconfirmed verdict says where a trusted node is set, and opens that network’s settings', () => {
@@ -4436,5 +4300,89 @@ describe('§37: the guard’s key, the legs kept unlimited, and a refused sign-i
 		expect(sentence.text).not.toMatch(/\{\{/);
 		expect(model.blocks.some((b) => 'text' in b && b.text === m.selfCallBlockedTitle)).toBe(false);
 		expect(model.dismissOnly).toBe(m.close);
+	});
+});
+
+/**
+ * Spec 111 (B8): the activation gate refused a dApp's transaction — the sheet
+ * says the reason and the way forward (the core's keys), shows nothing of the
+ * transaction and no fee, and offers its one way out; Try again beside it
+ * when Ethereum did not answer. Closing answers the page 4100
+ * (`activation-gate.test.ts`).
+ */
+describe('the activation gate, on the signing sheet (spec 111)', () => {
+	const gated = (retry: boolean) =>
+		buildSigningModel(
+			inputs({
+				sign: {
+					...OPEN_SIGN,
+					gate: retry
+						? {
+								refusal: 'unknown',
+								reason_key: 'activation.gate.unknownReason',
+								way_forward_key: 'activation.gate.unknownWay',
+								retry: true
+							}
+						: {
+								refusal: 'not_active',
+								reason_key: 'activation.gate.notActiveReason',
+								way_forward_key: 'activation.gate.notActiveWay',
+								retry: false
+							}
+				}
+			})
+		)!;
+
+	it('not active: the reason and the way forward, no fee, one way out', () => {
+		const model = gated(false);
+		expect(model.blocks[0]).toEqual({
+			kind: 'intent',
+			text: m.gate!.words['activation.gate.notActiveReason'],
+			tone: 'danger'
+		});
+		expect(model.blocks[1]).toEqual({
+			kind: 'warning',
+			tone: 'caution',
+			text: m.gate!.words['activation.gate.notActiveWay']
+		});
+		expect(model.blocks).toHaveLength(2);
+		expect(model.fee).toEqual({ kind: 'hidden' });
+		expect(model.dismissOnly).toBe(m.close);
+		expect(model.gateRetry).toBeUndefined();
+	});
+
+	it('Ethereum did not answer: Try again beside the way out', () => {
+		const model = gated(true);
+		expect(model.blocks[0]).toMatchObject({
+			text: m.gate!.words['activation.gate.unknownReason']
+		});
+		expect(model.gateRetry).toBe(m.gate!.tryAgain);
+	});
+
+	it('its own Save still confirming: said so, not "Ethereum didn’t answer"', () => {
+		const model = buildSigningModel(
+			inputs({
+				sign: {
+					...OPEN_SIGN,
+					gate: {
+						refusal: 'deployment_pending',
+						reason_key: 'activation.gate.deploymentPendingReason',
+						way_forward_key: 'activation.gate.deploymentPendingWay',
+						retry: true
+					}
+				}
+			})
+		)!;
+		expect(model.blocks[0]).toEqual({
+			kind: 'intent',
+			text: "This wallet's save to Ethereum is still confirming",
+			tone: 'danger'
+		});
+		expect(model.blocks[1]).toEqual({
+			kind: 'warning',
+			tone: 'caution',
+			text: "Try again once it's confirmed on Ethereum."
+		});
+		expect(model.gateRetry).toBe(m.gate!.tryAgain);
 	});
 });

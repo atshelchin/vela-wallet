@@ -194,3 +194,12 @@ fn the_state_and_edges_travel_as_json() {
         r#""came_back""#
     );
 }
+
+/// A log line's host: userinfo dropped, the port kept.
+#[test]
+fn the_host_line_drops_userinfo_and_keeps_the_port() {
+    assert_eq!(
+        vela_core::app::net_health::host_of("https://user@app.example:8443/x?y#z"),
+        "app.example:8443"
+    );
+}

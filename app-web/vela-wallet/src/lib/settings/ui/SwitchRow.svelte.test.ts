@@ -1,8 +1,8 @@
 /**
  * A switch row says where it stands and reports a flip — and its keyboard
  * focus is the app's one neutral ring (owner, 2026-10-29: a reddish outline
- * stood around "Share anonymous usage statistics"; the ring was the accent,
- * and the row drew a second outline of its own outside it).
+ * stood around a switch row; the ring was the accent, and the row drew a
+ * second outline of its own outside it).
  */
 import { tick } from 'svelte';
 import { describe, expect, it } from 'vitest';
@@ -13,10 +13,10 @@ import '../../../app.css';
 import SwitchRow from './SwitchRow.svelte';
 
 const ROW = {
-	id: 'settings-analytics',
+	id: 'settings-hide-balance',
 	icon: 'eye-off' as const,
-	title: 'Share anonymous usage statistics',
-	subtitle: 'Which screens open and which steps finish — never addresses, amounts or names.',
+	title: 'Hide balance',
+	subtitle: 'Hide balances on the home screen until you tap again.',
 	on: true
 };
 

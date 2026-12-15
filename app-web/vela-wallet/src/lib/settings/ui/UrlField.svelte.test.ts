@@ -14,10 +14,10 @@ describe('a field with what it is for', () => {
 		const screen = render(UrlField, {
 			props: {
 				field: {
-					id: 'genesis_service',
-					label: 'Multisig service',
+					id: 'passkey_index',
+					label: 'Passkey index',
 					value: '',
-					info: 'It sees your multisigs.',
+					info: 'It sees which passkeys belong to which wallet.',
 					hint: 'Not saved: use https://',
 					badge: { tone: 'error', label: 'HTTPS required', dot: true }
 				}
@@ -28,7 +28,7 @@ describe('a field with what it is for', () => {
 		const button = root.querySelector<HTMLButtonElement>('button[aria-controls]');
 		expect(button).toBeTruthy();
 		const info = root.querySelector<HTMLElement>(`#${button!.getAttribute('aria-controls')}`);
-		expect(info?.textContent).toBe('It sees your multisigs.');
+		expect(info?.textContent).toBe('It sees which passkeys belong to which wallet.');
 		expect(info?.hidden).toBe(true);
 		expect(button!.getAttribute('aria-expanded')).toBe('false');
 		// States stay out in the open.

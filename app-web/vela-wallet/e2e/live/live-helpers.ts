@@ -10,17 +10,6 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 
 export const ARC_CHAIN = 5042002;
 export const ARC_RPC = process.env.ARC_RPC ?? 'https://rpc.testnet.arc.network';
-export const ARC_GENESIS = process.env.ARC_GENESIS ?? 'http://127.0.0.1:8788';
-/**
- * The PeerConnect relay an outside owner's session goes through: the public
- * one, the app's default, unless LIVE_PEERCONNECT names another (a local
- * `peerconnect-relay`, as the fork harness runs it). The public relay asks
- * each side for a token, which Vela's site issues; LIVE_TOKEN_ENDPOINT points
- * both browsers at a local getvela.app holding the app secret.
- */
-const PEERCONNECT = process.env.LIVE_PEERCONNECT ?? 'default';
-const TOKEN_ENDPOINT =
-	process.env.LIVE_TOKEN_ENDPOINT ?? 'http://127.0.0.1:5191/api/peerconnect-token';
 export const FUNDER = process.env.ARC_FUNDER ?? '';
 const FUNDER_KEY = process.env.ARC_FUNDER_KEY ?? '';
 export const live = FUNDER !== '' && FUNDER_KEY !== '';
@@ -31,31 +20,12 @@ export async function shot(page: Page, name: string): Promise<void> {
 	await page.screenshot({ path: `${SHOTS}/${name}.png` });
 }
 
-/** This profile's services: the chain's genesis service, the relay and its tokens; no splash. */
-export async function liveSettings(context: BrowserContext): Promise<void> {
-	await context.addInitScript(
-		([genesis, relay, tokens]) => {
-			localStorage.setItem('vela.intro.seen', String(Date.now()));
-			localStorage.setItem('vela.launch.played', String(Date.now()));
-			// The multisig service is a service endpoint (Settings → Service
-			// Endpoints). Seeded into that record — once, so an address set
-			// in Settings during a test stands over a reload; the old key is
-			// still read (and moved into the record) for older profiles.
-			const endpoints = JSON.parse(localStorage.getItem('vela.serviceEndpoints') ?? '{}');
-			if (endpoints.genesisServiceURL === undefined) {
-				endpoints.genesisServiceURL = genesis;
-				localStorage.setItem('vela.serviceEndpoints', JSON.stringify(endpoints));
-			}
-			if (relay !== 'default') localStorage.setItem('vela.peerconnectRelay', relay);
-			if (tokens !== 'default') localStorage.setItem('vela.peerconnectTokenEndpoint', tokens);
-		},
-		[ARC_GENESIS, PEERCONNECT, TOKEN_ENDPOINT] as const
-	);
-}
-
-/** A profile with virtual passkeys and `liveSettings`. */
+/** A profile with virtual passkeys, and no intro or splash. */
 export async function livePage(context: BrowserContext): Promise<Page> {
-	await liveSettings(context);
+	await context.addInitScript(() => {
+		localStorage.setItem('vela.intro.seen', String(Date.now()));
+		localStorage.setItem('vela.launch.played', String(Date.now()));
+	});
 	const page = await context.newPage();
 	const cdp = await context.newCDPSession(page);
 	await cdp.send('WebAuthn.enable');
@@ -128,61 +98,4 @@ export function fund(address: string, usdc: string): void {
 /** Native balance in wei. */
 export function balanceOf(address: string): bigint {
 	return BigInt(cast('balance', address, '--rpc-url', ARC_RPC));
-}
-
-/**
- * A browser holding the funder's account as an injected wallet (EIP-6963),
- * as MetaMask would be: typed data is signed in Node by `cast` with the key
- * from the environment; transactions are not offered.
- */
-export async function withFunderWallet(context: BrowserContext): Promise<void> {
-	await context.exposeFunction('__liveSignTypedData', (json: string) =>
-		execFileSync(
-			'sh',
-			['-c', 'cast wallet sign --data "$1" --private-key "$ARC_FUNDER_KEY"', 'sh', json],
-			{ encoding: 'utf8', env: { ...process.env, ARC_FUNDER_KEY: FUNDER_KEY } }
-		).trim()
-	);
-	await context.addInitScript(
-		([owner, chainHex]) => {
-			let chainId = chainHex;
-			const listeners: Record<string, ((...a: unknown[]) => void)[]> = {};
-			const sign = (window as unknown as { __liveSignTypedData: (j: string) => Promise<string> })
-				.__liveSignTypedData;
-			const provider = {
-				async request({ method, params }: { method: string; params?: unknown[] }) {
-					switch (method) {
-						case 'eth_accounts':
-						case 'eth_requestAccounts':
-							return [owner];
-						case 'eth_chainId':
-							return chainId;
-						case 'wallet_switchEthereumChain':
-							chainId = (params?.[0] as { chainId: string }).chainId;
-							for (const f of listeners.chainChanged ?? []) f(chainId);
-							return null;
-						case 'eth_signTypedData_v4':
-							return sign(params?.[1] as string);
-						default:
-							throw { code: 4200, message: `not offered: ${method}` };
-					}
-				},
-				on(event: string, f: (...a: unknown[]) => void) {
-					(listeners[event] ??= []).push(f);
-				},
-				removeListener() {}
-			};
-			window.addEventListener('eip6963:requestProvider', () =>
-				window.dispatchEvent(
-					new CustomEvent('eip6963:announceProvider', {
-						detail: Object.freeze({
-							info: { uuid: 'live-wallet', name: 'Live Test Wallet', icon: '', rdns: 'dev.live' },
-							provider
-						})
-					})
-				)
-			);
-		},
-		[FUNDER, `0x${ARC_CHAIN.toString(16)}`] as const
-	);
 }

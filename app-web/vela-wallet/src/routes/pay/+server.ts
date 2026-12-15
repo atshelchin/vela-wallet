@@ -9,9 +9,6 @@ import { negotiate } from '#lib/i18n/locales.ts';
  * prerendered `/<locale>/pay`, the query kept whole — it IS the request. The
  * page reads it and the core rules on it; nothing here looks inside. Runs on
  * the Worker, so it stays wasm-free like `/`.
- *
- * The bare path is also what the iOS and Android apps claim as a universal /
- * app link: with the app installed the OS opens it there and this never runs.
  */
 export function GET({ request }: { request: Request }): Response {
 	const locale = negotiate(request.headers.get('accept-language'));

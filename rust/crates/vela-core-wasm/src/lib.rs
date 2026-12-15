@@ -19,10 +19,7 @@ use wasm_bindgen::prelude::*;
 /// function exports below — pure kernels the app calls — these are stateful
 /// cores the web shell drives with events and effect results.
 mod bridge;
-mod clientmcp;
 mod intents;
-/// The multisig machines (F0.4).
-mod multisig_machines;
 mod onboarding;
 /// §31: the parent-Safe guard's rule, for the vector replay.
 mod parent_safe_guard;
@@ -34,10 +31,11 @@ mod settings;
 mod shell_rules;
 /// Where an account's signatures go: its sign-in key.
 mod signing;
+/// Spec 110 I1: signing through SignThis — the request, the answer, the pins.
+mod signthis;
 /// Only the REGISTRY's relying party: the web wallet offers no Trusted Signer
 /// (owner, 2026-09-23), but it can publish a unit whose keys were minted on
 /// one.
-mod trusted_signer;
 mod wallet_state;
 
 // ---------------------------------------------------------------------------
@@ -423,117 +421,6 @@ pub fn recover_public_key_from_assertions(
 }
 
 // ---------------------------------------------------------------------------
-// p256-index registry (group/member proofs + metadata blob)
-// ---------------------------------------------------------------------------
-
-/// Mirror of `registry_proof::RegistryProof` — the WebAuthn-shaped proof the
-/// registry contract verifies.
-#[derive(Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi)]
-#[serde(rename_all = "camelCase")]
-pub struct RegistryProofJs {
-    pub authenticator_data: String,
-    #[serde(rename = "clientDataJSON")]
-    pub client_data_json: String,
-    pub challenge_index: u32,
-    pub type_index: u32,
-    pub r: String,
-    pub s: String,
-}
-
-impl From<vela_core::registry_proof::RegistryProof> for RegistryProofJs {
-    fn from(proof: vela_core::registry_proof::RegistryProof) -> Self {
-        RegistryProofJs {
-            authenticator_data: proof.authenticator_data,
-            client_data_json: proof.client_data_json,
-            challenge_index: proof.challenge_index,
-            type_index: proof.type_index,
-            r: proof.r,
-            s: proof.s,
-        }
-    }
-}
-
-/// Mirror of `registry_proof::GroupProof`.
-#[derive(Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi)]
-#[serde(rename_all = "camelCase")]
-pub struct GroupProofJs {
-    pub group_public_key_hex: String,
-    pub proof: RegistryProofJs,
-}
-
-impl From<vela_core::registry_proof::GroupProof> for GroupProofJs {
-    fn from(built: vela_core::registry_proof::GroupProof) -> Self {
-        GroupProofJs {
-            group_public_key_hex: built.group_public_key_hex,
-            proof: built.proof.into(),
-        }
-    }
-}
-
-/// Input for `encodeRegistryMetadata`; `version` is supplied by the core.
-#[derive(Serialize, Deserialize, Tsify)]
-#[tsify(from_wasm_abi)]
-#[serde(rename_all = "camelCase")]
-pub struct RegistryMetadataInput {
-    pub address: String,
-    pub wallet_version: String,
-    pub key_names: Vec<String>,
-    pub created_at_iso: String,
-}
-
-/// The uncompressed public key of the one-time group key a 32-byte seed
-/// derives — needed before requesting the group's challenge.
-#[wasm_bindgen(js_name = groupPublicKeyFromSeed)]
-pub fn group_public_key_from_seed(seed_hex: &str) -> JsResult<String> {
-    vela_core::registry_proof::group_public_key_from_seed(seed_hex).map_err(err)
-}
-
-/// Derive the one-time group key from a 32-byte seed and build its closing
-/// proof over the group's content-hash challenge.
-#[wasm_bindgen(js_name = buildGroupProof)]
-pub fn build_group_proof(
-    seed_hex: &str,
-    rp_id: &str,
-    challenge_hex: &str,
-) -> JsResult<GroupProofJs> {
-    vela_core::registry_proof::build_group_proof(seed_hex, rp_id, challenge_hex)
-        .map(Into::into)
-        .map_err(err)
-}
-
-/// Assemble a member passkey's proof from its real WebAuthn assertion.
-#[wasm_bindgen(js_name = buildMemberProof)]
-pub fn build_member_proof(
-    authenticator_data_hex: &str,
-    client_data_json_hex: &str,
-    signature_der_hex: &str,
-) -> JsResult<RegistryProofJs> {
-    vela_core::registry_proof::build_member_proof(
-        authenticator_data_hex,
-        client_data_json_hex,
-        signature_der_hex,
-    )
-    .map(Into::into)
-    .map_err(err)
-}
-
-/// Encode the wallet's registry metadata blob to `0x`-hex, bounded to the
-/// contract's 2048-byte cap.
-#[wasm_bindgen(js_name = encodeRegistryMetadata)]
-pub fn encode_registry_metadata(input: RegistryMetadataInput) -> JsResult<String> {
-    let meta = vela_core::registry_metadata::RegistryMetadata {
-        version: vela_core::registry_metadata::REGISTRY_METADATA_VERSION,
-        address: input.address,
-        wallet_version: input.wallet_version,
-        key_names: input.key_names,
-        created_at_iso: input.created_at_iso,
-    };
-    meta.encode_hex().map_err(err)
-}
-
-// ---------------------------------------------------------------------------
 // identicon (spec 003-rust-identicon, contracts/identicon-api.md)
 // ---------------------------------------------------------------------------
 
@@ -621,56 +508,289 @@ pub fn passkey_provider_icon_data_uri(aaguid: &str, dark: bool) -> Option<String
     vela_core::passkey::provider_icon_data_uri(aaguid, dark)
 }
 
-/// **Signing in when the index is gone** (spec 062): the registry contract's
-/// side of the index's two read questions, answered in the index's own JSON
-/// shapes so a shell's existing parsing runs unchanged. `…Plan` = the chains to
-/// try (in order) and the two `eth_call`s to make on one of them; the matching
-/// function turns the two raw results into the body, or nothing when that
-/// chain did not really answer (the shell then tries the next). Unit ids are
-/// per deployment: ask about a key's units on the chain that listed them.
-#[wasm_bindgen(js_name = registryChainKeyPlan)]
+/// **An account's record, read from Ethereum** (spec 112 K3, `vela_core::
+/// safe_config::record_step`): the next reads on chain 1 through the RPC
+/// pool (`eth_getCode`; together `getOwners()`, `getThreshold()`, three
+/// `getStorageAt` slots, `getModulesPaginated`, key 0's `getConfiguration`;
+/// each further owner's `getConfiguration()`; with `deployment_block`, an
+/// `eth_getLogs` of `SafeSetup` at that one block — `{type: "get_logs",
+/// address, topics, from_block, to_block}`, its answer's `body` the logs
+/// array as JSON text), or the verdict: `{type: "done", outcome}` with
+/// `outcome` one of `{type: "record", record: AccountRecord}`,
+/// `{type: "not_deployed"}`, `{type: "unreadable"}`, `{type: "refused",
+/// reason: "not_a_safe"|"not_vela_setup"|"founding_mismatch"}`.
+/// `answers_json` is the transcript (`LookupAnswer[]`; a node's JSON-RPC
+/// error is `outcome: "not_found"`, no answer `"failed"`).
+#[wasm_bindgen(js_name = accountRecordStep)]
 #[must_use]
-pub fn registry_chain_key_plan(public_key_hex: &str) -> Option<String> {
-    vela_core::registry_chain::key_status_plan_json(public_key_hex)
+pub fn account_record_step(
+    address: &str,
+    deployment_block: Option<f64>,
+    answers_json: &str,
+) -> String {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let block = deployment_block
+        .filter(|b| b.is_finite() && *b >= 0.0)
+        .map(|b| b as u64);
+    vela_core::safe_config::record_step_json(address, block, answers_json)
 }
 
-/// See [`registry_chain_key_plan`].
-#[wasm_bindgen(js_name = registryChainKeyStatus)]
+/// Spec 112 (K6): what `chain_id` holds for the account — the next reads
+/// (`eth_getCode`, then `getOwners()` + `getThreshold()`) or `{type: "done",
+/// reading}`, `reading` one of `{type: "not_deployed"}`, `{type: "deployed",
+/// owners, threshold}`, `{type: "unreadable"}`, `{type: "not_a_safe"}`.
+#[wasm_bindgen(js_name = networkOwnersStep)]
 #[must_use]
-pub fn registry_chain_key_status(has_entry_hex: &str, groups_hex: &str) -> Option<String> {
-    vela_core::registry_chain::key_status_json(has_entry_hex, groups_hex)
+pub fn network_owners_step(address: &str, chain_id: u32, answers_json: &str) -> String {
+    vela_core::safe_config::network_step_json(address, chain_id, answers_json)
 }
 
-/// See [`registry_chain_key_plan`].
-#[wasm_bindgen(js_name = registryChainUnitPlan)]
-#[must_use]
-pub fn registry_chain_unit_plan(unit_id: u32) -> Option<String> {
-    vela_core::registry_chain::unit_plan_json(u64::from(unit_id))
+/// Spec 112 (K2): the m-of-n account of `keys_json` (`["04…", …]`, key 0
+/// first) — `{address, saltNonce, setupData, initCode}`. m = 1 is every
+/// account made so far.
+#[wasm_bindgen(js_name = mOfNAccount)]
+pub fn m_of_n_account(keys_json: &str, threshold: u32) -> JsResult<String> {
+    vela_core::safe_keys::m_of_n_account_json(keys_json, threshold).map_err(err)
 }
 
-/// See [`registry_chain_key_plan`].
-#[wasm_bindgen(js_name = registryChainUnit)]
+/// Spec 112 (K8, K9): k of m collected — `request_json` a `SignatureRequest`
+/// (`{use: {type: "user_operation", valid_after, valid_until} | {type:
+/// "safe_message"}, challenge, signers: OwnerSet, assertions:
+/// CollectedAssertion[]}`); `{type: "progress", progress:
+/// SignatureProgress}` (`collected`, `threshold`, `signed_keys`,
+/// `missing_keys` — what the next SignThis request's `credentials` lists —,
+/// `signature` once k = m, `refused`) or `{type: "error", message}`.
+#[wasm_bindgen(js_name = signatureProgress)]
 #[must_use]
-pub fn registry_chain_unit(unit_id: u32, unit_hex: &str, members_hex: &str) -> Option<String> {
-    vela_core::registry_chain::unit_json(u64::from(unit_id), unit_hex, members_hex)
+pub fn signature_progress(request_json: &str) -> String {
+    vela_core::safe_keys::signature_progress_json(request_json)
 }
 
-/// Sign-in's first question — which groups does this key belong to? — through
-/// the three layers: the index, then the registry contract on Gnosis, then on
-/// Ethereum. See `vela_core::registry_resolve`.
-#[wasm_bindgen(js_name = registryResolveKeyStep)]
-#[must_use]
-pub fn registry_resolve_key_step(public_key_hex: &str, answers_json: &str) -> String {
-    vela_core::registry_resolve::key_step_json(public_key_hex, answers_json)
+/// Spec 112: the gas-estimation dummy for m signatures — `input_json`
+/// `{signers: OwnerSet, rpId, clientDataFields, forOperation}`; `0x` hex.
+#[wasm_bindgen(js_name = dummySignature)]
+pub fn dummy_signature(input_json: &str) -> JsResult<String> {
+    vela_core::safe_keys::dummy_signature_json(input_json).map_err(err)
 }
 
-/// Sign-in's second question — who are this group's members? — with an index
-/// answer PROVED against the chain (`contentHash`), not merely believed.
-/// `source` is the token the key step returned.
-#[wasm_bindgen(js_name = registryResolveUnitStep)]
+/// Spec 112 (K4, K11): a key change on Ethereum — `input_json` `{record:
+/// AccountRecord | null, change: KeyChange}`; `{type: "plan", plan:
+/// KeyChangePlan}` | `{type: "refused", reason, reason_key}` | `{type:
+/// "error", message}`.
+#[wasm_bindgen(js_name = keyChangeBuild)]
 #[must_use]
-pub fn registry_resolve_unit_step(unit_id: u32, source: &str, answers_json: &str) -> String {
-    vela_core::registry_resolve::unit_step_json(u64::from(unit_id), source, answers_json)
+pub fn key_change_build(input_json: &str) -> String {
+    vela_core::safe_keys::key_change_json(input_json)
+}
+
+/// Spec 112 (K11): are `calls_json` (`SelfCall[]`, the batch before its fee
+/// leg) exactly a key change of `account`? The Keys screen's send path asks
+/// before submitting.
+#[wasm_bindgen(js_name = ownKeyChange)]
+#[must_use]
+pub fn own_key_change(account: &str, calls_json: &str) -> bool {
+    vela_core::safe_keys::own_key_change_json(account, calls_json)
+}
+
+/// Spec 112 (K5–K7): per network, what following Ethereum takes —
+/// `input_json` `{record: AccountRecord | null, networks: [{chain_id,
+/// reading}]}`; `{type: "plans", plans: NetworkPlan[]}` | `{type:
+/// "refused", reason: "not_saved_on_ethereum"}` | `{type: "error", message}`.
+#[wasm_bindgen(js_name = networkUpdatePlan)]
+#[must_use]
+pub fn network_update_plan(input_json: &str) -> String {
+    vela_core::safe_keys::plan_updates_json(input_json)
+}
+
+/// Spec 112 (K10): `[validAfter, validUntil]` for an account of threshold
+/// `threshold` stamped at `now_ms`: m = 1 → now + 1800 s; m > 1 → now +
+/// `lifetime_secs` (default and at most 86,400).
+#[wasm_bindgen(js_name = userOpValidityWindowFor)]
+pub fn user_op_validity_window_for(
+    now_ms: f64,
+    threshold: u32,
+    lifetime_secs: Option<f64>,
+) -> JsResult<Vec<f64>> {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let lifetime = lifetime_secs
+        .filter(|l| l.is_finite() && *l >= 0.0)
+        .map(|l| l as u64);
+    let (after, until) =
+        vela_core::safe_keys::validity_window_for(now_ms, threshold, lifetime).map_err(err)?;
+    #[allow(clippy::cast_precision_loss)]
+    let pair = vec![after as f64, until as f64];
+    Ok(pair)
+}
+
+/// Spec 111 B3: what a described network still lacks, field by field, as
+/// JSON `[{field, key}]` (`network_admin::describe_issues`). Empty: the
+/// description may be sent.
+#[wasm_bindgen(js_name = networkDescribeIssues)]
+#[must_use]
+pub fn network_describe_issues(
+    chain_id: &str,
+    name: &str,
+    native_symbol: &str,
+    rpc_url: &str,
+    explorer_url: &str,
+) -> String {
+    vela_core::app::network_admin::describe_issues_json(
+        chain_id,
+        name,
+        native_symbol,
+        rpc_url,
+        explorer_url,
+    )
+}
+
+/// The describe-a-network form's corpus keys: `{title_key, body_key,
+/// submit_key, labels: [{field, key}]}`.
+#[wasm_bindgen(js_name = networkDescribeForm)]
+#[must_use]
+pub fn network_describe_form() -> String {
+    vela_core::app::network_admin::describe_form_json()
+}
+
+/// Spec 111 B10: the `initCode` (`0x` hex) of the account at `account` from
+/// its key set (`key_hexes_json`: `["04…", …]`, key 0 first). Spec 112: the
+/// founding set inside the keys (key 0, a subset of the rest, and its m) that
+/// makes `account` is what is deployed. Refused when none does.
+#[wasm_bindgen(js_name = initCodeForAccount)]
+pub fn init_code_for_account(account: &str, key_hexes_json: &str) -> JsResult<String> {
+    let keys: Vec<String> = serde_json::from_str(key_hexes_json)
+        .map_err(|e| err(vela_core::error::CoreError::InvalidPublicKey(e.to_string())))?;
+    vela_core::user_op::init_code_for_account(account, &keys)
+        .map(|code| vela_core::primitives::to_hex(&code, true))
+        .map_err(err)
+}
+
+/// Spec 111: the stored account with its activation cached — `activated: true`
+/// when `activation` is `active`, unchanged otherwise. `undefined` for a
+/// record this build cannot read.
+#[wasm_bindgen(js_name = accountWithActivation)]
+#[must_use]
+pub fn account_with_activation(account_json: &str, activation: &str) -> Option<String> {
+    vela_core::app::account_with_activation_json(account_json, activation)
+}
+
+/// Spec 112: what a stored account says about its keys — `{threshold,
+/// signs_plainly, founding, current, deployment_block}`
+/// (`AccountKeysState`). `undefined` for a record this build cannot read.
+#[wasm_bindgen(js_name = accountKeysState)]
+#[must_use]
+pub fn account_keys_state(account_json: &str) -> Option<String> {
+    vela_core::app::account_keys_state_json(account_json)
+}
+
+/// Spec 112 (K6, K9): the `OwnerSet` that checks a signature by the stored
+/// account on a network read as `reading_json` (`NetworkReading`, from
+/// `networkOwnersStep`) — that network's owners resolved to the account's
+/// keys, or the founding set where it is not deployed. `undefined` when that
+/// cannot be said.
+#[wasm_bindgen(js_name = accountSigners)]
+#[must_use]
+pub fn account_signers(account_json: &str, reading_json: &str) -> Option<String> {
+    vela_core::app::account_signers_json(account_json, reading_json)
+}
+
+/// Spec 112 (K3): the stored account as Ethereum's record (`AccountRecord`)
+/// has it — founding set, current set, and the current keys it lacked.
+/// `undefined` for a record this build cannot read or another address.
+#[wasm_bindgen(js_name = accountWithRecord)]
+#[must_use]
+pub fn account_with_record(account_json: &str, record_json: &str) -> Option<String> {
+    vela_core::app::account_with_record_json(account_json, record_json)
+}
+
+/// Spec 112: the stored account once a key change confirmed on Ethereum —
+/// `resulting_json` the plan's `resulting` set, `added_json` the
+/// `AccountKey` it added (empty: none).
+#[wasm_bindgen(js_name = accountWithCurrent)]
+#[must_use]
+pub fn account_with_current(
+    account_json: &str,
+    resulting_json: &str,
+    added_json: Option<String>,
+) -> Option<String> {
+    vela_core::app::account_with_current_json(account_json, resulting_json, added_json.as_deref())
+}
+
+/// Spec 114 (C3): the stored account once its migration to keys of `rp_id`
+/// confirmed on Ethereum — `resulting_json` the plan's `resulting` set,
+/// `added_json` the `AccountKey[]` made for it (the first signs from now on).
+/// The founding set keeps its rpId. `undefined` for a record this build
+/// cannot read.
+#[wasm_bindgen(js_name = accountAfterMigration)]
+#[must_use]
+pub fn account_after_migration(
+    account_json: &str,
+    resulting_json: &str,
+    added_json: &str,
+    rp_id: &str,
+) -> Option<String> {
+    vela_core::app::account_after_migration_json(account_json, resulting_json, added_json, rp_id)
+}
+
+/// Spec 114 (C2): the rpId a request to `signers_json` (an `OwnerSet`, from
+/// `accountSigners`) names for the stored account — its own, or the
+/// founding keys' on a network not updated since a migration.
+#[wasm_bindgen(js_name = accountRpIdOfSigners)]
+#[must_use]
+pub fn account_rp_id_of_signers(account_json: &str, signers_json: &str) -> Option<String> {
+    vela_core::app::account_rp_id_of_signers_json(account_json, signers_json)
+}
+
+/// Spec 114 (C2, C3): Ethereum's record (`AccountRecord`) with what this
+/// device knows — both sets' rpIds, and the stored founding set when the
+/// record could not read one and it makes the address. What a key change
+/// and a network plan are built from.
+#[wasm_bindgen(js_name = accountAnnotateRecord)]
+#[must_use]
+pub fn account_annotate_record(account_json: &str, record_json: &str) -> Option<String> {
+    vela_core::app::account_annotate_record_json(account_json, record_json)
+}
+
+/// Spec 112 (B18): does `assertion_json` (`{credential_id,
+/// signature_der_hex, authenticator_data_hex, client_data_json_hex}`) verify
+/// under `public_key_hex`, as Safe's verifier would accept it? The proof a
+/// new key gives on the Keys screen, as at creation.
+#[wasm_bindgen(js_name = assertionSignedBy)]
+#[must_use]
+pub fn assertion_signed_by(assertion_json: &str, public_key_hex: &str) -> bool {
+    vela_core::app::assertion_signed_by_json(assertion_json, public_key_hex)
+}
+
+/// Spec 112: the stored account with the Ethereum block it was deployed in.
+#[wasm_bindgen(js_name = accountWithDeploymentBlock)]
+#[must_use]
+pub fn account_with_deployment_block(account_json: &str, block: f64) -> Option<String> {
+    if !block.is_finite() || block < 0.0 {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    vela_core::app::account_with_deployment_block_json(account_json, block as u64)
+}
+
+/// Spec 112 (B12): the stored account with the credential id of a key added
+/// on another device, learned from its first signature here.
+#[wasm_bindgen(js_name = accountWithCredential)]
+#[must_use]
+pub fn account_with_credential(
+    account_json: &str,
+    public_key_hex: &str,
+    credential_id: &str,
+) -> Option<String> {
+    vela_core::app::account_with_credential_json(account_json, public_key_hex, credential_id)
+}
+
+/// Spec 112 (B13): the Ethereum block the account was deployed in, found by
+/// bisecting `eth_getCode` — the next read (`{type: "ask", requests}`, one
+/// `block_number` or `get_code_at`) or `{type: "done", block?}` (absent: not
+/// found — a read refused or unanswered).
+#[wasm_bindgen(js_name = deploymentBlockStep)]
+#[must_use]
+pub fn deployment_block_step(address: &str, answers_json: &str) -> String {
+    vela_core::safe_config::deployment_block_step_json(address, answers_json)
 }
 
 /// §37 (review 1-7): re-check an unconfirmed account on the chain alone —
@@ -749,6 +869,209 @@ pub fn public_rpc_urls(chain_id: u32) -> Vec<String> {
     vela_core::app::network_admin::public_rpc_urls(chain_id)
 }
 
+/// Every price feed, as JSON (`app::price_feeds::price_feeds_json`, spec 111
+/// B5): `{chain_id, future_skew_s, feeds: [{asset, pair, address, decimals,
+/// heartbeat_s, max_age_s, kind}], coin_aliases, display_currencies}`.
+#[wasm_bindgen(js_name = priceFeeds)]
+#[must_use]
+pub fn price_feeds() -> String {
+    vela_core::app::price_feeds::price_feeds_json()
+}
+
+/// The price a feed's round states, or `undefined` — never a stale or
+/// meaningless one (`app::price_feeds::price_from_round`). `answer`: the
+/// round's `int256` answer in decimal; `updatedAt` and `now`: epoch seconds.
+#[wasm_bindgen(js_name = priceFromRound)]
+#[must_use]
+pub fn price_from_round(
+    answer: &str,
+    decimals: u8,
+    updated_at: f64,
+    now: f64,
+    heartbeat_s: u32,
+) -> Option<f64> {
+    let answer = answer.trim().parse::<i128>().ok()?;
+    vela_core::app::price_feeds::price_from_round(
+        answer,
+        decimals,
+        epoch_seconds(updated_at)?,
+        epoch_seconds(now)?,
+        heartbeat_s,
+    )
+}
+
+/// [`price_from_round`] over `latestRoundData()`'s raw `0x` answer (five ABI
+/// words), decoded by the core.
+#[wasm_bindgen(js_name = priceFromRoundData)]
+#[must_use]
+pub fn price_from_round_data(
+    result_hex: &str,
+    decimals: u8,
+    now: f64,
+    heartbeat_s: u32,
+) -> Option<f64> {
+    vela_core::app::price_feeds::price_from_round_data(
+        result_hex,
+        decimals,
+        epoch_seconds(now)?,
+        heartbeat_s,
+    )
+}
+
+/// The asset whose feed prices a holding (`app::price_feeds::token_feed`),
+/// or `undefined`: "price unavailable".
+#[wasm_bindgen(js_name = priceFeedAsset)]
+#[must_use]
+pub fn price_feed_asset(chain_id: u32, token_address: Option<String>) -> Option<String> {
+    vela_core::app::price_feeds::token_feed(chain_id, token_address.as_deref())
+        .map(|feed| feed.asset.to_owned())
+}
+
+/// A display currency's rate (US$1 in `code`) from its own feed's raw
+/// `latestRoundData()` answer; USD is 1. `undefined`: no feed, or a stale
+/// round.
+#[wasm_bindgen(js_name = displayRateFromRoundData)]
+#[must_use]
+pub fn display_rate_from_round_data(code: &str, result_hex: &str, now: f64) -> Option<f64> {
+    vela_core::app::price_feeds::display_rate_from_round_data(code, result_hex, epoch_seconds(now)?)
+}
+
+/// A JS number of epoch seconds as the core's `u64`: whole, finite, not
+/// negative.
+fn epoch_seconds(value: f64) -> Option<u64> {
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        clippy::allow_attributes
+    )]
+    (value.is_finite() && (0.0..=9.007_199_254_740_991e15).contains(&value)).then_some(value as u64)
+}
+
+// ---------------------------------------------------------------------------
+// Spec 111 step 6 — the Ethereum activation and its gate (`app::activation`)
+// ---------------------------------------------------------------------------
+
+/// The activation from an `eth_getCode(address)` answer on chain 1
+/// (`undefined` when no RPC answered): `"active"` | `"not_active"` |
+/// `"unknown"`. An `active` one is cached on the account record.
+#[wasm_bindgen(js_name = activationFromCode)]
+#[must_use]
+pub fn activation_from_code(code: Option<String>) -> String {
+    use vela_core::app::activation;
+    activation::activation_wire(activation::activation_from_code(code.as_deref()))
+}
+
+/// The activation from the shell's answer to the `eth_getCode(address)` read
+/// on chain 1, as the node gave it — a `ChainAnswer` as JSON (`{"type":"ok",
+/// "result"}` | `{"type":"error","message"}` | `{"type":"unreachable"}`):
+/// `"active"` | `"not_active"` | `"unknown"`. The core's rule
+/// (`activation::activation_from_answer`): a node's error, a non-hex result or
+/// an answer that does not parse is `unknown`, never `not_active` or `active`.
+#[wasm_bindgen(js_name = activationFromAnswer)]
+#[must_use]
+pub fn activation_from_answer(answer_json: &str) -> String {
+    vela_core::app::activation::activation_from_answer_json(answer_json)
+}
+
+/// THE activation rule (`activation::activation_from_answers`): every
+/// endpoint's answer to the `eth_getCode(address)` read on chain 1 with its
+/// host, and the wallet's own deploying operation read back through its own
+/// RPC pool — `{address, answers: [{host, answer: ChainAnswer}],
+/// own_node_only, deployments?: [{user_op_hash, logs, code: ChainAnswer,
+/// transaction, submitted_at_ms?}], now_ms?}` as JSON — answered
+/// `{activation, basis, deployment_lapsed}`. Active needs two independent
+/// providers (the same provider twice counts once), the deploying
+/// operation's `UserOperationEvent` (success = 1) and `AccountDeployed` with
+/// the SafeProxy's code (`own_deployment`), or the person's own node alone
+/// by their choice; code against no code is `unknown` (`basis:
+/// "disagreed"`), never a pick. The wallet's own deploying operation the pool
+/// shows no transaction for yet, submitted less than ten minutes ago, is
+/// `unknown` (`basis: "deployment_pending"`), never `not_active`. A bundler's
+/// receipt is not an input: it is the relay's word, and a `receipts` member
+/// is ignored.
+#[wasm_bindgen(js_name = activationFromAnswers)]
+#[must_use]
+pub fn activation_from_answers(answers_json: &str) -> String {
+    vela_core::app::activation::activation_from_answers_json(answers_json)
+}
+
+/// THE gate (spec 111 B8): `{"type":"allowed"}` |
+/// `{"type":"refused","refusal":"not_active"|"unknown"|"deployment_pending"}`
+/// for a user operation on `chainId` from a wallet whose activation is
+/// `activation`. `basis`: the reading's (`activationFromAnswers`), when held —
+/// `deployment_pending` says the wallet's own Save is on its way.
+#[wasm_bindgen(js_name = activationSubmitGate)]
+#[must_use]
+pub fn activation_submit_gate(chain_id: u32, activation: &str, basis: Option<String>) -> String {
+    vela_core::app::activation::submit_gate_json(chain_id, activation, basis.as_deref())
+}
+
+/// A refused submit as a screen draws it (`{refusal, reason_key,
+/// way_forward_key, retry}`), `undefined` when allowed. `basis` as
+/// [`activation_submit_gate`]'s.
+#[wasm_bindgen(js_name = activationGateView)]
+#[must_use]
+pub fn activation_gate_view(
+    chain_id: u32,
+    activation: &str,
+    basis: Option<String>,
+) -> Option<String> {
+    vela_core::app::activation::gate_view_json(chain_id, activation, basis.as_deref())
+}
+
+/// The home card while the wallet is not active on Ethereum, or while its
+/// own Save is on its way (`{address, chain_id, coins, enabled, confirming,
+/// lapsed}`), `undefined` when there is none. `reading_json` is
+/// `activationFromAnswers`' answer; `fee_view_json` is the activation
+/// quote's `FeeView`, absent before one.
+#[wasm_bindgen(js_name = activateCard)]
+#[must_use]
+pub fn activate_card(
+    reading_json: &str,
+    address: &str,
+    fee_view_json: Option<String>,
+) -> Option<String> {
+    vela_core::app::activation::activate_card_json(reading_json, address, fee_view_json.as_deref())
+}
+
+/// Spec 111 B14: what a wallet not known to be active may receive where, and
+/// the words for it (`{receive_chain_id, unconfirmed, card_body_key,
+/// receive_title_key, receive_line_key, others_key, storage_key}`),
+/// `undefined` once it is active. `basis` as [`activation_submit_gate`]'s —
+/// `deployment_pending` titles Receive "still confirming", not "can't
+/// confirm". `storageDurable`: the browser's answer to
+/// `navigator.storage.persist()` (`false`: refused or unavailable;
+/// `undefined`: not asked).
+#[wasm_bindgen(js_name = preActivation)]
+#[must_use]
+pub fn pre_activation(
+    activation: &str,
+    basis: Option<String>,
+    storage_durable: Option<bool>,
+) -> Option<String> {
+    vela_core::app::activation::pre_activation_json(activation, basis.as_deref(), storage_durable)
+}
+
+/// The activation's one call: `{chain_id: 1, to, value_wei: "0", data: "0x"}`.
+#[wasm_bindgen(js_name = activationCall)]
+#[must_use]
+pub fn activation_call(address: &str) -> String {
+    vela_core::app::activation::activation_call_json(address)
+}
+
+/// The core's built-in public RPCs of a network, in order — the RPC pool's
+/// `builtin` tier, below the curated `public` one (`app::chain_rpcs`, spec
+/// 111 B3: the chain index the shells fetched for this tier is gone). Empty
+/// for a network Vela does not ship.
+#[wasm_bindgen(js_name = builtinRpcUrls)]
+#[must_use]
+pub fn builtin_rpc_urls(chain_id: u32) -> Vec<String> {
+    vela_core::app::chain_rpcs::builtin_rpc_urls(chain_id)
+        .iter()
+        .map(|url| (*url).to_owned())
+        .collect()
+}
+
 /// Who vouches for a token's name on its chain (`app::token_provenance`):
 /// `{"trust": "native" | "vouched" | "unverified", "imitates": "USDC" | null}`.
 /// `token` empty is the native coin. Synchronous, so a view model can call
@@ -821,45 +1144,6 @@ pub fn dapp_origin_lock(origin: &str) -> String {
         vela_core::app::dapp_permissions::OriginLock::Insecure => "insecure",
     }
     .to_owned()
-}
-
-/// **Backing the founding record up to Ethereum — the next step of the walk**
-/// (spec 062). Server-free: every request is an `eth_call` against the
-/// registry contract, on Gnosis (where the record lives) or Ethereum (where
-/// the backup goes). `answers_json` is the transcript (`LookupAnswer[]`, the
-/// same shape `registryNameStep` uses); the return is a `BackupStep` as JSON —
-/// requests to perform, or the verdict and, when the wallet is not backed up,
-/// the one call that would do it. No passkey is involved at any point.
-/// `target_chain` is Ethereum when absent; Base (8453) is the operator's
-/// rehearsal deployment; anything else is refused.
-#[wasm_bindgen(js_name = registryBackupStep)]
-#[must_use]
-pub fn registry_backup_step(
-    address: &str,
-    founding_public_key_hex: &str,
-    answers_json: &str,
-    target_chain: Option<u32>,
-) -> String {
-    vela_core::registry_backup::step_json(
-        address,
-        founding_public_key_hex,
-        target_chain,
-        answers_json,
-    )
-}
-
-/// **The registered name behind an address — the next step of the lookup.**
-///
-/// The v2 passkey index cannot be asked about an address, so the name is
-/// reached through the chain (`vela_core::registry_lookup`). `answers_json` is
-/// the transcript so far (`LookupAnswer[]`); the return is a `LookupStep` as
-/// JSON: requests to perform (an `eth_call`, a GET against the configured
-/// index), or the verdict and how long it may be remembered. The shell owns
-/// the transport; every rule is the core's.
-#[wasm_bindgen(js_name = registryNameStep)]
-#[must_use]
-pub fn registry_name_step(address: &str, answers_json: &str) -> String {
-    vela_core::registry_lookup::step_json(address, answers_json)
 }
 
 /// **Does this name actually belong to this address — the next step of the
@@ -970,78 +1254,6 @@ pub fn passkey_provider_name(aaguid: &str) -> String {
         .to_owned()
 }
 
-// ---------------------------------------------------------------------------
-// Native-coin price selection (`vela_core::app::balance_dashboard`)
-// ---------------------------------------------------------------------------
-//
-// The floor under the home hero number and under every per-row fiat value: get
-// the native coin's USD price wrong and every holding priced through it is
-// wrong too (X Layer's WOKB reads $5 out of a near-empty pool and $81 out of
-// the liquid one). The rules — the deepest-pool max within one stable, the
-// cross-stable max, the DEX/Chainlink sanity band and the source ladder —
-// have always lived in `balance_dashboard.rs`; these three exports are how the
-// web shell finally executes them instead of re-deciding in TypeScript.
-//
-// Pure kernels, not a machine: the shell still owns the multicall, the ABI
-// decode and the log line. It hands over decoded numbers and gets a verdict.
-
-/// One stable's DEX quotes for 1 native coin, as the shell decodes them out of
-/// the multicall. Each stable is its own group because its own `decimals()`
-/// normalizes the amount — USDC (6) and DAI (18) must never be compared under
-/// one shared scale.
-#[derive(Serialize, Deserialize, Tsify)]
-pub struct NativeQuoteGroup {
-    /// Successful quote outputs in THIS stable's base units, as decimal
-    /// strings (failed calls are simply absent).
-    #[serde(rename = "amountsOut")]
-    pub amounts_out: Vec<String>,
-    /// This stable's `decimals()` read; `null` = the read failed, and the core
-    /// applies its own `DEFAULT_QUOTE_DECIMALS`.
-    #[serde(rename = "quoteDecimals")]
-    pub quote_decimals: Option<u32>,
-}
-
-/// Wrapper so the group list crosses the boundary as one value.
-#[derive(Serialize, Deserialize, Tsify)]
-#[tsify(from_wasm_abi)]
-pub struct NativeQuoteGroups {
-    pub groups: Vec<NativeQuoteGroup>,
-}
-
-/// The chosen price and the rung of the ladder it came from. `source` is the
-/// `NativePriceSource` variant name; `"none"` when nothing could price.
-#[derive(Serialize, Deserialize, Tsify)]
-#[tsify(into_wasm_abi)]
-pub struct NativePriceChoice {
-    pub price: Option<f64>,
-    pub source: String,
-}
-
-fn source_name(source: vela_core::app::balance_dashboard::NativePriceSource) -> &'static str {
-    use vela_core::app::balance_dashboard::NativePriceSource as S;
-    match source {
-        S::Dex => "dex",
-        S::ChainlinkSanity => "chainlinkSanity",
-        S::ChainlinkLocal => "chainlinkLocal",
-        S::ChainlinkEth => "chainlinkEth",
-    }
-}
-
-/// The deepest pool across ALL stable quotes — `best_native_dex_price`, which
-/// folds `best_group_price` over each group.
-#[wasm_bindgen(js_name = bestNativeDexPrice)]
-pub fn best_native_dex_price(groups: NativeQuoteGroups) -> Option<f64> {
-    let groups: Vec<vela_core::app::balance_dashboard::NativeQuoteGroup> = groups
-        .groups
-        .into_iter()
-        .map(|g| vela_core::app::balance_dashboard::NativeQuoteGroup {
-            amounts_out: g.amounts_out,
-            quote_decimals: g.quote_decimals,
-        })
-        .collect();
-    vela_core::app::balance_dashboard::best_native_dex_price(&groups)
-}
-
 /// The lowest gas price a chain accepts, as a decimal string (money crosses
 /// this boundary as decimal strings, never as JS numbers).
 ///
@@ -1082,8 +1294,7 @@ pub fn typical_inclusion_seconds(chain_id: u32) -> u32 {
 ///
 /// R22: `sim_json` is the sheet's own simulation verdict as held (`simOutcome`'s
 /// record; `undefined` before it lands — a transaction without one is
-/// unread), `refuse_blind` the person's "Refuse blind signing". The state
-/// says the confirm's friction: `anyway`, `danger` and `hold_ms`.
+/// unread). The state says the confirm's friction: `anyway`, `danger` and `hold_ms`.
 #[wasm_bindgen(js_name = signConfirmState)]
 #[must_use]
 #[allow(clippy::too_many_arguments)]
@@ -1095,7 +1306,6 @@ pub fn sign_confirm_state(
     speed_tier: Option<String>,
     message_unread: Option<bool>,
     sim_json: Option<String>,
-    refuse_blind: Option<bool>,
 ) -> Option<String> {
     vela_core::app::sign_confirm::confirm_state_json(
         sign_json,
@@ -1105,7 +1315,6 @@ pub fn sign_confirm_state(
         speed_tier.as_deref(),
         message_unread.unwrap_or(false),
         sim_json.as_deref(),
-        refuse_blind.unwrap_or(false),
     )
 }
 
@@ -1113,8 +1322,8 @@ pub fn sign_confirm_state(
 /// node's JSON-RPC body (`undefined`: the pool gave up), the second,
 /// independent node's (`undefined`: none answered) and whether the pool holds
 /// the person's own node alone ("Only use my node"), and (§39, r22-2) whether the pool
-/// holds no other provider to ask (`sole_provider` on the verdict). Pass it to `simOutcome`,
-/// or as a multisig `rpc_corroborated` answer. See `vela_core::app::corroborate`.
+/// holds no other provider to ask (`sole_provider` on the verdict). Pass it to `simOutcome`.
+/// See `vela_core::app::corroborate`.
 #[wasm_bindgen(js_name = rpcCorroboratedEnvelope)]
 #[must_use]
 pub fn rpc_corroborated_envelope(
@@ -1131,14 +1340,6 @@ pub fn rpc_corroborated_envelope(
     )
 }
 
-/// R22: the person's stored "Refuse blind signing" (`vela.refuseBlindSigning`,
-/// `on`/`off`) as a switch — off unless it is `on`.
-#[wasm_bindgen(js_name = refuseBlindSigning)]
-#[must_use]
-pub fn refuse_blind_signing(raw: Option<String>) -> bool {
-    vela_core::prefs::refuse_blind_signing(raw.as_deref())
-}
-
 /// r21-2 (§36): a fee as the screen shows it — `units` (a decimal string) of
 /// a `decimals` coin at most `shown` places, rounded UP, so the figure is
 /// never below the charge; plain digits with a `.` mark (localise it as any
@@ -1147,13 +1348,6 @@ pub fn refuse_blind_signing(raw: Option<String>) -> bool {
 #[must_use]
 pub fn fee_figure(units: &str, decimals: u32, shown: u32) -> Option<String> {
     vela_core::app::fee_policy::fee_figure_text(units, decimals, shown)
-}
-
-/// R22: the store key of "Refuse blind signing".
-#[wasm_bindgen(js_name = refuseBlindSigningKey)]
-#[must_use]
-pub fn refuse_blind_signing_key() -> String {
-    vela_core::prefs::keys::REFUSE_BLIND_SIGNING.to_owned()
 }
 
 /// R22: how long a "… anyway" or danger confirm is held, in ms.
@@ -1264,14 +1458,20 @@ pub fn network_space_chain_ids(space: &str, rows_json: &str) -> String {
     vela_core::app::network_space::space_chain_ids_json(space, rows_json)
 }
 
-/// r13-1: where an account lives when none of its networks is in the space
-/// in front (`network_space::lives_elsewhere`): `{chain_ids, here, other,
-/// front}` → an `Elsewhere` (its other-space networks, that space, the
-/// note's and the switch's keys), or `null`.
-#[wasm_bindgen(js_name = networkLivesElsewhere)]
+/// r11-6: an address in THE short form, on every surface
+/// (`primitives::short_address`: EIP-55, `0x` + 6, `…`, 6).
+#[wasm_bindgen(js_name = shortAddress)]
 #[must_use]
-pub fn network_lives_elsewhere(args_json: &str) -> String {
-    vela_core::app::network_space::lives_elsewhere_json(args_json)
+pub fn short_address(address: &str) -> String {
+    vela_core::primitives::short_address(address)
+}
+
+/// r12 S4: the confirm's fee row (`fee_policy::confirm_fee_row_json`):
+/// `{quoted}` → `{label_key, amount_prefix}`.
+#[wasm_bindgen(js_name = confirmFeeRow)]
+#[must_use]
+pub fn confirm_fee_row(args_json: &str) -> String {
+    vela_core::app::fee_policy::confirm_fee_row_json(args_json)
 }
 
 /// §18 item 2: the stored account list (`vela.accounts`) as this build reads
@@ -1307,7 +1507,7 @@ pub fn stored_accounts_remove(raw: Option<String>, by_json: &str) -> String {
 /// The chain a site with no chain of its own starts on (dapp-17):
 /// `network_space::site_start_chain` — the space's chain ids in the list's
 /// order, and the chain the person last put a site on there (`undefined`:
-/// none). The extension worker's twin is pinned to this.
+/// none).
 #[wasm_bindgen(js_name = siteStartChain)]
 #[must_use]
 pub fn site_start_chain(space_chain_ids: Vec<u32>, last_used: Option<u32>) -> u32 {
@@ -1317,7 +1517,7 @@ pub fn site_start_chain(space_chain_ids: Vec<u32>, last_used: Option<u32>) -> u3
 /// [`site_start_chain`] for an account (r9): `network_space::
 /// site_start_chain_for` — after the network last used, the first of
 /// `account_chains` (where the account holds something, or used) the space
-/// offers. The extension worker's twin is pinned to this.
+/// offers.
 #[wasm_bindgen(js_name = siteStartChainFor)]
 #[must_use]
 pub fn site_start_chain_for(
@@ -1349,49 +1549,26 @@ pub fn shown_networks_settle(stored: &str, evidence_json: &str) -> String {
     vela_core::app::shown_networks::settle_json(stored, evidence_json)
 }
 
-/// The $1 peg for a native gas coin that IS a dollar stablecoin — Tempo's
-/// `USD`, Arc's `USDC`. `None` means "not pegged": the caller falls through to
-/// the Chainlink/DEX ladder unchanged.
-///
-/// This exists so the rule is written once. It used to be a `symbol == "USD"`
-/// literal in each of the four shells, which is four chances to disagree about
-/// what a coin is worth.
-#[wasm_bindgen(js_name = peggedNativeUsd)]
-pub fn pegged_native_usd(symbol: &str) -> Option<f64> {
-    vela_core::app::balance_dashboard::pegged_native_usd(symbol)
-}
-
-/// The source ladder and its sanity band — `choose_native_price`.
-#[wasm_bindgen(js_name = chooseNativePrice)]
-pub fn choose_native_price(
-    dex: Option<f64>,
-    chainlink_local: Option<f64>,
-    chainlink_eth: Option<f64>,
-) -> NativePriceChoice {
-    match vela_core::app::balance_dashboard::choose_native_price(
-        dex,
-        chainlink_local,
-        chainlink_eth,
-    ) {
-        Some(chosen) => NativePriceChoice {
-            price: Some(chosen.price),
-            source: source_name(chosen.source).to_owned(),
-        },
-        None => NativePriceChoice {
-            price: None,
-            source: "none".to_owned(),
-        },
-    }
+/// The networks Vela stopped shipping (spec 111 D14,
+/// `retired_networks::retire`): the stored `vela.retiredNetworks` bytes
+/// (`""`: none) and what the shell gathered (`NetRetireInput` as JSON). A
+/// `NetRetirement` as JSON — when `write` is true, store its lists, then its
+/// `record`.
+#[wasm_bindgen(js_name = retiredNetworksSettle)]
+#[must_use]
+pub fn retired_networks_settle(stored: &str, input_json: &str) -> String {
+    vela_core::app::retired_networks::retire_json(stored, input_json)
 }
 
 // ---------------------------------------------------------------------------
 // i18n (spec 004-rust-i18n, contracts/i18n-api.md §1.3 / §2.3)
 // ---------------------------------------------------------------------------
 //
-// ENGINE ONLY — no catalogs are compiled in (T047). All 15 measured 1,315,023
-// wasm bytes against a 1,000,000 ceiling, and even one locale costs more over the
-// wire compiled in (+31,862 brotli'd) than fetched as plain JSON (15,353). The web
-// route fetches `/i18n/<lng>.json` and hands the bytes to `loadCatalog`.
+// ENGINE ONLY — no catalogs are compiled in (T047). When Vela shipped 15 locales
+// they measured 1,315,023 wasm bytes against a 1,000,000 ceiling, and even one
+// locale costs more over the wire compiled in (+31,862 brotli'd) than fetched as
+// plain JSON (15,353). The web route fetches `/i18n/<lng>.json` (`en` or `zh`,
+// spec 111 D7) and hands the bytes to `loadCatalog`.
 //
 // No lock, unlike the uniffi shell: `wasm_bindgen` exports `&mut self` directly and
 // the module is single-threaded.
@@ -1892,6 +2069,40 @@ pub fn i18n_interpolate(template: &str, opts: Option<TOptions>) -> Result<String
     let mut scratch = vela_core::i18n::Scratch::default();
     let borrowed = owned.as_options(&mut scratch);
     vela_core::i18n::interpolate(template, &borrowed).map_err(err)
+}
+
+/// Spec 111 B12: the shipped locale (`en` or `zh`) for any language tag —
+/// a browser's, a stored choice, a `lang=` parameter. Any Chinese tag,
+/// Traditional included (`zh-TW`, `zh-HK`, `zh-Hant`), is `zh`; everything
+/// else is `en`. A stored choice that needs rewriting is one where
+/// `i18nResolveLocale(stored) !== stored` (`prefsMigrations` does it).
+#[wasm_bindgen(js_name = i18nResolveLocale)]
+pub fn i18n_resolve_locale(tag: &str) -> String {
+    vela_core::i18n::resolve_locale(tag).to_owned()
+}
+
+/// What "follow the browser" resolves to: the first of the preferred
+/// languages (`navigator.languages`, most preferred first) a shipped locale
+/// serves, else `en` — the same rule the phones apply (spec 095, B12).
+#[wasm_bindgen(js_name = i18nSystemLanguage)]
+pub fn i18n_system_language(preferred: Vec<String>) -> String {
+    vela_core::i18n::system_language(&preferred).to_owned()
+}
+
+/// The shipped locales, in picker order: `["en", "zh"]` (spec 111 D7).
+#[wasm_bindgen(js_name = i18nSupportedLanguages)]
+pub fn i18n_supported_languages() -> Vec<String> {
+    vela_core::i18n::SUPPORTED
+        .iter()
+        .map(|tag| (*tag).to_owned())
+        .collect()
+}
+
+/// What a shipped locale calls itself (`English`, `简体中文`) — a language
+/// picker's row; an unknown tag answers with the tag.
+#[wasm_bindgen(js_name = i18nEndonym)]
+pub fn i18n_endonym(tag: &str) -> String {
+    vela_core::i18n::endonym(tag).to_owned()
 }
 
 #[wasm_bindgen(js_name = i18nPluralSuffix)]
@@ -2531,9 +2742,7 @@ pub fn parse_user_op_status(json: &str) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
-// dapp_rpc — the routing table the extension's service worker mirrors (spec
-// 070). The worker cannot run the core on every page load; a web unit test
-// replays its JS table against this one so the two cannot drift.
+// dapp_rpc — the routing table Vela Connect asks (spec 070, spec 109).
 // ---------------------------------------------------------------------------
 
 /// How a request still pending when the request window goes away is settled,
@@ -2592,18 +2801,6 @@ pub fn dapp_rpc_calls_status_id(params_json: &str) -> Option<String> {
     vela_core::app::dapp_rpc::calls_status_id(&params)
 }
 
-/// EIP-5792 `wallet_sendCalls`'s answer for batch `id`, in the shape the
-/// request (`params_json`) declared — `{ "id": … }` for 2.0.0, the bare id
-/// for 1.0 or none (spec 097 G) — as JSON. The extension's worker mirrors it
-/// for the answer it forms itself (a batch that may have been sent).
-#[wasm_bindgen(js_name = dappRpcSendCallsResult)]
-pub fn dapp_rpc_send_calls_result(params_json: &str, id: &str) -> String {
-    use vela_core::app::dapp_rpc::{send_calls_answers_object, send_calls_result};
-    let params: serde_json::Value =
-        serde_json::from_str(params_json).unwrap_or(serde_json::Value::Null);
-    send_calls_result(id, send_calls_answers_object(&params)).to_string()
-}
-
 /// EIP-5792 `wallet_getCallsStatus`'s answer for batch `id` on `chain_id`,
 /// from the bundler's `eth_getUserOperationReceipt` result JSON (`undefined`
 /// or `null`: not landed) and, with no receipt, the relay's
@@ -2626,40 +2823,6 @@ pub fn dapp_rpc_calls_status(
         .to_string()
 }
 
-/// EIP-5792 `wallet_getCallsStatus` for a batch a MULTISIG answered with
-/// (its id is the proposal's safeTxHash): `dapp_rpc::multisig_calls_status`
-/// over the receipt of the transaction whose `ExecutionSuccess` names it
-/// (JSON; `undefined`/`null`: none found) and whether the multisig's nonce is
-/// past the proposal's — as JSON.
-#[wasm_bindgen(js_name = dappRpcMultisigCallsStatus)]
-pub fn dapp_rpc_multisig_calls_status(
-    id: &str,
-    chain_id: u32,
-    execution_receipt_json: Option<String>,
-    number_used: bool,
-) -> String {
-    let receipt: Option<serde_json::Value> = execution_receipt_json
-        .as_deref()
-        .and_then(|json| serde_json::from_str(json).ok());
-    vela_core::app::dapp_rpc::multisig_calls_status(id, chain_id, receipt.as_ref(), number_used)
-        .to_string()
-}
-
-/// The calls a site's `eth_sendTransaction` or `wallet_sendCalls` asks a
-/// multisig to make on `chain_id` (`dapp_rpc::multisig_calls`): answers
-/// `{"result":[{to,value,data}]}` or `{"error":{"code","message"}}`.
-#[wasm_bindgen(js_name = dappRpcMultisigCalls)]
-pub fn dapp_rpc_multisig_calls(method: &str, params_json: &str, chain_id: u32) -> String {
-    let params: serde_json::Value =
-        serde_json::from_str(params_json).unwrap_or(serde_json::Value::Null);
-    match vela_core::app::dapp_rpc::multisig_calls(method, &params, chain_id) {
-        Ok(calls) => serde_json::json!({ "result": calls }).to_string(),
-        Err((code, message)) => {
-            serde_json::json!({ "error": { "code": code, "message": message } }).to_string()
-        }
-    }
-}
-
 /// EIP-5792 `wallet_getCapabilities` — `dapp_rpc::capabilities` over the
 /// request's params, the site's granted addresses and the wallet's chains (all
 /// JSON). Answers `{"result":…}` or `{"error":{"code","message"}}`.
@@ -2675,31 +2838,6 @@ pub fn dapp_rpc_capabilities(params_json: &str, granted_json: &str, chains_json:
             serde_json::json!({ "error": { "code": code, "message": message } }).to_string()
         }
     }
-}
-
-/// The document-start script an in-app browser injects, for `host`
-/// (`"android"` / `"ios"` / `"desktop"`) and Settings' debug mode (spec 091)
-/// — exported so the web suite can run the real bridge in a real browser,
-/// and the debug script's host test against [`dapp_offers_wallet`].
-#[wasm_bindgen(js_name = dappProviderScript)]
-pub fn dapp_provider_script(host: &str, debug_mode: bool) -> String {
-    use vela_core::app::dapp_rpc::{provider_script, ProviderHost};
-    provider_script(
-        match host {
-            "ios" => ProviderHost::Ios,
-            "desktop" => ProviderHost::Desktop,
-            _ => ProviderHost::Android,
-        },
-        debug_mode,
-    )
-}
-
-/// Whether a page at `origin` is offered the wallet (spec 091) — the rule
-/// the in-app browsers' gate follows, exported so the web suite can hold the
-/// injected script's host test to it.
-#[wasm_bindgen(js_name = dappOffersWallet)]
-pub fn dapp_offers_wallet(origin: &str, debug_mode: bool) -> bool {
-    vela_core::app::dapp_permissions::offers_wallet(origin, debug_mode)
 }
 
 // ---------------------------------------------------------------------------
@@ -2802,24 +2940,6 @@ pub fn dapp_receipt_wait_ms(elapsed_ms: f64) -> f64 {
     vela_core::app::sign_request::dapp_receipt_wait_ms(elapsed_ms)
 }
 
-/// The page's "not confirmed yet" for an operation that may still land —
-/// `sign_request::not_confirmed_detail` (083). The extension's worker, which
-/// cannot run the core, mirrors it; `protocol.test.ts` pins the mirror here.
-#[wasm_bindgen(js_name = signNotConfirmedDetail)]
-#[must_use]
-pub fn sign_not_confirmed_detail(user_op_hash: &str) -> String {
-    vela_core::app::sign_request::not_confirmed_detail(user_op_hash)
-}
-
-/// A sign request older than this (ms) is never signed —
-/// `sign_request::EXTENSION_REQUEST_TTL_MS`. The extension worker pins its
-/// `REQUEST_TTL_MS` to it (RB2).
-#[wasm_bindgen(js_name = signRequestTtlMs)]
-#[must_use]
-pub fn sign_request_ttl_ms() -> f64 {
-    vela_core::app::sign_request::EXTENSION_REQUEST_TTL_MS
-}
-
 /// The bound on one whole fee quote, ms — `fee_policy::QUOTE_DEADLINE_MS`
 /// (spec 094 S9). The web shell bounds the deployment read it makes before a
 /// quote by the same figure.
@@ -2830,8 +2950,7 @@ pub fn fee_quote_deadline_ms() -> u32 {
 }
 
 // ---------------------------------------------------------------------------
-// rpc_pool — the two clocks the extension worker keeps in JavaScript (RF2).
-// The worker cannot load the core; its tests pin its copies to these.
+// rpc_pool — its clocks and rules, for the shell's own reads (RF2).
 // ---------------------------------------------------------------------------
 
 /// How long one chain's balance read may take before the round gives up on
@@ -2848,15 +2967,6 @@ pub fn balance_chain_read_deadline_ms() -> u32 {
 #[must_use]
 pub fn rpc_read_timeout_ms() -> u32 {
     vela_core::app::rpc_pool::RPC_READ_TIMEOUT_MS
-}
-
-/// How long an endpoint rests after `consecutive_failures` failures in a
-/// row, ms: `30 s · 2^(n−1)`, capped at 300 s, `0` for none —
-/// `rpc_pool::cooldown_ms`.
-#[wasm_bindgen(js_name = rpcCooldownMs)]
-#[must_use]
-pub fn rpc_cooldown_ms(consecutive_failures: u32) -> f64 {
-    vela_core::app::rpc_pool::cooldown_ms(consecutive_failures)
 }
 
 /// How long a read waits on one endpoint before the shell also asks the one
@@ -2883,9 +2993,9 @@ pub fn rpc_is_hedged_read(kind: &str, method: &str) -> bool {
 
 /// "Only use my node" applied to a collected endpoint list —
 /// `rpc_pool::own_only_pool`: `seeds_json` is `[{url, source}]`, the answer
-/// `{"endpoints": [...], "own_only": bool}`. For the extension's chain
-/// catalog, which is built before the wasm is up and is held to this by its
-/// test; `""` for a list the core cannot read.
+/// `{"endpoints": [...], "own_only": bool}`. For the chain catalog Vela
+/// Connect reads, held to this by its test; `""` for a list the core cannot
+/// read.
 #[wasm_bindgen(js_name = rpcOwnOnlyPool)]
 #[must_use]
 pub fn rpc_own_only_pool(seeds_json: &str, own_only: bool) -> String {
@@ -3029,14 +3139,13 @@ pub fn rpc_early_verdict(kind: &str, method: &str, url: &str, outcome_json: &str
 // Site names, logo misses and the balance read (spec 082 RE7, RE9, RE10)
 // ---------------------------------------------------------------------------
 
-/// A site's name and the line under it — `browser_load::site_label` (RE7):
+/// A site's name and the line under it — `dapp_site::site_label` (RE7):
 /// `{"name","host_line"}`, `host_line` `null` when the name already is the
 /// host, so it is said once.
-#[wasm_bindgen(js_name = browserSiteLabel)]
+#[wasm_bindgen(js_name = siteLabel)]
 #[must_use]
-pub fn browser_site_label(title: &str, host: &str) -> String {
-    serde_json::to_string(&vela_core::app::browser_load::site_label(title, host))
-        .unwrap_or_default()
+pub fn site_label(title: &str, host: &str) -> String {
+    serde_json::to_string(&vela_core::app::dapp_site::site_label(title, host)).unwrap_or_default()
 }
 
 /// The class of a logo miss: the HTTP status when the miss had one (it is the
@@ -3053,7 +3162,7 @@ fn mark_miss_of(kind: &str, status: Option<u16>) -> vela_core::app::remote_mark:
     }
 }
 
-/// How long a logo that did not load stays failed, ms — `undefined` for the
+/// How long a remote image that did not load stays failed, ms — `undefined` for the
 /// session (asking again will not help), a number for a miss that may heal
 /// (RE10). The web's `<img onerror>` has no status: `markMissTtlMs("unknown")`.
 /// See [`mark_miss_of`] for `kind` and `status`.
@@ -3070,25 +3179,16 @@ fn mark_to_js(mark: &vela_core::app::remote_mark::MarkView) -> JsValue {
         .unwrap_or(JsValue::NULL)
 }
 
-/// A COIN's mark, a `MarkView` (`remote_mark::token_mark`):
-/// `ethereumDataUrl` is the person's chain-data endpoint ("" = the built-in
-/// one), `tokenAddress` `undefined`/`null` for the chain's native coin, `named`
-/// the logo URLs an index already gave (tried first).
+/// A COIN's mark, a `MarkView` (`remote_mark::token_mark`): `tokenAddress`
+/// `undefined`/`null` for the chain's native coin. Its logos are paths
+/// relative to the app bundle (`logos/…`), never URLs.
 #[wasm_bindgen(js_name = tokenMark)]
 #[must_use]
-pub fn token_mark(
-    ethereum_data_url: &str,
-    chain_id: u32,
-    symbol: &str,
-    token_address: Option<String>,
-    named: Vec<String>,
-) -> JsValue {
+pub fn token_mark(chain_id: u32, symbol: &str, token_address: Option<String>) -> JsValue {
     mark_to_js(&vela_core::app::remote_mark::token_mark(
-        ethereum_data_url,
         chain_id,
         symbol,
         token_address.as_deref(),
-        &named,
     ))
 }
 
@@ -3096,65 +3196,45 @@ pub fn token_mark(
 /// own logo, never a badge.
 #[wasm_bindgen(js_name = chainMark)]
 #[must_use]
-pub fn chain_mark(ethereum_data_url: &str, chain_id: u32, native_symbol: &str) -> JsValue {
+pub fn chain_mark(chain_id: u32, native_symbol: &str) -> JsValue {
     mark_to_js(&vela_core::app::remote_mark::chain_mark(
-        ethereum_data_url,
         chain_id,
         native_symbol,
     ))
 }
 
-/// `{base}/chainlogos/eip155-{chainId}.png` on the person's chain-data
-/// endpoint ("" = the built-in one); `undefined` for chain 0, which names no
-/// network.
-#[wasm_bindgen(js_name = chainLogoUrl)]
+/// A network's bundled logo, `logos/chains/eip155-{chainId}.png`
+/// (bundle-relative), or `undefined` for a network with none shipped.
+#[wasm_bindgen(js_name = chainLogoAsset)]
 #[must_use]
-pub fn chain_logo_url(ethereum_data_url: &str, chain_id: u32) -> Option<String> {
-    vela_core::app::remote_mark::chain_logo_url(ethereum_data_url, chain_id)
+pub fn chain_logo_asset(chain_id: u32) -> Option<String> {
+    vela_core::app::remote_mark::chain_logo_asset(chain_id)
 }
 
 fn balance_read_plan_inner(
     chain_id: u32,
-    stables_json: &str,
-    wrapped_native: Option<&str>,
     custom_json: &str,
 ) -> Result<String, vela_core::CoreError> {
-    use vela_core::app::balance_dashboard::{read_plan, StableRef, TokenRef};
+    use vela_core::app::balance_dashboard::{read_plan, TokenRef};
     let bad = |what: String| vela_core::CoreError::Internal(format!("balanceReadPlan: {what}"));
-    fn list<T: serde::de::DeserializeOwned>(json: &str) -> Result<Vec<T>, serde_json::Error> {
-        if json.trim().is_empty() {
-            return Ok(Vec::new());
-        }
-        serde_json::from_str(json)
-    }
-    let stables: Vec<StableRef> = list(stables_json).map_err(|e| bad(format!("stables: {e}")))?;
-    let custom: Vec<TokenRef> = list(custom_json).map_err(|e| bad(format!("custom: {e}")))?;
-    let plan = read_plan(chain_id, &stables, wrapped_native, &custom);
-    serde_json::to_string(&plan).map_err(|e| bad(e.to_string()))
+    let custom: Vec<TokenRef> = if custom_json.trim().is_empty() {
+        Vec::new()
+    } else {
+        serde_json::from_str(custom_json).map_err(|e| bad(format!("custom: {e}")))?
+    };
+    serde_json::to_string(&read_plan(chain_id, &custom)).map_err(|e| bad(e.to_string()))
 }
 
 /// Which balances one chain's read covers, in order —
-/// `balance_dashboard::read_plan` (RE9): the native coin, the registry
-/// stablecoins, the wrapped native, the person's own tokens, each contract
-/// once. `stables_json` is the chain data's `stables[]` (`[{symbol,
-/// contract}]`), `custom_json` the person's tokens on this chain
-/// (`[{contract, symbol, name?, decimals}]`); `""` is an empty list.
-/// Answers a JSON array of `ReadSlot`
-/// (`{kind, contract, symbol, name, known_decimals, peg_usd}`).
+/// `balance_dashboard::read_plan` (RE9): the native coin, the chain's
+/// built-in stablecoins (spec 111 B4), the person's own tokens, each contract
+/// once. `custom_json` is the person's tokens on this chain (`[{contract,
+/// symbol, name?, decimals}]`); `""` is an empty list. Answers a JSON array
+/// of `ReadSlot` (`{kind, contract, symbol, name, known_decimals,
+/// price_feed}`).
 #[wasm_bindgen(js_name = balanceReadPlan)]
-pub fn balance_read_plan(
-    chain_id: u32,
-    stables_json: &str,
-    wrapped_native: Option<String>,
-    custom_json: &str,
-) -> JsResult<String> {
-    balance_read_plan_inner(
-        chain_id,
-        stables_json,
-        wrapped_native.as_deref(),
-        custom_json,
-    )
-    .map_err(err)
+pub fn balance_read_plan(chain_id: u32, custom_json: &str) -> JsResult<String> {
+    balance_read_plan_inner(chain_id, custom_json).map_err(err)
 }
 
 // ---------------------------------------------------------------------------
@@ -3453,24 +3533,18 @@ mod core_082_exports {
         assert!((dapp_receipt_wait_ms(0.0) - 120_000.0).abs() < f64::EPSILON);
         assert!((dapp_receipt_wait_ms(46_000.0) - 74_000.0).abs() < f64::EPSILON);
         assert!((dapp_receipt_wait_ms(115_000.0) - 10_000.0).abs() < f64::EPSILON);
-        assert!((sign_request_ttl_ms() - 300_000.0).abs() < f64::EPSILON);
         assert_eq!(rpc_read_timeout_ms(), 8_000);
         assert_eq!(balance_chain_read_deadline_ms(), 18_000);
-        let cooldowns: Vec<f64> = (0..=6).map(rpc_cooldown_ms).collect();
-        assert_eq!(
-            cooldowns,
-            vec![0.0, 30_000.0, 60_000.0, 120_000.0, 240_000.0, 300_000.0, 300_000.0]
-        );
     }
 
     #[test]
     fn a_site_is_named_once_when_its_name_is_its_host() {
         assert_eq!(
-            parse(&browser_site_label("App.Uniswap.org", "app.uniswap.org")),
+            parse(&site_label("App.Uniswap.org", "app.uniswap.org")),
             json!({"name": "app.uniswap.org", "host_line": null})
         );
         assert_eq!(
-            parse(&browser_site_label("Uniswap", "app.uniswap.org")),
+            parse(&site_label("Uniswap", "app.uniswap.org")),
             json!({"name": "Uniswap", "host_line": "app.uniswap.org"})
         );
     }
@@ -3479,16 +3553,13 @@ mod core_082_exports {
     /// a wasm host: verify-web.mjs replays tests/vectors/marks.json through
     /// them. The plain-string export is checked here.
     #[test]
-    fn a_chain_logo_is_on_the_persons_endpoint_and_never_on_chain_zero() {
+    fn a_chain_logo_is_a_bundled_asset_and_never_on_chain_zero() {
         assert_eq!(
-            chain_logo_url("", 56).as_deref(),
-            Some("https://ethereum-data.getvela.app/chainlogos/eip155-56.png")
+            chain_logo_asset(56).as_deref(),
+            Some("logos/chains/eip155-56.png")
         );
-        assert_eq!(
-            chain_logo_url("https://data.example/", 1).as_deref(),
-            Some("https://data.example/chainlogos/eip155-1.png")
-        );
-        assert_eq!(chain_logo_url("", 0), None);
+        assert_eq!(chain_logo_asset(100), None, "no file shipped for Gnosis");
+        assert_eq!(chain_logo_asset(0), None);
     }
 
     /// `formatRelativeTime` with the words the web's prerendered messages
@@ -3543,21 +3614,13 @@ mod core_082_exports {
 
     #[test]
     fn the_balance_read_plan_is_the_core_s() {
-        let usdc = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-        let stables = json!([{ "symbol": "USDC", "contract": usdc, "type": "usd" }]).to_string();
-        let custom =
-            json!([{ "contract": usdc.to_lowercase(), "symbol": "MYUSDC", "decimals": 6 }])
-                .to_string();
-        let plan = parse(&ok(balance_read_plan_inner(8453, &stables, None, &custom)));
+        let usdc = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+        let custom = json!([{ "contract": usdc, "symbol": "MYUSDC", "decimals": 6 }]).to_string();
+        let plan = parse(&ok(balance_read_plan_inner(8453, &custom)));
         let core = vela_core::app::balance_dashboard::read_plan(
             8453,
-            &[vela_core::app::balance_dashboard::StableRef {
-                symbol: "USDC".to_owned(),
-                contract: usdc.to_owned(),
-            }],
-            None,
             &[vela_core::app::balance_dashboard::TokenRef {
-                contract: usdc.to_lowercase(),
+                contract: usdc.to_owned(),
                 symbol: "MYUSDC".to_owned(),
                 name: String::new(),
                 decimals: 6,
@@ -3565,21 +3628,11 @@ mod core_082_exports {
         );
         assert_eq!(plan, serde_json::to_value(&core).unwrap_or_default());
         assert_eq!(plan[0]["kind"], "native");
-        assert_eq!(plan[1]["kind"], "stable");
-        assert_eq!(
-            parse(&ok(balance_read_plan_inner(8453, "", None, " "))),
-            json!([{"kind": "native", "contract": null, "symbol": "", "name": "",
-                    "known_decimals": null, "peg_usd": null}])
-        );
-        assert!(balance_read_plan_inner(8453, "{", None, "").is_err());
+        assert_eq!(plan[0]["price_feed"], "ETH");
+        assert_eq!(plan[2]["kind"], "stable");
+        // Tempo, a network a person keeps since spec 111 D14: no native
+        // coin, and no built-in stablecoin.
+        assert_eq!(parse(&ok(balance_read_plan_inner(4217, " "))), json!([]));
+        assert!(balance_read_plan_inner(8453, "{").is_err());
     }
-}
-
-/// **Multisig accounts** (`vela_core::multisig`): one door, `method` plus its
-/// arguments as a JSON object, the answer as JSON — genesis, hashes, approvals,
-/// the executor's calls and the review. The shell moves JSON; the rules are
-/// the core's.
-#[wasm_bindgen(js_name = multisigCall)]
-pub fn multisig_call(method: &str, args_json: &str) -> JsResult<String> {
-    vela_core::multisig::call_json(method, args_json).map_err(err)
 }

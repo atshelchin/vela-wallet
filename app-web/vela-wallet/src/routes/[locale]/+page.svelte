@@ -9,11 +9,14 @@
 	 * full page of its own.
 	 *
 	 * Creating a wallet NAVIGATES: it is a stepped journey, so it owns a URL and
-	 * back works. Signing in has no steps — one system passkey sheet and you are
-	 * either in or you are not — so it runs here, in place, and speaks only
-	 * through the button's busy state and the failure sheet.
+	 * back works. Signing in runs here, in place: one passkey sheet, and — on a
+	 * device that has not opened the wallet before — its address (spec 111 D5,
+	 * address first: the wallet's keys are read from Ethereum and the passkey
+	 * must be one of them). It speaks through the button's busy state, the
+	 * address sheet and the refusal sheet.
 	 *
-	 * This page is also the site's landing page: prerendered in 15 locales with
+	 * This page is also the site's landing page: prerendered in English and
+	 * Simplified Chinese (spec 111 D7) with
 	 * canonical + hreflang. The wasm the flow needs is fetched by the flow, not
 	 * by this page — `e2e/welcome-ssr.e2e.ts` holds that line.
 	 *
@@ -28,13 +31,6 @@
 	import { onMount } from 'svelte';
 	import { afterNavigate, goto } from '$app/navigation';
 	import { replaceUrl } from '#lib/ui/history.ts';
-	import {
-		forgetKeptLink,
-		isMultisigLink,
-		keepLink,
-		linkWaiting
-	} from '#lib/multisig/core/kept-link.ts';
-	import { loadCore } from '#lib/core/client.ts';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 	import BrandMark from '#lib/ui/BrandMark.svelte';
@@ -42,6 +38,9 @@
 	import OnboardingRail from '#lib/ui/onboarding/v2/OnboardingRail.svelte';
 	import IntroCarousel from '#lib/ui/intro/IntroCarousel.svelte';
 	import AddMethodPicker from '#lib/ui/onboarding/v2/AddMethodPicker.svelte';
+	import AddressEntry from '#lib/ui/onboarding/v2/AddressEntry.svelte';
+	import KeyCollection from '#lib/ui/onboarding/v2/KeyCollection.svelte';
+	import WalletPicker from '#lib/ui/onboarding/v2/WalletPicker.svelte';
 	import BottomSheet from '#lib/wallet/ui/BottomSheet.svelte';
 	import SocialMeta from '#lib/ui/SocialMeta.svelte';
 	import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
@@ -53,9 +52,8 @@
 		welcomeBelongsInWallet
 	} from '#lib/intro/gate.ts';
 	import PromptSheet from '#lib/ui/onboarding/v2/PromptSheet.svelte';
-	import PageHandoffSheet from '#lib/signing/ui/PageHandoffSheet.svelte';
-	import { SIGNING_SURFACE } from '#lib/signing/surface.ts';
-	import { harnessSigningPage } from '#lib/dev/harness-page.ts';
+	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
+	import { ceremoniesOnSignThis } from '#lib/onboarding/core/executor.ts';
 	import { fillTemplate } from '#lib/i18n/fill.ts';
 	import { SUPPORTED_LOCALES, FALLBACK_LOCALE } from '#lib/i18n/locales.ts';
 	import { SITE_ORIGIN } from '#lib/site.ts';
@@ -66,16 +64,9 @@
 	import type { CompletionMode } from '#lib/onboarding/generated/CompletionMode.ts';
 	import type { LoginView } from '#lib/onboarding/generated/LoginView.ts';
 	import type { PromptKind } from '#lib/onboarding/generated/PromptKind.ts';
-	import { track, type AnalyticsEventProps } from '#lib/analytics/index.ts';
-	import { analyticsMethod } from '#lib/analytics/methods.ts';
-	import { carriedLinkHash } from '#lib/multisig/core/kept-link.ts';
 
 	let { data }: PageProps = $props();
 
-	/** r5reg: a multisig link opened here (or sent here) is kept for the wallet. */
-	let waitingLink = $state(false);
-	/** r10: the multisig link opened here does not read. */
-	let brokenLink = $state(false);
 	const m = $derived(data.messages);
 	const locale = $derived(data.locale);
 
@@ -88,7 +79,10 @@
 
 	let loginView = $state<LoginView | null>(null);
 	let login: LoginSession | null = null;
-	let pending = $state<{ copy: PromptCopy; resolve: (accepted: boolean) => void } | null>(null);
+	let pending = $state<{
+		copy: PromptCopy;
+		resolve: (answer: boolean | 'alternative') => void;
+	} | null>(null);
 
 	/**
 	 * The press has been accepted but the core is not up yet.
@@ -146,50 +140,89 @@
 	const signingIn = $derived(starting || (loginView?.busy ?? false));
 
 	/**
-	 * The registry is unreachable. Sign-in stays attemptable — the core decides
-	 * that, not this screen — so this only surfaces the warning.
+	 * Spec 111 B13 — the sign-in sheet's two doors, one shape on every surface:
+	 *
+	 * - `sign_in`: **Sign in** — a wallet already on this device, by its
+	 *   passkey (unchanged). A passkey that matches no wallet here falls into
+	 *   the address path (`needs_address`), reusing its signature.
+	 * - `add_address` → `add_method`: **Add a wallet** — the address FIRST,
+	 *   then where the passkey is; the core reads Ethereum (`reading_chain`)
+	 *   before the passkey is asked, so a refusal costs no prompt.
 	 */
-	const endpointUnreachable = $derived(loginView?.endpoint_unreachable ?? false);
-	/**
-	 * The probe could not get out of THIS machine (spec 038). A browser cannot
-	 * usually tell this apart from the service being down — only the desktop
-	 * produces it today — but the sentence is different, so it is read here too.
-	 */
-	const transportFailed = $derived(loginView?.transport_failed ?? false);
+	let door = $state<'sign_in' | 'add_address' | 'add_method'>('sign_in');
+	/** The address typed at Add a wallet, as typed — the core judges it. */
+	let addAddress = $state('');
 
-	function prompt(kind: PromptKind): Promise<boolean> {
-		if (kind.type === 'sign_in_failed' || kind.type === 'recover_failed') signInEnded('error');
-		else if (kind.type === 'not_supported_login' || kind.type === 'incompatible_login')
-			signInEnded('unsupported');
+	function openSignIn(): void {
+		door = 'sign_in';
+		addAddress = '';
+		methodsOpen = true;
+	}
+
+	/** The passkey signed and no account here knows it: the address sheet. */
+	const needsAddress = $derived(loginView?.needs_address ?? false);
+	/** The wallet's keys are being read from the chain. */
+	const readingChain = $derived(loginView?.reading_chain ?? false);
+	/** …from the legacy registry on Gnosis (D6), not from Ethereum. */
+	const readingRegistry = $derived(loginView?.reading_registry ?? false);
+	/** D6: the passkey's key founded several wallets — the person picks one. */
+	const choosing = $derived(loginView?.choosing_wallet ?? null);
+	/** The person closed the address sheet — not a passkey sheet closed (ob-13). */
+	let addressCancelled = false;
+	/**
+	 * Spec 111 B14: no Safe on Ethereum and the passkey alone doesn't make the
+	 * address — the core collects the wallet's passkeys, one by one.
+	 */
+	const collecting = $derived(loginView?.collecting_keys ?? null);
+
+	function prompt(kind: PromptKind): Promise<boolean | 'alternative'> {
+		if (
+			kind.type === 'sign_in_failed' ||
+			kind.type === 'sign_in_refused' ||
+			kind.type === 'not_supported_login' ||
+			kind.type === 'incompatible_login'
+		)
+			signInEnded();
 		return new Promise((settle) => {
-			pending = { copy: promptCopy(kind, strings), resolve: settle };
+			// Spec 110 step 3: a sign-in on SignThis fails in SignThis's words.
+			pending = {
+				copy: promptCopy(kind, strings, ceremoniesOnSignThis()),
+				resolve: settle
+			};
 		});
 	}
 
 	/**
-	 * Usage statistics (`#lib/analytics/index.ts`): one attempt per press of a method,
-	 * ended by the wallet opening, a refusal the core words as a prompt, or —
-	 * the one way out with no prompt — the passkey sheet closed (the core goes
-	 * idle and says nothing). The method is the key the person reached for.
+	 * One attempt per press of a method, ended by the wallet opening, a
+	 * refusal the core words as a prompt, or — the one way out with no prompt
+	 * — the passkey sheet closed (the core goes idle and says nothing; ob-13
+	 * tells the person so).
 	 */
-	let signInMethod: KeyMethod | null = null;
 	let signInOpen = false;
-	function signInEnded(reason: AnalyticsEventProps<'sign_in_failed'>['reason']): void {
-		if (!signInOpen) return;
+	function signInEnded(): void {
 		signInOpen = false;
-		track('sign_in_failed', { method: analyticsMethod(signInMethod), reason });
 	}
 	function noteLoginView(prev: LoginView | null, next: LoginView): void {
 		// The prompt a refusal raises is requested in the same step that goes
 		// idle; it reaches `prompt` before this timer fires, and closes the
-		// attempt first.
-		if (prev?.busy === true && !next.busy)
+		// attempt first. The address question, the wallet picker and the wait
+		// for the next passkey of a wallet being assembled (B14) are not the
+		// end of an attempt: the passkey signed, and the same attempt goes on.
+		if (
+			prev?.busy === true &&
+			!next.busy &&
+			!next.needs_address &&
+			!next.collecting_keys &&
+			!next.choosing_wallet
+		)
 			setTimeout(() => {
 				// ob-13: still open means no prompt said anything — the passkey
 				// sheet was closed or refused, or this device had no passkey to
-				// offer. The person is told, not dropped back in silence.
-				if (signInOpen) signInCancelled = true;
-				signInEnded('cancelled');
+				// offer. The person is told, not dropped back in silence — unless
+				// it was the address sheet they closed themselves.
+				if (signInOpen && !addressCancelled) signInCancelled = true;
+				addressCancelled = false;
+				signInEnded();
 			}, 0);
 	}
 
@@ -197,24 +230,19 @@
 	let signInCancelled = $state(false);
 
 	async function complete(mode: CompletionMode): Promise<void> {
-		if (signInOpen) {
-			signInOpen = false;
-			track('sign_in_completed', { method: analyticsMethod(signInMethod) });
-		}
+		signInOpen = false;
 		await session.boot();
 		session.accountEstablished(mode);
 		// Signing in ends where the wallet is, not back on the page that
 		// started it — the same landing all three native clients make.
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the resolved wallet, with the link's hash
-		await goto(walletHref + carriedLinkHash(location.hash), { replace: true });
+		await goto(walletHref, { replace: true });
 	}
 
 	/**
 	 * Sign-in loads the core on FIRST USE, never on mount: this page is
-	 * prerendered and must stay wasm-free until someone commits. The health
-	 * probe the core starts is part of that commitment.
+	 * prerendered and must stay wasm-free until someone commits.
 	 */
-	async function signIn(method: KeyMethod) {
+	async function signIn(method: KeyMethod, address: string | null = null) {
 		if (signingIn) return;
 		methodsOpen = false;
 		signInCancelled = false;
@@ -233,22 +261,16 @@
 						console.error('[login] core fault:', error);
 						storageFault = error instanceof Error ? error.message : String(error);
 						starting = false;
-						signInEnded('error');
+						signInEnded();
 					}
 				});
 				login.start({ type: 'start' });
-				// R8: where this build runs — in the Safari package the sign-in
-				// and its proofs run on the signing page.
-				login.dispatch({ type: 'surface_known', surface: SIGNING_SURFACE });
 			}
-			signInMethod = method;
 			signInOpen = true;
-			track('sign_in_started', { method: analyticsMethod(method) });
-			// `page: null` — no page chosen: in the app, or, where this build's
-			// pages cannot use a passkey (the Safari package, R8), on the
-			// official signing page, which the core names itself.
-			// (The device harness's loopback page, development package only.)
-			login.dispatch({ type: 'sign_in', method, page: harnessSigningPage() });
+			// `address`: Add a wallet's, as typed — the core judges it
+			// (`invalid_address` is its refusal, never this screen's guess);
+			// `null` at Sign in, where the passkey goes first.
+			login.dispatch({ type: 'sign_in', method, address });
 		} finally {
 			// Handed over to `loginView.busy` — or released, if the core never
 			// came up, so the button can be pressed again.
@@ -263,8 +285,7 @@
 	 */
 	afterNavigate(({ shallow, type }) => {
 		if (shallow && type === 'goto') return;
-		// The address as the browser holds it: the extension serves this page
-		// as `en.html`, and only the query changes.
+		// The address as the browser holds it; only the query changes.
 		const url = new URL(location.href);
 		if (!url.searchParams.has(STAY_PARAM) && !url.searchParams.has(SIGN_IN_PARAM)) return;
 		url.searchParams.delete(STAY_PARAM);
@@ -277,18 +298,11 @@
 	});
 
 	onMount(() => {
-		// r4b-9, r4b-17: a multisig link opened here (`/en#msa=…`), or sent here
-		// by a wallet with no account yet, is kept and opened in the wallet —
-		// after creating or signing in, or at once for someone signed in.
-		keepLink(location.hash);
-		waitingLink = linkWaiting();
 		// ob-6: a signed-in person who opens `/`, `/en` or presses Back into
 		// Welcome is taken to the wallet. `app.html` already hid this page
 		// before paint on the same rule; the attribute goes once we have left.
 		if (welcomeBelongsInWallet()) {
-			// r4b-17: a multisig link opened here (`/en#msa=…`) goes on to the wallet.
-			// eslint-disable-next-line svelte/no-navigation-without-resolve -- the resolved wallet, with the link's hash
-			void goto(walletHref + carriedLinkHash(location.hash), { replace: true }).finally(() => {
+			void goto(walletHref, { replace: true }).finally(() => {
 				delete document.documentElement.dataset.intro;
 			});
 			return () => {
@@ -296,30 +310,11 @@
 				login = null;
 			};
 		}
-		// r10: a link opened here is read by the core's codec before Welcome says
-		// it waits — a damaged invite is said as damaged and not kept. The core
-		// is fetched only for a page opened with a multisig link (Welcome alone
-		// loads no wasm, `budgets.e2e.ts`).
-		const opened = location.hash;
-		if (isMultisigLink(opened)) {
-			void (async () => {
-				try {
-					await loadCore();
-					const { linkBroken } = await import('#lib/multisig/core/link.ts');
-					if (!linkBroken(opened)) return;
-					forgetKeptLink(opened);
-					waitingLink = linkWaiting();
-					brokenLink = true;
-				} catch {
-					// No core here: the wallet's own codec says it once it opens.
-				}
-			})();
-		}
 		if (shouldShowIntro()) intro = true;
 		// Sent here to sign in (`/import`, vis-22): the way-in sheet, past the intro.
 		if (new URLSearchParams(location.search).has(SIGN_IN_PARAM)) {
 			if (intro) leaveIntro();
-			methodsOpen = true;
+			openSignIn();
 		}
 		// The inline script in app.html hid Welcome before paint on the same
 		// rule; whichever way the gate went, the decision is now this
@@ -363,7 +358,7 @@
 			// them on Welcome, not back into the introduction they just read —
 			// where the method picker is waiting, open.
 			leaveIntro();
-			methodsOpen = true;
+			openSignIn();
 		}}
 	/>
 {:else}
@@ -384,13 +379,6 @@
 				<div class="hero">
 					<h1 class="headline" class:long={m.heroTitleFit === 'long'}>{m.heroTitle}</h1>
 					<p class="sub">{m.heroSubtitle}</p>
-					{#if brokenLink}
-						<!-- r10: a link that does not read is said as that, never as waiting. -->
-						<p class="sub" role="alert" data-testid="welcome-link-broken">{m.linkBroken}</p>
-					{:else if waitingLink}
-						<!-- r5reg: a multisig link opened here waits for the wallet being made. -->
-						<p class="sub" role="status" data-testid="welcome-link-waiting">{m.linkWaiting}</p>
-					{/if}
 				</div>
 			</div>
 
@@ -402,68 +390,179 @@
 					variant="secondary"
 					shape="rounded"
 					loading={signingIn}
-					onclick={() => (methodsOpen = !methodsOpen)}
+					onclick={() => (methodsOpen ? (methodsOpen = false) : openSignIn())}
 				>
 					{m.alreadyHaveWallet}
 				</Button>
 			</div>
 
+			{#if readingChain && !needsAddress}
+				<!-- Add a wallet: the core reads the wallet's keys from Ethereum
+				     before any passkey is asked. Sign in: a passkey no wallet here
+				     knows is looked up in the legacy registry on Gnosis first (D6)
+				     — that read is not "from Ethereum". -->
+				<p class="readingChain" role="status" data-testid="signin-reading-chain">
+					{strings(
+						readingRegistry
+							? 'onboarding.login.statusReadingSetup'
+							: 'onboarding.login.statusReadingChain'
+					)}
+				</p>
+			{/if}
+
 			{#if signInCancelled && !signingIn}
 				<div class="signInNotice" role="status">
 					<p class="noticeTitle">{strings('onboarding.login.statusCancelledTitle')}</p>
 					<p class="noticeBody">
-						{strings('onboarding.login.statusCancelledBody')}
+						{strings(
+							ceremoniesOnSignThis()
+								? 'onboarding.login.statusCancelledSignThis'
+								: 'onboarding.login.statusCancelledBody'
+						)}
 						{strings('onboarding.login.noPasskeyHint')}
 					</p>
 				</div>
-			{/if}
-
-			{#if transportFailed}
-				<p class="endpointWarning" role="status">
-					{strings('onboarding.common.networkBody')}
-				</p>
-			{:else if endpointUnreachable}
-				<p class="endpointWarning" role="status">
-					{strings('onboarding.settings.warningText')}
-				</p>
 			{/if}
 		</div>
 	</main>
 {/if}
 
 {#if methodsOpen}
-	<!-- The three ways in, in a sheet (a dialog on desktop): a wallet on a
-	     phone or a security key is reachable by name, not only through
-	     whatever the browser's own sheet defaults to (spec 038 SC-428;
-	     founder: 弹框 on phone web and desktop web alike). -->
+	<!-- Spec 111 B13: the two doors, in a sheet (a dialog on desktop). Sign in
+	     names the three places a passkey can be (spec 038 SC-428); Add a
+	     wallet asks for the address first, then the same three places. -->
 	<BottomSheet
 		title={strings('onboarding.login.header')}
 		hideTitle
 		variant="prompt"
 		onclose={() => (methodsOpen = false)}
 	>
-		<div class="methodsSheet">
-			<h2 class="methodsTitle">{strings('onboarding.login.header')}</h2>
-			<AddMethodPicker
-				open={true}
-				chooser="sign_in"
+		{#if door === 'add_address'}
+			<AddressEntry
 				{strings}
-				onPick={(method) => void signIn(method)}
+				reading={false}
+				door="add"
+				initial={addAddress}
+				cancelLabel={strings('onboarding.common.back')}
+				onSubmit={(address) => {
+					addAddress = address;
+					door = 'add_method';
+				}}
+				onCancel={() => (door = 'sign_in')}
 			/>
-		</div>
+		{:else if door === 'add_method'}
+			<div class="methodsSheet" data-testid="signin-add-method">
+				<h2 class="methodsTitle">{strings('onboarding.login.addWallet')}</h2>
+				<p class="addAddress" data-testid="signin-add-address">{addAddress}</p>
+				<AddMethodPicker
+					open={true}
+					chooser="sign_in"
+					{strings}
+					onPick={(method) => void signIn(method, addAddress)}
+				/>
+				<button type="button" class="recovery-link" onclick={() => (door = 'add_address')}
+					>{strings('onboarding.common.back')}</button
+				>
+			</div>
+		{:else}
+			<div class="methodsSheet" data-testid="signin-doors">
+				<h2 class="methodsTitle">{strings('onboarding.login.header')}</h2>
+				<p class="doorBody">{strings('onboarding.login.signInBody')}</p>
+				<AddMethodPicker
+					open={true}
+					chooser="sign_in"
+					{strings}
+					onPick={(method) => void signIn(method)}
+				/>
+				<!-- The second door: a wallet this device has not opened yet. -->
+				<button
+					type="button"
+					class="door"
+					data-testid="signin-add-wallet"
+					onclick={() => (door = 'add_address')}
+				>
+					<span class="doorTitle">{strings('onboarding.login.addWallet')}</span>
+					<span class="doorBody">{strings('onboarding.login.addWalletBody')}</span>
+				</button>
+			</div>
+		{/if}
+	</BottomSheet>
+{/if}
+{#if needsAddress}
+	<!-- Spec 111 (D5): the passkey signed, and no account on this device knows
+	     it — the wallet's address, then the same signature is checked against
+	     the keys Ethereum holds for it. -->
+	<BottomSheet
+		title={strings('onboarding.login.addressTitle')}
+		hideTitle
+		variant="prompt"
+		onclose={() => {
+			addressCancelled = true;
+			login?.dispatch({ type: 'cancel' });
+		}}
+	>
+		<AddressEntry
+			{strings}
+			reading={readingChain}
+			{readingRegistry}
+			onSubmit={(address) => login?.dispatch({ type: 'address_entered', address })}
+			onCancel={() => {
+				addressCancelled = true;
+				login?.dispatch({ type: 'cancel' });
+			}}
+		/>
+	</BottomSheet>
+{/if}
+{#if choosing}
+	<!-- Spec 111 D6: the passkey's key founded several wallets made before
+	     spec 111 — each by its recorded name and short address. -->
+	<BottomSheet
+		title={strings('onboarding.login.chooseWallet.title')}
+		hideTitle
+		variant="prompt"
+		onclose={() => {
+			// Closed by the person, from a resting state: the attempt ends
+			// here, without the "nothing was signed" notice.
+			signInEnded();
+			login?.dispatch({ type: 'cancel' });
+		}}
+	>
+		<WalletPicker
+			{strings}
+			wallets={choosing}
+			onPick={(address) => login?.dispatch({ type: 'wallet_chosen', address })}
+			onCancel={() => {
+				signInEnded();
+				login?.dispatch({ type: 'cancel' });
+			}}
+		/>
+	</BottomSheet>
+{/if}
+{#if collecting}
+	<!-- Spec 111 B14: a wallet not activated yet, from each of its passkeys. -->
+	<BottomSheet
+		title={strings('onboarding.login.collect.title')}
+		hideTitle
+		variant="prompt"
+		onclose={() => {
+			// Closed by the person, from a resting state: no timer runs, so
+			// the attempt ends here, without the "nothing was signed" notice.
+			signInEnded();
+			login?.dispatch({ type: 'cancel' });
+		}}
+	>
+		<KeyCollection
+			{strings}
+			collection={collecting}
+			busy={loginView?.busy ?? false}
+			onNext={(method) => login?.dispatch({ type: 'add_wallet_key', method })}
+			onStop={() => login?.dispatch({ type: 'stop_collecting' })}
+		/>
 	</BottomSheet>
 {/if}
 
-<!-- Spec 102 R3/R8: a sign-in the core sends to the signing page (every one in
-     the Safari package, whose pages cannot use a getvela.app passkey) — the
-     hand-off card, under the ceremony's own title. -->
-<PageHandoffSheet
-	m={data.handoff}
-	{locale}
-	wide={false}
-	closeLabel={strings('common.cancel')}
-	kind="ceremony"
-/>
+<!-- Spec 110 step 3: a getvela.app ceremony on SignThis — its line and its button. -->
+<SignThisCeremonySheet m={data.signthis} closeLabel={strings('common.cancel')} />
 
 {#if pending}
 	<PromptSheet
@@ -471,6 +570,10 @@
 		dismissLabel={strings('common.gotIt')}
 		onAnswer={(accepted) => {
 			pending?.resolve(accepted);
+			pending = null;
+		}}
+		onAlternative={() => {
+			pending?.resolve('alternative');
 			pending = null;
 		}}
 	/>
@@ -575,36 +678,16 @@
 		font-size: var(--text-heroTight);
 	}
 
-	/* Where an authored line is still too wide (a phone narrower than 390,
-	   which is allowed to wrap), it wraps at a phrase, not mid-word: ja left
-	   "ト" alone under "イーサリアムウォレッ" (vis-21). */
-	:global(html[lang='ja']) .headline {
-		word-break: auto-phrase;
-	}
-
-	:global(html[lang='ko']) .headline {
-		word-break: keep-all;
-	}
-
 	/* Two sentences that overrun the column by a word or two. Wrapped greedily
 	   they leave that word alone on the last line («… never goes to / Vela.»,
 	   «…ことはあ / りません。»); balanced, the lines come out near-even — the
-	   desktop does the same with `balanced_wrap_width`. Japanese breaks at
-	   phrase boundaries and Korean between words, as the site's headings do. */
+	   desktop did the same with `balanced_wrap_width`. */
 	.sub {
 		margin: 0;
 		color: var(--color-fg-muted);
 		font-size: calc(var(--text-lg) * var(--text-scale, 1));
 		line-height: var(--leading-normal);
 		text-wrap: balance;
-	}
-
-	:global(html[lang='ja']) .sub {
-		word-break: auto-phrase;
-	}
-
-	:global(html[lang='ko']) .sub {
-		word-break: keep-all;
 	}
 
 	.actions {
@@ -645,10 +728,58 @@
 		color: var(--color-fg-muted);
 	}
 
-	.endpointWarning {
-		margin: 0;
-		color: var(--color-warning-base);
+	.methodsSheet {
+		display: flex;
+		flex-direction: column;
+	}
+
+	/* Add a wallet's address, as typed, above the three places. */
+	.addAddress {
+		margin: 0 0 var(--space-lg);
+		color: var(--color-fg-muted);
+		font-family: var(--font-mono);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		overflow-wrap: anywhere;
+	}
+
+	/* The second door: a row under the three places, the same weight as one. */
+	.door {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-xs);
+		margin-top: var(--space-lg);
+		padding: var(--space-md) var(--space-lg);
+		border: var(--border-hairline) solid var(--color-border-base);
+		border-radius: var(--radius-lg);
+		background: var(--color-bg-base);
+		color: var(--color-fg-base);
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.doorTitle {
 		font-size: calc(var(--text-base) * var(--text-scale, 1));
+		font-weight: var(--weight-semibold);
+	}
+
+	/* What each door is for: under the sheet's title, and inside the second door. */
+	.doorBody {
+		margin: 0;
+		color: var(--color-fg-muted);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		line-height: var(--leading-normal);
+	}
+
+	.methodsTitle + .doorBody {
+		margin: calc(var(--space-lg) * -0.5) 0 var(--space-lg);
+	}
+
+	.readingChain {
+		margin: 0;
+		color: var(--color-fg-muted);
+		font-size: var(--text-base);
 		line-height: var(--leading-normal);
 	}
 
@@ -703,5 +834,16 @@
 			width: auto;
 			min-width: var(--layout-welcomeCtaMin);
 		}
+	}
+	.recovery-link {
+		align-self: center;
+		margin-top: var(--space-md);
+		padding: var(--space-xs);
+		border: none;
+		background: none;
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		color: var(--color-fg-muted);
+		text-decoration: underline;
+		cursor: pointer;
 	}
 </style>

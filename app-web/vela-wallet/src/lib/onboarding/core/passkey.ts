@@ -11,13 +11,15 @@
  * owns what happens next.
  */
 
-import { isPackagedApp } from '#lib/extension/page-url.ts';
 import type { FailureKind } from '../generated/FailureKind';
 import type { KeyMethod } from '../generated/KeyMethod';
 import type { PasskeyErrorFacts } from '../generated/PasskeyErrorFacts';
 
 /** The native relying party, shared by the extension. See `relyingPartyId`. */
 const RELYING_PARTY_NATIVE = 'getvela.app';
+
+/** Spec 114 (C1): the rpId of every new passkey — SignThis's own host. */
+const SIGNTHIS_RP_ID = 'signthis.getvela.app';
 
 /**
  * WebAuthn caps `user.id` at 64 bytes ("The user handle... MUST NOT exceed 64
@@ -97,6 +99,11 @@ export type Assertion = {
 	clientDataJSONHex: string;
 	authenticatorAttachment: string;
 	userIdHex?: string;
+	/**
+	 * Spec 112: the key it verified under (SignThis's accept names it), so a
+	 * signature collected key by key is counted by key.
+	 */
+	publicKeyHex?: string;
 };
 
 /**
@@ -118,32 +125,63 @@ export function relyingPartyId(): string {
 		.__VELA_WEBAUTHN_PROXY_RPID__;
 	if (proxied) return proxied;
 
-	// An extension page's origin is `chrome-extension://<id>`, which has NO
-	// registrable domain of its own — so the hostname below is the extension id,
-	// and taking it is the one mistake here that never announces itself: the
-	// ceremony succeeds, a perfectly valid passkey is minted under a relying
-	// party nothing else in the world shares, and since the address is derived
-	// from the keys (spec 019 invariant ②) the person lands in a DIFFERENT,
-	// empty wallet — no error, no warning, just somebody else's money missing.
-	// Chrome permits an extension to claim a relying party it holds host
-	// permission for and no other; `extension/manifest.json`'s
-	// `https://getvela.app/*` entry is what unlocks this line, and
-	// `#lib/extension/package.test.ts` guards that the entry stays. Measured in
-	// spec 027 D31, down to the assertion's rpIdHash being sha256("getvela.app")
-	// whatever origin called for it — one passkey, one address, two doorways.
-	if (isPackagedApp()) return RELYING_PARTY_NATIVE;
+	// Spec 110, for a developer: `VITE_VELA_RPID=getvela.app bun run dev` makes a
+	// local wallet sign for that relying party, so it takes the route the
+	// released wallet takes (SignThis) and its ceremonies run on the signing
+	// page, which is on that domain. Development builds only: `import.meta.env.DEV`
+	// is `false` in a build, and the bundler drops this branch from it. A value
+	// that is not a plain domain is ignored.
+	if (import.meta.env.DEV) {
+		const pinned = (import.meta.env.VITE_VELA_RPID as string | undefined)?.trim();
+		if (
+			pinned &&
+			/^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(pinned)
+		) {
+			return pinned;
+		}
+	}
 
 	const host = window.location.hostname;
 	if (host === 'localhost' || host === '127.0.0.1' || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
 		return host;
 	}
+	// Spec 114: SignThis's host is the rpId of every new passkey, never folded
+	// into getvela.app (the wallet itself is never served there).
+	if (host === SIGNTHIS_RP_ID || host.endsWith('.' + SIGNTHIS_RP_ID)) {
+		return SIGNTHIS_RP_ID;
+	}
 	if (host === RELYING_PARTY_NATIVE || host.endsWith('.' + RELYING_PARTY_NATIVE)) {
 		return RELYING_PARTY_NATIVE;
 	}
 	// Preview deployments and self-hosted origins use their own hostname, which
-	// means their passkeys are their own. The proxy extension is how you reach
-	// getvela.app passkeys from elsewhere.
+	// means their passkeys are their own. SignThis is how a wallet served
+	// elsewhere reaches getvela.app passkeys.
 	return host;
+}
+
+/**
+ * Spec 113 (option B, 2026-12-15): the wallet's own WebAuthn calls never ask
+ * for the signing domain. Every ceremony for `getvela.app` — creation, the
+ * "who are you?" sign-in, every signature, spec 112's add-key proof — runs on
+ * SignThis (`ceremonyRoute`, `signingRoute`); the direct calls below are for
+ * a development host's or a self-hosted wallet's own rpId only. A route that
+ * reached one for `getvela.app` (or a name under it) is refused here, before
+ * `navigator.credentials`, whatever the caller. Defence in depth: a
+ * compromised build is not bound by this; the zone's Permissions-Policy and
+ * SignThis are what the person relies on (`docs/ops/signing-boundary.md`).
+ */
+export function directCeremonyRefused(rpId: string = relyingPartyId()): boolean {
+	return rpId === RELYING_PARTY_NATIVE || rpId.endsWith('.' + RELYING_PARTY_NATIVE);
+}
+
+/** The marker of {@link directCeremonyRefused}'s refusal (a detail, never a sentence). */
+export const SIGNTHIS_ONLY = 'vela:signthis-only';
+
+/** The rpId for a direct ceremony, or the refusal for the signing domain. */
+function directRpId(): string {
+	const rpId = relyingPartyId();
+	if (directCeremonyRefused(rpId)) throw new PasskeyError('other', SIGNTHIS_ONLY);
+	return rpId;
 }
 
 export function passkeySupported(): boolean {
@@ -192,6 +230,7 @@ export async function register(
 	method?: KeyMethod
 ): Promise<Registration> {
 	assertSupported();
+	const rpId = directRpId();
 	const { attachment } = methodRouting(method);
 	pendingCreate?.abort();
 	const controller = new AbortController();
@@ -200,7 +239,7 @@ export async function register(
 		const credential = (await navigator.credentials.create({
 			signal: controller.signal,
 			publicKey: {
-				rp: { id: relyingPartyId(), name: 'Vela Wallet' },
+				rp: { id: rpId, name: 'Vela Wallet' },
 				user: {
 					id: new TextEncoder().encode(encodeUserHandle(name)),
 					name,
@@ -296,28 +335,6 @@ export function cancelCeremony(): void {
  */
 export const SELECTOR_UNRESPONSIVE = 'vela:selector-unresponsive';
 
-/**
- * The ceremony Chrome refused in the packaged extension because the person
- * limited Vela's site access (spec 094 S2). Under `chrome-extension://` the
- * relying party is always `getvela.app`, which an extension page may claim
- * only while it holds that host permission — withheld, Chrome answers a
- * `SecurityError` before any authenticator is asked. A detail, like
- * {@link SELECTOR_UNRESPONSIVE}, that the prompt copy turns into plain words
- * pointing at the one-click grant (`ExtensionNotices`), never Chrome's text.
- */
-export const SITE_ACCESS_WITHHELD = 'vela:site-access-withheld';
-
-/**
- * The ceremony Safari refused in the packaged extension (spec 102 R8): WebKit
- * gives an extension page (`safari-web-extension://<UUID>`) no `getvela.app`
- * passkey at all — `SecurityError: The requested RPID did not match the
- * origin` — whatever the person allowed. Nothing to grant: the core sends
- * every ceremony and signature in the Safari package to the signing page, so
- * this is reached only by a path that did not go there; the prompt copy says
- * so in plain words (`onboarding.common.safariPasskeyBody`).
- */
-export const SAFARI_PASSKEY_REFUSED = 'vela:safari-passkey-refused';
-
 /** How long the page may keep focus with a get pending before the sheet is declared dead. */
 const SELECTOR_WATCHDOG_MS = 10_000;
 const SELECTOR_POLL_MS = 250;
@@ -367,13 +384,14 @@ function watchForDeadSelector(controller: AbortController): () => void {
  */
 export async function authenticate(method?: KeyMethod): Promise<Assertion> {
 	assertSupported();
+	const rpId = directRpId();
 	const controller = new AbortController();
 	const stopWatching = watchForDeadSelector(controller);
 	try {
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: crypto.getRandomValues(new Uint8Array(32)),
-				rpId: relyingPartyId(),
+				rpId,
 				userVerification: 'required',
 				...hintsFor(method)
 			},
@@ -488,6 +506,7 @@ async function signWithAnyOnce(
 			credentials.map((c) => c.id)
 		);
 	assertSupported();
+	const rpId = directRpId();
 	pendingSign?.abort();
 	const controller = new AbortController();
 	pendingSign = controller;
@@ -496,7 +515,7 @@ async function signWithAnyOnce(
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: hexToBytes(challengeHex) as BufferSource,
-				rpId: relyingPartyId(),
+				rpId,
 				userVerification: 'required',
 				timeout: SIGN_TIMEOUT_MS,
 				...(credentials.length > 0
@@ -556,6 +575,7 @@ async function signOnce(
 ): Promise<Assertion> {
 	if (override) return override.sign(challengeHex, [credentialId]);
 	assertSupported();
+	const rpId = directRpId();
 	pendingSign?.abort();
 	const controller = new AbortController();
 	pendingSign = controller;
@@ -569,7 +589,7 @@ async function signOnce(
 		const credential = (await navigator.credentials.get({
 			publicKey: {
 				challenge: hexToBytes(challengeHex) as BufferSource,
-				rpId: relyingPartyId(),
+				rpId,
 				userVerification: 'required',
 				timeout: SIGN_TIMEOUT_MS,
 				...hintsFor(method),
@@ -631,20 +651,6 @@ function classify(error: unknown): PasskeyError {
 			e.message || 'Authenticator not supported',
 			false,
 			webFacts(e)
-		);
-	}
-	if (e?.name === 'SecurityError' && isPackagedApp()) {
-		// Two packages, two different facts behind the same error. Chrome
-		// refuses only while the person withholds Vela's site access (one
-		// click gives it back); Safari refuses every extension page a
-		// `getvela.app` passkey, whatever the person allowed — which is why
-		// the core sends every ceremony and signature there to the signing
-		// page (R8), and why this is said as that, never as site access.
-		return new PasskeyError(
-			'other',
-			__VELA_EXTENSION_PROTOCOL__ === 'safari-web-extension:'
-				? SAFARI_PASSKEY_REFUSED
-				: SITE_ACCESS_WITHHELD
 		);
 	}
 	if (e?.name === 'InvalidStateError') {

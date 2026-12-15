@@ -1,5 +1,5 @@
 /**
- * Which build this is — the two facts "About" shows and a bug report quotes.
+ * Which build this is — the two facts "About" shows (and copies, for a support request).
  *
  * They come from the BUILD, never from a constant in a fixture: until spec 064
  * every web and extension build said `v1.0.0 (6ab8f)`, the design mock's

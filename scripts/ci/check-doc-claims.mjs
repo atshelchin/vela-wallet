@@ -9,10 +9,14 @@
  * A security document is only worth reading if what it cites is there. For
  * every document checked (default: docs/SECURITY-MODEL.md,
  * docs/security/hardening.md, docs/security/review-pack.md,
- * docs/security/verify.md) this fails when:
+ * docs/security/verify.md, the whitepaper in both languages — its
+ * Appendix A, the account specification VELA-ACCOUNT-001, cites the code,
+ * tests and scripts that hold it — and the interface specifications
+ * docs/spec/{VELA-RELAY-API-001,SIGNTHIS-PROTOCOL-001,ELUME-API-001}/README.md)
+ * this fails when:
  *
  *   - a repository path in a code span (`rust/crates/vela-core/src/app/send.rs`,
- *     `tests/vectors/rules/rp-id.json`, `e2e/page-from-bytes.e2e.ts`) names
+ *     `tests/vectors/rules/rp-id.json`, `e2e/signthis-endpoints.e2e.ts`) names
  *     nothing in the tree (tracked, or new and not ignored). A path is read
  *     from the repository root, then from the document's directory, then as
  *     the tail of a tracked path (so a
@@ -23,7 +27,7 @@
  *       `launch::CheckedPage::opens_from_bytes`): the module resolves to a
  *       tracked `module.rs` / `module/mod.rs`, and every later segment occurs
  *       as a word in it;
- *       `Type::Member` (`ConfirmBlock::BlindRefused`): some tracked source
+ *       `Type::Member` (`ConfirmBlock::MessageUnread`): some tracked source
  *       declares `Type`, and `Member` occurs in a file that declares or
  *       implements it;
  *       `path#symbol` (any language: `app-web/…/catalog.ts#TX_OUTCOME_EVENTS`):
@@ -54,13 +58,21 @@ export const DEFAULT_DOCS = [
 	'docs/SECURITY-MODEL.md',
 	'docs/security/hardening.md',
 	'docs/security/review-pack.md',
-	'docs/security/verify.md'
+	'docs/security/verify.md',
+	'app-web/getvela.app/src/content/docs/whitepaper.md',
+	'app-web/getvela.app/src/content/docs/zh/whitepaper.md',
+	// The interface specifications the whitepaper's A.8 names (spec 111 D16).
+	'docs/spec/VELA-RELAY-API-001/README.md',
+	'docs/spec/SIGNTHIS-PROTOCOL-001/README.md',
+	'docs/spec/ELUME-API-001/README.md'
 ];
 
 /** Top-level names a slash path without an extension must start with to be read as ours. */
 const KNOWN_FIRST = new Set([
 	'rust',
 	'app-web',
+	// Removed surfaces (spec 111 D8/D9), kept on purpose: a living document that
+	// still cites one of them is read as citing this tree, and fails.
 	'app-ios',
 	'app-android',
 	'app-desktop',
@@ -421,8 +433,8 @@ function selfTest() {
 		['`rust/crates/vela-core/src/app/no_such_file.rs`', 1],
 		['`sign_confirm::posture`', 0],
 		['`sign_confirm::no_such_symbol_r23`', 1],
-		['`integrity::FROM_BYTES`', 0],
-		['`ConfirmBlock::BlindRefused`', 0],
+		['`endpoints::OFFICIAL`', 0],
+		['`ConfirmBlock::MessageUnread`', 0],
 		['`ConfirmBlock::NoSuchVariantR23`', 1],
 		['`NoSuchTypeR23::X`', 1],
 		['`rust/crates/vela-core/src/app/sign_confirm.rs#HOLD_TO_CONFIRM_MS`', 0],
@@ -437,7 +449,7 @@ function selfTest() {
 		['VELA-2026-999', 1],
 		['SEC-PARENT-2', 0],
 		['SEC-PARENT-99', 1],
-		['`curl -s https://sign.getvela.app/b/<h>/sign | shasum -a 256`', 0],
+		['`curl -s https://signthis.getvela.app/b/<h>/sign.html | shasum -a 256`', 0],
 		['`/rustc/<commit>/`', 0],
 		['`vela-relay:docs/fees.md`', 0]
 	];

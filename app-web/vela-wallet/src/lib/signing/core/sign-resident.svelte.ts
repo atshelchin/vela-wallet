@@ -58,8 +58,6 @@ import { approvalProgress, IDLE_APPROVAL, type ApprovalProgress } from '../appro
 import { createSignRequestSession, type SignRequestSession } from './sign-session';
 import { claimThrough, type ClaimPhase, type SignResponder, type SubmitClaim } from './sign-types';
 import { handoffKey, withdrawKey, createTrackForward, type TrackForward } from './track-forward';
-import { countPanelFailure } from '#lib/services/bug-report.ts';
-import { multisig } from '#lib/multisig/core/store.svelte.ts';
 
 /** The machine's own initial projection — mirrored until the first view lands. */
 export const INITIAL_SIGN_VIEW: SignView = {
@@ -126,16 +124,12 @@ class SignRequest {
 	#assetSim: AssetSimResult | null = null;
 	#networksKey: string | null = null;
 	#accountsKey: string | null = null;
-	#multisigsKey: string | null = null;
 	#stopAccountsMirror: (() => void) | null = null;
-	#stopMultisigsMirror: (() => void) | null = null;
 	#lastHandoffKey = '';
 	#lastWithdrawKey = '';
 	#forward: TrackForward | null = null;
 	/** Stops telling the machine which operations hold their nonce. */
 	#stopInFlightOps: (() => void) | null = null;
-	/** The last failure the sheet showed, so a view repeated is not counted again (G61). */
-	#lastFailure = '';
 	/** request id → the transport that delivered it (for the claim port). */
 	#transportOfRequest = new Map<string, string>();
 	/** request id → when the person approved it (the dApp's answer window). */
@@ -182,7 +176,6 @@ class SignRequest {
 					});
 					this.#drainHandoff(view);
 					this.#drainWithdraw(view);
-					this.#countFailure(view);
 				},
 				onError: (error) => console.error('[sign_request] core fault:', error),
 				ports: {
@@ -205,9 +198,6 @@ class SignRequest {
 						};
 					},
 					opSubmitted: (id, userOpHash, maybeSent, submitBlock) => {
-						// The panel's own count of a lost reply (spec 082 G61): it
-						// reaches the bug report beside the worker's counters.
-						if (maybeSent) countPanelFailure('submit.maybe_sent');
 						this.dispatch({
 							type: 'op_submitted',
 							id,
@@ -255,8 +245,6 @@ class SignRequest {
 						if (target === null || (intended !== null && !sameAddress(target, intended))) {
 							return refuseSwitch(index, intended, target);
 						}
-						// A Vela account signs: it is the one shown, not a multisig.
-						multisig.activate(null);
 						session.switchAccount(index);
 						if (session.view.active_index !== index) {
 							return refuseSwitch(index, intended, target);
@@ -303,19 +291,6 @@ class SignRequest {
 					void session.view.active_index;
 					void session.view.loading;
 					this.syncAccounts();
-				});
-			});
-			// §31: every multisig on this device, on boot and on every change
-			// (an add, a removal, the machine's first read of the store). The
-			// machine refuses a site's request to act for one of them at once;
-			// any other Safe it would act for is read on chain first.
-			this.syncMultisigs();
-			this.#stopMultisigsMirror?.();
-			this.#stopMultisigsMirror = $effect.root(() => {
-				$effect(() => {
-					void multisig.view;
-					void multisig.accounts;
-					this.syncMultisigs();
 				});
 			});
 		})();
@@ -380,22 +355,6 @@ class SignRequest {
 	}
 
 	/**
-	 * §31: hand the machine every multisig address on this device (any member
-	 * — the list, not who signs). Unchanged lists are dropped: one string
-	 * compare. Sent before every arrival too, so a multisig added a moment
-	 * ago is already in it.
-	 */
-	syncMultisigs(): void {
-		const addresses = multisig.addresses();
-		const key = addresses.map((a) => a.toLowerCase()).join(',');
-		if (key === this.#multisigsKey) return;
-		this.#multisigsKey = key;
-		const event: SignEvent = { type: 'multisigs_changed', addresses };
-		if (this.#loop) this.#loop.dispatch(event);
-		else this.dispatch(event);
-	}
-
-	/**
 	 * Re-assert the supported-network set. A custom network can be added at any
 	 * time, so this runs immediately before every arrival; an unchanged set is
 	 * dropped, so it costs one string compare.
@@ -453,22 +412,6 @@ class SignRequest {
 			user_op_hash: withdraw.user_op_hash,
 			record_ids: withdraw.record_ids
 		});
-	}
-
-	/**
-	 * The panel's own failure counts (spec 082 G61): a submit that ended "not
-	 * sent" or refused. Counters and classes only — never a hash or an address.
-	 */
-	#countFailure(view: SignView): void {
-		const error = view.error;
-		// Every view is a fresh object: the failure is told apart by value.
-		const key = error
-			? `${view.request?.id ?? ''}|${error.kind}|${error.detail ?? ''}|${view.failure_refused}`
-			: '';
-		if (key === this.#lastFailure) return;
-		this.#lastFailure = key;
-		if (!error || error.kind !== 'submit_failed') return;
-		countPanelFailure(view.failure_refused ? 'submit.refused' : 'submit.not_sent');
 	}
 }
 

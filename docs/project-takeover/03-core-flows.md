@@ -1,4 +1,6 @@
-> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet`、`app-desktop/vela-wallet`、`app-ios`、`app-android` 各自的 README，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet` 的 README(`app-ios`、`app-android` 已在 spec 111 D8 删除,`app-desktop` 已在 D9 删除)，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+
+> **勘误(2026-12-06,spec 111)**:iOS / Android 应用、多签、通讯录(联系人)、内置 dApp 浏览器,以及 `ethereum-data`(链信息/代币列表)、`vela-currency`(汇率)、`p256-index`(公钥索引)三个服务均已移除。Vela 现只发 Web 钱包与由它构建、Vela 自行分发的浏览器扩展(不上任何商店;桌面应用也已在同日的 D9 移除);网络信息随构建内置,代币只内置 USDC / USDT(USDT0)/ DAI,价格只来自以太坊主网的 Chainlink;钱包在以太坊上的第一笔交易(激活,账户自付,Vela 不赞助)即是公钥的链上记录,新设备「先填地址」登录,Gnosis 注册表合约只为老钱包只读;语言只剩英文与简体中文。下文凡涉及上述已移除内容(含商店上架、付费下载、原生壳、索引服务恢复链路),均为历史,不是现状——现状见 01 / 02 / 05。
 
 # 03 — 核心用户流程 (Core Flows)
 
@@ -34,11 +36,11 @@
 
 ### 签名前问中继:它能不能替这条链付 gas(spec 098)
 
-- **钱包把自己用的 RPC 发给中继**:每个中继请求(金库探针、报价、gas 价、估算、提交、回执)都带 `x-vela-rpc-url` = 核心 `best_rpc_url` 对这条链的判定——用户自设的地址、由服务商密钥拼出的地址或内置池,**含其中的 API key**。设置里填 RPC / 服务商密钥的地方和隐私政策都写明了。中继读链时优先用它;**广播永远不用它**(中继自己的 `VELA_RELAY_EXECUTOR_RPC_URLS` → Alchemy → 链目录)。四壳位置:web `services/relay-rpc-header.ts`、桌面 `executor/relay.rs`(`RELAY_RPC_URL_HEADER`)、iOS `Core/CoreHTTP.swift`、Android `feature/send/core/RelayRpcHeader.kt`。
+- **钱包把自己用的 RPC 发给中继**:每个中继请求(金库探针、报价、gas 价、估算、提交、回执)都带 `x-vela-rpc-url` = 核心 `best_rpc_url` 对这条链的判定——用户自设的地址、由服务商密钥拼出的地址或内置池,**含其中的 API key**。设置里填 RPC / 服务商密钥的地方和隐私政策都写明了。中继读链时优先用它;**广播永远不用它**(中继自己的 `VELA_RELAY_EXECUTOR_RPC_URLS` → Alchemy → 链目录)。位置:web `services/relay-rpc-header.ts`(iOS / Android 与桌面的实现已随 spec 111 D8 / D9 删除)。
 - **点「继续」时探 `GET /v1/treasury/{chainId}`**,核心(`send.rs` 的 `TreasuryAnswer`)按结果分三路:
   | 中继答 | 含义 | 钱包 |
   |---|---|---|
-  | 200,`bootstrapNeeded: true` | 中继服务这条链,但金库低于下限 | **充值单**:金库地址(web/移动端带二维码,桌面只有文字)、「有 X,需 Y」、哪条网络;开着时每 10 s 复探,到账后在填写页自动进入确认,**在确认页只关单、绝不自动签名** |
+  | 200,`bootstrapNeeded: true` | 中继服务这条链,但金库低于下限 | **充值单**:金库地址(带二维码)、「有 X,需 Y」、哪条网络;开着时每 10 s 复探,到账后在填写页自动进入确认,**在确认页只关单、绝不自动签名** |
   | 404(`reason` 为 `not_listed` / `no_rpc`) | 中继到不了这条链 | **「中继连不上这条网络」单**,不进确认:内置网络 → 运营方的事,可报告;用户自加的网络 → RPC 须为公开 `https`,本机/局域网节点只能由跑在旁边的中继服务 |
   | 503 / 超时 / 其他 | 暂时读不到 | 视为暂时,照常继续;提交失败后复探 |
 - 404 与 503 的边界由中继核心决定(vela-relay `treasury::unreadable`),规则与实测见 vela-relay 仓库 `docs/rpc.md`。**这是跨仓库语义耦合**:中继若把「到不了」答成 503,钱包就会让人签完名再失败——2026-10-03 之前就是这样(1337 / 31337 / 123456789 全是 503)。

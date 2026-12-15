@@ -22,7 +22,7 @@
  * translation or a wait.
  */
 
-import { fetchChainTokens } from '#lib/services/chain-tokens.ts';
+import { balanceReadPlan } from '#lib/core/kernels.ts';
 import { getCachedHeldTokens } from '#lib/services/wallet-api.ts';
 import { getItem, setItem } from '#lib/services/storage.ts';
 import type { CustomToken } from '#lib/services/tokens-model.ts';
@@ -172,26 +172,24 @@ export function notifyReceiptLogsConfirmed(
 }
 
 /**
- * Push the token registry's facts for each chain — the same `fetchChainTokens`
- * read `transferAllowlist` and `trustedReceiveSet` do today, with the same
- * "registry unreachable → no facts" degradation (which leaves the chain's
- * stables out of the allowlist and its tokens out of the trusted set).
+ * Push the token registry's facts for each chain: its built-in stablecoins,
+ * the core's own table (spec 111 B4, the read plan's `stable` slots) — no
+ * chain document is fetched. No wrapped native is named any more: it left
+ * the read with the DEX pricing.
  */
 export async function primeRegistry(chainIds: number[]): Promise<void> {
-	await Promise.all(
-		chainIds.map(async (chainId) => {
-			const data = await fetchChainTokens(chainId).catch(() => null);
-			if (!data) return;
-			send({
-				type: 'registry_tokens_snapshot',
-				chain_id: chainId,
-				stables: data.stables
-					.map((stable) => stable?.contract)
-					.filter((contract): contract is string => !!contract),
-				wrapped_native: data.wrappedNativeToken ?? null
-			});
-		})
-	);
+	for (const chainId of chainIds) {
+		let stables: string[];
+		try {
+			stables = balanceReadPlan(chainId, [])
+				.filter((slot) => slot.kind === 'stable')
+				.map((slot) => slot.contract)
+				.filter((contract): contract is string => !!contract);
+		} catch {
+			continue;
+		}
+		send({ type: 'registry_tokens_snapshot', chain_id: chainId, stables, wrapped_native: null });
+	}
 }
 
 // ---------------------------------------------------------------------------

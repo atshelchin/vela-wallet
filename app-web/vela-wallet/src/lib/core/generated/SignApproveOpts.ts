@@ -95,8 +95,7 @@ reading?: DappReading | null,
 /**
  * §41 (P2-5): what the sheet showed when the confirm fired — the
  * reading, the approval guard's view and the simulation's verdict, as
- * the core's own machines made them, and the person's "Refuse blind
- * signing" — from which THIS machine works out the confirm's posture
+ * the core's own machines made them — from which THIS machine works out the confirm's posture
  * again (`sign_confirm::posture`, `guarded_posture`). `None` (a shell
  * that sends none) is no review: nothing is signed.
  */
@@ -106,6 +105,6 @@ review?: ApproveReview | null,
  * assistive path's second one) of a confirm the posture says is
  * "… anyway". Checked here against the posture worked out from
  * [`Self::review`]: a plain approve of an "… anyway" posture is not
- * taken, and with Refuse blind signing on none is.
+ * taken.
  */
 anyway_confirmed: boolean, };

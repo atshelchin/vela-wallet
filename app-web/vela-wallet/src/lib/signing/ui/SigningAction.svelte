@@ -19,6 +19,8 @@
 		onconfirm?: () => void;
 		/** Spec 081: the way out of a refused request. */
 		onclose?: () => void;
+		/** Spec 111: Try again on the activation gate's refusal (`gateRetry`). */
+		onretry?: () => void;
 		/**
 		 * The shell holds an open confirm a moment after a verdict lands
 		 * (`SigningSheet`'s `ARM_MS`): drawn shut, with no line of its own —
@@ -31,9 +33,11 @@
 		 * and holds the fee row still until it ends.
 		 */
 		onphase?: (phase: HoldPhase) => void;
+		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
+		onretrycheck?: () => void;
 	}
 
-	let { model, onconfirm, onclose, held = false, onphase }: Props = $props();
+	let { model, onconfirm, onclose, onretry, held = false, onphase, onretrycheck }: Props = $props();
 
 	/** R22: the held confirm's phase — "Press again to confirm" once armed. */
 	let phase = $state<HoldPhase>('idle');
@@ -78,8 +82,31 @@
 	{#if model.dismissOnly}
 		<!-- RB12 (G16): the shared Button — bordered, full width, the control height. -->
 		<div class="dismiss">
+			{#if model.gateRetry && onretry}
+				<Button variant="primary" shape="rounded" testid="signing-gate-retry" onclick={onretry}>
+					{model.gateRetry}
+				</Button>
+			{/if}
 			<Button variant="secondary" shape="rounded" onclick={() => onclose?.()}>
 				{model.dismissOnly}
+			</Button>
+		</div>
+	{:else if model.signthis?.state === 'failed'}
+		<!--
+			Spec 110 step 3: the signing page did not pass its check (or could not
+			be reached, or the browser blocked its window). It is never opened:
+			what failed stands where the button would be, with the way to check
+			again.
+		-->
+		<div class="door-failed" role="alert" data-testid="signthis-door-failed">
+			<p>{model.signthis.failure}</p>
+			<Button
+				variant="secondary"
+				shape="rounded"
+				testid="signthis-door-retry"
+				onclick={() => onretrycheck?.()}
+			>
+				{model.signthis.retry}
 			</Button>
 		</div>
 	{:else}
@@ -112,6 +139,12 @@
 				{model.confirm.action}
 			</HoldConfirm>
 		</div>
+		{#if model.signthis?.notice}
+			<!-- Spec 110 D13: the chosen extension could not be used; the web page opens. -->
+			<p class="door-notice" role="status" data-testid="signthis-door-notice">
+				{model.signthis.notice}
+			</p>
+		{/if}
 		{#if noteLine}
 			<!-- Spec 099 R7: a shut confirm says why, in the core's words. One
 			     element for both states — read on every frame, so the line it
@@ -151,6 +184,26 @@
 	.dismiss,
 	.confirm {
 		display: flex;
+	}
+	.dismiss {
+		gap: var(--space-md);
+	}
+	.door-failed {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-md);
+	}
+	.door-failed p {
+		margin: 0;
+		font-size: calc(var(--text-base) * var(--text-scale, 1));
+		color: var(--color-fg-base);
+		text-align: center;
+	}
+	.door-notice {
+		margin: 0;
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		color: var(--color-fg-muted);
+		text-align: center;
 	}
 	.dismiss > :global(*),
 	.confirm > :global(*) {

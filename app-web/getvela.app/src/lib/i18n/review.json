@@ -1,5 +1,5 @@
 {
-	"_comment": "Per-locale review state (spec 059 FR-028). A locale may only be 'reviewed' when specs/059-getvela-site-i18n/reviews/<tag>.md exists with no open High or Medium finding. Nothing rendered to a reader claims a review state — this is for the team.",
+	"_comment": "Per-locale review state (spec 059 FR-028). A locale may only be 'reviewed' when specs/059-getvela-site-i18n/reviews/<tag>.md exists with no open High or Medium finding. Nothing rendered to a reader claims a review state — this is for the team. Spec 111 D7: the site ships English and Simplified Chinese only; the thirteen other locales were removed on 2026-12-06.",
 	"en": {
 		"state": "source"
 	},
@@ -7,70 +7,5 @@
 		"state": "reviewed",
 		"date": "2026-09-22",
 		"findings": "specs/080-site-content-accuracy/reviews/zh.md"
-	},
-	"zh-TW": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/zh-TW.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"zh-HK": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/zh-HK.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"ja": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/ja.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"ko": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/ko.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"vi": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/vi.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"id": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/id.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"tr": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/tr.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"es-MX": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/es-MX.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"pt-BR": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/pt-BR.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"fr": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/fr.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"de": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/de.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"ru": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/ru.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
-	},
-	"it": {
-		"state": "drafted",
-		"aiReview": "specs/080-site-content-accuracy/reviews/it.md",
-		"note": "Re-aligned to the spec 080 en+zh and reviewed by the single-string method (AI, 2026-09-22); no open High/Medium. A native reading is still owed before this may say reviewed."
 	}
 }

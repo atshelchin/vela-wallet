@@ -100,9 +100,10 @@ describe('the three fee tiers read as one speed scale', () => {
 describe('state matrix', () => {
 	const zh = resolveWalletFlowMessages('zh');
 
-	it('builds all 32 mobile states', () => {
-		// 30, plus SD2 in fiat and SD2 with an 18-decimal figure (issue 231).
-		expect(MOBILE_FLOW_STATES).toHaveLength(32);
+	it('builds all 31 mobile states', () => {
+		// 29 (no contact picker since spec 111), plus SD2 in fiat and SD2 with
+		// an 18-decimal figure (issue 231).
+		expect(MOBILE_FLOW_STATES).toHaveLength(31);
 		for (const id of MOBILE_FLOW_STATES) {
 			const model = buildFlowState(id, zh, IDENTICON_STUB);
 			expect(model.state, id).toBe(id);
@@ -110,8 +111,8 @@ describe('state matrix', () => {
 		}
 	});
 
-	it('builds all 19 desktop states', () => {
-		expect(DESKTOP_FLOW_STATES).toHaveLength(19);
+	it('builds all 18 desktop states', () => {
+		expect(DESKTOP_FLOW_STATES).toHaveLength(18);
 		for (const id of DESKTOP_FLOW_STATES) {
 			const model = buildDesktopFlowState(id, zh, IDENTICON_STUB);
 			expect(model.state, id).toBe(id);
@@ -289,13 +290,12 @@ describe('fixture canon (zh mock verbatim)', () => {
 		expect(m.base.model.summary?.detail).toBe('≈ $120.00');
 	});
 
-	// Issue 468: the recipient row has the same two doors on the board as on
-	// the live form (live-send.ts) — the book and the scanner — in the phone's
-	// single form, the wide one, and the sweep.
-	it('sd2 and dsd2 draw the scan door beside the book, as the live form does', () => {
+	// Issue 468: the recipient row has the same scan door on the board as on
+	// the live form (live-send.ts) — in the phone's single form, the wide one,
+	// and the sweep.
+	it('sd2 and dsd2 draw the scan door, as the live form does', () => {
 		const sd2 = buildFlowState('sd2', zh, IDENTICON_STUB);
 		if (sd2.base.kind !== 'send-form') throw new Error('expected the send form');
-		expect(sd2.base.model.recipient?.pickLabel).toBe(zh['send.recipientPickAria']);
 		expect(sd2.base.model.recipient?.scanLabel).toBe(zh['send.scanAria']);
 		const dsd2 = buildDesktopFlowState('dsd2', zh, IDENTICON_STUB);
 		if (dsd2.body.kind !== 'send-form') throw new Error('expected the send form');
@@ -371,8 +371,7 @@ describe('fixture canon (zh mock verbatim)', () => {
 		const to = sd3.base.model.facts[1];
 		expect(to.label).toBe(zh['send.toLabel']);
 		expect(to.value).toBe('Alice');
-		expect(to.value).not.toBe(zh['send.velaUser']);
-		expect(to.detail).toBe(`${zh['send.velaUser']} · 0x9F3c…21aE`);
+		expect(to.detail).toBe('0x9F3c…21aE');
 		expect(to.lead?.kind).toBe('identicon');
 		expect(to.mono).toBeFalsy();
 
@@ -398,14 +397,12 @@ describe('fixture canon (zh mock verbatim)', () => {
 	});
 
 	it('every affordance the desktop send form draws has a panel behind it', () => {
-		// DSD2L draws a recipient picker and a fee chevron; DSD2bL adds an
-		// import pill. The mock set draws no panel for any of the three, so
-		// these states exist to keep those affordances from being dead.
-		for (const id of ['dsd2e', 'dsd2f', 'dsd2c'] as DesktopFlowStateIdSubset[]) {
+		// DSD2L draws a fee chevron; DSD2bL adds an import pill. The mock set
+		// draws no panel for either, so these states exist to keep those
+		// affordances from being dead.
+		for (const id of ['dsd2f', 'dsd2c'] as DesktopFlowStateIdSubset[]) {
 			const model = buildDesktopFlowState(id, zh, IDENTICON_STUB);
-			expect(model.body.kind, id).toBe(
-				id === 'dsd2e' ? 'contact-pick' : id === 'dsd2f' ? 'fee-token' : 'batch-import'
-			);
+			expect(model.body.kind, id).toBe(id === 'dsd2f' ? 'fee-token' : 'batch-import');
 		}
 	});
 

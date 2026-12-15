@@ -10,7 +10,6 @@
 	import { catalog, namespaceState, translatedLocales } from '#lib/i18n/resolve.ts';
 	import { seoConfig } from '#lib/seo.ts';
 	import { SHOWN_NETWORKS, chainLogo } from '#lib/networks.ts';
-	import { readMultisigCount, type MultisigCount } from '#lib/multisig-count.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -74,9 +73,9 @@
 		{ vela: 'warn', metamask: '', base: 'yes' }, // sponsored gas
 		{ vela: 'yes', metamask: 'yes', base: 'yes' }, // batched transactions
 		{ vela: 'yes', metamask: 'yes', base: 'yes' }, // decoded before signing
-		// The Trusted Signer is published and the desktop and phone apps use it
-		// where it was chosen (C-signpage-1) — but it is opt-in, the web wallet
-		// can't use it, and its integrity check only logs: partial, not green.
+		// SignThis is where the web wallet confirms (spec 111 B18), checked by
+		// its hash — but for a getvela.app wallet it is not an authority
+		// boundary: partial, not green.
 		{ vela: 'warn', metamask: 'yes', base: '' }, // an extra check
 		{ vela: 'warn', metamask: 'yes', base: 'yes' } // maturity
 	] as const;
@@ -127,187 +126,6 @@
 		};
 	});
 
-	const FALLBACK_RPCS = [
-		'https://rpc.gnosischain.com',
-		'https://rpc.gnosis.gateway.fm',
-		'https://gnosis-rpc.publicnode.com',
-		'https://gnosis.drpc.org',
-		'https://1rpc.io/gnosis',
-		'https://gnosis.oat.farm'
-	];
-
-	const RPC_SOURCE = 'https://ethereum-data.awesometools.dev/chains/eip155-100.json';
-	// Wallets created on-chain = the current possession-proven registry's group
-	// count PLUS the legacy index's count, so the number reflects the new
-	// contract without dropping the pre-migration wallets.
-	const CURRENT_CONTRACT = '0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9';
-	// getGroupsByRpId("getvela.app", 0, 0, false) — the wallet (group) count under
-	// Vela's rpId. NOT getTotalUnits(): that is a global count across every rpId,
-	// so probe/localhost dev wallets would inflate the number and it would disagree
-	// with the /registry page, which filters by rpId. limit=0 returns (total, []).
-	const CURRENT_CALLDATA =
-		'0x847c874f0000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000b67657476656c612e617070000000000000000000000000000000000000000000';
-	const LEGACY_CONTRACT = '0xdd93420BD49baaBdFF4A363DdD300622Ae87E9c3';
-	// getTotalCredentialsByRpId("getvela.app") on the legacy index.
-	const LEGACY_CALLDATA =
-		'0x3ebcb2150000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000b67657476656c612e617070000000000000000000000000000000000000000000';
-
-	let rpcs = [...FALLBACK_RPCS];
-	let displayCount = $state(0);
-	let countReady = $state(false); // true once a count (even 0) has been read
-	let countFailed = $state(false); // true after repeated failures with no read yet
-	let failCount = 0;
-	let rpcIndex = 0;
-
-	async function refreshRpcs() {
-		try {
-			const res = await fetch(RPC_SOURCE);
-			const data = await res.json();
-			const urls: string[] = (data?.rpc ?? [])
-				.filter((r: { url: string }) => r.url.startsWith('https://') && !r.url.includes('${'))
-				.map((r: { url: string }) => r.url);
-			if (urls.length > 0) {
-				// Augment, don't replace: always keep the vetted built-ins in the pool so
-				// a degraded community list can't shadow the known-good endpoints.
-				rpcs = [...new Set([...urls, ...FALLBACK_RPCS])];
-				rpcIndex = 0;
-			}
-		} catch {
-			// keep using current rpcs
-		}
-	}
-
-	/** The first 32-byte word of an `eth_call` answer as a uint, or null. Only
-	 *  the first word: getGroupsByRpId answers `(total, unitIds)`. */
-	function firstUint(reply: unknown): number | null {
-		const result = (reply as { result?: unknown } | null)?.result;
-		if (typeof result !== 'string' || !/^0x[0-9a-fA-F]{64}/.test(result)) return null;
-		return parseInt(result.slice(0, 66), 16);
-	}
-
-	/** Wallets created on-chain = current registry groups + legacy index count,
-	 *  both read in ONE request (a JSON-RPC batch), failing over across the
-	 *  RPCs. Both must answer; a single missing read fails the whole number
-	 *  rather than quietly under-reporting. */
-	async function fetchCount(): Promise<number | null> {
-		for (let attempts = 0; attempts < rpcs.length; attempts++) {
-			const rpc = rpcs[rpcIndex % rpcs.length];
-			try {
-				const res = await fetch(rpc, {
-					method: 'POST',
-					headers: { 'Content-Type': 'application/json' },
-					body: JSON.stringify(
-						[
-							[CURRENT_CONTRACT, CURRENT_CALLDATA],
-							[LEGACY_CONTRACT, LEGACY_CALLDATA]
-						].map(([to, data], id) => ({
-							jsonrpc: '2.0',
-							id,
-							method: 'eth_call',
-							params: [{ to, data }, 'latest']
-						}))
-					)
-				});
-				const replies: unknown = await res.json();
-				if (Array.isArray(replies)) {
-					const byId = (id: number) => replies.find((r) => r?.id === id);
-					const current = firstUint(byId(0));
-					const legacy = firstUint(byId(1));
-					if (current !== null && legacy !== null) return current + legacy;
-				}
-			} catch {
-				// failover to next RPC
-			}
-			rpcIndex++;
-		}
-		return null;
-	}
-
-	function animateCount(target: number) {
-		const start = displayCount;
-		const diff = target - start;
-		if (diff === 0) return;
-		const duration = Math.min(2000, Math.max(800, Math.abs(diff) * 80));
-		const startTime = performance.now();
-
-		function step(now: number) {
-			const elapsed = now - startTime;
-			const progress = Math.min(elapsed / duration, 1);
-			const eased = 1 - Math.pow(1 - progress, 3);
-			displayCount = Math.round(start + diff * eased);
-			if (progress < 1) requestAnimationFrame(step);
-		}
-		requestAnimationFrame(step);
-	}
-
-	async function poll() {
-		const count = await fetchCount();
-		if (count !== null) {
-			failCount = 0;
-			countFailed = false;
-			if (countReady) {
-				animateCount(count);
-			} else {
-				// The first read is shown as it is: counting up from 0 on arrival
-				// made the number grow under the reader's eyes. Later reads count
-				// from the number already on screen.
-				displayCount = count;
-				countReady = true;
-			}
-		} else if (!countReady) {
-			// Stop shimmering after a run of failures with no successful read, so the
-			// chip doesn't loop forever; a later successful poll self-heals it.
-			failCount++;
-			if (failCount >= 4) countFailed = true;
-		}
-	}
-
-	/** Call `read` every `ms` while the page is visible. A background tab asks
-	 *  nothing at all, and reads the moment it is seen again. Returns the stop. */
-	function whileVisible(read: () => unknown, ms: number): () => void {
-		let timer: ReturnType<typeof setInterval> | undefined;
-		const start = () => (timer ??= setInterval(read, ms));
-		const stop = () => {
-			clearInterval(timer);
-			timer = undefined;
-		};
-		const onVisibility = () => {
-			if (document.hidden) return stop();
-			read();
-			start();
-		};
-		if (!document.hidden) start();
-		document.addEventListener('visibilitychange', onVisibility);
-		return () => {
-			stop();
-			document.removeEventListener('visibilitychange', onVisibility);
-		};
-	}
-
-	// A new wallet is a rare event: every 30 s is live enough.
-	$effect(() => {
-		refreshRpcs().then(() => poll());
-		const stopPolling = whileVisible(poll, 30_000);
-		const rpcRefreshInterval = setInterval(refreshRpcs, 10 * 60_000);
-		return () => {
-			stopPolling();
-			clearInterval(rpcRefreshInterval);
-		};
-	});
-
-	// Multisig accounts: a second, slower count from the Safe Genesis Registry.
-	// null = not read (yet, or unreadable) → the line is not shown at all.
-	let multisig = $state<MultisigCount | null>(null);
-	const MULTISIG_REGISTRY_HREF = `${resolve('registry')}?category=multisig`;
-	$effect(() => {
-		const read = () =>
-			readMultisigCount().then((c) => {
-				if (c) multisig = c; // keep the last good answer through a failed poll
-			});
-		read();
-		return whileVisible(read, 60_000);
-	});
-
 	// Built-in networks: the ones a fresh profile shows, checked against vela-core
 	// by networks.test.ts.
 	const NETWORKS = SHOWN_NETWORKS;
@@ -323,12 +141,12 @@
 			'@type': 'Organization',
 			'@id': `${seoConfig.domain}/#organization`,
 			name: seoConfig.siteName,
-			legalName: 'MONDAY LABS LTD',
+			founder: { '@type': 'Person', name: 'Shelchin', url: 'https://github.com/atshelchin' },
 			url: seoConfig.domain,
 			logo: `${seoConfig.domain}/vela-logo.png`,
 			description: m.home.meta.organization,
 			sameAs: [
-				'https://github.com/mondaylabsltd/vela-wallet',
+				'https://github.com/atshelchin/vela-wallet',
 				'https://x.com/realvelawallet',
 				'https://t.me/velawallet'
 			]
@@ -424,9 +242,8 @@
 			<h1>{m.home.hero.headline}</h1>
 			<p class="subtitle">{m.home.hero.subtitle}</p>
 			<div class="hero-buttons">
-				<!-- Not straight to the web wallet any more: the same wallet now ships
-				     as a desktop app, two mobile apps and an extension, so the first
-				     click is a choice, not a destination. -->
+				<!-- To the page that says what Vela is and how to start (the web
+				     wallet, and the optional SignThis extension, spec 111 D15). -->
 				<a
 					href={L('/get-started')}
 					class="btn btn-primary btn-hero"
@@ -434,7 +251,7 @@
 					data-rybbit-prop-location="hero">{m.home.hero.ctaCreate}</a
 				>
 				<a
-					href="https://github.com/mondaylabsltd/vela-wallet"
+					href="https://github.com/atshelchin/vela-wallet"
 					target="_blank"
 					rel="noopener"
 					class="btn btn-outline btn-hero"
@@ -452,71 +269,15 @@
 			>
 		</div>
 
-		<!-- The wallet count, read live from the registry contract and set over a
-		     slowly turning globe: a running total rather than a stamp. The globe
-		     is abstract on purpose — we do not know where these wallets were
-		     created, and a dotted map would be inventing that. The number links
-		     to the registry so the claim can be checked, and the whole block is
-		     dropped when every RPC fails: a counter with no number is worse than
-		     no counter.
-
-		     The number is grouped by the PAGE's locale, not the browser's: a German
-		     reader on /de gets 1.234 even if their browser is set to en-US, which
-		     is the whole point of serving them /de (SC-009). -->
+		<!-- The globe, abstract on purpose. It used to carry a live count of the
+		     wallets in the on-chain registry; since spec 111 a new wallet is
+		     recorded by its own Safe on Ethereum and registers nowhere, so that
+		     number would only ever count the wallets made before December 2026 —
+		     a figure that looks like adoption and is not. -->
 		<div class="hero-globe">
 			<!-- 300px: the size the page has shown since the globe arrived (it was
 			     held there by the column's old sizing, not by this prop). -->
 			<Globe size={300} />
-			<div class="counters">
-				{#if !countFailed}
-					<a
-						class="counter"
-						href={resolve('registry')}
-						title={m.home.seal.verify}
-						data-rybbit-event="registry_open"
-					>
-						<!-- The placeholder sits inside the number's own box, sized in `em`,
-						     so the number replaces it without the block changing height. -->
-						<span class="counter-count">
-							{#if countReady}
-								{displayCount.toLocaleString(data.locale)}
-							{:else}
-								<span class="counter-skeleton" aria-label={m.home.seal.loading}></span>
-							{/if}
-						</span>
-						<span class="counter-label">
-							<span class="counter-dot" aria-hidden="true"></span>
-							{m.home.seal.label}
-						</span>
-					</a>
-				{/if}
-				<!-- The multisig count: its own registry (Safe Genesis Registry), its own
-				     link. Production chains only; "not deployed yet" is said in words,
-				     never shown as a 0. An unreadable count is simply not shown. -->
-				{#if multisig}
-					<!-- eslint-disable svelte/no-navigation-without-resolve -- a resolve()d route plus a fixed query -->
-					<a
-						class="counter-ms"
-						href={MULTISIG_REGISTRY_HREF}
-						title={m.home.seal.multisigVerify}
-						data-rybbit-event="registry_open"
-						data-rybbit-prop-category="multisig"
-					>
-						{#if multisig.state === 'deployed'}
-							<strong>{multisig.count.toLocaleString(data.locale)}</strong>
-							{m.home.seal.multisigLabel}
-						{:else}
-							{m.home.seal.multisigNotDeployed}
-						{/if}
-					</a>
-					<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				{:else}
-					<!-- Its line is held empty until the count arrives (or never does):
-					     the hero is centred on the screen, and a line added later moved
-					     the headline and the globe up. -->
-					<span class="counter-ms" aria-hidden="true">&nbsp;</span>
-				{/if}
-			</div>
 		</div>
 	</div>
 	<div class="scroll-hint">
@@ -668,15 +429,13 @@
 		<h2>{m.home.networks.heading}</h2>
 		<ul class="network-grid">
 			{#each NETWORKS as net (net.chainId)}
+				{@const logo = chainLogo(net.chainId)}
 				<li class="network-chip">
-					<img
-						class="network-logo"
-						src={chainLogo(net.chainId)}
-						alt=""
-						width="26"
-						height="26"
-						loading="lazy"
-					/>
+					{#if logo}
+						<img class="network-logo" src={logo} alt="" width="26" height="26" loading="lazy" />
+					{:else}
+						<span class="network-logo network-glyph" aria-hidden="true">{net.name.charAt(0)}</span>
+					{/if}
 					{net.name}
 				</li>
 			{/each}
@@ -793,8 +552,7 @@
 		grid-template-columns: 1fr 0.85fr;
 		gap: 72px;
 		/* Both columns run the full height of the spread so the two pairs of edges
-		   line up: the headline starts where the globe starts, and the buttons end
-		   where the counter ends. Nothing floats. */
+		   line up: the headline starts where the globe starts. Nothing floats. */
 		align-items: stretch;
 	}
 	.hero-text {
@@ -814,36 +572,10 @@
 		flex-direction: column;
 		align-items: center;
 	}
-	/* The two bottom edges. Whichever column is taller sets the height; the
-	   other's slack is taken up above these, never below them. */
-	.hero-buttons,
-	.counters {
+	/* The bottom edge of the text column: its slack is taken up above the
+	   buttons, never below them. */
+	.hero-buttons {
 		margin-top: auto;
-	}
-	.counters {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 2px;
-	}
-	.counter-ms {
-		padding: 4px 12px;
-		border-radius: 10px;
-		font-size: max(0.8rem, var(--floor-meta));
-		color: var(--text-muted);
-		text-decoration: none;
-		text-align: center;
-		transition:
-			color 0.2s,
-			background 0.2s;
-	}
-	.counter-ms strong {
-		font-variant-numeric: tabular-nums;
-		color: var(--text-secondary);
-	}
-	.counter-ms:hover {
-		color: var(--text);
-		background: var(--accent-soft);
 	}
 	h1 {
 		font-size: clamp(2.75rem, 6vw, 4.5rem);
@@ -857,31 +589,16 @@
 		   wrap normally. */
 		text-wrap: balance;
 	}
-	/* CJK headlines are set in each platform's own sans (tokens.css), bold and
-	   at the Latin scale — the look the founder chose on 2026-09-22 — with a
-	   little more leading than Latin, which CJK needs. Japanese is the
-	   exception: its headline is twice as long, so it keeps a smaller scale and
-	   breaks at phrase boundaries (`auto-phrase`, Chrome; others wrap as
-	   before) instead of inside イーサリアム. Korean breaks between words, as
-	   Korean does. `html[lang]` follows the page (hooks.server.ts and the root
-	   layout). */
-	:global(html[lang^='zh']) h1,
-	:global(html[lang='ko']) h1 {
+	/* Chinese headlines are set in each platform's own sans (tokens.css), bold
+	   and at the Latin scale — the look the founder chose on 2026-09-22 — with a
+	   little more leading than Latin, which Chinese needs. `html[lang]` follows
+	   the page (hooks.server.ts and the root layout). */
+	:global(html[lang^='zh']) h1 {
 		line-height: 1.12;
 		letter-spacing: -0.01em;
 	}
-	:global(html[lang='ko']) h1 {
-		word-break: keep-all;
-	}
-	:global(html[lang='ja']) h1 {
-		font-size: clamp(2.35rem, 4.6vw, 3.6rem);
-		line-height: 1.2;
-		letter-spacing: -0.01em;
-		word-break: auto-phrase;
-	}
 	/* Two short sentences, so it can carry the weight of a standfirst rather
-	   than reading as body text under a headline. Sized for the longest locale
-	   (vi, 84 characters) at three lines on a phone. */
+	   than reading as body text under a headline. */
 	.subtitle {
 		color: var(--text-secondary);
 		font-size: 1.2rem;
@@ -1043,12 +760,10 @@
 			grid-column: 2;
 		}
 	}
-	/* CJK sets tighter than Latin at the same size and the claims are the only
-	   place on this screen where that shows; a hair smaller keeps a four-line
-	   claim off a third line. */
-	:global(html[lang^='zh']) .fact-term,
-	:global(html[lang='ja']) .fact-term,
-	:global(html[lang='ko']) .fact-term {
+	/* Chinese sets tighter than Latin at the same size and the claims are the
+	   only place on this screen where that shows; a hair smaller keeps a
+	   four-line claim off a third line. */
+	:global(html[lang^='zh']) .fact-term {
 		font-size: 1.1rem;
 		letter-spacing: 0;
 	}
@@ -1113,15 +828,6 @@
 		}
 	}
 
-	/* Shimmer for the seal's loading placeholder. */
-	@keyframes stat-shimmer {
-		0% {
-			background-position: 200% 0;
-		}
-		100% {
-			background-position: -200% 0;
-		}
-	}
 	@keyframes pulse-dot {
 		0%,
 		100% {
@@ -1219,76 +925,6 @@
 			center / contain no-repeat;
 	}
 
-	/* ── The on-chain counter ──
-	   The number sits under the globe as a running total: the brand serif for the
-	   figure, a live dot and a quiet label under it. It is a link, because the
-	   claim it makes is one the reader can go and check. */
-	.counter {
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		gap: 4px;
-		padding: 6px 14px;
-		border-radius: 12px;
-		text-decoration: none;
-		color: var(--text-secondary);
-		transition:
-			color 0.2s,
-			background 0.2s;
-	}
-	.counter:hover {
-		background: var(--accent-soft);
-	}
-	.counter-count {
-		font-family: var(--font-ui);
-		font-size: 3rem;
-		font-weight: 700;
-		line-height: 1;
-		letter-spacing: -0.02em;
-		font-variant-numeric: tabular-nums;
-		color: var(--accent);
-	}
-	.counter-label {
-		display: inline-flex;
-		align-items: center;
-		gap: 7px;
-		font-size: max(0.7rem, var(--floor-label));
-		font-weight: 600;
-		letter-spacing: 0.09em;
-		text-transform: uppercase;
-		color: var(--text-muted);
-		/* One line: "ON-CHAIN" breaking at its own hyphen was the first thing the
-		   eye caught. */
-		white-space: nowrap;
-	}
-	/* CJK has no case, so the uppercase transform does nothing and the wide
-	   tracking just pulls the characters apart. */
-	:global(html[lang^='zh']) .counter-label,
-	:global(html[lang='ja']) .counter-label,
-	:global(html[lang='ko']) .counter-label {
-		text-transform: none;
-		letter-spacing: 0.02em;
-		font-size: max(0.76rem, var(--floor-label));
-	}
-	.counter-dot {
-		width: 5px;
-		height: 5px;
-		border-radius: 50%;
-		background: var(--green);
-		box-shadow: 0 0 6px color-mix(in srgb, var(--green) 50%, transparent);
-		animation: pulse-dot 2s ease-in-out infinite;
-	}
-	.counter-skeleton {
-		display: inline-block;
-		vertical-align: top;
-		width: 2em;
-		height: 1em;
-		border-radius: 6px;
-		background: linear-gradient(90deg, var(--border), var(--border-strong), var(--border));
-		background-size: 200% 100%;
-		animation: stat-shimmer 1.3s ease-in-out infinite;
-	}
-
 	/* ── Networks ── */
 	.networks {
 		padding-top: 0;
@@ -1324,6 +960,14 @@
 		border-radius: 50%;
 		flex-shrink: 0;
 		background: var(--border);
+	}
+	.network-glyph {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		font-size: max(0.75rem, var(--floor-note));
+		font-weight: 600;
+		color: var(--text-secondary);
 	}
 	.network-note {
 		max-width: 640px;
@@ -1491,7 +1135,8 @@
 	}
 	.bm-grid {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		/* One column per way to get Vela (two since spec 111 D9). */
+		grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
 		gap: 32px;
 		margin-bottom: 36px;
 	}
@@ -1587,13 +1232,8 @@
 		.hero-globe {
 			--globe-size: 220px;
 		}
-		.counter-count {
-			font-size: 2.5rem;
-		}
-		/* Stacked on a phone, so there is no second column to line up with: the
-		   counter sits straight under the globe. */
-		.hero-buttons,
-		.counters {
+		/* Stacked on a phone, so there is no second column to line up with. */
+		.hero-buttons {
 			margin-top: 0;
 		}
 		.facts {

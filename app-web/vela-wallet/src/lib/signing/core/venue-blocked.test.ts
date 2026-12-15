@@ -3,13 +3,13 @@
  *
  * The web opens no signing page, so an account whose keys live on a custom
  * signing domain cannot sign here (`signingPlan(record, 'web')` comes back
- * `blocked: not_on_web`). The refusal is thrown before any ceremony and the
+ * `blocked: no_sign_this`). The refusal is thrown before any ceremony and the
  * executor hands it to the core as `venue_blocked { block }`. Driven through
  * the REAL core (wasm) and the real executor, this pins what the person and
  * the page each get:
  *
  * - the sheet's failed status says the core's reason in the person's
- *   language (`SignErrorNotice.venue_block` → `settings.venue.blockedWeb`),
+ *   language (`SignErrorNotice.venue_block` → `settings.signthis.noEndpoint`),
  *   never an English sentence of ours, and offers no "Try again" — the same
  *   account would be refused the same way;
  * - the page, once the person closes the sheet, hears -32603 with the core's
@@ -19,13 +19,22 @@
 import '#lib/i18n/wasm-init.server.ts';
 import { describe, expect, it, vi } from 'vitest';
 
+// Spec 111: the wallet is active on Ethereum — this suite is about the
+// signing venue, not the activation gate (`activation-gate.test.ts`).
+vi.mock('#lib/services/activation.ts', () => ({
+	readActivationReading: async () => ({
+		activation: 'active',
+		basis: 'corroborated',
+		deployment_lapsed: false
+	})
+}));
 vi.mock('#lib/services/dapp-submit.ts', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/services/dapp-submit.ts')>();
 	const { VenueBlockedError } = await import('#lib/signing/sign-challenge.ts');
 	return {
 		...actual,
 		handleDAppRequest: async () => {
-			throw new VenueBlockedError({ type: 'not_on_web' });
+			throw new VenueBlockedError({ type: 'no_sign_this', domain: 'example.com' });
 		}
 	};
 });
@@ -126,8 +135,7 @@ async function signAndRefuse() {
 					no_change_key: 'componentsUi.signing.simResultNoChange',
 					recheck: false,
 					source: 'corroborated'
-				},
-				refuse_blind: false
+				}
 			},
 			anyway_confirmed: false
 		}
@@ -151,7 +159,7 @@ describe('an account that cannot sign on the web (P2b-W1)', () => {
 		const view = run.view();
 		expect(view.error).toMatchObject({
 			kind: 'venue_blocked',
-			venue_block: { type: 'not_on_web' }
+			venue_block: { type: 'no_sign_this', domain: 'example.com' }
 		});
 		expect(view.failure_retryable).toBe(false);
 		for (const locale of ['zh', 'en'] as const) {
@@ -160,13 +168,15 @@ describe('an account that cannot sign on the web (P2b-W1)', () => {
 			expect(status, locale).toMatchObject({
 				stage: 'failed',
 				title: m.receipt.failed,
-				captions: [m.venueBlock['settings.venue.blockedWeb']],
+				captions: [
+					m.venueBlock['settings.signthis.noEndpoint'].replaceAll('{{domain}}', 'example.com')
+				],
 				actions: { close: m.receipt.done }
 			});
 			expect(status?.actions?.retry, locale).toBeUndefined();
 		}
-		expect(resolveSigningMessages('zh').venueBlock['settings.venue.blockedWeb']).toBe(
-			'网页版不能用，请在 Vela 应用里打开。'
+		expect(resolveSigningMessages('zh').venueBlock['settings.signthis.noEndpoint']).toBe(
+			'这里没有能为 {{domain}} 签名的 SignThis。请添加部署在 {{domain}} 上的 SignThis。'
 		);
 		await run.close();
 		expect(run.faults).toEqual([]);

@@ -16,11 +16,6 @@ source: ClearLineSource,
  */
 descriptor_owner: string | null, 
 /**
- * The path a fetched descriptor came from — the shell puts its own base
- * URL's host in front of it when it says where.
- */
-descriptor_path: string | null, 
-/**
  * Who named the contract in [`ClearSignResult::contract_name`]; `None`
  * when nobody did.
  */
@@ -58,11 +53,6 @@ allowance: boolean,
  * The allowance ADDS to whatever is already allowed (increaseAllowance).
  */
 allowance_adds: boolean, 
-/**
- * What a shape-only match looks like ("Deposit"): the sheet says "looks
- * like a vault deposit — shape only". `Some` only for [`ClearLineSource::Shape`].
- */
-shape_intent: string | null, 
 /**
  * An approve-all's collection, as its own contract's `name()` answered
  * it — the contract's word, never Vela's: a sheet says it beside the

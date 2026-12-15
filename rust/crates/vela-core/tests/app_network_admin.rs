@@ -1,9 +1,13 @@
 //! Rules of the network-admin machine, one test per rule.
 //!
 //! Inventory invariants ①–⑨ each have at least one test named after the
-//! rule; the recorded quirks (the reset-without-pool-flush, the scan path
-//! flattening `rpcFailed`) are pinned as tests too, so an accidental "fix"
-//! fails loudly instead of silently changing product behavior.
+//! rule — except ⑧ (the chain index's exact-id ranking and its placeholder
+//! RPC filtering), which went with Vela's chain-data service (spec 111 B3):
+//! nothing about a network is looked up any more. A network Vela does not
+//! ship is described by the person (`ChainDescribed`) and only checked. The
+//! recorded quirk (the reset-without-pool-flush) is pinned as a test too, so
+//! an accidental "fix" fails loudly instead of silently changing product
+//! behavior.
 //!
 //! Invariant ④ is no longer one of those quirks: spec 017 closed the
 //! save-without-a-probe gap, so the tests below pin the GATE — refused on a
@@ -19,25 +23,22 @@ mod support;
 
 use support::DomainDriver;
 use vela_core::app::network_admin::{
-    chain_setup_url, clean_endpoint_value, default_endpoint, explorer_base_url,
-    is_allowed_endpoint_url, is_builtin_chain, is_code_deployed, is_localhost_http, net_blocker,
-    p256_call_indicates_support, parse_chain_data, public_rpc_urls, rank_search,
-    registry_says_testnet, Event, NetBlocker, NetChainIndexEntry, NetCustomNetwork,
+    chain_setup_url, clean_endpoint_value, default_endpoint, is_allowed_endpoint_url,
+    is_builtin_chain, is_code_deployed, is_localhost_http, net_blocker,
+    p256_call_indicates_support, public_rpc_urls, Event, NetBlocker, NetCustomNetwork,
     NetEndpointField, NetHealthBody, NetNetworkConfig, NetOperation as Op, NetOverrideField,
-    NetProbeHealth, NetProviderKeys, NetRawChainData, NetRpcFailureKind, NetServiceEndpoints,
-    NetServiceHealth, NetShellResult as Res, NetStoredEndpoints, NetWizardErrorKind,
-    NetWizardPhase, NetworkAdmin, BUILTIN_CHAINS, DEFAULT_BUNDLER_SERVICE_URL,
-    DEFAULT_ETHEREUM_DATA_URL, DEFAULT_FIAT_RATES_URL, DEFAULT_GENESIS_SERVICE_URL,
-    DEFAULT_PASSKEY_INDEX_URL, MISSING_CONTRACTS_HINT, NO_P256_HINT, P256_PRECOMPILE, PUBLIC_RPCS,
-    REQUIRED_CONTRACTS, SEARCH_DEBOUNCE_MS,
+    NetProbeHealth, NetProviderKeys, NetRpcFailureKind, NetServiceEndpoints, NetServiceHealth,
+    NetShellResult as Res, NetStoredEndpoints, NetWizardErrorKind, NetWizardPhase, NetworkAdmin,
+    BUILTIN_CHAINS, DEFAULT_BUNDLER_SERVICE_URL, ENDPOINT_FIELDS, MISSING_CONTRACTS_HINT,
+    NO_P256_HINT, P256_PRECOMPILE, PUBLIC_RPCS, REQUIRED_CONTRACTS,
 };
-use vela_core::app::remote_mark::chain_logo_url;
 
 type Sut = DomainDriver<NetworkAdmin>;
 
 const NEW_CHAIN: u32 = 7777;
 const RPC_SLOW: &str = "https://slow.example";
 const RPC_FAST: &str = "https://fast.example";
+const SCAN: &str = "https://scan.example";
 const NOW_ISO: &str = "2026-08-09T12:00:00.000Z";
 
 // ---------------------------------------------------------------------------
@@ -50,7 +51,6 @@ fn store_loaded(customs: Vec<NetCustomNetwork>, overrides: Vec<NetNetworkConfig>
         network_configs: overrides,
         endpoints: NetStoredEndpoints::default(),
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     }
 }
@@ -76,7 +76,6 @@ fn custom_network(chain_id: u32) -> NetCustomNetwork {
         icon_label: "TST".to_owned(),
         icon_color: "#888888".to_owned(),
         icon_bg: "#F0F0F0".to_owned(),
-        logo_url: String::new(),
         is_l2: false,
         rpc_url: "https://custom-rpc.example".to_owned(),
         explorer_url: "https://custom-scan.example/".to_owned(),
@@ -87,20 +86,21 @@ fn custom_network(chain_id: u32) -> NetCustomNetwork {
     }
 }
 
-/// Registry data with two clean HTTPS RPCs — slow listed first.
-fn raw_chain() -> NetRawChainData {
-    NetRawChainData {
-        chain_id: None,
-        name: Some("Testland".to_owned()),
-        short_name: Some("test".to_owned()),
-        native_currency_name: Some("Test Ether".to_owned()),
-        native_currency_symbol: Some("TST".to_owned()),
-        native_currency_decimals: Some(18),
-        rpc: vec![RPC_SLOW.to_owned(), RPC_FAST.to_owned()],
-        explorers: vec!["https://scan.example".to_owned()],
-        testnet: false,
-        slip44: None,
+/// The person's description of `chain_id`: "Testland", coin TST, `rpc`, and
+/// the explorer [`SCAN`].
+fn description(chain_id: u32, rpc: &str) -> Event {
+    Event::ChainDescribed {
+        chain_id,
+        name: "Testland".to_owned(),
+        native_symbol: "TST".to_owned(),
+        rpc_url: rpc.to_owned(),
+        explorer_url: SCAN.to_owned(),
     }
+}
+
+/// Describe NEW_CHAIN with `rpc` as its RPC — returns the probe ops.
+fn describe(sut: &mut Sut, rpc: &str) -> Vec<Op> {
+    sut.dispatch(description(NEW_CHAIN, rpc))
 }
 
 fn probe(url: &str, reported: Option<u32>, latency_ms: f64) -> Res {
@@ -128,31 +128,47 @@ fn p256_one() -> String {
     format!("0x{}1", "0".repeat(63))
 }
 
-/// Select NEW_CHAIN, resolve its registry data — returns the probe ops.
-fn select_and_resolve(sut: &mut Sut, data: NetRawChainData) -> Vec<Op> {
-    let ops = sut.dispatch(Event::ChainSelected {
-        chain_id: NEW_CHAIN,
-        keep_custom_rpc: false,
-    });
+/// Describe NEW_CHAIN on [`RPC_FAST`] and answer its probe for the chain.
+/// Returns the contract-check ops (11 × getCode + 1 × P256 call).
+fn describe_and_probe(sut: &mut Sut) -> Vec<Op> {
     assert_eq!(
-        ops,
-        vec![Op::FetchChainInfo {
-            chain_id: NEW_CHAIN
+        describe(sut, RPC_FAST),
+        vec![Op::ProbeRpc {
+            url: RPC_FAST.to_owned()
         }]
     );
-    sut.resolve(Res::ChainInfo {
+    sut.resolve(probe(RPC_FAST, Some(NEW_CHAIN), 20.0))
+}
+
+/// The "Recheck with this RPC" race: NEW_CHAIN described on [`RPC_SLOW`],
+/// then [`RPC_FAST`] typed into the RPC field and rechecked — both race, the
+/// typed one first. Returns the probe ops.
+fn describe_then_recheck_with_fast(sut: &mut Sut) -> Vec<Op> {
+    assert_eq!(
+        describe(sut, RPC_SLOW),
+        vec![Op::ProbeRpc {
+            url: RPC_SLOW.to_owned()
+        }]
+    );
+    // The first check is superseded by the recheck (its late answer is
+    // pinned by `a_late_result_from_a_superseded_wizard_run_is_dropped`).
+    sut.drop_oldest();
+    sut.dispatch(Event::CustomRpcEdited {
+        value: RPC_FAST.to_owned(),
+    });
+    sut.dispatch(Event::ChainSelected {
         chain_id: NEW_CHAIN,
-        data: Some(data),
+        keep_custom_rpc: true,
     })
 }
 
-/// Drive the fastest-RPC race: slow answers 80ms, fast answers 20ms.
-/// Returns the contract-check ops (11 × getCode + 1 × P256 call).
+/// Drive the race: fast answers 20ms, slow answers 80ms. Returns the
+/// contract-check ops.
 fn resolve_race(sut: &mut Sut) -> Vec<Op> {
     assert!(sut
-        .resolve(probe(RPC_SLOW, Some(NEW_CHAIN), 80.0))
+        .resolve(probe(RPC_FAST, Some(NEW_CHAIN), 20.0))
         .is_empty());
-    sut.resolve(probe(RPC_FAST, Some(NEW_CHAIN), 20.0))
+    sut.resolve(probe(RPC_SLOW, Some(NEW_CHAIN), 80.0))
 }
 
 /// Answer all 12 contract checks as deployed, then the P256 call as valid.
@@ -167,18 +183,19 @@ fn resolve_contracts_ok(sut: &mut Sut, url: &str) -> Vec<Op> {
     })
 }
 
-/// A machine driven to `Checked` + compatible on NEW_CHAIN.
+/// A machine driven to `Checked` + compatible on NEW_CHAIN, through the
+/// two-RPC race (the fast, typed one wins).
 fn checked_compatible() -> Sut {
     let mut sut = started();
-    let ops = select_and_resolve(&mut sut, raw_chain());
+    let ops = describe_then_recheck_with_fast(&mut sut);
     assert_eq!(
         ops,
         vec![
             Op::ProbeRpc {
-                url: RPC_SLOW.to_owned()
+                url: RPC_FAST.to_owned()
             },
             Op::ProbeRpc {
-                url: RPC_FAST.to_owned()
+                url: RPC_SLOW.to_owned()
             },
         ]
     );
@@ -187,6 +204,15 @@ fn checked_compatible() -> Sut {
     assert!(resolve_contracts_ok(&mut sut, RPC_FAST).is_empty());
     assert_eq!(sut.view().wizard.phase, NetWizardPhase::Checked);
     sut
+}
+
+/// The operations a check of a described network may issue — and nothing
+/// else: no lookup of any kind.
+fn is_check_op(op: &Op) -> bool {
+    matches!(
+        op,
+        Op::ProbeRpc { .. } | Op::RpcGetCode { .. } | Op::RpcCallP256 { .. }
+    )
 }
 
 fn endpoint_refused(sut: &Sut, field: NetEndpointField) -> bool {
@@ -236,15 +262,15 @@ fn mutations_before_the_store_loads_are_dropped() {
             keep_custom_rpc: false
         })
         .is_empty());
+    assert!(sut.dispatch(description(NEW_CHAIN, RPC_FAST)).is_empty());
     assert!(sut
         .dispatch(Event::AddByChainIdRequested {
             chain_id: NEW_CHAIN,
-            now_iso: NOW_ISO.to_owned()
         })
         .is_empty());
     assert!(sut
         .dispatch(Event::EndpointBlurred {
-            field: NetEndpointField::PasskeyIndex
+            field: NetEndpointField::BundlerService
         })
         .is_empty());
     assert_eq!(sut.view().wizard.phase, NetWizardPhase::Idle);
@@ -258,18 +284,24 @@ fn a_partially_stored_endpoints_blob_merges_with_the_defaults() {
         custom_networks: vec![],
         network_configs: vec![],
         endpoints: NetStoredEndpoints {
-            ethereum_data_url: Some("https://my-data.example".to_owned()),
-            ..Default::default()
+            bundler_service_url: Some("https://my-index.example".to_owned()),
         },
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     });
     let view = sut.view();
-    assert_eq!(view.endpoints[0].value, "https://my-data.example");
-    assert_eq!(view.endpoints[1].value, DEFAULT_PASSKEY_INDEX_URL);
-    assert_eq!(view.endpoints[2].value, DEFAULT_BUNDLER_SERVICE_URL);
-    assert_eq!(view.endpoints[3].value, DEFAULT_FIAT_RATES_URL);
+    assert_eq!(view.endpoints.len(), 1, "the relay alone");
+    assert_eq!(view.endpoints[0].value, "https://my-index.example");
+}
+
+/// Spec 111: the key-index, chain-data and fiat-rates services are gone —
+/// the endpoint editor has the one service Vela still runs, its relay.
+#[test]
+fn the_endpoint_editor_has_exactly_the_relay() {
+    assert_eq!(ENDPOINT_FIELDS, [NetEndpointField::BundlerService]);
+    let view = started().view();
+    let fields: Vec<_> = view.endpoints.iter().map(|e| e.field).collect();
+    assert_eq!(fields, ENDPOINT_FIELDS);
 }
 
 // ===========================================================================
@@ -283,13 +315,28 @@ fn a_builtin_chain_id_is_rejected_by_the_wizard() {
         chain_id: 1,
         keep_custom_rpc: false,
     });
-    assert!(ops.is_empty(), "no resolve for a duplicate");
+    assert!(ops.is_empty(), "no check for a duplicate");
     let view = sut.view();
     assert_eq!(view.wizard.phase, NetWizardPhase::Error);
     assert_eq!(
         view.wizard.error,
         Some(NetWizardErrorKind::AlreadyAdded { chain_id: 1 })
     );
+}
+
+/// A description does not get round the gate: a person describing a chain
+/// Vela ships (or one they added) is told it is already there, and nothing
+/// is probed.
+#[test]
+fn describing_a_chain_already_in_the_list_is_rejected_by_the_same_gate() {
+    let mut sut = started_with(vec![custom_network(999)], vec![]);
+    for chain_id in [1, 999] {
+        assert!(sut.dispatch(description(chain_id, RPC_FAST)).is_empty());
+        assert_eq!(
+            sut.view().wizard.error,
+            Some(NetWizardErrorKind::AlreadyAdded { chain_id })
+        );
+    }
 }
 
 #[test]
@@ -312,10 +359,7 @@ fn an_existing_custom_chain_id_is_rejected_by_the_wizard() {
 #[test]
 fn the_scan_path_passes_the_same_dedup_gate() {
     let mut sut = started_with(vec![custom_network(999)], vec![]);
-    let ops = sut.dispatch(Event::AddByChainIdRequested {
-        chain_id: 999,
-        now_iso: NOW_ISO.to_owned(),
-    });
+    let ops = sut.dispatch(Event::AddByChainIdRequested { chain_id: 999 });
     assert!(ops.is_empty());
     assert_eq!(
         sut.view().wizard.error,
@@ -324,119 +368,55 @@ fn the_scan_path_passes_the_same_dedup_gate() {
 }
 
 // ===========================================================================
-// Search — debounce, ranking (invariant ⑧)
+// Search — nothing fetched, and since D14 nothing out of the lists
 // ===========================================================================
 
+/// Spec 111 B3: the search box has no index behind it; it could suggest only
+/// the Vela networks out of the person's lists, and since D14 there are
+/// none (`shown_networks`). Whatever is typed, the shell is asked for
+/// nothing and nothing is suggested.
 #[test]
-fn typing_starts_the_debounce_and_only_the_last_wave_searches() {
+fn search_asks_nothing_and_suggests_nothing() {
     let mut sut = started();
-    let ops = sut.dispatch(Event::SearchInput {
-        query: "e".to_owned(),
-    });
-    assert_eq!(
-        ops,
-        vec![Op::StartSearchDebounce {
-            ms: SEARCH_DEBOUNCE_MS
-        }]
-    );
-    let ops = sut.dispatch(Event::SearchInput {
-        query: "et".to_owned(),
-    });
-    assert_eq!(
-        ops,
-        vec![Op::StartSearchDebounce {
-            ms: SEARCH_DEBOUNCE_MS
-        }]
-    );
-    // The first keystroke's timer fires — a superseded wave, no search.
-    assert!(sut.resolve(Res::DebounceElapsed).is_empty());
-    // The last one searches.
-    assert_eq!(
-        sut.resolve(Res::DebounceElapsed),
-        vec![Op::FetchSearchIndex]
-    );
-}
-
-#[test]
-fn an_empty_query_clears_suggestions_without_searching() {
-    let mut sut = started();
-    sut.dispatch(Event::SearchInput {
-        query: "e".to_owned(),
-    });
-    let ops = sut.dispatch(Event::SearchInput {
-        query: "   ".to_owned(),
-    });
-    assert!(ops.is_empty());
-    let view = sut.view();
-    assert_eq!(view.wizard.phase, NetWizardPhase::Idle);
-    assert!(view.wizard.suggestions.is_empty());
-}
-
-fn index_entry(chain_id: u32, name: &str, short: &str, symbol: &str) -> NetChainIndexEntry {
-    NetChainIndexEntry {
-        chain_id,
-        name: name.to_owned(),
-        short_name: short.to_owned(),
-        native_currency_symbol: symbol.to_owned(),
-        has_logo: true,
-        vela: false,
+    for query in [
+        "plu", "1440000", "Ethereum", "Polygon", "7777", "Testland", "   ",
+    ] {
+        assert!(sut
+            .dispatch(Event::SearchInput {
+                query: query.to_owned(),
+            })
+            .is_empty());
+        let wizard = sut.view().wizard;
+        assert_eq!(wizard.phase, NetWizardPhase::Idle, "{query}");
+        assert!(wizard.suggestions.is_empty(), "{query}");
     }
 }
 
-/// Invariant ⑧ first half: an exact chainId hit ranks FIRST even when a
-/// fuzzy match appears earlier in the index.
-#[test]
-fn an_exact_chain_id_match_ranks_first() {
-    let mut sut = started();
-    sut.dispatch(Event::SearchInput {
-        query: "137".to_owned(),
-    });
-    sut.resolve(Res::DebounceElapsed);
-    let ops = sut.resolve(Res::SearchIndex {
-        chains: vec![
-            // Matches "137" by id substring, listed BEFORE the exact hit.
-            index_entry(555_137, "Weirdnet", "wrd", "WRD"),
-            index_entry(137, "Polygon", "matic", "POL"),
-            index_entry(1, "Ethereum", "eth", "ETH"),
-        ],
-    });
-    assert!(ops.is_empty());
-    let suggestions = sut.view().wizard.suggestions;
-    assert_eq!(
-        suggestions.iter().map(|s| s.chain_id).collect::<Vec<_>>(),
-        vec![137, 555_137],
-        "exact chainId first, fuzzy second, non-match dropped"
-    );
-}
-
-#[test]
-fn search_results_dedupe_and_cap_at_ten() {
-    let chains: Vec<NetChainIndexEntry> = (0..15)
-        .map(|i| index_entry(1000 + i, &format!("Ether Fork {i}"), "ef", "ETH"))
-        .collect();
-    let ranked = rank_search(&chains, "ether");
-    assert_eq!(ranked.len(), 10);
-    // "1005" exact hit also appears among fuzzy matches — deduped.
-    let ranked = rank_search(&chains, "1005");
-    assert_eq!(ranked.iter().filter(|c| c.chain_id == 1005).count(), 1);
-    assert_eq!(ranked[0].chain_id, 1005);
-}
-
 // ===========================================================================
-// Wizard — resolve, candidates, race
+// Wizard — the person's description, candidates, race
 // ===========================================================================
 
+/// Spec 111 B3: a chain Vela does not ship, picked with nothing describing
+/// it, is not found — and nothing is looked up to find it.
 #[test]
-fn an_unknown_chain_reads_not_found() {
+fn an_undescribed_unknown_chain_reads_not_found_and_asks_nothing() {
     let mut sut = started();
-    sut.dispatch(Event::ChainSelected {
+    let ops = sut.dispatch(Event::ChainSelected {
         chain_id: NEW_CHAIN,
         keep_custom_rpc: false,
     });
+    assert!(ops.is_empty(), "nothing is looked up: {ops:?}");
+    assert_eq!(
+        sut.view().wizard.error,
+        Some(NetWizardErrorKind::NotFound {
+            chain_id: NEW_CHAIN
+        })
+    );
+    // The Recheck button with no description is the same answer.
     assert!(sut
-        .resolve(Res::ChainInfo {
+        .dispatch(Event::ChainSelected {
             chain_id: NEW_CHAIN,
-            data: None
+            keep_custom_rpc: true,
         })
         .is_empty());
     assert_eq!(
@@ -447,35 +427,112 @@ fn an_unknown_chain_reads_not_found() {
     );
 }
 
-/// Invariant ⑧ second half: a key-placeholder RPC URL never enters the
-/// candidate list; ws:// and http:// are filtered too.
+/// The scan path has a chain id and nothing else: an unknown chain is not
+/// found, even one the person described in the wizard — nothing is fetched,
+/// nothing saved.
 #[test]
-fn placeholder_rpc_urls_never_enter_the_candidates() {
+fn the_scan_path_finds_nothing_for_an_unknown_chain() {
     let mut sut = started();
-    let data = NetRawChainData {
-        rpc: vec![
-            "https://keyed.example/${API_KEY}".to_owned(),
-            "https://clean.example".to_owned(),
-            "http://plain.example".to_owned(),
-            "wss://ws.example".to_owned(),
-        ],
-        ..raw_chain()
-    };
-    let ops = select_and_resolve(&mut sut, data);
+    describe(&mut sut, RPC_FAST);
+    let ops = sut.dispatch(Event::AddByChainIdRequested {
+        chain_id: NEW_CHAIN,
+    });
+    assert!(ops.is_empty(), "nothing is looked up: {ops:?}");
+    assert_eq!(
+        sut.view().wizard.error,
+        Some(NetWizardErrorKind::NotFound {
+            chain_id: NEW_CHAIN
+        })
+    );
+    assert_eq!(
+        sut.view().networks.len(),
+        BUILTIN_CHAINS.len(),
+        "nothing saved"
+    );
+}
+
+/// Spec 111 B3: the network is what the person said it is. It is checked on
+/// its own RPC — and only checked: no operation other than the probe, the
+/// getCodes and the P-256 call is ever issued — then saved with the given
+/// name, coin and explorer, in the testnet space (nobody vouched for it).
+#[test]
+fn a_described_network_is_checked_on_its_own_rpc_and_saved_as_described() {
+    let mut sut = started();
+    let mut ops = sut.dispatch(Event::ChainDescribed {
+        chain_id: NEW_CHAIN,
+        name: "  Testland  ".to_owned(),
+        native_symbol: " TST ".to_owned(),
+        rpc_url: format!(" {RPC_FAST} "),
+        explorer_url: SCAN.to_owned(),
+    });
     assert_eq!(
         ops,
         vec![Op::ProbeRpc {
-            url: "https://clean.example".to_owned()
+            url: RPC_FAST.to_owned()
         }],
-        "only the clean HTTPS URL is probed"
+        "its own RPC, trimmed — and nothing else"
     );
-    let info = sut.view().wizard.chain_info.expect("resolved");
-    assert_eq!(info.rpc_urls, vec!["https://clean.example".to_owned()]);
+    let wizard = sut.view().wizard;
+    assert_eq!(wizard.phase, NetWizardPhase::Checking);
+    assert_eq!(wizard.query, "Testland", "the box shows the network's name");
+    let info = wizard.chain_info.expect("the description");
+    assert_eq!(
+        (info.name.as_str(), info.native_symbol.as_str()),
+        ("Testland", "TST")
+    );
+    assert_eq!(info.explorer_url, SCAN);
+
+    ops.extend(sut.resolve(probe(RPC_FAST, Some(NEW_CHAIN), 20.0)));
+    for (_, address, _) in REQUIRED_CONTRACTS {
+        ops.extend(sut.resolve(code_ok(RPC_FAST, address)));
+    }
+    ops.extend(sut.resolve(Res::P256Call {
+        url: RPC_FAST.to_owned(),
+        result: Some(p256_one()),
+    }));
+    assert!(ops.iter().all(is_check_op), "only the check: {ops:?}");
+    assert!(sut.view().wizard.can_add);
+
+    let ops = sut.dispatch(Event::AddConfirmed {
+        now_iso: NOW_ISO.to_owned(),
+    });
+    let Some(Op::WriteCustomNetworks { networks }) = ops.first() else {
+        panic!("saved: {ops:?}");
+    };
+    let saved = &networks[0];
+    assert_eq!(saved.chain_id, NEW_CHAIN);
+    assert_eq!(saved.display_name, "Testland");
+    assert_eq!(saved.native_symbol, "TST");
+    assert_eq!(saved.rpc_url, RPC_FAST);
+    assert_eq!(saved.explorer_url, SCAN);
+    assert_eq!(saved.is_testnet, Some(true));
+}
+
+/// What the person left blank gets the add sheet's defaults; an explorer the
+/// URL rule refuses is not kept — it would become a link's `href`.
+#[test]
+fn a_blank_description_gets_the_defaults_and_a_refused_explorer_is_dropped() {
+    for explorer in ["javascript:alert(1)", "http://scan.example", "  "] {
+        let mut sut = started();
+        sut.dispatch(Event::ChainDescribed {
+            chain_id: NEW_CHAIN,
+            name: "   ".to_owned(),
+            native_symbol: String::new(),
+            rpc_url: RPC_FAST.to_owned(),
+            explorer_url: explorer.to_owned(),
+        });
+        let info = sut.view().wizard.chain_info.expect("the description");
+        assert_eq!(info.name, "Chain 7777");
+        assert_eq!(info.native_symbol, "ETH");
+        assert_eq!(info.native_decimals, 18);
+        assert_eq!(info.explorer_url, "", "{explorer:?}");
+    }
 }
 
 #[test]
 fn the_typed_custom_rpc_is_probed_first_and_survives_recheck() {
     let mut sut = started();
+    describe(&mut sut, RPC_FAST);
     sut.dispatch(Event::CustomRpcEdited {
         value: "  https://mine.example  ".to_owned(),
     });
@@ -485,30 +542,59 @@ fn the_typed_custom_rpc_is_probed_first_and_survives_recheck() {
     });
     assert_eq!(
         ops,
-        vec![Op::FetchChainInfo {
-            chain_id: NEW_CHAIN
-        }]
-    );
-    let ops = sut.resolve(Res::ChainInfo {
-        chain_id: NEW_CHAIN,
-        data: Some(raw_chain()),
-    });
-    assert_eq!(
-        ops,
         vec![
             Op::ProbeRpc {
                 url: "https://mine.example".to_owned()
             },
             Op::ProbeRpc {
-                url: RPC_SLOW.to_owned()
-            },
-            Op::ProbeRpc {
                 url: RPC_FAST.to_owned()
             },
         ],
-        "custom RPC first, trimmed"
+        "custom RPC first, trimmed, then the described one"
     );
     assert_eq!(sut.view().wizard.custom_rpc, "  https://mine.example  ");
+}
+
+/// The Recheck button re-checks the description it was given — for that
+/// chain only. A pick without `keep_custom_rpc` forgets it.
+#[test]
+fn recheck_reuses_the_description_only_for_its_own_chain() {
+    let mut sut = started();
+    describe(&mut sut, RPC_FAST);
+    // Another chain: the description is not its.
+    assert!(sut
+        .dispatch(Event::ChainSelected {
+            chain_id: 8888,
+            keep_custom_rpc: true,
+        })
+        .is_empty());
+    assert_eq!(
+        sut.view().wizard.error,
+        Some(NetWizardErrorKind::NotFound { chain_id: 8888 })
+    );
+    // Its own chain: checked again, as described.
+    assert_eq!(
+        sut.dispatch(Event::ChainSelected {
+            chain_id: NEW_CHAIN,
+            keep_custom_rpc: true,
+        }),
+        vec![Op::ProbeRpc {
+            url: RPC_FAST.to_owned()
+        }]
+    );
+    // A fresh pick forgets it.
+    assert!(sut
+        .dispatch(Event::ChainSelected {
+            chain_id: NEW_CHAIN,
+            keep_custom_rpc: false,
+        })
+        .is_empty());
+    assert_eq!(
+        sut.view().wizard.error,
+        Some(NetWizardErrorKind::NotFound {
+            chain_id: NEW_CHAIN
+        })
+    );
 }
 
 #[test]
@@ -525,13 +611,9 @@ fn selecting_without_keep_clears_the_custom_rpc() {
 }
 
 #[test]
-fn a_registry_without_any_rpc_reads_no_rpc_endpoint() {
+fn a_description_without_an_rpc_reads_no_rpc_endpoint() {
     let mut sut = started();
-    let data = NetRawChainData {
-        rpc: vec!["http://plain.example".to_owned()],
-        ..raw_chain()
-    };
-    assert!(select_and_resolve(&mut sut, data).is_empty());
+    assert!(describe(&mut sut, "  ").is_empty());
     assert_eq!(
         sut.view().wizard.error,
         Some(NetWizardErrorKind::NoRpcEndpoint)
@@ -549,7 +631,7 @@ fn the_fastest_responsive_rpc_wins_the_race() {
 #[test]
 fn the_contract_checks_run_against_the_race_winner() {
     let mut sut = started();
-    select_and_resolve(&mut sut, raw_chain());
+    describe_then_recheck_with_fast(&mut sut);
     let ops = resolve_race(&mut sut);
     let expected: Vec<Op> = REQUIRED_CONTRACTS
         .iter()
@@ -571,8 +653,7 @@ fn the_contract_checks_run_against_the_race_winner() {
 #[test]
 fn a_chain_missing_any_required_contract_never_saves() {
     let mut sut = started();
-    select_and_resolve(&mut sut, raw_chain());
-    resolve_race(&mut sut);
+    describe_and_probe(&mut sut);
     for (i, (_, address, _)) in REQUIRED_CONTRACTS.iter().enumerate() {
         // "Safe L2" is missing.
         let code = if i == 4 { Some("0x") } else { Some("0x6080") };
@@ -611,8 +692,7 @@ fn a_chain_missing_any_required_contract_never_saves() {
 #[test]
 fn a_chain_without_the_p256_precompile_never_saves() {
     let mut sut = started();
-    select_and_resolve(&mut sut, raw_chain());
-    resolve_race(&mut sut);
+    describe_and_probe(&mut sut);
     for (_, address, _) in REQUIRED_CONTRACTS {
         assert!(sut.resolve(code_ok(RPC_FAST, address)).is_empty());
     }
@@ -659,8 +739,7 @@ fn no_p256_wins_over_missing_contracts() {
     assert_eq!(net_blocker(true, true), None);
 
     let mut sut = started();
-    select_and_resolve(&mut sut, raw_chain());
-    resolve_race(&mut sut);
+    describe_and_probe(&mut sut);
     for (_, address, _) in REQUIRED_CONTRACTS {
         sut.resolve(code_result(RPC_FAST, address, Some("0x")));
     }
@@ -690,8 +769,7 @@ fn the_setup_link_carries_the_chain_and_the_hints_are_in_the_corpus() {
 #[test]
 fn p256_code_at_the_precompile_rescues_strategy_two() {
     let mut sut = started();
-    select_and_resolve(&mut sut, raw_chain());
-    resolve_race(&mut sut);
+    describe_and_probe(&mut sut);
     for (_, address, _) in REQUIRED_CONTRACTS {
         sut.resolve(code_ok(RPC_FAST, address));
     }
@@ -715,21 +793,11 @@ fn p256_code_at_the_precompile_rescues_strategy_two() {
 /// Settings changed nothing.
 #[test]
 fn a_blank_endpoint_resolves_to_its_default_whatever_the_blank_looks_like() {
-    for field in [
-        NetEndpointField::EthereumData,
-        NetEndpointField::PasskeyIndex,
-        NetEndpointField::BundlerService,
-        NetEndpointField::FiatRates,
-        NetEndpointField::GenesisService,
-    ] {
+    for field in ENDPOINT_FIELDS {
         let with = |value: &str| {
             let mut e = NetServiceEndpoints::default();
             let slot = match field {
-                NetEndpointField::EthereumData => &mut e.ethereum_data_url,
-                NetEndpointField::PasskeyIndex => &mut e.passkey_index_url,
                 NetEndpointField::BundlerService => &mut e.bundler_service_url,
-                NetEndpointField::FiatRates => &mut e.fiat_rates_url,
-                NetEndpointField::GenesisService => &mut e.genesis_service_url,
             };
             *slot = value.to_owned();
             e
@@ -761,8 +829,7 @@ fn a_blank_endpoint_resolves_to_its_default_whatever_the_blank_looks_like() {
 #[test]
 fn a_chain_without_safes_signer_factory_is_single_key_only() {
     let mut sut = started();
-    select_and_resolve(&mut sut, raw_chain());
-    resolve_race(&mut sut);
+    describe_and_probe(&mut sut);
     for (_, address, multi_key_only) in REQUIRED_CONTRACTS {
         if multi_key_only {
             assert!(sut.resolve(code_result(RPC_FAST, address, None)).is_empty());
@@ -820,6 +887,9 @@ fn the_unused_fallback_handler_is_not_required() {
     );
 }
 
+/// The record a check-passed description becomes: the person's words, the
+/// race winner as its RPC (not the RPC first described), the configured
+/// relay as its bundler, and the testnet space — nobody chose one.
 #[test]
 fn a_fully_provisioned_chain_saves_with_the_fastest_rpc() {
     let mut sut = checked_compatible();
@@ -837,16 +907,15 @@ fn a_fully_provisioned_chain_saves_with_the_fastest_rpc() {
                 icon_label: "TST".to_owned(),
                 icon_color: "#888888".to_owned(),
                 icon_bg: "#F0F0F0".to_owned(),
-                logo_url: format!("{DEFAULT_ETHEREUM_DATA_URL}/chainlogos/eip155-{NEW_CHAIN}.png"),
                 is_l2: false,
                 rpc_url: RPC_FAST.to_owned(),
-                explorer_url: "https://scan.example".to_owned(),
+                explorer_url: SCAN.to_owned(),
                 bundler_url: format!("{DEFAULT_BUNDLER_SERVICE_URL}/{NEW_CHAIN}"),
                 native_symbol: "TST".to_owned(),
                 added_at_iso: NOW_ISO.to_owned(),
-                // Nobody chose a space: the registry's word (set-5), and
-                // "Testland" carries no test network's mark — a mainnet.
-                is_testnet: Some(false),
+                // Nobody chose a space: a network nobody vouched for never
+                // counts as value (owner, 2026-10-27).
+                is_testnet: Some(true),
             }]
         }]
     );
@@ -857,21 +926,21 @@ fn a_fully_provisioned_chain_saves_with_the_fastest_rpc() {
     assert!(view.networks[BUILTIN_CHAINS.len()].is_custom);
 }
 
-/// Spec 105: the wizard says which space a network goes to — what the
-/// registry says the chain is (set-5) unless the person says otherwise — and
-/// keeps it with the record; the person can move it later, and each
-/// network's row says its space.
+/// Spec 105: the wizard says which space a network goes to — the testnet
+/// space unless the person says otherwise — and keeps it with the record;
+/// the person can move it later, and each network's row says its space.
 #[test]
 fn an_added_network_keeps_the_space_the_person_chose() {
     let mut sut = checked_compatible();
     assert!(
-        !sut.view().wizard.testnet,
-        "the registry describes a mainnet: the mainnet space is preselected"
+        sut.view().wizard.testnet,
+        "a described network: the testnet space is preselected"
     );
-    sut.dispatch(Event::WizardTestnetChosen { testnet: true });
-    assert!(sut.view().wizard.testnet, "the person's word wins");
     sut.dispatch(Event::WizardTestnetChosen { testnet: false });
-    assert!(!sut.view().wizard.testnet);
+    assert!(!sut.view().wizard.testnet, "the person's word wins");
+    sut.dispatch(Event::WizardTestnetChosen { testnet: true });
+    assert!(sut.view().wizard.testnet);
+    sut.dispatch(Event::WizardTestnetChosen { testnet: false });
     let ops = sut.dispatch(Event::AddConfirmed {
         now_iso: NOW_ISO.to_owned(),
     });
@@ -925,8 +994,8 @@ fn a_custom_network_now_built_in_is_listed_once() {
     assert!(arc[0].is_testnet);
 }
 
-/// The wizard's bundler/logo URLs follow the CONFIGURED service endpoints
-/// (`getBundlerServiceURL()` / `getEthereumDataURL()`), not the constants.
+/// The wizard's bundler URL follows the CONFIGURED relay
+/// (`getBundlerServiceURL()`), not the constant.
 #[test]
 fn custom_service_endpoints_feed_the_new_network_record() {
     let mut sut = Sut::new();
@@ -935,16 +1004,12 @@ fn custom_service_endpoints_feed_the_new_network_record() {
         custom_networks: vec![],
         network_configs: vec![],
         endpoints: NetStoredEndpoints {
-            ethereum_data_url: Some("https://my-data.example".to_owned()),
             bundler_service_url: Some("https://my-relay.example".to_owned()),
-            ..Default::default()
         },
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     });
-    select_and_resolve(&mut sut, raw_chain());
-    resolve_race(&mut sut);
+    describe_and_probe(&mut sut);
     resolve_contracts_ok(&mut sut, RPC_FAST);
     let ops = sut.dispatch(Event::AddConfirmed {
         now_iso: NOW_ISO.to_owned(),
@@ -956,66 +1021,6 @@ fn custom_service_endpoints_feed_the_new_network_record() {
         networks[0].bundler_url,
         format!("https://my-relay.example/{NEW_CHAIN}")
     );
-    assert_eq!(
-        networks[0].logo_url,
-        format!("https://my-data.example/chainlogos/eip155-{NEW_CHAIN}.png")
-    );
-}
-
-/// A network's logo is the marks' one rule (`remote_mark::chain_logo_url`):
-/// the base trimmed of spaces and trailing slashes, a blank one the built-in
-/// endpoint — never `…//chainlogos/…` for a base saved with its slash.
-#[test]
-fn a_new_networks_logo_is_the_marks_one_rule() {
-    for base in [
-        "https://my-data.example/",
-        "  https://my-data.example//  ",
-        "https://my-data.example",
-    ] {
-        assert_eq!(
-            parse_chain_data(&raw_chain(), NEW_CHAIN, base).logo_url,
-            format!("https://my-data.example/chainlogos/eip155-{NEW_CHAIN}.png"),
-            "{base:?}"
-        );
-        assert_eq!(
-            Some(parse_chain_data(&raw_chain(), NEW_CHAIN, base).logo_url),
-            chain_logo_url(base, NEW_CHAIN),
-            "{base:?}"
-        );
-    }
-    assert_eq!(
-        parse_chain_data(&raw_chain(), NEW_CHAIN, "").logo_url,
-        format!("{DEFAULT_ETHEREUM_DATA_URL}/chainlogos/eip155-{NEW_CHAIN}.png"),
-        "blank is the built-in endpoint"
-    );
-
-    // Through the wizard, with the endpoint saved with its trailing slash.
-    let mut sut = Sut::new();
-    sut.dispatch(Event::Started);
-    sut.resolve(Res::StoreLoaded {
-        custom_networks: vec![],
-        network_configs: vec![],
-        endpoints: NetStoredEndpoints {
-            ethereum_data_url: Some("https://my-data.example/".to_owned()),
-            ..Default::default()
-        },
-        provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
-        shown_networks: None,
-    });
-    select_and_resolve(&mut sut, raw_chain());
-    resolve_race(&mut sut);
-    resolve_contracts_ok(&mut sut, RPC_FAST);
-    let ops = sut.dispatch(Event::AddConfirmed {
-        now_iso: NOW_ISO.to_owned(),
-    });
-    let Some(Op::WriteCustomNetworks { networks }) = ops.first() else {
-        panic!("expected the custom-network write, got {ops:?}");
-    };
-    assert_eq!(
-        networks[0].logo_url,
-        format!("https://my-data.example/chainlogos/eip155-{NEW_CHAIN}.png")
-    );
 }
 
 // ===========================================================================
@@ -1025,9 +1030,9 @@ fn a_new_networks_logo_is_the_marks_one_rule() {
 #[test]
 fn all_rpcs_failing_reads_unable_to_verify_not_incompatible() {
     let mut sut = started();
-    select_and_resolve(&mut sut, raw_chain());
-    assert!(sut.resolve(probe(RPC_SLOW, None, 0.0)).is_empty());
+    describe_then_recheck_with_fast(&mut sut);
     assert!(sut.resolve(probe(RPC_FAST, None, 0.0)).is_empty());
+    assert!(sut.resolve(probe(RPC_SLOW, None, 0.0)).is_empty());
 
     let view = sut.view();
     // Checked — the Retry affordance — not the Error terminal.
@@ -1050,23 +1055,10 @@ fn all_rpcs_failing_reads_unable_to_verify_not_incompatible() {
 #[test]
 fn a_non_https_only_candidate_set_is_also_inconclusive() {
     let mut sut = started();
-    sut.dispatch(Event::CustomRpcEdited {
-        value: "http://my.example".to_owned(),
-    });
-    sut.dispatch(Event::ChainSelected {
-        chain_id: NEW_CHAIN,
-        keep_custom_rpc: true,
-    });
-    let data = NetRawChainData {
-        rpc: vec![],
-        ..raw_chain()
-    };
-    assert!(sut
-        .resolve(Res::ChainInfo {
-            chain_id: NEW_CHAIN,
-            data: Some(data)
-        })
-        .is_empty());
+    assert!(
+        describe(&mut sut, "http://my.example").is_empty(),
+        "plain http is never probed"
+    );
     let compat = sut.view().wizard.compat.expect("checked");
     assert_eq!(
         compat.rpc_failure,
@@ -1076,102 +1068,33 @@ fn a_non_https_only_candidate_set_is_also_inconclusive() {
 }
 
 // ===========================================================================
-// The scan path (add-network.ts) — auto-save, verbatim flattening
-// ===========================================================================
-
-#[test]
-fn the_scan_path_saves_a_compatible_chain_without_confirmation() {
-    let mut sut = started();
-    let ops = sut.dispatch(Event::AddByChainIdRequested {
-        chain_id: NEW_CHAIN,
-        now_iso: NOW_ISO.to_owned(),
-    });
-    assert_eq!(
-        ops,
-        vec![Op::FetchChainInfo {
-            chain_id: NEW_CHAIN
-        }]
-    );
-    sut.resolve(Res::ChainInfo {
-        chain_id: NEW_CHAIN,
-        data: Some(raw_chain()),
-    });
-    resolve_race(&mut sut);
-    let ops = resolve_contracts_ok(&mut sut, RPC_FAST);
-    let Some(Op::WriteCustomNetworks { networks }) = ops.first() else {
-        panic!("auto mode saves on compatible, got {ops:?}");
-    };
-    assert_eq!(networks[0].id, "custom-7777");
-    assert_eq!(networks[0].added_at_iso, NOW_ISO);
-    let view = sut.view();
-    assert_eq!(view.last_added_chain_id, Some(NEW_CHAIN));
-    assert_eq!(view.wizard.phase, NetWizardPhase::Idle);
-}
-
-/// Spec 038 #E1: the scan path keeps invariant ③ too — an inconclusive RPC
-/// failure is "could not check", never "not compatible". (`add-network.ts:47`
-/// flattened them; a desktop whose proxy was refusing then called Celo
-/// incompatible, and Celo has every contract and RIP-7212.)
-#[test]
-fn the_scan_path_keeps_rpc_failure_apart_from_not_compatible() {
-    let mut sut = started();
-    sut.dispatch(Event::AddByChainIdRequested {
-        chain_id: NEW_CHAIN,
-        now_iso: NOW_ISO.to_owned(),
-    });
-    sut.resolve(Res::ChainInfo {
-        chain_id: NEW_CHAIN,
-        data: Some(raw_chain()),
-    });
-    sut.resolve(probe(RPC_SLOW, None, 0.0));
-    assert!(sut.resolve(probe(RPC_FAST, None, 0.0)).is_empty());
-    assert_eq!(
-        sut.view().wizard.error,
-        Some(NetWizardErrorKind::CheckFailed {
-            chain_id: NEW_CHAIN
-        })
-    );
-    assert_eq!(
-        sut.view().networks.len(),
-        BUILTIN_CHAINS.len(),
-        "nothing saved"
-    );
-}
-
-// ===========================================================================
 // Staleness — superseded waves never repaint fresh state
 // ===========================================================================
 
 #[test]
 fn a_late_result_from_a_superseded_wizard_run_is_dropped() {
     let mut sut = started();
-    sut.dispatch(Event::ChainSelected {
-        chain_id: NEW_CHAIN,
-        keep_custom_rpc: false,
-    });
-    sut.dispatch(Event::ChainSelected {
-        chain_id: 8888,
-        keep_custom_rpc: false,
-    });
-    // The first selection's chain info arrives late — dropped.
-    assert!(sut
-        .resolve(Res::ChainInfo {
-            chain_id: NEW_CHAIN,
-            data: Some(raw_chain())
-        })
-        .is_empty());
-    assert_eq!(sut.view().wizard.phase, NetWizardPhase::Resolving);
-    // The current selection proceeds normally.
-    assert!(sut
-        .resolve(Res::ChainInfo {
-            chain_id: 8888,
-            data: None
-        })
-        .is_empty());
+    describe(&mut sut, RPC_FAST);
     assert_eq!(
-        sut.view().wizard.error,
-        Some(NetWizardErrorKind::NotFound { chain_id: 8888 })
+        sut.dispatch(description(8888, RPC_SLOW)),
+        vec![Op::ProbeRpc {
+            url: RPC_SLOW.to_owned()
+        }]
     );
+    // The first description's probe answers late — dropped.
+    assert!(sut
+        .resolve(probe(RPC_FAST, Some(NEW_CHAIN), 10.0))
+        .is_empty());
+    let wizard = sut.view().wizard;
+    assert_eq!(wizard.phase, NetWizardPhase::Checking);
+    assert_eq!(wizard.chain_info.map(|info| info.chain_id), Some(8888));
+    // The current one proceeds normally.
+    let ops = sut.resolve(probe(RPC_SLOW, Some(8888), 30.0));
+    assert_eq!(ops.len(), 13, "12 contract checks + the P256 call");
+    assert!(ops.iter().all(
+        |op| matches!(op, Op::RpcGetCode { url, .. } | Op::RpcCallP256 { url }
+            if url == RPC_SLOW)
+    ));
 }
 
 // ===========================================================================
@@ -1481,10 +1404,8 @@ fn a_builtin_rows_bundler_follows_the_configured_relay() {
         network_configs: vec![],
         endpoints: NetStoredEndpoints {
             bundler_service_url: Some("https://my-relay.example".to_owned()),
-            ..Default::default()
         },
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     });
     let row = &sut.view().networks[0];
@@ -1524,10 +1445,8 @@ fn a_legacy_overrides_snapshot_of_the_shipped_relay_is_not_an_override() {
         }],
         endpoints: NetStoredEndpoints {
             bundler_service_url: Some("https://my-relay.example".to_owned()),
-            ..Default::default()
         },
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     });
     assert_eq!(
@@ -1552,10 +1471,8 @@ fn a_real_per_network_bundler_still_wins_over_the_configured_relay() {
         }],
         endpoints: NetStoredEndpoints {
             bundler_service_url: Some("https://my-relay.example".to_owned()),
-            ..Default::default()
         },
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     });
     assert_eq!(
@@ -1689,28 +1606,26 @@ fn a_page_opened_before_the_store_answers_probes_the_stored_urls() {
         custom_networks: vec![],
         network_configs: vec![],
         endpoints: NetStoredEndpoints {
-            passkey_index_url: Some("https://index.example".to_owned()),
-            ..NetStoredEndpoints::default()
+            bundler_service_url: Some("https://index.example".to_owned()),
         },
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     });
     assert!(
         ops.contains(&Op::FetchServiceHealth {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
             base_url: "https://index.example".to_owned(),
         }),
         "the owed probe asks about the configured index, not the default: {ops:?}"
     );
     assert!(
         !ops.contains(&Op::FetchServiceHealth {
-            field: NetEndpointField::PasskeyIndex,
-            base_url: DEFAULT_PASSKEY_INDEX_URL.to_owned(),
+            field: NetEndpointField::BundlerService,
+            base_url: DEFAULT_BUNDLER_SERVICE_URL.to_owned(),
         }),
         "and never about the default"
     );
-    assert_eq!(ops.len(), 4, "all four fields, once each: {ops:?}");
+    assert_eq!(ops.len(), 1, "the one field, once: {ops:?}");
 
     // Owed once. A second load (a re-read after a write) does not re-probe.
     let ops = sut.resolve(store_loaded(vec![], vec![]));
@@ -1718,28 +1633,15 @@ fn a_page_opened_before_the_store_answers_probes_the_stored_urls() {
 }
 
 #[test]
-fn opening_the_endpoint_editor_probes_all_four_fields() {
+fn opening_the_endpoint_editor_probes_the_relay() {
     let mut sut = started();
     let ops = sut.dispatch(Event::EndpointsOpened);
     assert_eq!(
         ops,
-        vec![
-            Op::FetchServiceHealth {
-                field: NetEndpointField::EthereumData,
-                base_url: DEFAULT_ETHEREUM_DATA_URL.to_owned(),
-            },
-            Op::FetchServiceHealth {
-                field: NetEndpointField::PasskeyIndex,
-                base_url: DEFAULT_PASSKEY_INDEX_URL.to_owned(),
-            },
-            Op::FetchServiceHealth {
-                field: NetEndpointField::BundlerService,
-                base_url: DEFAULT_BUNDLER_SERVICE_URL.to_owned(),
-            },
-            Op::FetchFiatRates {
-                url: DEFAULT_FIAT_RATES_URL.to_owned(),
-            },
-        ]
+        vec![Op::FetchServiceHealth {
+            field: NetEndpointField::BundlerService,
+            base_url: DEFAULT_BUNDLER_SERVICE_URL.to_owned(),
+        }]
     );
 }
 
@@ -1747,7 +1649,7 @@ fn opening_the_endpoint_editor_probes_all_four_fields() {
 fn plain_http_reads_not_https_and_is_never_fetched() {
     let mut sut = started();
     sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         value: "http://index.example".to_owned(),
     });
     let ops = sut.dispatch(Event::EndpointsRefreshRequested);
@@ -1755,14 +1657,14 @@ fn plain_http_reads_not_https_and_is_never_fetched() {
         !ops.iter().any(|op| matches!(
             op,
             Op::FetchServiceHealth {
-                field: NetEndpointField::PasskeyIndex,
+                field: NetEndpointField::BundlerService,
                 ..
             }
         )),
         "no fetch for a non-HTTPS URL"
     );
     assert_eq!(
-        endpoint_view(&sut, NetEndpointField::PasskeyIndex),
+        endpoint_view(&sut, NetEndpointField::BundlerService),
         NetServiceHealth::NotHttps
     );
 }
@@ -1780,53 +1682,48 @@ fn localhost_http_is_allowed_but_lookalike_hosts_are_not() {
 
     let mut sut = started();
     sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         value: "http://localhost:3000".to_owned(),
     });
     let ops = sut.dispatch(Event::EndpointsRefreshRequested);
     assert!(ops.iter().any(|op| matches!(
         op,
         Op::FetchServiceHealth {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
             ..
         }
     )));
 }
 
-/// A passkey index answering with another service's identity is a login
-/// hazard — the badge must read invalid, not ok.
+/// A relay answering with another service's identity reads invalid, not ok.
 #[test]
 fn the_endpoint_identity_must_match_the_service() {
     let mut sut = started();
     sut.dispatch(Event::EndpointsOpened);
-    // FIFO: data first — a correct identity reads ok.
     sut.resolve(Res::ServiceHealth {
-        field: NetEndpointField::EthereumData,
+        field: NetEndpointField::BundlerService,
         body: NetHealthBody::Identity {
-            service: Some("ethereum-data".to_owned()),
-            status: Some("ok".to_owned()),
-        },
-        latency_ms: 30.0,
-    });
-    // The passkey field answers with the WRONG service identity.
-    sut.resolve(Res::ServiceHealth {
-        field: NetEndpointField::PasskeyIndex,
-        body: NetHealthBody::Identity {
-            service: Some("ethereum-data".to_owned()),
+            service: Some("webauthn-p256-publickey-index".to_owned()),
             status: Some("ok".to_owned()),
         },
         latency_ms: 25.0,
     });
     assert_eq!(
-        endpoint_view(&sut, NetEndpointField::EthereumData),
-        NetServiceHealth::Ok {
-            latency_ms: 30.0,
-            rate_count: None
-        }
-    );
-    assert_eq!(
-        endpoint_view(&sut, NetEndpointField::PasskeyIndex),
+        endpoint_view(&sut, NetEndpointField::BundlerService),
         NetServiceHealth::InvalidResponse { latency_ms: 25.0 }
+    );
+    sut.dispatch(Event::EndpointsRefreshRequested);
+    sut.resolve(Res::ServiceHealth {
+        field: NetEndpointField::BundlerService,
+        body: NetHealthBody::Identity {
+            service: Some("vela-relay".to_owned()),
+            status: Some("ok".to_owned()),
+        },
+        latency_ms: 30.0,
+    });
+    assert_eq!(
+        endpoint_view(&sut, NetEndpointField::BundlerService),
+        NetServiceHealth::Ok { latency_ms: 30.0 }
     );
 }
 
@@ -1835,15 +1732,15 @@ fn a_degraded_status_is_invalid_even_with_the_right_identity() {
     let mut sut = started();
     sut.dispatch(Event::EndpointsOpened);
     sut.resolve(Res::ServiceHealth {
-        field: NetEndpointField::EthereumData,
+        field: NetEndpointField::BundlerService,
         body: NetHealthBody::Identity {
-            service: Some("ethereum-data".to_owned()),
+            service: Some("webauthn-p256-publickey-index".to_owned()),
             status: Some("degraded".to_owned()),
         },
         latency_ms: 30.0,
     });
     assert_eq!(
-        endpoint_view(&sut, NetEndpointField::EthereumData),
+        endpoint_view(&sut, NetEndpointField::BundlerService),
         NetServiceHealth::InvalidResponse { latency_ms: 30.0 }
     );
 }
@@ -1852,42 +1749,42 @@ fn a_degraded_status_is_invalid_even_with_the_right_identity() {
 fn saving_an_endpoint_trims_and_strips_crlf_and_flushes_pools() {
     let mut sut = started();
     sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         value: "  https://pk.example/a\r\nX-Injected: 1  ".to_owned(),
     });
     let ops = sut.dispatch(Event::EndpointBlurred {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
     });
     let Some(Op::WriteServiceEndpoints { endpoints }) = ops.first() else {
         panic!("expected the endpoints write, got {ops:?}");
     };
     assert_eq!(
-        endpoints.passkey_index_url, "https://pk.example/aX-Injected: 1",
+        endpoints.bundler_service_url, "https://pk.example/aX-Injected: 1",
         "trimmed, CR/LF stripped — no header injection survives the save"
     );
-    assert!(!endpoints.passkey_index_url.contains('\r'));
-    assert!(!endpoints.passkey_index_url.contains('\n'));
+    assert!(!endpoints.bundler_service_url.contains('\r'));
+    assert!(!endpoints.bundler_service_url.contains('\n'));
     assert_eq!(ops.get(1), Some(&Op::InvalidatePools { chain_id: None }));
-    // …and all four fields re-probe (2 write ops + 4 probes).
-    assert_eq!(ops.len(), 6);
+    // …and the field re-probes (2 write ops + 1 probe).
+    assert_eq!(ops.len(), 3);
 }
 
 #[test]
 fn the_probe_base_url_drops_one_trailing_slash_but_the_saved_value_keeps_it() {
     let mut sut = started();
     sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         value: "https://pk.example/".to_owned(),
     });
     let ops = sut.dispatch(Event::EndpointBlurred {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
     });
     let Some(Op::WriteServiceEndpoints { endpoints }) = ops.first() else {
         panic!("expected the endpoints write, got {ops:?}");
     };
-    assert_eq!(endpoints.passkey_index_url, "https://pk.example/");
+    assert_eq!(endpoints.bundler_service_url, "https://pk.example/");
     assert!(ops.contains(&Op::FetchServiceHealth {
-        field: NetEndpointField::PasskeyIndex,
+        field: NetEndpointField::BundlerService,
         base_url: "https://pk.example".to_owned(),
     }));
 }
@@ -1908,11 +1805,11 @@ fn an_endpoint_the_url_rule_refuses_is_not_saved() {
     ] {
         let mut sut = started();
         sut.dispatch(Event::EndpointEdited {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
             value: bad.to_owned(),
         });
         let ops = sut.dispatch(Event::EndpointBlurred {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
         });
         assert!(
             !ops.iter()
@@ -1924,7 +1821,7 @@ fn an_endpoint_the_url_rule_refuses_is_not_saved() {
         let field = view
             .endpoints
             .iter()
-            .find(|e| e.field == NetEndpointField::PasskeyIndex)
+            .find(|e| e.field == NetEndpointField::BundlerService)
             .expect("field");
         assert!(field.refused, "{bad:?}: the field says it was not saved");
         assert_eq!(field.value, bad, "the typed value stays, to be fixed");
@@ -1932,17 +1829,17 @@ fn an_endpoint_the_url_rule_refuses_is_not_saved() {
 
         // The next keystroke clears the refusal; a good address then saves.
         sut.dispatch(Event::EndpointEdited {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
             value: "https://index.example".to_owned(),
         });
-        assert!(!endpoint_refused(&sut, NetEndpointField::PasskeyIndex));
+        assert!(!endpoint_refused(&sut, NetEndpointField::BundlerService));
         let ops = sut.dispatch(Event::EndpointBlurred {
-            field: NetEndpointField::PasskeyIndex,
+            field: NetEndpointField::BundlerService,
         });
         let Some(Op::WriteServiceEndpoints { endpoints }) = ops.first() else {
             panic!("expected the endpoints write, got {ops:?}");
         };
-        assert_eq!(endpoints.passkey_index_url, "https://index.example");
+        assert_eq!(endpoints.bundler_service_url, "https://index.example");
     }
 }
 
@@ -1950,29 +1847,29 @@ fn an_endpoint_the_url_rule_refuses_is_not_saved() {
 fn a_blank_endpoint_still_saves_and_reset_clears_a_refusal() {
     let mut sut = started();
     sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::FiatRates,
+        field: NetEndpointField::BundlerService,
         value: "data:text/plain,1".to_owned(),
     });
     sut.dispatch(Event::EndpointBlurred {
-        field: NetEndpointField::FiatRates,
+        field: NetEndpointField::BundlerService,
     });
-    assert!(endpoint_refused(&sut, NetEndpointField::FiatRates));
+    assert!(endpoint_refused(&sut, NetEndpointField::BundlerService));
     sut.dispatch(Event::ResetEndpointsToDefaults);
-    assert!(!endpoint_refused(&sut, NetEndpointField::FiatRates));
+    assert!(!endpoint_refused(&sut, NetEndpointField::BundlerService));
 
     // Blank is "the default", not a refused address.
     sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::FiatRates,
+        field: NetEndpointField::BundlerService,
         value: "   ".to_owned(),
     });
     let ops = sut.dispatch(Event::EndpointBlurred {
-        field: NetEndpointField::FiatRates,
+        field: NetEndpointField::BundlerService,
     });
     assert!(matches!(
         ops.first(),
         Some(Op::WriteServiceEndpoints { .. })
     ));
-    assert!(!endpoint_refused(&sut, NetEndpointField::FiatRates));
+    assert!(!endpoint_refused(&sut, NetEndpointField::BundlerService));
 }
 
 /// A refused address already in storage is not used: `effective` answers
@@ -1980,22 +1877,26 @@ fn a_blank_endpoint_still_saves_and_reset_clears_a_refusal() {
 #[test]
 fn a_stored_endpoint_the_url_rule_refuses_resolves_to_the_default() {
     let e = NetServiceEndpoints {
-        passkey_index_url: "javascript:alert(1)".to_owned(),
-        ethereum_data_url: "http://data.example".to_owned(),
-        fiat_rates_url: "http://localhost:8080/rates".to_owned(),
-        ..NetServiceEndpoints::default()
+        bundler_service_url: "javascript:alert(1)".to_owned(),
     };
     assert_eq!(
-        e.effective(NetEndpointField::PasskeyIndex),
-        DEFAULT_PASSKEY_INDEX_URL
+        e.effective(NetEndpointField::BundlerService),
+        DEFAULT_BUNDLER_SERVICE_URL
     );
+    let e = NetServiceEndpoints {
+        bundler_service_url: "http://localhost:8080/relay".to_owned(),
+    };
     assert_eq!(
-        e.effective(NetEndpointField::EthereumData),
-        DEFAULT_ETHEREUM_DATA_URL
+        e.effective(NetEndpointField::BundlerService),
+        "http://localhost:8080/relay",
+        "loopback http is an address the rule allows"
     );
+    let e = NetServiceEndpoints {
+        bundler_service_url: "http://relay.example".to_owned(),
+    };
     assert_eq!(
-        e.effective(NetEndpointField::FiatRates),
-        "http://localhost:8080/rates"
+        e.effective(NetEndpointField::BundlerService),
+        DEFAULT_BUNDLER_SERVICE_URL
     );
 }
 
@@ -2047,57 +1948,6 @@ fn the_url_rule_allows_https_and_loopback_http_only() {
     }
 }
 
-#[test]
-fn the_fiat_endpoint_validates_the_rate_map_shape() {
-    let mut sut = started();
-    sut.dispatch(Event::EndpointsOpened);
-    // FIFO: skip the three identity fields.
-    for field in [
-        NetEndpointField::EthereumData,
-        NetEndpointField::PasskeyIndex,
-        NetEndpointField::BundlerService,
-    ] {
-        sut.resolve(Res::ServiceHealth {
-            field,
-            body: NetHealthBody::Failed,
-            latency_ms: 0.0,
-        });
-    }
-    sut.resolve(Res::FiatRates {
-        body: NetHealthBody::Rates { rate_count: 0 },
-        latency_ms: 40.0,
-    });
-    assert_eq!(
-        endpoint_view(&sut, NetEndpointField::FiatRates),
-        NetServiceHealth::InvalidResponse { latency_ms: 40.0 },
-        "'No rates returned' — reachable but not a rates service"
-    );
-
-    sut.dispatch(Event::EndpointsRefreshRequested);
-    for field in [
-        NetEndpointField::EthereumData,
-        NetEndpointField::PasskeyIndex,
-        NetEndpointField::BundlerService,
-    ] {
-        sut.resolve(Res::ServiceHealth {
-            field,
-            body: NetHealthBody::Failed,
-            latency_ms: 0.0,
-        });
-    }
-    sut.resolve(Res::FiatRates {
-        body: NetHealthBody::Rates { rate_count: 160 },
-        latency_ms: 35.0,
-    });
-    assert_eq!(
-        endpoint_view(&sut, NetEndpointField::FiatRates),
-        NetServiceHealth::Ok {
-            latency_ms: 35.0,
-            rate_count: Some(160)
-        }
-    );
-}
-
 /// Quirk kept from SettingsScreen.tsx:509: reset persists the defaults and
 /// re-probes, but does NOT flush the pools (a field blur does).
 #[test]
@@ -2120,7 +1970,7 @@ fn resetting_endpoints_restores_defaults_without_a_pool_flush() {
             .any(|op| matches!(op, Op::InvalidatePools { .. })),
         "verbatim quirk: no pool flush on reset"
     );
-    assert_eq!(ops.len(), 5, "1 write + 4 probes");
+    assert_eq!(ops.len(), 2, "1 write + 1 probe");
 }
 
 // ===========================================================================
@@ -2154,7 +2004,6 @@ fn load_with_keys(
         network_configs: overrides,
         endpoints: NetStoredEndpoints::default(),
         provider_keys: keys,
-        multisig_service: false,
         shown_networks: None,
     });
     (sut, ops)
@@ -2210,36 +2059,39 @@ fn a_saved_key_becomes_the_rpc_of_every_network_it_served() {
     let (sut, ops) = load_with_keys(vec![], vec![], provider_keys(None, None, Some(FAKE_ANKR)));
     let configs = retired_configs(&ops).expect("configs to write");
     let chains: Vec<u32> = configs.iter().map(|c| c.chain_id).collect();
-    // Ankr's eight, in the built-in order (the owner's, 2026-10-29).
-    assert_eq!(chains, vec![1, 56, 8453, 137, 42161, 43114, 10, 100]);
-    let gnosis = configs.iter().find(|c| c.chain_id == 100).expect("gnosis");
+    // Ankr's five of the six, in the built-in order (the owner's, 2026-10-29).
+    assert_eq!(chains, vec![1, 56, 8453, 137, 42161]);
+    let arbitrum = configs
+        .iter()
+        .find(|c| c.chain_id == 42161)
+        .expect("arbitrum");
     assert_eq!(
-        gnosis.rpc_url,
-        format!("https://rpc.ankr.com/gnosis/{FAKE_ANKR}")
+        arbitrum.rpc_url,
+        format!("https://rpc.ankr.com/arbitrum/{FAKE_ANKR}")
     );
     // The rest of the record is the network's defaults — a built-in's
     // explorer, and no bundler of its own.
     let builtin = BUILTIN_CHAINS
         .iter()
-        .find(|c| c.chain_id == 100)
+        .find(|c| c.chain_id == 42161)
         .expect("built in");
-    assert_eq!(gnosis.explorer_url, builtin.explorer_url);
-    assert_eq!(gnosis.bundler_url, "");
-    assert!(!gnosis.only_mine);
+    assert_eq!(arbitrum.explorer_url, builtin.explorer_url);
+    assert_eq!(arbitrum.bundler_url, "");
+    assert!(!arbitrum.only_mine);
     // Shown at once: the network's RPC is the one it was asking — and, §41
     // (P2-8), a third party's keyed endpoint is not the person's own node.
-    assert_eq!(shown_rpc(&sut, 100), gnosis.rpc_url);
+    assert_eq!(shown_rpc(&sut, 42161), arbitrum.rpc_url);
     assert!(
         !sut.view()
             .networks
             .iter()
-            .find(|r| r.chain_id == 100)
+            .find(|r| r.chain_id == 42161)
             .unwrap()
             .own_rpc
     );
-    // Tempo had no Ankr slug: it keeps Vela's endpoint.
+    // Arc had no Ankr slug: it keeps Vela's endpoint.
     assert_eq!(
-        retired_rpc(provider_keys(None, None, Some(FAKE_ANKR)), 4217),
+        retired_rpc(provider_keys(None, None, Some(FAKE_ANKR)), 5_042),
         None
     );
 }
@@ -2256,20 +2108,27 @@ fn the_retired_urls_are_the_ones_the_provider_tier_asked() {
         Some("https://lb.drpc.org/ogrpc?network=base&dkey=k")
     );
     assert_eq!(
-        retired_rpc(provider_keys(None, None, Some("k")), 100).as_deref(),
-        Some("https://rpc.ankr.com/gnosis/k")
+        retired_rpc(provider_keys(None, None, Some("k")), 137).as_deref(),
+        Some("https://rpc.ankr.com/polygon/k")
     );
-    // Ankr has no Tempo; an empty key built no URL.
-    assert_eq!(
-        retired_rpc(provider_keys(None, None, Some("k")), 4217),
-        None
-    );
+    // An empty key built no URL.
     assert_eq!(retired_rpc(provider_keys(Some(""), None, None), 1), None);
-    // X Layer and Arc were served; XRPL EVM by nobody.
-    assert_eq!(
-        retired_rpc(provider_keys(Some("k"), None, None), 196).as_deref(),
-        Some("https://xlayer-mainnet.g.alchemy.com/v2/k")
+    // Spec 111 D14: a network Vela retired that the person kept is one they
+    // added — the tier served it too, so it keeps that endpoint as well.
+    let (_, ops) = load_with_keys(
+        vec![custom_network(100)],
+        vec![],
+        provider_keys(None, None, Some("k")),
     );
+    let gnosis = retired_configs(&ops)
+        .unwrap_or_default()
+        .into_iter()
+        .find(|c| c.chain_id == 100)
+        .map(|c| c.rpc_url);
+    assert_eq!(gnosis.as_deref(), Some("https://rpc.ankr.com/gnosis/k"));
+    // …and one nobody keeps is nobody's.
+    assert_eq!(retired_rpc(provider_keys(Some("k"), None, None), 196), None);
+    // Arc was served by dRPC; XRPL EVM by nobody.
     assert_eq!(
         retired_rpc(provider_keys(None, Some("key"), None), 5_042).as_deref(),
         Some("https://lb.drpc.org/ogrpc?network=arc&dkey=key")
@@ -2403,7 +2262,6 @@ fn a_finished_retirement_flushes_the_pools_and_is_not_repeated() {
         network_configs: configs,
         endpoints: NetStoredEndpoints::default(),
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     });
     assert!(ops.is_empty());
@@ -2431,7 +2289,6 @@ fn a_failed_retirement_keeps_the_keys_and_retries() {
         network_configs: vec![],
         endpoints: NetStoredEndpoints::default(),
         provider_keys: keys,
-        multisig_service: false,
         shown_networks: None,
     });
     assert_eq!(retired_configs(&ops), Some(first));
@@ -2455,7 +2312,6 @@ fn a_half_finished_retirement_finishes_without_writing_twice() {
         network_configs: configs,
         endpoints: NetStoredEndpoints::default(),
         provider_keys: keys,
-        multisig_service: false,
         shown_networks: None,
     });
     assert_eq!(ops, vec![Op::RetireProviderKeys { configs: None }]);
@@ -2519,52 +2375,6 @@ fn a_retirement_sends_the_keys_nowhere_but_storage() {
 // ===========================================================================
 // Invariant ⑨ — unknown chain ⇒ NO explorer link
 // ===========================================================================
-
-#[test]
-fn an_unknown_chain_yields_no_explorer_link() {
-    assert_eq!(explorer_base_url(31_337, &[]), None);
-    assert_eq!(
-        explorer_base_url(1, &[]),
-        Some("https://etherscan.io".to_owned())
-    );
-    // A custom network's trailing slash is stripped.
-    assert_eq!(
-        explorer_base_url(999, &[custom_network(999)]),
-        Some("https://custom-scan.example".to_owned())
-    );
-    // An empty configured explorer is no link at all — never a fallback.
-    let mut bare = custom_network(998);
-    bare.explorer_url = String::new();
-    assert_eq!(explorer_base_url(998, &[bare]), None);
-    // set-7: an explorer the URL rule refuses is no link either — a
-    // `javascript:` one used to become the `href` of "View on explorer".
-    for bad in [
-        "javascript:alert(1)",
-        "data:text/html,x",
-        "http://scan.example",
-    ] {
-        let mut evil = custom_network(997);
-        evil.explorer_url = bad.to_owned();
-        assert_eq!(explorer_base_url(997, &[evil]), None, "{bad:?}");
-    }
-}
-
-/// The catalog's explorer list is data from the network: the first entry the
-/// URL rule allows is the one saved.
-#[test]
-fn a_catalog_explorer_the_url_rule_refuses_is_skipped() {
-    let mut data = raw_chain();
-    data.explorers = vec![
-        "javascript:alert(1)".to_owned(),
-        String::new(),
-        "https://scan.example".to_owned(),
-    ];
-    let info = parse_chain_data(&data, NEW_CHAIN, DEFAULT_ETHEREUM_DATA_URL);
-    assert_eq!(info.explorer_url, "https://scan.example");
-    data.explorers = vec!["javascript:alert(1)".to_owned()];
-    let info = parse_chain_data(&data, NEW_CHAIN, DEFAULT_ETHEREUM_DATA_URL);
-    assert_eq!(info.explorer_url, "");
-}
 
 /// set-6: a per-network RPC or explorer the URL rule refuses is never probed
 /// and never written — the previous endpoint keeps serving — and the card
@@ -2666,7 +2476,8 @@ fn a_refused_explorer_is_refused_even_before_the_rpc_probe_answers() {
 #[test]
 fn every_chain_id_probe_speaks_the_one_probe_operation() {
     let mut sut = started();
-    let wizard_ops = select_and_resolve(&mut sut, raw_chain());
+    let wizard_ops = describe(&mut sut, RPC_FAST);
+    assert!(!wizard_ops.is_empty());
     assert!(wizard_ops
         .iter()
         .all(|op| matches!(op, Op::ProbeRpc { .. })));
@@ -2729,8 +2540,8 @@ fn endpoint_cleaning_strips_exactly_whitespace_and_crlf() {
 /// floor), and the RPC and explorer are what a person actually reaches.
 #[test]
 fn arc_is_a_builtin_network_with_the_fields_the_rest_of_the_wallet_reads() {
-    // 24 mainnets and the testnet space's 9 (spec 105).
-    assert_eq!(BUILTIN_CHAINS.len(), 33);
+    // Spec 111 D14: six mainnets and their six public testnets (spec 105).
+    assert_eq!(BUILTIN_CHAINS.len(), 12);
     let arc = BUILTIN_CHAINS
         .iter()
         .find(|c| c.chain_id == 5_042)
@@ -2767,10 +2578,6 @@ fn arc_testnet_is_a_builtin_testnet() {
 #[test]
 fn builtin_service_endpoints_point_at_the_cloudflare_deployments() {
     assert_eq!(
-        DEFAULT_ETHEREUM_DATA_URL,
-        "https://ethereum-data.getvela.app"
-    );
-    assert_eq!(
         DEFAULT_BUNDLER_SERVICE_URL,
         "https://vela-relay-cf.getvela.app"
     );
@@ -2782,14 +2589,15 @@ fn builtin_service_endpoints_point_at_the_cloudflare_deployments() {
 /// not ask them to report it to someone who cannot help.
 #[test]
 fn a_builtin_network_is_one_whose_relayer_the_operator_owns() {
-    for chain_id in [
-        1, 10, 56, 100, 130, 137, 143, 480, 4_217, 5_042, 8_453, 42_161, 43_114, 196, 988, 1_868,
-        4_326, 4_663, 5_000, 8_217, 42_220, 57_073, 98_866, 1_440_000,
-    ] {
+    for chain_id in [1, 56, 8_453, 137, 42_161, 5_042] {
         assert!(
             is_builtin_chain(chain_id),
             "chain {chain_id} ships with Vela"
         );
+    }
+    // Spec 111 D14: a network Vela retired is, if kept, one the person added.
+    for chain_id in [10, 100, 4_217, 43_114, 1_440_000, 11_155_420] {
+        assert!(!is_builtin_chain(chain_id), "chain {chain_id} is retired");
     }
     // The testnet space's built-ins too (spec 105): Arc Testnet, Sepolia, …
     assert!(is_builtin_chain(5_042_002));
@@ -2801,30 +2609,17 @@ fn a_builtin_network_is_one_whose_relayer_the_operator_owns() {
     assert!(!is_builtin_chain(1_337));
 }
 
-/// The eleven admitted with spec 061. Each field is what a person reaches or
-/// what a money rule reads.
-#[test]
-fn the_eleven_are_built_in() {
-    let by_id = |id: u32| {
-        BUILTIN_CHAINS
-            .iter()
-            .find(|c| c.chain_id == id)
-            .expect("built in")
-    };
-    assert_eq!(by_id(988).native_symbol, "USDT0");
-    assert_eq!(by_id(196).native_symbol, "OKB");
-    assert_eq!(by_id(1_440_000).native_symbol, "XRP");
-}
-
-/// The curated public endpoints: built-in networks only, https only, no
-/// endpoint twice — and none of the ones measured dead (2026-10-10: every
-/// `1rpc.io`, the rate-limited `bsc.drpc.org`).
+/// The curated public endpoints: built-in networks (and the legacy
+/// registry's chain, D14) only, https only, no endpoint twice — and none of
+/// the ones measured dead (2026-10-10: every `1rpc.io`, the rate-limited
+/// `bsc.drpc.org`).
 #[test]
 fn the_public_rpcs_are_built_in_https_and_alive_when_measured() {
     let mut seen = std::collections::BTreeSet::new();
     for (chain_id, urls) in PUBLIC_RPCS {
         assert!(
-            BUILTIN_CHAINS.iter().any(|c| c.chain_id == *chain_id),
+            BUILTIN_CHAINS.iter().any(|c| c.chain_id == *chain_id)
+                || *chain_id == vela_core::registry_chain::REGISTRY_CHAIN,
             "{chain_id} is not a built-in network"
         );
         assert!(!urls.is_empty());
@@ -2849,130 +2644,13 @@ fn the_public_rpcs_are_built_in_https_and_alive_when_measured() {
 // PR 3 notes 5, 10, 18: every path a network is added by says why it stopped
 // ===========================================================================
 
-/// The path with no confirm step (a scanned request, "Add this network")
-/// used to drop its check and could only say "Incompatible". It keeps it: a
-/// network with no P-256 verifier says so there too, with no Chain Setup
-/// link — and one that only lacks contracts gets the link, on that chain.
-#[test]
-fn the_scan_path_keeps_its_check_so_a_refusal_says_why() {
-    use vela_core::app::network_admin::{WIZARD_CHECK_FAILED, WIZARD_NOT_COMPATIBLE};
-    let scan = || {
-        let mut sut = started();
-        sut.dispatch(Event::AddByChainIdRequested {
-            chain_id: NEW_CHAIN,
-            now_iso: NOW_ISO.to_owned(),
-        });
-        sut.resolve(Res::ChainInfo {
-            chain_id: NEW_CHAIN,
-            data: Some(raw_chain()),
-        });
-        resolve_race(&mut sut);
-        sut
-    };
-
-    // No P-256 verifier: contracts all there, the precompile is not.
-    let mut sut = scan();
-    for (_, address, _) in REQUIRED_CONTRACTS {
-        sut.resolve(code_ok(RPC_FAST, address));
-    }
-    sut.resolve(Res::P256Call {
-        url: RPC_FAST.to_owned(),
-        result: Some("0x".to_owned()),
-    });
-    sut.resolve(code_result(RPC_FAST, P256_PRECOMPILE, Some("0x")));
-    let wizard = sut.view().wizard;
-    assert_eq!(
-        wizard.error,
-        Some(NetWizardErrorKind::NotCompatible {
-            chain_id: NEW_CHAIN
-        })
-    );
-    let compat = wizard.compat.expect("the check is kept beside the error");
-    assert_eq!(compat.blocker, Some(NetBlocker::NoP256));
-    assert_eq!(compat.setup_url, None, "nothing to deploy");
-    assert_eq!(wizard.error_key.as_deref(), Some(NO_P256_HINT));
-    assert!(!wizard.can_add);
-    assert_eq!(
-        sut.view().networks.len(),
-        BUILTIN_CHAINS.len(),
-        "nothing saved"
-    );
-
-    // Missing contracts: the verifier answers, the contracts are not there.
-    let mut sut = scan();
-    for (_, address, _) in REQUIRED_CONTRACTS {
-        sut.resolve(code_result(RPC_FAST, address, Some("0x")));
-    }
-    sut.resolve(Res::P256Call {
-        url: RPC_FAST.to_owned(),
-        result: Some(p256_one()),
-    });
-    let wizard = sut.view().wizard;
-    let compat = wizard.compat.expect("the check is kept beside the error");
-    assert_eq!(compat.blocker, Some(NetBlocker::MissingContracts));
-    assert_eq!(
-        compat.setup_url.as_deref(),
-        Some(chain_setup_url(NEW_CHAIN).as_str())
-    );
-    assert_eq!(wizard.error_key.as_deref(), Some(MISSING_CONTRACTS_HINT));
-
-    // Inconclusive: the probes failed. Kept too, and never worded as a
-    // refusal — no reason, no link.
-    let mut sut = scan_unreachable();
-    let wizard = sut.view().wizard;
-    assert_eq!(
-        wizard.error,
-        Some(NetWizardErrorKind::CheckFailed {
-            chain_id: NEW_CHAIN
-        })
-    );
-    assert_eq!(wizard.error_key.as_deref(), Some(WIZARD_CHECK_FAILED));
-    let compat = wizard.compat.expect("kept");
-    assert!(compat.rpc_failure.is_some());
-    assert_eq!((compat.blocker, compat.setup_url), (None, None));
-
-    // The next selection starts clean: no stale reason under a new chain.
-    sut.dispatch(Event::ChainSelected {
-        chain_id: 8888,
-        keep_custom_rpc: false,
-    });
-    let wizard = sut.view().wizard;
-    assert_eq!((wizard.compat, wizard.error_key), (None, None));
-
-    // A refusal whose check named no reason still has a sentence.
-    assert_eq!(
-        vela_core::app::network_admin::wizard_error_key(
-            &NetWizardErrorKind::NotCompatible { chain_id: 1 },
-            None
-        ),
-        WIZARD_NOT_COMPATIBLE
-    );
-}
-
-/// The scan path with both probes failing.
-fn scan_unreachable() -> Sut {
-    let mut sut = started();
-    sut.dispatch(Event::AddByChainIdRequested {
-        chain_id: NEW_CHAIN,
-        now_iso: NOW_ISO.to_owned(),
-    });
-    sut.resolve(Res::ChainInfo {
-        chain_id: NEW_CHAIN,
-        data: Some(raw_chain()),
-    });
-    sut.resolve(probe(RPC_SLOW, None, 0.0));
-    sut.resolve(probe(RPC_FAST, None, 0.0));
-    sut
-}
-
 /// Every way the wizard stops has a sentence of its own, in the corpus: on
 /// the web three of them had none and read "Incompatible" — over a network
 /// that was merely already added, or not found.
 #[test]
 fn every_wizard_stop_has_its_own_sentence_in_the_corpus() {
     use vela_core::app::network_admin::{
-        WIZARD_ALREADY_ADDED, WIZARD_CHECK_FAILED, WIZARD_NOT_COMPATIBLE, WIZARD_NOT_FOUND,
-        WIZARD_NO_RPC_ENDPOINT,
+        wizard_error_key, WIZARD_ALREADY_ADDED, WIZARD_NOT_FOUND, WIZARD_NO_RPC_ENDPOINT,
     };
     // Already added.
     let mut sut = started_with(vec![custom_network(999)], vec![]);
@@ -2991,10 +2669,6 @@ fn every_wizard_stop_has_its_own_sentence_in_the_corpus() {
         chain_id: NEW_CHAIN,
         keep_custom_rpc: false,
     });
-    sut.resolve(Res::ChainInfo {
-        chain_id: NEW_CHAIN,
-        data: None,
-    });
     assert_eq!(
         sut.view().wizard.error_key.as_deref(),
         Some(WIZARD_NOT_FOUND)
@@ -3002,9 +2676,7 @@ fn every_wizard_stop_has_its_own_sentence_in_the_corpus() {
 
     // No RPC endpoint.
     let mut sut = started();
-    let mut bare = raw_chain();
-    bare.rpc.clear();
-    select_and_resolve(&mut sut, bare);
+    describe(&mut sut, "");
     let wizard = sut.view().wizard;
     assert_eq!(wizard.error, Some(NetWizardErrorKind::NoRpcEndpoint));
     assert_eq!(wizard.error_key.as_deref(), Some(WIZARD_NO_RPC_ENDPOINT));
@@ -3012,21 +2684,50 @@ fn every_wizard_stop_has_its_own_sentence_in_the_corpus() {
     // No stop, no sentence.
     assert_eq!(started().view().wizard.error_key, None);
 
+    // A refusal is a verdict the wizard draws beside its check, never a stop:
+    // the check keeps the reason (`hint_key`).
+    let mut sut = started();
+    describe_and_probe(&mut sut);
+    for (_, address, _) in REQUIRED_CONTRACTS {
+        sut.resolve(code_ok(RPC_FAST, address));
+    }
+    sut.resolve(Res::P256Call {
+        url: RPC_FAST.to_owned(),
+        result: Some("0x".to_owned()),
+    });
+    sut.resolve(code_result(RPC_FAST, P256_PRECOMPILE, Some("0x")));
+    let wizard = sut.view().wizard;
+    assert_eq!(wizard.phase, NetWizardPhase::Checked);
+    assert_eq!(wizard.error_key, None);
+    let compat = wizard.compat.expect("checked");
+    assert_eq!(compat.hint_key.as_deref(), Some(NO_P256_HINT));
+    assert_eq!(
+        wizard_error_key(&NetWizardErrorKind::NoRpcEndpoint),
+        WIZARD_NO_RPC_ENDPOINT
+    );
+
+    // The next selection starts clean: no stale reason under a new chain.
+    sut.dispatch(Event::ChainSelected {
+        chain_id: 8888,
+        keep_custom_rpc: false,
+    });
+    let wizard = sut.view().wizard;
+    assert_eq!(wizard.compat, None);
+    assert_eq!(wizard.error_key.as_deref(), Some(WIZARD_NOT_FOUND));
+
     let i18n = vela_core::i18n::I18n::embedded().expect("embedded corpus");
     let opts = vela_core::i18n::Options::default();
     for key in [
         WIZARD_ALREADY_ADDED,
         WIZARD_NOT_FOUND,
         WIZARD_NO_RPC_ENDPOINT,
-        WIZARD_NOT_COMPATIBLE,
-        WIZARD_CHECK_FAILED,
     ] {
         assert!(i18n.exists(key, &opts), "{key}");
     }
 }
 
 // ===========================================================================
-// PR 3 notes 20, 25: the public tier, its dead hosts, and what the store is told
+// PR 3 notes 20, 25: the public tier, its dead hosts, and what the privacy page is told
 // ===========================================================================
 
 /// The host is compared, never a substring: a path that mentions the name is
@@ -3067,7 +2768,7 @@ fn a_dead_rpc_host_is_matched_by_host_only() {
     }
 }
 
-const PRIVACY_EVIDENCE: &str = "../../../docs/store-submission/privacy-evidence.md";
+const PRIVACY_EVIDENCE: &str = "../../../docs/privacy-evidence.md";
 const DOC_BEGIN: &str = "<!-- public-rpcs:begin -->";
 const DOC_END: &str = "<!-- public-rpcs:end -->";
 
@@ -3079,7 +2780,12 @@ fn public_rpc_table() -> String {
         let name = BUILTIN_CHAINS
             .iter()
             .find(|chain| chain.chain_id == *chain_id)
-            .map_or("", |chain| chain.display_name);
+            .map_or(
+                // Not a network the person sees: the legacy registry's
+                // chain, read at sign-in (spec 111 D6, D14).
+                "Gnosis, the legacy registry's chain",
+                |chain| chain.display_name,
+            );
         let hosts: Vec<String> = urls
             .iter()
             .map(|url| {
@@ -3092,7 +2798,7 @@ fn public_rpc_table() -> String {
     out
 }
 
-/// What the store is told about third parties is what the wallet contacts:
+/// What people are told about third parties is what the wallet contacts:
 /// the privacy evidence's list of public RPC hosts IS the core's list, host
 /// for host. It was written by hand, and named `1rpc.io` for weeks after
 /// the wallet had stopped asking it. Regenerate after changing the list:
@@ -3100,7 +2806,7 @@ fn public_rpc_table() -> String {
 #[test]
 fn the_privacy_evidence_names_exactly_the_public_rpc_hosts() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(PRIVACY_EVIDENCE);
-    let doc = std::fs::read_to_string(&path).expect("docs/store-submission/privacy-evidence.md");
+    let doc = std::fs::read_to_string(&path).expect("docs/privacy-evidence.md");
     let (head, rest) = doc.split_once(DOC_BEGIN).expect("the begin marker");
     let (have, tail) = rest.split_once(DOC_END).expect("the end marker");
     let want = format!("\n{}", public_rpc_table());
@@ -3111,7 +2817,7 @@ fn the_privacy_evidence_names_exactly_the_public_rpc_hosts() {
     }
     assert!(
         have == want,
-        "docs/store-submission/privacy-evidence.md lists other public RPC hosts than \
+        "docs/privacy-evidence.md lists other public RPC hosts than \
          PUBLIC_RPCS — regenerate with VELA_WRITE_FIXTURES=1 cargo test -p vela-core \
          --features crux --test app_network_admin\n--- doc\n{have}\n--- core\n{want}"
     );
@@ -3128,8 +2834,8 @@ fn the_privacy_evidence_names_exactly_the_public_rpc_hosts() {
 /// The field where a person names an endpoint of their own — and "Re-check
 /// with this RPC", which is drawn exactly where the field is — follows the
 /// state, not the shell: required (and not called "optional") when the
-/// network lists no endpoint; optional when the check passed or could not
-/// reach a verdict; absent under a refusal another endpoint would not
+/// description gives no endpoint; optional when the check passed or could
+/// not reach a verdict; absent under a refusal another endpoint would not
 /// change, and where there is no chain to check.
 #[test]
 fn the_rpc_field_is_offered_where_another_endpoint_is_a_way_on() {
@@ -3139,10 +2845,10 @@ fn the_rpc_field_is_offered_where_another_endpoint_is_a_way_on() {
         (wizard.rpc_field, wizard.rpc_field_label_key)
     };
 
-    // Nothing selected, searching, checking: no field.
+    // Nothing selected, checking: no field.
     let mut sut = started();
     assert_eq!(field(&sut), (NetRpcField::None, None));
-    select_and_resolve(&mut sut, raw_chain());
+    describe(&mut sut, RPC_FAST);
     assert_eq!(field(&sut), (NetRpcField::None, None), "still checking");
 
     // Compatible: an own endpoint may be preferred.
@@ -3152,28 +2858,23 @@ fn the_rpc_field_is_offered_where_another_endpoint_is_a_way_on() {
         (NetRpcField::Optional, Some(RPC_FIELD_OPTIONAL.to_owned()))
     );
 
-    // No endpoint listed: the field is the one thing asked for.
+    // No endpoint given: the field is the one thing asked for.
     let mut sut = started();
-    let mut bare = raw_chain();
-    bare.rpc.clear();
-    select_and_resolve(&mut sut, bare);
+    describe(&mut sut, "");
     assert_eq!(
         field(&sut),
         (NetRpcField::Required, Some(RPC_FIELD_REQUIRED.to_owned()))
     );
 
-    // Could not reach a verdict — in the wizard, and on the scan path.
+    // Could not reach a verdict.
     let mut sut = started();
-    select_and_resolve(&mut sut, raw_chain());
-    sut.resolve(probe(RPC_SLOW, None, 0.0));
+    describe(&mut sut, RPC_FAST);
     sut.resolve(probe(RPC_FAST, None, 0.0));
     assert_eq!(field(&sut).0, NetRpcField::Optional, "unable to verify");
-    assert_eq!(field(&scan_unreachable()).0, NetRpcField::Optional);
 
     // A refusal: no P-256 verifier. Another endpoint would say the same.
     let mut sut = started();
-    select_and_resolve(&mut sut, raw_chain());
-    resolve_race(&mut sut);
+    describe_and_probe(&mut sut);
     for (_, address, _) in REQUIRED_CONTRACTS {
         sut.resolve(code_ok(RPC_FAST, address));
     }
@@ -3188,6 +2889,11 @@ fn the_rpc_field_is_offered_where_another_endpoint_is_a_way_on() {
     let mut sut = started_with(vec![custom_network(999)], vec![]);
     sut.dispatch(Event::ChainSelected {
         chain_id: 999,
+        keep_custom_rpc: false,
+    });
+    assert_eq!(field(&sut), (NetRpcField::None, None));
+    sut.dispatch(Event::ChainSelected {
+        chain_id: NEW_CHAIN,
         keep_custom_rpc: false,
     });
     assert_eq!(field(&sut), (NetRpcField::None, None));
@@ -3225,25 +2931,25 @@ fn row_of(sut: &Sut, chain_id: u32) -> vela_core::app::network_admin::NetNetwork
 /// default saved back, or no override at all, is not.
 #[test]
 fn a_network_has_its_own_rpc_only_when_the_saved_rpc_is_not_the_shipped_one() {
-    let gnosis = BUILTIN_CHAINS.iter().find(|c| c.chain_id == 100).unwrap();
+    let polygon = BUILTIN_CHAINS.iter().find(|c| c.chain_id == 137).unwrap();
     let sut = started_with(
         vec![custom_network(999)],
         vec![
-            own_override(100, "https://my-node.example", false),
+            own_override(137, "https://my-node.example", false),
             own_override(1, BUILTIN_CHAINS[0].rpc_url, false),
             own_override(999, "https://mine.example", true),
         ],
     );
-    assert!(row_of(&sut, 100).own_rpc);
-    assert!(!row_of(&sut, 100).only_mine);
+    assert!(row_of(&sut, 137).own_rpc);
+    assert!(!row_of(&sut, 137).only_mine);
     assert_eq!(BUILTIN_CHAINS[0].chain_id, 1);
     assert!(
         !row_of(&sut, 1).own_rpc,
         "the shipped endpoint is not theirs"
     );
-    assert!(!row_of(&sut, 10).own_rpc, "nothing saved");
+    assert!(!row_of(&sut, 56).own_rpc, "nothing saved");
     assert!(row_of(&sut, 999).own_rpc && row_of(&sut, 999).only_mine);
-    assert_ne!(gnosis.rpc_url, "https://my-node.example");
+    assert_ne!(polygon.rpc_url, "https://my-node.example");
 }
 
 /// The switch is saved with the network's config, and the chain's pool is
@@ -3252,28 +2958,28 @@ fn a_network_has_its_own_rpc_only_when_the_saved_rpc_is_not_the_shipped_one() {
 fn only_mine_is_saved_with_the_network_config_and_reloads_its_pool() {
     let mut sut = started_with(
         vec![],
-        vec![own_override(100, "https://my-node.example", false)],
+        vec![own_override(137, "https://my-node.example", false)],
     );
     let ops = sut.dispatch(Event::OnlyMineChanged {
-        chain_id: 100,
+        chain_id: 137,
         on: true,
     });
     assert_eq!(
         ops,
         vec![
             Op::WriteNetworkConfigs {
-                configs: vec![own_override(100, "https://my-node.example", true)],
+                configs: vec![own_override(137, "https://my-node.example", true)],
             },
             Op::InvalidatePools {
-                chain_id: Some(100)
+                chain_id: Some(137)
             },
         ]
     );
-    assert!(row_of(&sut, 100).only_mine);
+    assert!(row_of(&sut, 137).only_mine);
     // The same answer twice is no change.
     assert!(sut
         .dispatch(Event::OnlyMineChanged {
-            chain_id: 100,
+            chain_id: 137,
             on: true
         })
         .is_empty());
@@ -3286,34 +2992,34 @@ fn only_mine_without_an_own_rpc_changes_nothing() {
     let mut sut = started();
     assert!(sut
         .dispatch(Event::OnlyMineChanged {
-            chain_id: 100,
+            chain_id: 137,
             on: true
         })
         .is_empty());
-    assert!(!row_of(&sut, 100).only_mine);
+    assert!(!row_of(&sut, 137).only_mine);
 }
 
 /// Editing the RPC keeps the switch: a new address for their node is still
 /// their node.
 #[test]
 fn an_rpc_edit_keeps_only_mine() {
-    let mut saved = own_override(100, "https://my-node.example", true);
+    let mut saved = own_override(137, "https://my-node.example", true);
     saved.explorer_url = ETH_SCAN.to_owned();
     let mut sut = started_with(vec![], vec![saved]);
-    sut.dispatch(Event::OverrideExpanded { chain_id: 100 });
-    answer_card_probes(&mut sut, "https://my-node.example", Some(100), ETH_SCAN);
+    sut.dispatch(Event::OverrideExpanded { chain_id: 137 });
+    answer_card_probes(&mut sut, "https://my-node.example", Some(137), ETH_SCAN);
     sut.dispatch(Event::OverrideFieldEdited {
-        chain_id: 100,
+        chain_id: 137,
         field: NetOverrideField::Rpc,
         value: "https://my-other-node.example".to_owned(),
     });
     answer_card_probes(
         &mut sut,
         "https://my-other-node.example",
-        Some(100),
+        Some(137),
         ETH_SCAN,
     );
-    let ops = sut.dispatch(Event::OverrideBlurred { chain_id: 100 });
+    let ops = sut.dispatch(Event::OverrideBlurred { chain_id: 137 });
     let Some(Op::WriteNetworkConfigs { configs }) = ops.first() else {
         panic!("expected the config write, got {ops:?}");
     };
@@ -3321,248 +3027,28 @@ fn an_rpc_edit_keeps_only_mine() {
     assert!(configs[0].only_mine);
 }
 
-/// set-5: the wizard preselects the space from what the chain registry says
-/// the chain is — SLIP-44's testnet coin type, or a test network's word in
-/// its name — and the person's choice still wins.
+/// A described network goes to the testnet space unless the person says
+/// otherwise (owner, 2026-10-27: a network nobody vouched for never counts
+/// as value). Their choice survives a recheck of the same pick; a new
+/// description is a new pick, preselected again.
 #[test]
-fn the_wizard_preselects_the_space_the_registry_names() {
-    let space = |data: NetRawChainData| {
-        let mut sut = started();
-        select_and_resolve(&mut sut, data);
-        sut.view().wizard.testnet
-    };
-    assert!(!space(raw_chain()), "a mainnet");
-    assert!(space(NetRawChainData {
-        slip44: Some(1),
-        ..raw_chain()
-    }));
-    assert!(space(NetRawChainData {
-        name: Some("Unichain Sepolia Testnet".to_owned()),
-        ..raw_chain()
-    }));
-    assert!(space(NetRawChainData {
-        name: Some("Tempo Testnet Moderato".to_owned()),
-        short_name: Some("tempo-moderato".to_owned()),
-        ..raw_chain()
-    }));
-    assert!(space(NetRawChainData {
-        name: Some("Amoy".to_owned()),
-        ..raw_chain()
-    }));
-    assert!(space(NetRawChainData {
-        testnet: true,
-        ..raw_chain()
-    }));
-    // A word inside another is not the word: "Contestnetwork" is no testnet.
-    assert!(!space(NetRawChainData {
-        name: Some("Contestnetwork".to_owned()),
-        slip44: Some(60),
-        ..raw_chain()
-    }));
-
-    // The person's choice wins over the registry's word…
+fn a_described_network_is_preselected_as_a_testnet_until_the_person_says_otherwise() {
     let mut sut = started();
-    select_and_resolve(
-        &mut sut,
-        NetRawChainData {
-            slip44: Some(1),
-            ..raw_chain()
-        },
-    );
+    describe(&mut sut, RPC_FAST);
     assert!(sut.view().wizard.testnet);
     sut.dispatch(Event::WizardTestnetChosen { testnet: false });
     assert!(!sut.view().wizard.testnet);
-    // …for that pick: picking a chain again asks the registry again.
-    select_and_resolve(
-        &mut sut,
-        NetRawChainData {
-            slip44: Some(1),
-            ..raw_chain()
-        },
-    );
+    // The Recheck button keeps the person's choice…
+    sut.dispatch(Event::ChainSelected {
+        chain_id: NEW_CHAIN,
+        keep_custom_rpc: true,
+    });
+    assert!(!sut.view().wizard.testnet);
+    // …a new description does not.
+    describe(&mut sut, RPC_FAST);
     assert!(sut.view().wizard.testnet);
 }
 
-#[test]
-fn registry_says_testnet_reads_the_document() {
-    assert!(!registry_says_testnet(&raw_chain()));
-    assert!(registry_says_testnet(&NetRawChainData {
-        slip44: Some(1),
-        ..raw_chain()
-    }));
-    assert!(registry_says_testnet(&NetRawChainData {
-        short_name: Some("arb-sepolia".to_owned()),
-        ..raw_chain()
-    }));
-    assert!(!registry_says_testnet(&NetRawChainData::default()));
-}
-
-// ---------------------------------------------------------------------------
-// The multisig service: one more endpoint, on a shell with multisig accounts
-// ---------------------------------------------------------------------------
-
-fn started_with_multisig(endpoints: NetStoredEndpoints) -> Sut {
-    let mut sut = Sut::new();
-    sut.dispatch(Event::Started);
-    sut.resolve(Res::StoreLoaded {
-        custom_networks: vec![],
-        network_configs: vec![],
-        endpoints,
-        provider_keys: NetProviderKeys::default(),
-        multisig_service: true,
-        shown_networks: None,
-    });
-    sut
-}
-
-/// A shell without multisigs never shows, probes or uses it.
-#[test]
-fn the_multisig_service_is_an_endpoint_only_where_multisigs_are() {
-    let sut = started();
-    assert!(sut
-        .view()
-        .endpoints
-        .iter()
-        .all(|e| e.field != NetEndpointField::GenesisService));
-    let mut sut = started();
-    let ops = sut.dispatch(Event::EndpointsOpened);
-    assert!(!ops.iter().any(|op| matches!(
-        op,
-        Op::FetchServiceHealth {
-            field: NetEndpointField::GenesisService,
-            ..
-        }
-    )));
-
-    // Nor saves it, whoever asks (an agent's `set_service_endpoint`).
-    sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::GenesisService,
-        value: "https://elsewhere.example".to_owned(),
-    });
-    let ops = sut.dispatch(Event::EndpointBlurred {
-        field: NetEndpointField::GenesisService,
-    });
-    assert!(ops.is_empty());
-
-    let sut = started_with_multisig(NetStoredEndpoints::default());
-    let last = sut.view().endpoints.last().cloned().expect("five");
-    assert_eq!(last.field, NetEndpointField::GenesisService);
-    assert_eq!(last.value, DEFAULT_GENESIS_SERVICE_URL);
-    assert_eq!(last.default_value, DEFAULT_GENESIS_SERVICE_URL);
-}
-
-/// Probed at `/api/health` like the others; its answer names the service and
-/// carries no `status` — that is the service, not an invalid answer.
-#[test]
-fn the_multisig_service_is_probed_and_known_by_its_name() {
-    let mut sut = started_with_multisig(NetStoredEndpoints {
-        genesis_service_url: Some("http://127.0.0.1:8788/".to_owned()),
-        ..Default::default()
-    });
-    assert_eq!(sut.view().endpoints[4].value, "http://127.0.0.1:8788/");
-    let ops = sut.dispatch(Event::EndpointsOpened);
-    assert!(ops.contains(&Op::FetchServiceHealth {
-        field: NetEndpointField::GenesisService,
-        base_url: "http://127.0.0.1:8788".to_owned(),
-    }));
-    sut.resolve(Res::ServiceHealth {
-        field: NetEndpointField::GenesisService,
-        body: NetHealthBody::Identity {
-            service: Some("safe-genesis-registry".to_owned()),
-            status: None,
-        },
-        latency_ms: 12.0,
-    });
-    assert!(matches!(
-        sut.view().endpoints[4].health,
-        NetServiceHealth::Ok { .. }
-    ));
-    // Something else answering there is not it.
-    let mut sut = started_with_multisig(NetStoredEndpoints::default());
-    sut.dispatch(Event::EndpointsOpened);
-    sut.resolve(Res::ServiceHealth {
-        field: NetEndpointField::GenesisService,
-        body: NetHealthBody::Identity {
-            service: Some("vela-relay".to_owned()),
-            status: Some("ok".to_owned()),
-        },
-        latency_ms: 12.0,
-    });
-    assert!(matches!(
-        sut.view().endpoints[4].health,
-        NetServiceHealth::InvalidResponse { .. }
-    ));
-}
-
-/// Saved on blur under the URL rule, and reset with the others.
-#[test]
-fn the_multisig_service_is_saved_refused_and_reset_as_the_others_are() {
-    let mut sut = started_with_multisig(NetStoredEndpoints::default());
-    sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::GenesisService,
-        value: " http://127.0.0.1:8788 ".to_owned(),
-    });
-    let ops = sut.dispatch(Event::EndpointBlurred {
-        field: NetEndpointField::GenesisService,
-    });
-    let written = ops
-        .iter()
-        .find_map(|op| match op {
-            Op::WriteServiceEndpoints { endpoints } => Some(endpoints.clone()),
-            _ => None,
-        })
-        .expect("written");
-    assert_eq!(written.genesis_service_url, "http://127.0.0.1:8788");
-
-    // Plain http to another computer is refused: nothing written.
-    sut.dispatch(Event::EndpointEdited {
-        field: NetEndpointField::GenesisService,
-        value: "http://192.168.1.5:8788".to_owned(),
-    });
-    let ops = sut.dispatch(Event::EndpointBlurred {
-        field: NetEndpointField::GenesisService,
-    });
-    assert!(!ops
-        .iter()
-        .any(|op| matches!(op, Op::WriteServiceEndpoints { .. })));
-    assert!(sut.view().endpoints[4].refused);
-
-    let ops = sut.dispatch(Event::ResetEndpointsToDefaults);
-    let written = ops
-        .iter()
-        .find_map(|op| match op {
-            Op::WriteServiceEndpoints { endpoints } => Some(endpoints.clone()),
-            _ => None,
-        })
-        .expect("written");
-    assert_eq!(written.genesis_service_url, DEFAULT_GENESIS_SERVICE_URL);
-    assert_eq!(sut.view().endpoints[4].value, DEFAULT_GENESIS_SERVICE_URL);
-}
-
-/// A record written before the field existed reads as the default.
-#[test]
-fn a_record_without_the_multisig_service_reads_as_its_default() {
-    let e: NetServiceEndpoints = serde_json::from_value(serde_json::json!({
-        "ethereum_data_url": DEFAULT_ETHEREUM_DATA_URL,
-        "passkey_index_url": DEFAULT_PASSKEY_INDEX_URL,
-        "bundler_service_url": DEFAULT_BUNDLER_SERVICE_URL,
-        "fiat_rates_url": DEFAULT_FIAT_RATES_URL
-    }))
-    .unwrap();
-    assert_eq!(e.genesis_service_url, DEFAULT_GENESIS_SERVICE_URL);
-    let stored: NetStoredEndpoints = serde_json::from_value(serde_json::json!({
-        "ethereum_data_url": null, "passkey_index_url": null,
-        "bundler_service_url": null, "fiat_rates_url": null
-    }))
-    .unwrap();
-    assert_eq!(stored.genesis_service_url, None);
-}
-
-/// §41 (P2-8): a URL Vela made from a retired provider key is a third
-/// party's endpoint, not the person's node: the network keeps it as its RPC,
-/// but it is not "your own node" — "Only use my node" is not offered for it,
-/// a switch turned on for it before is turned off and written so, and a
-/// pressed switch changes nothing. A node the person entered stays theirs.
 #[test]
 fn a_retired_key_url_is_not_your_chosen_node() {
     use vela_core::app::network_admin::is_provider_key_url;
@@ -3602,7 +3088,6 @@ fn a_retired_key_url_is_not_your_chosen_node() {
         network_configs: vec![before],
         endpoints: NetStoredEndpoints::default(),
         provider_keys: NetProviderKeys::default(),
-        multisig_service: false,
         shown_networks: None,
     });
     let written_off = ops.iter().any(|op| {
@@ -3630,5 +3115,84 @@ fn a_retired_key_url_is_not_your_chosen_node() {
         "http://eth-mainnet.g.alchemy.com/v2/abc",
     ] {
         assert!(!is_provider_key_url(url), "{url}");
+    }
+}
+
+// ===========================================================================
+// Spec 111 B3: the describe-a-network form's field rules and words
+// ===========================================================================
+
+#[test]
+fn a_described_network_says_what_each_field_lacks() {
+    use vela_core::app::network_admin::{describe_chain_id, describe_issues, DescribeField};
+    let fields = |issues: Vec<vela_core::app::network_admin::DescribeIssue>| {
+        issues
+            .into_iter()
+            .map(|i| {
+                (
+                    i.field,
+                    i.key.rsplit('.').next().unwrap_or_default().to_owned(),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    assert!(describe_issues("1337", "Mine", "ETH", "https://rpc.example", "").is_empty());
+    assert!(describe_issues(
+        " 7 ",
+        "Mine",
+        "MINE2",
+        "http://localhost:8545",
+        "https://x.example"
+    )
+    .is_empty());
+    assert_eq!(
+        fields(describe_issues("0", " ", "", "", "javascript:alert(1)")),
+        vec![
+            (DescribeField::ChainId, "chainIdInvalid".to_owned()),
+            (DescribeField::Name, "nameRequired".to_owned()),
+            (DescribeField::NativeSymbol, "symbolRequired".to_owned()),
+            (DescribeField::RpcUrl, "rpcRequired".to_owned()),
+            (DescribeField::ExplorerUrl, "explorerInvalid".to_owned()),
+        ]
+    );
+    assert_eq!(
+        fields(describe_issues(
+            "12a",
+            "Mine",
+            "E-TH",
+            "http://rpc.example",
+            ""
+        )),
+        vec![
+            (DescribeField::ChainId, "chainIdInvalid".to_owned()),
+            (DescribeField::NativeSymbol, "symbolInvalid".to_owned()),
+            (DescribeField::RpcUrl, "rpcInvalid".to_owned()),
+        ]
+    );
+    assert_eq!(describe_chain_id("4294967295"), Some(u32::MAX));
+    assert_eq!(describe_chain_id("4294967296"), None);
+}
+
+#[test]
+fn every_describe_word_is_in_the_corpus() {
+    use vela_core::app::network_admin::{
+        describe_issues, DESCRIBE_BODY_KEY, DESCRIBE_LABEL_KEYS, DESCRIBE_SUBMIT_KEY,
+        DESCRIBE_TITLE_KEY,
+    };
+    let i18n = vela_core::i18n::I18n::embedded().expect("embedded corpus");
+    let opts = vela_core::i18n::Options::default();
+    let mut keys: Vec<String> = DESCRIBE_LABEL_KEYS
+        .iter()
+        .map(|(_, key)| (*key).to_owned())
+        .chain([DESCRIBE_TITLE_KEY, DESCRIBE_BODY_KEY, DESCRIBE_SUBMIT_KEY].map(str::to_owned))
+        .collect();
+    keys.extend(
+        describe_issues("x", "", "", "", "ftp://x")
+            .into_iter()
+            .chain(describe_issues("1", "a", "TOO-LONG-SYMBOL", "ftp://x", ""))
+            .map(|i| i.key),
+    );
+    for key in keys {
+        assert!(i18n.exists(&key, &opts), "{key}");
     }
 }

@@ -17,22 +17,23 @@ use std::collections::VecDeque;
 
 use crux_core::{Core, Request};
 use support::DomainDriver;
+use vela_core::app::activation::{Activation, ActivationBasis, GateRefusal};
 use vela_core::app::fee_policy::{
     to_base_units, AmountIssue, FeeAssetView, FeeEstimateView, FeeTier,
 };
 use vela_core::app::money::{DenominatedAmount, TokenPrice};
 use vela_core::app::send::{
     build_multi_token_calls, build_split_calls, duplicate_recipient_rows, is_valid_address,
-    max_figure, receipt_outcome_of, recipients_are_valid, split_row_issues, sum_split_base_units,
-    Event, ReentryLock, Send, SendAccountRef, SendAddNetworkOutcome, SendAlertKind,
-    SendAmountWarning, SendChainInfo, SendDisplayContext, SendEstimateFailure, SendFeeOutcome,
-    SendHapticKind, SendHoldReason, SendLockError, SendMaxMoved, SendNameSource, SendOpenParams,
-    SendOperation as Op, SendPasskeyNote, SendPayee, SendProposeFailure, SendReceiptKind,
-    SendReceiptOutcome, SendReceiptStatus, SendRecipientDraft, SendRecipientRisk,
-    SendRowFieldState, SendScan, SendShellResult as Res, SendStage, SendSubmitFailure,
-    SendSubmitSlow, SendTimerTag, SendToken, SendTokenMeta, SendTreasuryAsset, SendTreasuryCoin,
-    SendTreasuryProbe, SendTreasuryStatus, SendTxErrorKey, SendTxRecord, SendTxStatus,
-    SendUnitIssue, SendView, BATCH_MAX_RECIPIENTS, RISK_WAIT_MS, TREASURY_WATCH_MS,
+    max_figure, recipients_are_valid, split_row_issues, sum_split_base_units, Event, ReentryLock,
+    Send, SendAccountRef, SendAddNetworkOutcome, SendAlertKind, SendAmountWarning, SendChainInfo,
+    SendDisplayContext, SendEstimateFailure, SendFeeOutcome, SendHapticKind, SendHoldReason,
+    SendLockError, SendMaxMoved, SendNameSource, SendOpenParams, SendOperation as Op,
+    SendPasskeyNote, SendPayee, SendReceiptKind, SendReceiptOutcome, SendReceiptStatus,
+    SendRecipientDraft, SendRecipientRisk, SendRowFieldState, SendScan, SendShellResult as Res,
+    SendStage, SendSubmitFailure, SendSubmitSlow, SendTimerTag, SendToken, SendTokenMeta,
+    SendTreasuryAsset, SendTreasuryCoin, SendTreasuryProbe, SendTreasuryStatus, SendTxErrorKey,
+    SendTxRecord, SendTxStatus, SendUnitIssue, SendView, BATCH_MAX_RECIPIENTS, RISK_WAIT_MS,
+    TREASURY_WATCH_MS,
 };
 
 type Sut = DomainDriver<Send>;
@@ -55,7 +56,6 @@ fn acct() -> SendAccountRef {
         id: "cred-1".to_owned(),
         address: ACCOUNT.to_owned(),
         name: Some("Ann".to_owned()),
-        multisig: None,
     }
 }
 
@@ -114,7 +114,6 @@ fn eth(balance: &str) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: Some(2000.0),
-        logo_urls: vec!["eth.png".to_owned()],
         spam: false,
     }
 }
@@ -128,7 +127,6 @@ fn usdc(balance: &str) -> SendToken {
         decimals: 6,
         token_address: Some(USDC.to_owned()),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -142,7 +140,6 @@ fn dai(balance: &str) -> SendToken {
         decimals: 18,
         token_address: Some(DAI.to_owned()),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -157,7 +154,6 @@ fn polygon_usdc(balance: &str) -> SendToken {
         decimals: 6,
         token_address: Some(USDC.to_owned()),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -172,7 +168,6 @@ fn polygon_pol(balance: &str) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: Some(0.5),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -466,10 +461,24 @@ fn without_form_quote(ops: Vec<Op>) -> Vec<Op> {
         .collect()
 }
 
-/// Run Continue to a settled confirm step with the given estimate.
-fn continue_to_confirm(sut: &mut Sut, fee: FeeEstimateView) {
+/// Press Continue, dropping the form quote's debounce; off Ethereum, answer
+/// the activation read (spec 111, B8) `active`, as a shell with the account's
+/// cached activation does. The ops after the gate come back.
+fn press_continue(sut: &mut Sut) -> Vec<Op> {
     let ops = sut.dispatch(Event::Continue);
     drain_form_quote(sut);
+    if matches!(ops.as_slice(), [Op::ReadActivation { .. }]) {
+        return sut.resolve(Res::ActivationRead {
+            activation: Activation::Active,
+            basis: None,
+        });
+    }
+    ops
+}
+
+/// Run Continue to a settled confirm step with the given estimate.
+fn continue_to_confirm(sut: &mut Sut, fee: FeeEstimateView) {
+    let ops = press_continue(sut);
     assert!(
         matches!(
             ops.as_slice(),
@@ -795,7 +804,7 @@ fn recipients_are_valid_needs_address_and_positive_amount_each() {
 }
 
 /// Issue 203: the importer has refused a repeated payee since it shipped, but
-/// rows typed in, picked from the book or added one at a time never met that
+/// rows typed in, scanned or added one at a time never met that
 /// rule — the same address could take two lines of one batch with nothing
 /// anywhere saying so.
 #[test]
@@ -2154,8 +2163,7 @@ fn max_during_the_continue_precheck_leaves_the_continue_to_finish() {
     sut.dispatch(Event::SetAmount {
         amount: "10".to_owned(),
     });
-    let ops = sut.dispatch(Event::Continue);
-    drain_form_quote(&mut sut);
+    let ops = press_continue(&mut sut);
     assert!(
         matches!(
             ops.as_slice(),
@@ -2422,7 +2430,6 @@ fn bnb(balance: &str) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: Some(600.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -2436,7 +2443,6 @@ fn bsc_usdt(balance: &str) -> SendToken {
         decimals: 18,
         token_address: Some(BSC_USDT.to_owned()),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -3171,7 +3177,7 @@ fn an_amount_that_cannot_be_summed_closes_the_gate_and_says_which_row() {
     assert_eq!(view.confirm_amount, "2");
 }
 
-/// A split can exist before a token does — the book hands recipients over while
+/// A split can exist before a token does — an import hands recipients over while
 /// the token list is still out. "No token, so no issues" would arm `Continue`
 /// over rows with no amounts; the old one-boolean gate kept it shut, and so
 /// must this one.
@@ -4532,18 +4538,6 @@ fn elapse_the_risk_wait(sut: &mut Sut) {
     }
 }
 
-/// Every recipient check out answered (a split asks one per address).
-fn answer_every_risk_check(sut: &mut Sut) {
-    while sut
-        .outstanding()
-        .iter()
-        .any(|op| matches!(op, Op::ResolveRisk { .. }))
-    {
-        answer_the_risk_check(sut);
-    }
-    elapse_the_risk_wait(sut);
-}
-
 /// The recipient's check answered: someone paid before, not a contract.
 fn answer_the_risk_check(sut: &mut Sut) {
     if sut
@@ -4618,8 +4612,7 @@ fn a_requote_on_confirm_asks_a_transfer_nothing_again() {
     sut.dispatch(Event::SetAmount {
         amount: "10".to_owned(),
     });
-    let ops = sut.dispatch(Event::Continue);
-    drain_form_quote(&mut sut);
+    let ops = press_continue(&mut sut);
     assert!(
         matches!(ops.first(), Some(Op::EstimateFee { .. })),
         "{ops:?}"
@@ -5405,8 +5398,8 @@ fn a_blocked_venue_is_said_with_its_reason() {
     let mut sut = boot(vec![eth("2")]);
     to_confirm_native(&mut sut, "1", native_fee(1, 1_000));
     slide_to_submit(&mut sut);
-    let block = VenueBlock::AppCannotReach {
-        domain: "sign.example.com".to_owned(),
+    let block = VenueBlock::NoSignThis {
+        domain: "example.com".to_owned(),
     };
     let ops = sut.resolve(Res::SubmitFailed {
         failure: SendSubmitFailure::VenueBlocked {
@@ -5430,12 +5423,14 @@ fn a_blocked_venue_is_said_with_its_reason() {
     assert_eq!(view.tx_venue_block, None, "the reason goes with its error");
     // On the wire, as the web reports it.
     let wire = serde_json::to_value(SendSubmitFailure::VenueBlocked {
-        block: VenueBlock::NotOnWeb,
+        block: VenueBlock::NoSignThis {
+            domain: "example.com".to_owned(),
+        },
     })
     .unwrap_or_default();
     assert_eq!(
         wire,
-        serde_json::json!({"type": "venue_blocked", "block": {"type": "not_on_web"}})
+        serde_json::json!({"type": "venue_blocked", "block": {"type": "no_sign_this", "domain": "example.com"}})
     );
 }
 
@@ -5942,8 +5937,7 @@ fn a_split_tells_each_first_time_recipient() {
     assert_eq!(firsts, vec![false, true]);
 }
 
-/// r4a-18: a split paying the person's own accounts (or the multisig's
-/// members) names them as the person does and never tells a first transfer;
+/// r4a-18: a split paying the person's own accounts names them as the person does and never tells a first transfer;
 /// a stranger's row still does.
 #[test]
 fn a_split_names_own_accounts_and_never_tells_them_first() {
@@ -6183,11 +6177,10 @@ fn a_row_scoped_scan_takes_only_the_address_and_spares_the_other_rows() {
             },
         ],
     });
-    // Row 2 opens the picker, then scans a FULL EIP-681 request.
-    sut.dispatch(Event::OpenContactPicker {
+    // Row 2's scan reads a FULL EIP-681 request.
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_2".to_owned()),
     });
-    sut.dispatch(Event::OpenScanner { target: None });
     let ops = sut.dispatch(Event::ScanResolved {
         scan: SendScan::Request {
             recipient: RECIPIENT_B.to_owned(),
@@ -6207,35 +6200,39 @@ fn a_row_scoped_scan_takes_only_the_address_and_spares_the_other_rows() {
     assert!(!view.locked);
 }
 
-/// The picker is the core's state (spec 028 US5): opening it is an event,
-/// and a pick both fills the recipient and closes it — the shell never has
-/// to say "and now close it" as a second sentence.
+/// The scanner is the core's state: opening it is an event, and a scan both
+/// fills the recipient and closes it — the shell never has to say "and now
+/// close it" as a second sentence.
 #[test]
-fn a_pick_from_the_book_fills_the_recipient_and_closes_the_picker() {
+fn a_scan_fills_the_recipient_and_closes_the_scanner() {
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    assert!(sut.view().show_contact_picker);
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT.to_owned(),
+    sut.dispatch(Event::OpenScanner { target: None });
+    assert!(sut.view().show_scanner);
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT.to_owned(),
+        },
     });
     let view = sut.view();
     assert_eq!(view.recipient, RECIPIENT);
-    assert!(!view.show_contact_picker, "the pick closes the picker");
+    assert!(!view.show_scanner, "the scan closes the scanner");
     assert!(!view.split_mode);
 
-    // A row-scoped pick does the same for its row.
+    // A row-scoped scan does the same for its row.
     sut.dispatch(Event::EnterSplitMode);
     let rows = sut.view().recipients;
     let second = rows.get(1).map(|r| r.id.clone()).unwrap_or_default();
-    sut.dispatch(Event::OpenContactPicker {
+    sut.dispatch(Event::OpenScanner {
         target: Some(second.clone()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_B.to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_B.to_owned(),
+        },
     });
     let view = sut.view();
-    assert!(!view.show_contact_picker);
+    assert!(!view.show_scanner);
     assert!(view
         .recipients
         .iter()
@@ -6253,13 +6250,10 @@ fn split_row(id: &str, address: &str, amount: &str, name: Option<&str>) -> SendR
     }
 }
 
-/// A split's "from contacts" opens the book for the split, not for a row:
-/// the pick fills the first row with no address yet — never the single
-/// form's recipient, which a split hides and never pays (Android's 从通讯录
-/// did exactly that; the web and iOS each added a row of their own to aim
-/// it).
+/// A split's targetless scan fills the first row with no address yet — never
+/// the single form's recipient, which a split hides and never pays.
 #[test]
-fn a_targetless_pick_in_a_split_fills_the_first_row_with_no_address() {
+fn a_targetless_scan_in_a_split_fills_the_first_row_with_no_address() {
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     sut.dispatch(Event::SetRecipient {
@@ -6274,12 +6268,14 @@ fn a_targetless_pick_in_a_split_fills_the_first_row_with_no_address() {
         "the split opens as [the recipient, a blank]"
     );
 
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_B.to_owned(),
+    sut.dispatch(Event::OpenScanner { target: None });
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_B.to_owned(),
+        },
     });
     let view = sut.view();
-    assert!(!view.show_contact_picker, "the pick closes the picker");
+    assert!(!view.show_scanner, "the scan closes the scanner");
     assert!(view.split_mode);
     assert_eq!(
         view.recipients.len(),
@@ -6291,7 +6287,7 @@ fn a_targetless_pick_in_a_split_fills_the_first_row_with_no_address() {
     assert_eq!(view.recipients[1].address, RECIPIENT_B);
     assert_eq!(
         view.recipient, RECIPIENT,
-        "the hidden single recipient is not where a split's pick goes"
+        "the hidden single recipient is not where a split's scan goes"
     );
 
     // A row with a figure but no address is the free one: it is waiting
@@ -6303,9 +6299,11 @@ fn a_targetless_pick_in_a_split_fills_the_first_row_with_no_address() {
             split_row("rcpt_3", "", "", None),
         ],
     });
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_C.to_owned(),
+    sut.dispatch(Event::OpenScanner { target: None });
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_C.to_owned(),
+        },
     });
     let rows = sut.view().recipients;
     assert_eq!(rows.len(), 3);
@@ -6314,10 +6312,10 @@ fn a_targetless_pick_in_a_split_fills_the_first_row_with_no_address() {
     assert_eq!(rows[2].address, "", "only the first free row is taken");
 }
 
-/// With every row taken, a targetless pick is a new row at the end — fresh
+/// With every row taken, a targetless scan is a new row at the end — fresh
 /// id, no figure yet — and at the split's cap, nothing (invariant ⑩).
 #[test]
-fn a_targetless_pick_in_a_full_split_adds_a_row_up_to_the_cap() {
+fn a_targetless_scan_in_a_full_split_adds_a_row_up_to_the_cap() {
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     sut.dispatch(Event::EnterSplitMode);
@@ -6327,12 +6325,14 @@ fn a_targetless_pick_in_a_full_split_adds_a_row_up_to_the_cap() {
             split_row("rcpt_2", RECIPIENT_B, "", Some("Bea")),
         ],
     });
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_C.to_owned(),
+    sut.dispatch(Event::OpenScanner { target: None });
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_C.to_owned(),
+        },
     });
     let view = sut.view();
-    assert!(!view.show_contact_picker);
+    assert!(!view.show_scanner);
     assert_eq!(view.recipients.len(), 3);
     assert_eq!(
         view.recipients[0],
@@ -6358,20 +6358,22 @@ fn a_targetless_pick_in_a_full_split_adds_a_row_up_to_the_cap() {
     sut.dispatch(Event::RecipientsChanged {
         recipients: full.clone(),
     });
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_C.to_owned(),
+    sut.dispatch(Event::OpenScanner { target: None });
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_C.to_owned(),
+        },
     });
     let view = sut.view();
-    assert!(!view.show_contact_picker);
+    assert!(!view.show_scanner);
     assert_eq!(view.recipients, full, "⑩: never a sixty-first row");
 }
 
-/// A pick for a row that has gone since the picker opened is not lost: it
-/// takes the row a targetless pick would. And a pick that changes a row's
+/// A scan for a row that has gone since the scanner opened is not lost: it
+/// takes the row a targetless scan would. And a scan that changes a row's
 /// address takes its name with it — the name was the old person's.
 #[test]
-fn a_split_pick_never_lands_nowhere_and_never_keeps_a_strangers_name() {
+fn a_split_scan_never_lands_nowhere_and_never_keeps_a_strangers_name() {
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     sut.dispatch(Event::EnterSplitMode);
@@ -6382,32 +6384,38 @@ fn a_split_pick_never_lands_nowhere_and_never_keeps_a_strangers_name() {
             split_row("rcpt_3", RECIPIENT_C, "", None),
         ],
     });
-    sut.dispatch(Event::OpenContactPicker {
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_9".to_owned()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_B.to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_B.to_owned(),
+        },
     });
     let rows = sut.view().recipients;
     assert_eq!(rows.len(), 3);
     assert_eq!(rows[1].address, RECIPIENT_B, "the free row, not nowhere");
 
-    // The same person picked again for their own row keeps their name.
-    sut.dispatch(Event::OpenContactPicker {
+    // The same person scanned again for their own row keeps their name.
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_1".to_owned()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT.to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT.to_owned(),
+        },
     });
     assert_eq!(sut.view().recipients[0].name.as_deref(), Some("Ann"));
 
-    // The same address in another case (the book stores it checksummed) is
+    // The same address in another case (a code carries it checksummed) is
     // the same person, and keeps the name too.
-    sut.dispatch(Event::OpenContactPicker {
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_1".to_owned()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: "0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: "0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB".to_owned(),
+        },
     });
     assert_eq!(
         sut.view().recipients[0].name.as_deref(),
@@ -6415,12 +6423,14 @@ fn a_split_pick_never_lands_nowhere_and_never_keeps_a_strangers_name() {
         "the same address in another case is the same person"
     );
 
-    // Somebody else picked for it does not wear it.
-    sut.dispatch(Event::OpenContactPicker {
+    // Somebody else scanned for it does not wear it.
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_1".to_owned()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_C.to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_C.to_owned(),
+        },
     });
     let rows = sut.view().recipients;
     assert_eq!(rows[0].address, RECIPIENT_C);
@@ -6431,12 +6441,11 @@ fn a_split_pick_never_lands_nowhere_and_never_keeps_a_strangers_name() {
     );
 }
 
-/// The picker's scan row is a pick (issue #270), and a split's targetless
-/// picker scans into the split: only the address, into the first free row —
-/// a full request does not re-lock the flow over the rows (invariant ⑬),
-/// and nothing goes to the hidden single recipient.
+/// A split's targetless scan lands in the split: only the address, into the
+/// first free row — a full request does not re-lock the flow over the rows
+/// (invariant ⑬), and nothing goes to the hidden single recipient.
 #[test]
-fn a_scan_from_a_splits_targetless_picker_lands_in_the_split() {
+fn a_targetless_scan_of_a_request_lands_in_the_split() {
     let mut sut = boot(vec![eth("2"), usdc("5")]);
     select_eth(&mut sut);
     sut.dispatch(Event::EnterSplitMode);
@@ -6446,7 +6455,6 @@ fn a_scan_from_a_splits_targetless_picker_lands_in_the_split() {
             split_row("rcpt_2", "", "0.25", None),
         ],
     });
-    sut.dispatch(Event::OpenContactPicker { target: None });
     sut.dispatch(Event::OpenScanner { target: None });
     let ops = sut.dispatch(Event::ScanResolved {
         scan: SendScan::Request {
@@ -6461,7 +6469,6 @@ fn a_scan_from_a_splits_targetless_picker_lands_in_the_split() {
     assert!(view.split_mode);
     assert!(!view.locked);
     assert!(!view.show_scanner);
-    assert!(!view.show_contact_picker);
     assert_eq!(
         view.recipients[0],
         split_row("rcpt_1", RECIPIENT, "0.5", None)
@@ -6471,7 +6478,6 @@ fn a_scan_from_a_splits_targetless_picker_lands_in_the_split() {
     assert_ne!(view.recipient, RECIPIENT_B);
 
     // A plain address with every row taken: a new row.
-    sut.dispatch(Event::OpenContactPicker { target: None });
     sut.dispatch(Event::OpenScanner { target: None });
     sut.dispatch(Event::ScanResolved {
         scan: SendScan::Text {
@@ -6500,7 +6506,7 @@ fn a_split_rows_own_scan_fills_that_row() {
         target: Some("rcpt_2".to_owned()),
     });
     assert_eq!(sut.view().picker_target.as_deref(), Some("rcpt_2"));
-    assert!(!sut.view().show_contact_picker, "no picker on the way");
+    assert!(sut.view().show_scanner);
     sut.dispatch(Event::ScanResolved {
         scan: SendScan::Text {
             data: RECIPIENT_B.to_owned(),
@@ -6517,11 +6523,11 @@ fn a_split_rows_own_scan_fills_that_row() {
     assert_eq!(view.picker_target, None, "spent by the scan");
 }
 
-/// Issue #471's latent bug: a picker closed without a pick left its target
-/// behind, and the next targetless scan overwrote that row — a row the
-/// person was no longer pointing at, holding somebody else.
+/// Issue #471's latent bug: a target left behind steered the next
+/// targetless scan into a row the person was no longer pointing at, holding
+/// somebody else.
 #[test]
-fn a_stale_picker_target_does_not_steer_a_later_scan() {
+fn a_stale_scan_target_does_not_steer_a_later_scan() {
     let rows = || {
         vec![
             split_row("rcpt_1", "", "0.5", None),
@@ -6533,23 +6539,7 @@ fn a_stale_picker_target_does_not_steer_a_later_scan() {
             data: RECIPIENT_C.to_owned(),
         },
     };
-    // Left by a picker closed without a pick …
-    let mut sut = boot(vec![eth("2")]);
-    select_eth(&mut sut);
-    sut.dispatch(Event::EnterSplitMode);
-    sut.dispatch(Event::RecipientsChanged { recipients: rows() });
-    sut.dispatch(Event::OpenContactPicker {
-        target: Some("rcpt_2".to_owned()),
-    });
-    sut.dispatch(Event::CloseContactPicker);
-    assert_eq!(sut.view().picker_target, None);
-    sut.dispatch(Event::OpenScanner { target: None });
-    sut.dispatch(scan_c());
-    let view = sut.view();
-    assert_eq!(view.recipients[0].address, RECIPIENT_C, "the free row");
-    assert_eq!(view.recipients[1].address, RECIPIENT, "untouched");
-
-    // … by a row's scan closed without a code …
+    // Left by a row's scan closed without a code …
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     sut.dispatch(Event::EnterSplitMode);
@@ -6565,18 +6555,20 @@ fn a_stale_picker_target_does_not_steer_a_later_scan() {
     assert_eq!(view.recipients[0].address, RECIPIENT_C);
     assert_eq!(view.recipients[1].address, RECIPIENT);
 
-    // … and by a pick that already used it.
+    // … and by a scan that already used it.
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     sut.dispatch(Event::EnterSplitMode);
     sut.dispatch(Event::RecipientsChanged { recipients: rows() });
-    sut.dispatch(Event::OpenContactPicker {
+    sut.dispatch(Event::OpenScanner {
         target: Some("rcpt_2".to_owned()),
     });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT_B.to_owned(),
+    sut.dispatch(Event::ScanResolved {
+        scan: SendScan::Text {
+            data: RECIPIENT_B.to_owned(),
+        },
     });
-    assert_eq!(sut.view().picker_target, None, "spent by the pick");
+    assert_eq!(sut.view().picker_target, None, "spent by the scan");
     sut.dispatch(Event::OpenScanner { target: None });
     sut.dispatch(scan_c());
     let view = sut.view();
@@ -6642,42 +6634,6 @@ fn a_bare_address_scan_fills_the_recipient_field() {
     assert!(!view.locked);
 }
 
-/// Issue #270: "Scan to fill the address" is a row ON the contact picker. The
-/// scan that filled the field is the pick — the picker goes with the scanner,
-/// instead of coming back up over the address it just produced.
-#[test]
-fn a_scan_from_the_contact_picker_closes_the_picker_too() {
-    let mut sut = boot(vec![eth("2")]);
-    select_eth(&mut sut);
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::OpenScanner { target: None });
-    assert!(sut.view().show_contact_picker);
-    sut.dispatch(Event::ScanResolved {
-        scan: SendScan::Text {
-            data: RECIPIENT.to_owned(),
-        },
-    });
-    let view = sut.view();
-    assert!(!view.show_scanner);
-    assert!(!view.show_contact_picker);
-    assert_eq!(view.recipient, RECIPIENT);
-
-    // The same from a request code without a chain: the address fills, both close.
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::OpenScanner { target: None });
-    sut.dispatch(Event::ScanResolved {
-        scan: SendScan::Request {
-            recipient: RECIPIENT_B.to_owned(),
-            chain_id: None,
-            token_address: None,
-            amount_base_units: None,
-        },
-    });
-    let view = sut.view();
-    assert!(!view.show_contact_picker);
-    assert_eq!(view.recipient, RECIPIENT_B);
-}
-
 /// Issue #332 (Android): Home → Scan opens Send on the asset picker with the
 /// scanner over it, and the code arrives AFTER the open. The address it read
 /// is the recipient from that moment — on the picker, where the person
@@ -6730,21 +6686,6 @@ fn a_code_scanned_onto_the_picker_is_the_recipient_and_survives_back() {
         assert!(view.selected_token.is_none());
         assert_eq!(view.amount, "");
     }
-}
-
-/// The same for an address picked from the book on the form: it came from
-/// outside the field, so changing the asset does not cost it.
-#[test]
-fn a_recipient_picked_from_the_book_survives_back() {
-    let mut sut = boot(vec![eth("2")]);
-    select_eth(&mut sut);
-    sut.dispatch(Event::OpenContactPicker { target: None });
-    sut.dispatch(Event::PickedAddress {
-        address: RECIPIENT.to_owned(),
-    });
-    sut.drop_matching(|op| matches!(op, Op::ResolveIdentity { .. }));
-    sut.dispatch(Event::Back);
-    assert_eq!(sut.view().recipient, RECIPIENT);
 }
 
 /// Typed over, a scanned recipient is the person's own again — and a typed
@@ -6910,7 +6851,7 @@ fn a_scanned_recipient_can_change_its_asset_without_being_scanned_again() {
 
 #[test]
 fn an_unlocked_prefill_still_carries_its_recipient_across_a_token_change() {
-    // The recovery path the lock must not eat: a contact tapped "Send"
+    // The recovery path the lock must not eat: a scanned address
     // prefills the recipient WITHOUT locking, and the field stays re-settable.
     //
     // Back used to CLEAR it, and the web shell put it back by hand
@@ -7556,7 +7497,6 @@ fn the_picker_reads_ahead_the_fees_of_the_chains_held() {
         decimals: 18,
         token_address: None,
         price_usd: Some(usd),
-        logo_urls: vec![],
         spam,
     };
     let mut sut = Sut::new();
@@ -7620,32 +7560,31 @@ fn a_max_waiting_on_a_keyless_warm_up_asks_for_its_own_quote() {
 }
 
 /// The list Send reads spells a chain's coin the wallet's way too, and a
-/// hand-off that still says the chain document's "XDAI" finds it.
+/// hand-off that still says the chain document's "TBNB" finds it.
 #[test]
 fn a_chains_own_coin_is_one_token_whichever_way_it_was_spelled() {
-    let xdai = SendToken {
-        network: "gnosis".to_owned(),
-        chain_id: 100,
-        symbol: "XDAI".to_owned(),
+    let tbnb = SendToken {
+        network: "bnb-testnet".to_owned(),
+        chain_id: 97,
+        symbol: "TBNB".to_owned(),
         balance: "0.5".to_owned(),
         decimals: 18,
         token_address: None,
-        price_usd: Some(1.0),
-        logo_urls: vec![],
+        price_usd: None,
         spam: false,
     };
     let mut sut = Sut::new();
     sut.dispatch(open_event(SendOpenParams {
-        preselected_symbol: Some("XDAI".to_owned()),
-        preselected_network: Some("gnosis".to_owned()),
+        preselected_symbol: Some("TBNB".to_owned()),
+        preselected_network: Some("bnb-testnet".to_owned()),
         ..SendOpenParams::default()
     }));
-    sut.resolve(loaded(vec![xdai]));
+    sut.resolve(loaded(vec![tbnb]));
     let view = sut.view();
-    assert_eq!(view.tokens[0].symbol, "xDAI");
+    assert_eq!(view.tokens[0].symbol, "tBNB");
     assert_eq!(
         view.selected_token.as_ref().map(|t| t.symbol.as_str()),
-        Some("xDAI"),
+        Some("tBNB"),
         "the hand-off landed on the form"
     );
 }
@@ -7662,29 +7601,6 @@ fn submitted_maybe(hash: &str) -> Res {
         now_ms: 1_754_000_000_500.0,
         maybe_sent: true,
         submit_block: Some(SUBMIT_BLOCK),
-    }
-}
-
-fn track_entry(
-    status: vela_core::app::tx_tracker::TrackStatus,
-    outcome: vela_core::app::tx_tracker::TrackOutcome,
-    tx_hash: Option<&str>,
-) -> vela_core::app::tx_tracker::TrackEntryView {
-    vela_core::app::tx_tracker::TrackEntryView {
-        refusal: None,
-        refusal_key: None,
-        sender: None,
-        user_op_hash: HASH.to_owned(),
-        chain_id: 1,
-        record_ids: vec![HASH.to_owned()],
-        status,
-        tx_hash: tx_hash.map(str::to_owned),
-        polling: true,
-        submitted_at_ms: Some(1_754_000_000_500.0),
-        outcome,
-        relay_tx_hash: None,
-        relay_sent_at_ms: None,
-        stalled: false,
     }
 }
 
@@ -7734,223 +7650,6 @@ fn a_maybe_sent_send_reads_maybe_sent_and_plays_no_success_haptic() {
             admitted: false,
         }]
     );
-}
-
-/// The tracker's verdicts on a may-have-been-sent Send, through the one
-/// mapping: acknowledged → the ordinary words; confirmed → Confirmed; never
-/// sent → NotSent, never the fee-rejected words.
-#[test]
-fn the_tracker_ends_a_maybe_sent_send() {
-    use vela_core::app::tx_tracker::{TrackOutcome, TrackStatus};
-    let open = || {
-        let mut sut = boot(vec![eth("2")]);
-        to_confirm_native(&mut sut, "1", native_fee(1, 1_000));
-        slide_to_submit(&mut sut);
-        sut.resolve(submitted_maybe(HASH));
-        sut
-    };
-    let update = |sut: &mut Sut, entry| {
-        if let Some(outcome) = receipt_outcome_of(&entry) {
-            sut.dispatch(Event::ReceiptUpdate {
-                user_op_hash: HASH.to_owned(),
-                outcome,
-            });
-        }
-    };
-
-    // Still in doubt: nothing to say.
-    let mut sut = open();
-    update(
-        &mut sut,
-        track_entry(TrackStatus::Pending, TrackOutcome::MaybeSent, None),
-    );
-    assert_eq!(
-        sut.view().receipt.expect("receipt").status,
-        SendReceiptStatus::MaybeSent
-    );
-    // The relay has it: back to "submitted".
-    update(
-        &mut sut,
-        track_entry(TrackStatus::Pending, TrackOutcome::Landing, None),
-    );
-    assert_eq!(
-        sut.view().receipt.expect("receipt").status,
-        SendReceiptStatus::Submitted
-    );
-
-    // Confirmed after MaybeSent.
-    let mut sut = open();
-    update(
-        &mut sut,
-        track_entry(TrackStatus::Confirmed, TrackOutcome::Final, Some("0xtx")),
-    );
-    let view = sut.view();
-    assert_eq!(view.tx_hash.as_deref(), Some("0xtx"));
-    assert_eq!(
-        view.receipt.expect("receipt").status,
-        SendReceiptStatus::Confirmed
-    );
-
-    // Never sent.
-    let mut sut = open();
-    update(
-        &mut sut,
-        track_entry(TrackStatus::NotSent, TrackOutcome::Final, None),
-    );
-    let view = sut.view();
-    let receipt = view.receipt.expect("receipt");
-    assert_eq!(receipt.status, SendReceiptStatus::NotSent);
-    assert_eq!(receipt.hold_reason, None, "never the fee-rejected words");
-    assert_eq!(
-        view.tx_status,
-        SendTxStatus::Confirmed,
-        "never an error screen"
-    );
-    assert!(
-        receipt.can_send_again,
-        "proven never sent: Try again (send-5)"
-    );
-}
-
-/// send-5: a receipt proven never sent offers "Try again", which goes back
-/// to the confirm with every value as it was — never while the op is still
-/// in doubt, and never after a revert, which landed.
-#[test]
-fn a_never_sent_receipt_goes_back_to_the_confirm() {
-    use vela_core::app::tx_tracker::{TrackOutcome, TrackStatus};
-    let open = || {
-        let mut sut = boot(vec![eth("2")]);
-        to_confirm_native(&mut sut, "1", native_fee(1, 1_000));
-        slide_to_submit(&mut sut);
-        sut.resolve(submitted_maybe(HASH));
-        sut
-    };
-    let update = |sut: &mut Sut, status, outcome| {
-        let entry = track_entry(status, outcome, None);
-        if let Some(outcome) = receipt_outcome_of(&entry) {
-            sut.dispatch(Event::ReceiptUpdate {
-                user_op_hash: HASH.to_owned(),
-                outcome,
-            });
-        }
-    };
-
-    // In doubt: no way back, and the event changes nothing.
-    let mut sut = open();
-    update(&mut sut, TrackStatus::Pending, TrackOutcome::MaybeSent);
-    assert!(!sut.view().receipt.expect("receipt").can_send_again);
-    assert!(sut.dispatch(Event::SendAgain).is_empty());
-    assert_eq!(sut.view().stage, SendStage::Receipt);
-
-    // A revert landed and spent gas: Done only.
-    let mut sut = open();
-    update(&mut sut, TrackStatus::Dropped, TrackOutcome::Final);
-    assert!(!sut.view().receipt.expect("receipt").can_send_again);
-
-    // Proven never sent: back to the confirm, as the person left it.
-    let mut sut = open();
-    update(&mut sut, TrackStatus::NotSent, TrackOutcome::Final);
-    sut.dispatch(Event::SendAgain);
-    let view = sut.view();
-    assert_eq!(view.stage, SendStage::Confirm);
-    assert_eq!(view.tx_status, SendTxStatus::Idle);
-    assert_eq!(view.amount, "1");
-    assert!(view.receipt.is_none() || !view.receipt.expect("receipt").can_send_again);
-    assert_eq!(view.user_op_hash, None);
-}
-
-/// Review of T026 (RA10): a fee hold is the relay's own word that it holds
-/// the op (the hold stage comes only from its status), so a may-have-been-sent
-/// Send that the relay parks for fees goes back to the ordinary words with the
-/// hold line — not "it may have been sent" under a hold the relay announced.
-#[test]
-fn a_fee_hold_is_the_relay_acknowledging_a_maybe_sent_send() {
-    use vela_core::app::tx_tracker::{TrackOutcome, TrackStatus};
-    let mut sut = boot(vec![eth("2")]);
-    to_confirm_native(&mut sut, "1", native_fee(1, 1_000));
-    slide_to_submit(&mut sut);
-    sut.resolve(submitted_maybe(HASH));
-    let entry = track_entry(TrackStatus::FeeHeld, TrackOutcome::StillConfirming, None);
-    let outcome = receipt_outcome_of(&entry).expect("a fee hold is news");
-    sut.dispatch(Event::ReceiptUpdate {
-        user_op_hash: HASH.to_owned(),
-        outcome,
-    });
-    let receipt = sut.view().receipt.expect("receipt");
-    assert_eq!(receipt.status, SendReceiptStatus::Submitted);
-    assert_eq!(receipt.hold_reason, Some(SendHoldReason::FeeHold));
-}
-
-/// The one tracker → receipt mapping, row by row.
-#[test]
-fn receipt_outcome_of_maps_every_tracker_status() {
-    use vela_core::app::tx_tracker::{TrackOutcome, TrackStatus};
-    let failed = |rejected, not_sent| SendReceiptOutcome::Failed {
-        rejected,
-        not_sent,
-        refusal: None,
-    };
-    let rows = [
-        (
-            track_entry(TrackStatus::Confirmed, TrackOutcome::Final, Some("0xtx")),
-            Some(SendReceiptOutcome::Confirmed {
-                tx_hash: "0xtx".to_owned(),
-            }),
-        ),
-        (
-            track_entry(TrackStatus::Confirmed, TrackOutcome::Final, None),
-            None,
-        ),
-        (
-            track_entry(TrackStatus::Dropped, TrackOutcome::Final, Some("0xtx")),
-            Some(failed(false, false)),
-        ),
-        (
-            track_entry(TrackStatus::Rejected, TrackOutcome::Final, None),
-            Some(failed(true, false)),
-        ),
-        (
-            track_entry(TrackStatus::NotSent, TrackOutcome::Final, None),
-            Some(failed(false, true)),
-        ),
-        (
-            track_entry(TrackStatus::FeeHeld, TrackOutcome::StillConfirming, None),
-            Some(SendReceiptOutcome::FeeHeld),
-        ),
-        (
-            track_entry(TrackStatus::RelayFunding, TrackOutcome::Landing, None),
-            Some(SendReceiptOutcome::RelayFunding),
-        ),
-        (
-            track_entry(TrackStatus::Pending, TrackOutcome::MaybeSent, None),
-            None,
-        ),
-        (
-            track_entry(TrackStatus::Unreachable, TrackOutcome::Unknown, None),
-            None,
-        ),
-        (
-            track_entry(TrackStatus::Pending, TrackOutcome::Landing, None),
-            Some(SendReceiptOutcome::Acknowledged),
-        ),
-        (
-            track_entry(
-                TrackStatus::AcceptedNotLanded,
-                TrackOutcome::StillConfirming,
-                None,
-            ),
-            Some(SendReceiptOutcome::Acknowledged),
-        ),
-    ];
-    for (entry, expected) in rows {
-        assert_eq!(
-            receipt_outcome_of(&entry),
-            expected,
-            "{:?}/{:?}",
-            entry.status,
-            entry.outcome
-        );
-    }
 }
 
 /// Shells that predate 082 send none of the new fields.
@@ -8598,33 +8297,14 @@ fn payee(address: &str, name: Option<&str>, source: Option<SendNameSource>) -> S
     }
 }
 
-/// S2: the confirm's To row printed "Wallet" — a name from the public
-/// registry, where anyone can register any name — and the address only
-/// behind a tap on the identicon. The core now says who is paid: the address,
-/// the name beside it, and that the name is the registry's, not the person's.
+/// Spec 111: the public wallet registry names nobody — a `passkey` answer is
+/// not drawn, and the address stands alone.
 #[test]
-fn a_registry_name_never_stands_for_the_address_on_the_confirm() {
+fn a_registry_name_is_not_drawn() {
     let mut sut = boot(vec![eth("2")]);
     select_eth(&mut sut);
     set_named_recipient(&mut sut, DEV_WALLET, identity("Wallet", Some("passkey")));
-    let expected = vec![payee(
-        DEV_WALLET,
-        Some("Wallet"),
-        Some(SendNameSource::Registry),
-    )];
-    assert_eq!(sut.view().payees, expected, "the form's line says the same");
-    sut.dispatch(Event::SetAmount {
-        amount: "0.1".to_owned(),
-    });
-    continue_to_confirm(&mut sut, native_fee(1, 1_000));
-    let view = sut.view();
-    assert_eq!(
-        view.payees, expected,
-        "the address the slide signs, in full"
-    );
-    let json = serde_json::to_value(&view).expect("serializes");
-    assert_eq!(json["payees"][0]["address"], DEV_WALLET);
-    assert_eq!(json["payees"][0]["name_source"]["type"], "registry");
+    assert_eq!(sut.view().payees, vec![payee(DEV_WALLET, None, None)]);
 }
 
 /// The person's own account is named in their own word, untagged — and the
@@ -8686,8 +8366,8 @@ fn a_half_typed_address_names_nobody() {
     assert!(sut.view().payees.is_empty());
 }
 
-/// A split row named from the person's own contacts (or the name column of
-/// their own list) is their word — and its address is carried beside it.
+/// A split row named by the name column of the person's own list is their
+/// word — and its address is carried beside it.
 #[test]
 fn a_split_rows_own_name_carries_its_address() {
     let mut sut = boot(vec![eth("2")]);
@@ -8766,13 +8446,13 @@ fn sweep_to_confirm(to: &str, answer: Res) -> Sut {
 /// "To Wallet" row.
 #[test]
 fn a_sweep_names_its_one_payee_with_the_address() {
-    let sut = sweep_to_confirm(DEV_WALLET, identity("Wallet", Some("passkey")));
+    let sut = sweep_to_confirm(DEV_WALLET, identity("Savings", Some("self")));
     assert_eq!(
         sut.view().payees,
         vec![payee(
             DEV_WALLET,
-            Some("Wallet"),
-            Some(SendNameSource::Registry)
+            Some("Savings"),
+            Some(SendNameSource::Own)
         )]
     );
 }
@@ -8783,7 +8463,7 @@ fn a_sweep_names_its_one_payee_with_the_address() {
 /// and no single figure stands for the batch.
 #[test]
 fn a_two_coin_sweep_receipt_lists_both_coins() {
-    let mut sut = sweep_to_confirm(DEV_WALLET, identity("Wallet", Some("passkey")));
+    let mut sut = sweep_to_confirm(DEV_WALLET, identity("Savings", Some("self")));
     slide_to_submit(&mut sut);
     sut.resolve(submitted(HASH));
     let view = sut.view();
@@ -8861,7 +8541,6 @@ fn a_single_send_receipt_is_its_one_coin() {
     assert_eq!(receipt.coins.len(), 1);
     assert_eq!(receipt.coins[0].amount, receipt.amount);
     assert_eq!(receipt.coins[0].symbol, "ETH");
-    assert_eq!(receipt.coins[0].logo_urls, vec!["eth.png".to_owned()]);
 }
 
 // ===========================================================================
@@ -9056,18 +8735,17 @@ fn a_dismissed_sheet_stops_watching() {
 // next coin; and the phone that drew it named its coin by a lookup that says
 // "ETH" for anything it does not know.
 
-/// Unichain: a network Vela ships, ETH its coin, and one whose relayer the
+/// Base: a network Vela ships, ETH its coin, and one whose relayer the
 /// relay reported empty on 2026-10-04.
-fn unichain_eth(balance: &str) -> SendToken {
+fn base_eth(balance: &str) -> SendToken {
     SendToken {
-        network: "unichain".to_owned(),
-        chain_id: 130,
+        network: "base".to_owned(),
+        chain_id: 8453,
         symbol: "ETH".to_owned(),
         balance: balance.to_owned(),
         decimals: 18,
         token_address: None,
         price_usd: Some(2000.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -9082,7 +8760,6 @@ fn tempo_path_usd(balance: &str) -> SendToken {
         decimals: 6,
         token_address: Some("0x20c0000000000000000000000000000000000000".to_owned()),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -9097,7 +8774,6 @@ fn devnet_coin(balance: &str) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: None,
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -9147,8 +8823,7 @@ fn continue_with(sut: &mut Sut, token: &SendToken, amount: &str) {
     sut.dispatch(Event::SetAmount {
         amount: amount.to_owned(),
     });
-    let ops = sut.dispatch(Event::Continue);
-    drain_form_quote(sut);
+    let ops = press_continue(sut);
     assert!(
         matches!(
             ops.as_slice(),
@@ -9219,16 +8894,16 @@ fn settle_confirm_probes(sut: &mut Sut, probes: Vec<Op>) {
 /// card to POL on Polygon — funded — and Polygon's confirm under no stop.
 #[test]
 fn a_stop_on_one_chain_does_not_follow_the_send_to_another_422() {
-    let mut sut = boot(vec![unichain_eth("1"), polygon_pol("5")]);
-    continue_with(&mut sut, &unichain_eth("1"), "0.1");
-    assert_only_the_watch(&sut.resolve(empty_relayer(130)), "Unichain's stop");
-    assert_stop_on(&sut, 130);
+    let mut sut = boot(vec![base_eth("1"), polygon_pol("5")]);
+    continue_with(&mut sut, &base_eth("1"), "0.1");
+    assert_only_the_watch(&sut.resolve(empty_relayer(8453)), "Base's stop");
+    assert_stop_on(&sut, 8453);
 
-    // Another coin, on another chain: the stop was about Unichain.
+    // Another coin, on another chain: the stop was about Base.
     sut.dispatch(Event::ChangeToken);
     let view = sut.view();
-    assert!(view.treasury_bootstrap.is_none(), "Unichain's stop is gone");
-    // …and so is its watch: no more asking about Unichain, and no "funded"
+    assert!(view.treasury_bootstrap.is_none(), "Base's stop is gone");
+    // …and so is its watch: no more asking about Base, and no "funded"
     // answer from it to press Continue on a Polygon form.
     assert!(
         elapse_the_watch(&mut sut).is_empty(),
@@ -9254,11 +8929,11 @@ fn a_stop_on_one_chain_does_not_follow_the_send_to_another_422() {
 /// a relay that cannot reach one network says nothing about the next.
 #[test]
 fn back_leaves_either_relay_stop_behind_with_its_chain_422() {
-    let mut sut = boot(vec![unichain_eth("1"), polygon_pol("5"), devnet_coin("3")]);
+    let mut sut = boot(vec![base_eth("1"), polygon_pol("5"), devnet_coin("3")]);
 
-    continue_with(&mut sut, &unichain_eth("1"), "0.1");
-    sut.resolve(empty_relayer(130));
-    assert_stop_on(&sut, 130);
+    continue_with(&mut sut, &base_eth("1"), "0.1");
+    sut.resolve(empty_relayer(8453));
+    assert_stop_on(&sut, 8453);
     sut.dispatch(Event::Back);
     assert!(sut.view().treasury_bootstrap.is_none());
     sut.drop_matching(|op| matches!(op, Op::StartTimer { .. }));
@@ -9403,12 +9078,12 @@ fn an_empty_polygon_relayer_asks_in_pol_for_polygons_own_shortfall_422() {
 /// name at all, rather than "ETH".
 #[test]
 fn every_stop_names_its_own_chains_coin_and_never_guesses_422() {
-    // Unichain: ETH, from the built-in registry (the shell's network list
+    // Base: ETH, from the built-in registry (the shell's network list
     // in this run names only Ethereum and Polygon).
-    let mut sut = boot(vec![unichain_eth("1")]);
-    continue_with(&mut sut, &unichain_eth("1"), "0.1");
-    sut.resolve(empty_relayer(130));
-    let coin = assert_stop_on(&sut, 130).coin.expect("figures");
+    let mut sut = boot(vec![base_eth("1")]);
+    continue_with(&mut sut, &base_eth("1"), "0.1");
+    sut.resolve(empty_relayer(8453));
+    let coin = assert_stop_on(&sut, 8453).coin.expect("figures");
     assert_eq!(coin.symbol.as_deref(), Some("ETH"));
     assert_eq!(coin.suggested, "0.0001");
     assert_eq!(coin.balance, "0");
@@ -9513,41 +9188,40 @@ fn a_probe_without_the_coin_is_still_a_probe_422() {
 }
 
 // ===========================================================================
-// Issue #424 — Continue on Unichain, into a relay with no gas there
+// Issue #424 — Continue on Base, into a relay with no gas there
 // ===========================================================================
 //
 // The shape the device met (Android 0.9.6, 2026-10-04): 0.0001 ETH on
-// Unichain from a 0.002336 balance, a 0.000013 ETH fee, and a relay whose
-// treasury on chain 130 had never been funded —
-// `GET /v1/treasury/130` → `{"balance":"0x0","floor":"0x5af3107a4000",
+// Base from a 0.002336 balance, a 0.000013 ETH fee, and a relay whose
+// treasury on chain 8453 had never been funded —
+// `GET /v1/treasury/8453` → `{"balance":"0x0","floor":"0x5af3107a4000",
 // "bootstrapNeeded":true}`. The core stopped the send on the form and said
 // why; the phones of that release drew the stop on the confirm page only, so
 // the tap did nothing anyone could see.
 
-const UNICHAIN: u32 = 130;
-/// The relay's treasury, as `/v1/treasury/130` names it.
+const BASE_CHAIN: u32 = 8453;
+/// The relay's treasury, as `/v1/treasury/8453` names it.
 const RELAY_TREASURY: &str = "0x3e59292e18417f814112f731e7163534c6d2fe3c";
 
-fn unichain_eth_at_2700(balance: &str) -> SendToken {
+fn base_eth_at_2700(balance: &str) -> SendToken {
     SendToken {
-        network: "unichain".to_owned(),
-        chain_id: UNICHAIN,
+        network: "base".to_owned(),
+        chain_id: BASE_CHAIN,
         symbol: "ETH".to_owned(),
         balance: balance.to_owned(),
         decimals: 18,
         token_address: None,
         price_usd: Some(2_700.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
 
-/// `/v1/treasury/130` on 2026-10-04: nothing there, a 0.0001 ETH floor.
-fn unichain_empty_treasury() -> Res {
+/// `/v1/treasury/8453` on 2026-10-04: nothing there, a 0.0001 ETH floor.
+fn base_empty_treasury() -> Res {
     Res::TreasuryProbed {
         probe: SendTreasuryProbe::LowFloat {
             status: SendTreasuryStatus {
-                chain_id: UNICHAIN,
+                chain_id: BASE_CHAIN,
                 address: RELAY_TREASURY.to_owned(),
                 asset: SendTreasuryAsset::Native,
                 balance: "0".to_owned(),
@@ -9564,15 +9238,15 @@ fn unichain_empty_treasury() -> Res {
 
 /// The form as the screenshot shows it, Continue pressed, the estimate in:
 /// waiting on the treasury.
-fn unichain_to_the_treasury_answer() -> Sut {
-    let token = unichain_eth_at_2700("0.002336");
+fn base_to_the_treasury_answer() -> Sut {
+    let token = base_eth_at_2700("0.002336");
     let mut sut = Sut::new();
     sut.dispatch(open_event(SendOpenParams::default()));
     let ops = sut.resolve(Res::TokensLoaded {
         tokens: Some(vec![token.clone()]),
         chains: vec![SendChainInfo {
-            chain_id: UNICHAIN,
-            network: "unichain".to_owned(),
+            chain_id: BASE_CHAIN,
+            network: "base".to_owned(),
             native_symbol: "ETH".to_owned(),
         }],
     });
@@ -9592,27 +9266,28 @@ fn unichain_to_the_treasury_answer() -> Sut {
         "the form is complete: Continue is live"
     );
 
-    let ops = sut.dispatch(Event::Continue);
-    drain_form_quote(&mut sut);
+    let ops = press_continue(&mut sut);
     assert!(
         matches!(
             ops.as_slice(),
             [
                 Op::EstimateFee {
-                    chain_id: UNICHAIN,
+                    chain_id: BASE_CHAIN,
                     ..
                 },
-                Op::ProbeTreasury { chain_id: UNICHAIN },
+                Op::ProbeTreasury {
+                    chain_id: BASE_CHAIN
+                },
                 Op::StartTimer {
                     tag: SendTimerTag::EstimateTimeout,
                     ..
                 }
             ]
         ),
-        "the pre-check asks Unichain's fee and Unichain's treasury: {ops:?}"
+        "the pre-check asks Base's fee and Base's treasury: {ops:?}"
     );
     assert!(sut
-        .resolve(fee_ok(native_fee(UNICHAIN, 13_000_000_000_000)))
+        .resolve(fee_ok(native_fee(BASE_CHAIN, 13_000_000_000_000)))
         .is_empty());
     sut
 }
@@ -9621,10 +9296,10 @@ fn unichain_to_the_treasury_answer() -> Sut {
 /// stays on the form, names the relay's treasury and what it lacks, and the
 /// form's one button stays live — it is the stop's retry.
 #[test]
-fn unichain_continue_into_an_empty_relay_stops_on_the_form_and_says_why() {
-    let mut sut = unichain_to_the_treasury_answer();
+fn base_continue_into_an_empty_relay_stops_on_the_form_and_says_why() {
+    let mut sut = base_to_the_treasury_answer();
     assert_only_the_watch(
-        &sut.resolve(unichain_empty_treasury()),
+        &sut.resolve(base_empty_treasury()),
         "the funding stop opens and watches",
     );
     let view = sut.view();
@@ -9637,13 +9312,13 @@ fn unichain_continue_into_an_empty_relay_stops_on_the_form_and_says_why() {
     let stop = view
         .treasury_bootstrap
         .expect("the reason is in the view, on the form");
-    assert_eq!(stop.chain_id, UNICHAIN);
+    assert_eq!(stop.chain_id, BASE_CHAIN);
     assert_eq!(stop.address, RELAY_TREASURY);
     assert_eq!(
         (stop.balance.as_str(), stop.floor.as_str()),
         ("0", "100000000000000")
     );
-    // Unichain ships with Vela: the relay is the operator's to fund.
+    // Base ships with Vela: the relay is the operator's to fund.
     assert!(stop.operator_served);
     assert!(view.relay_unreachable.is_none());
     // The button's gate is the core's one predicate, whatever the button says.
@@ -9657,8 +9332,8 @@ fn unichain_continue_into_an_empty_relay_stops_on_the_form_and_says_why() {
 /// the old stop rode along and blocked the confirm page.
 #[test]
 fn continue_with_the_funding_stop_up_is_its_retry_and_leaves_nothing_stale() {
-    let mut sut = unichain_to_the_treasury_answer();
-    sut.resolve(unichain_empty_treasury());
+    let mut sut = base_to_the_treasury_answer();
+    sut.resolve(base_empty_treasury());
     assert!(sut.view().treasury_bootstrap.is_some());
 
     let ops = sut.dispatch(Event::Continue);
@@ -9667,7 +9342,9 @@ fn continue_with_the_funding_stop_up_is_its_retry_and_leaves_nothing_stale() {
             ops.as_slice(),
             [
                 Op::EstimateFee { .. },
-                Op::ProbeTreasury { chain_id: UNICHAIN },
+                Op::ProbeTreasury {
+                    chain_id: BASE_CHAIN
+                },
                 Op::StartTimer {
                     tag: SendTimerTag::EstimateTimeout,
                     ..
@@ -9690,7 +9367,7 @@ fn continue_with_the_funding_stop_up_is_its_retry_and_leaves_nothing_stale() {
 
     sut.resolve_matching(
         |op| matches!(op, Op::EstimateFee { .. }),
-        fee_ok(native_fee(UNICHAIN, 13_000_000_000_000)),
+        fee_ok(native_fee(BASE_CHAIN, 13_000_000_000_000)),
     );
     sut.resolve_matching(|op| matches!(op, Op::ProbeTreasury { .. }), covered());
     answer_the_risk_check(&mut sut);
@@ -9706,7 +9383,7 @@ fn continue_with_the_funding_stop_up_is_its_retry_and_leaves_nothing_stale() {
 /// The same for the can't-reach stop: Continue is its retry too.
 #[test]
 fn continue_with_the_cant_reach_stop_up_is_its_retry_and_leaves_nothing_stale() {
-    let mut sut = unichain_to_the_treasury_answer();
+    let mut sut = base_to_the_treasury_answer();
     assert!(sut.resolve(uncovered()).is_empty());
     assert!(sut.view().relay_unreachable.is_some());
     assert!(sut.view().can_continue, "the stop's retry is pressable");
@@ -9715,7 +9392,7 @@ fn continue_with_the_cant_reach_stop_up_is_its_retry_and_leaves_nothing_stale() 
     assert!(sut.view().relay_unreachable.is_none());
     sut.resolve_matching(
         |op| matches!(op, Op::EstimateFee { .. }),
-        fee_ok(native_fee(UNICHAIN, 13_000_000_000_000)),
+        fee_ok(native_fee(BASE_CHAIN, 13_000_000_000_000)),
     );
     sut.resolve_matching(|op| matches!(op, Op::ProbeTreasury { .. }), covered());
     answer_the_risk_check(&mut sut);
@@ -9729,171 +9406,24 @@ fn continue_with_the_cant_reach_stop_up_is_its_retry_and_leaves_nothing_stale() 
 /// a silent no-op.
 #[test]
 fn continue_into_a_relay_still_empty_brings_the_stop_back() {
-    let mut sut = unichain_to_the_treasury_answer();
-    sut.resolve(unichain_empty_treasury());
+    let mut sut = base_to_the_treasury_answer();
+    sut.resolve(base_empty_treasury());
     sut.dispatch(Event::Continue);
     sut.resolve_matching(
         |op| matches!(op, Op::EstimateFee { .. }),
-        fee_ok(native_fee(UNICHAIN, 13_000_000_000_000)),
+        fee_ok(native_fee(BASE_CHAIN, 13_000_000_000_000)),
     );
     let ops = sut.resolve_matching(
         |op| matches!(op, Op::ProbeTreasury { .. }),
-        unichain_empty_treasury(),
+        base_empty_treasury(),
     );
     assert_only_the_watch(&ops, "the stop opens again, and watches again");
     let view = sut.view();
     assert_eq!(view.stage, SendStage::EnterDetails);
     assert_eq!(
         view.treasury_bootstrap.map(|stop| stop.chain_id),
-        Some(UNICHAIN)
+        Some(BASE_CHAIN)
     );
-}
-
-// ===========================================================================
-// Issue #466 — "Report this" files a complete report, built by the core
-// ===========================================================================
-
-/// The Unichain stop of the issue, whose "Report this" opened an empty GitHub
-/// form. The core builds what it files: a title line, the relay treasury's
-/// full address, what it holds against its floor in ETH, the bug form's area
-/// — and a fingerprint that stays put while the watch re-reads the balance,
-/// so every report of one outage lands on one issue.
-#[test]
-fn the_operator_stop_carries_a_complete_report_466() {
-    let mut sut = unichain_to_the_treasury_answer();
-    assert!(sut.view().relay_report.is_none(), "no stop, no report");
-    sut.resolve(unichain_empty_treasury());
-    let report = sut
-        .view()
-        .relay_report
-        .expect("a stop on a network Vela ships has a report");
-    let title = report.what.lines().next().unwrap_or_default();
-    assert_eq!(title, "Relayer out of gas on Unichain (130)");
-    assert!(title.chars().count() <= 80, "{title:?}");
-    assert!(
-        report.what.contains(&format!("Treasury: {RELAY_TREASURY}")),
-        "the full address: {}",
-        report.what
-    );
-    assert!(
-        report
-            .what
-            .contains("Has 0 ETH of its 0.0001 ETH floor (short 0.0001 ETH)."),
-        "have and floor, in the coin: {}",
-        report.what
-    );
-    assert_eq!(report.area, "Send");
-    assert_eq!(report.fingerprint, "relay-gas-130");
-    assert!(
-        report
-            .steps
-            .starts_with("1. Send on Unichain (130)\n2. Continue:"),
-        "{}",
-        report.steps
-    );
-
-    // The watch re-reads a balance still short: the figures follow, the key
-    // does not.
-    elapse_the_watch(&mut sut);
-    assert_only_the_watch(
-        &answer_the_watch(
-            &mut sut,
-            short_treasury(
-                UNICHAIN,
-                SendTreasuryAsset::Native,
-                "40000000000000",
-                RELAY_NATIVE_FLOOR,
-            ),
-        ),
-        "still short: waits again",
-    );
-    let refreshed = sut.view().relay_report.expect("still up");
-    assert!(
-        refreshed
-            .what
-            .contains("Has 0.00004 ETH of its 0.0001 ETH floor (short 0.00006 ETH)."),
-        "{}",
-        refreshed.what
-    );
-    assert_eq!(
-        refreshed.fingerprint, "relay-gas-130",
-        "one outage, one issue"
-    );
-
-    // The stop goes, and the report with it.
-    sut.dispatch(Event::DismissTreasurySheet);
-    assert!(sut.view().relay_report.is_none());
-}
-
-/// Figures the core cannot put in a coin are still filed — as the relay's
-/// own base units, with their unit — never left out.
-#[test]
-fn a_report_whose_figures_do_not_read_files_them_raw_466() {
-    let mut sut = unichain_to_the_treasury_answer();
-    sut.resolve(short_treasury(
-        UNICHAIN,
-        SendTreasuryAsset::Native,
-        "12.5",
-        RELAY_NATIVE_FLOOR,
-    ));
-    let report = sut.view().relay_report.expect("the stop is up");
-    assert!(
-        report
-            .what
-            .contains("Has 12.5 wei of its 100000000000000 wei floor."),
-        "{}",
-        report.what
-    );
-}
-
-/// The can't-reach stop has its own report under its own key — and a stop
-/// raised by the pre-sign recheck says it was the confirm.
-#[test]
-fn the_cant_reach_stop_carries_its_own_report_466() {
-    let mut sut = unichain_to_the_treasury_answer();
-    sut.resolve(uncovered());
-    let report = sut.view().relay_report.expect("the can't-reach stop");
-    assert_eq!(
-        report.what.lines().next(),
-        Some("Relay can't reach Unichain (130)")
-    );
-    assert_eq!(report.area, "Send");
-    assert_eq!(report.fingerprint, "relay-unreachable-130");
-
-    let mut sut = boot(vec![eth("2")]);
-    to_confirm_native(&mut sut, "1", native_fee(1, 1_000));
-    sut.dispatch(Event::SlideConfirm { review: None });
-    sut.resolve(uncovered());
-    let report = sut.view().relay_report.expect("the can't-reach stop");
-    assert_eq!(
-        report.what.lines().next(),
-        Some("Relay can't reach Ethereum (1)")
-    );
-    assert_eq!(report.fingerprint, "relay-unreachable-1");
-    assert!(
-        report.steps.contains("\n2. Confirm:"),
-        "the pre-sign recheck stopped it: {}",
-        report.steps
-    );
-}
-
-/// A network the person added has no operator to tell: neither stop carries
-/// a report there (the same predicate as `operator_served`).
-#[test]
-fn a_stop_on_a_network_someone_added_files_no_report_466() {
-    let mut sut = boot(vec![devnet_coin("3")]);
-    continue_with(&mut sut, &devnet_coin("3"), "1");
-    sut.resolve(empty_relayer(7_777_001));
-    let view = sut.view();
-    assert!(view.treasury_bootstrap.is_some(), "the stop is up");
-    assert!(view.relay_report.is_none());
-
-    let mut sut = boot(vec![devnet_coin("3")]);
-    continue_with(&mut sut, &devnet_coin("3"), "1");
-    sut.resolve(uncovered());
-    let view = sut.view();
-    assert!(view.relay_unreachable.is_some(), "the stop is up");
-    assert!(view.relay_report.is_none());
 }
 
 /// The confirm page's gate is one predicate too. A relay stop opened by the
@@ -10140,22 +9670,6 @@ fn a_refused_send_is_told_by_its_reason() {
     }
 }
 
-/// The tracker's refusal reaches the receipt outcome.
-#[test]
-fn the_tracker_s_reason_rides_the_receipt_outcome() {
-    use vela_core::app::tx_tracker::{RefusalReason, TrackOutcome, TrackStatus};
-    let mut entry = track_entry(TrackStatus::Rejected, TrackOutcome::Final, None);
-    entry.refusal = Some(RefusalReason::NonceUsed);
-    assert_eq!(
-        vela_core::app::send::receipt_outcome_of(&entry),
-        Some(SendReceiptOutcome::Failed {
-            rejected: true,
-            not_sent: false,
-            refusal: Some(RefusalReason::NonceUsed),
-        })
-    );
-}
-
 // ---------------------------------------------------------------------------
 // PR 2 integration: notes 6 and 13
 // ---------------------------------------------------------------------------
@@ -10273,370 +9787,6 @@ fn a_failed_fee_card_holds_the_confirm_and_drops_its_figure() {
     let view = sut.view();
     assert!(view.can_confirm);
     assert_eq!(view.fee.map(|fee| fee.total_wei), Some("1200".to_owned()));
-}
-
-// ---------------------------------------------------------------------------
-// A multisig's send (docs/multisig-vault-design.md): the same form, no fee
-// ---------------------------------------------------------------------------
-
-mod multisig {
-    use super::*;
-    use vela_core::app::send::{SendMultisigRef, SendProposed};
-    use vela_core::signed_review::ReviewedTransfer;
-
-    fn multisig_acct() -> SendAccountRef {
-        SendAccountRef {
-            id: String::new(),
-            address: ACCOUNT.to_owned(),
-            name: None,
-            multisig: Some(SendMultisigRef {
-                threshold: 2,
-                owners: 3,
-            }),
-        }
-    }
-
-    fn boot_multisig(tokens: Vec<SendToken>) -> Sut {
-        let mut sut = Sut::new();
-        let ops = sut.dispatch(Event::Open {
-            account: Some(multisig_acct()),
-            params: SendOpenParams::default(),
-            display: display(),
-        });
-        assert_eq!(
-            ops,
-            vec![Op::FetchTokens {
-                address: ACCOUNT.to_owned()
-            }]
-        );
-        let ops = sut.resolve(loaded(tokens));
-        assert!(
-            ops.is_empty(),
-            "no fee is read ahead for a multisig: {ops:?}"
-        );
-        sut
-    }
-
-    fn fee_work(op: &Op) -> bool {
-        matches!(
-            op,
-            Op::EstimateFee { .. }
-                | Op::PrewarmFees { .. }
-                | Op::ProbeTreasury { .. }
-                | Op::LoadAccountCredential { .. }
-                | Op::SubmitUserOp { .. }
-        )
-    }
-
-    /// Pick, pay, Continue: the review, with nothing quoted on the way.
-    fn to_review(sut: &mut Sut, amount: &str) -> SendView {
-        let ops = sut.dispatch(Event::SelectToken {
-            token_id: eth("2").id(),
-        });
-        assert!(!ops.iter().any(fee_work), "a pick warms nothing: {ops:?}");
-        set_recipient(sut, RECIPIENT);
-        let ops = sut.dispatch(Event::SetAmount {
-            amount: amount.to_owned(),
-        });
-        assert!(
-            !ops.iter().any(fee_work),
-            "the form quotes nothing: {ops:?}"
-        );
-        let ops = sut.dispatch(Event::Continue);
-        assert!(
-            !ops.iter().any(fee_work),
-            "Continue checks no fee or float: {ops:?}"
-        );
-        // Answer the review's own probes (payee, risk, simulation).
-        for op in ops {
-            match op {
-                Op::ResolveIdentity { .. } => {
-                    sut.resolve(Res::IdentityResolved { identity: None });
-                }
-                Op::SimulateCalls { .. } => {
-                    sut.drop_matching(|o| matches!(o, Op::SimulateCalls { .. }));
-                }
-                _ => {}
-            }
-        }
-        // The confirm waits for the recipient's check (send-18).
-        assert!(sut.view().risk_checking, "the check holds the confirm");
-        assert!(!sut.view().can_confirm);
-        super::answer_the_risk_check(sut);
-        sut.view()
-    }
-
-    #[test]
-    fn the_review_is_reached_without_a_fee_and_says_who_must_approve() {
-        let mut sut = boot_multisig(vec![eth("2")]);
-        let view = to_review(&mut sut, "0.5");
-        assert_eq!(view.stage, SendStage::Confirm);
-        assert_eq!(
-            view.multisig,
-            Some(SendMultisigRef {
-                threshold: 2,
-                owners: 3
-            })
-        );
-        assert!(view.can_confirm, "nothing to wait for: {view:?}");
-        assert!(view.review_digest.is_some());
-    }
-
-    #[test]
-    fn max_is_the_whole_balance() {
-        let mut sut = boot_multisig(vec![eth("2")]);
-        sut.dispatch(Event::SelectToken {
-            token_id: eth("2").id(),
-        });
-        set_recipient(&mut sut, RECIPIENT);
-        let ops = sut.dispatch(Event::TapMax);
-        assert!(!ops.iter().any(fee_work), "{ops:?}");
-        assert_eq!(sut.view().amount, "2");
-    }
-
-    #[test]
-    fn the_confirm_proposes_exactly_the_review() {
-        let mut sut = boot_multisig(vec![eth("2")]);
-        let view = to_review(&mut sut, "0.5");
-        let ops = sut.dispatch(Event::SlideConfirm {
-            review: view.review_digest.clone(),
-        });
-        let proposal = ops
-            .iter()
-            .find(|op| matches!(op, Op::ProposeSafeTx { .. }))
-            .cloned();
-        assert_eq!(
-            proposal,
-            Some(Op::ProposeSafeTx {
-                chain_id: 1,
-                multisig: ACCOUNT.to_owned(),
-                transfers: vec![ReviewedTransfer {
-                    to: RECIPIENT.to_owned(),
-                    token: None,
-                    amount: "500000000000000000".to_owned(),
-                }],
-            }),
-            "{ops:?}"
-        );
-        assert!(!ops.iter().any(fee_work), "{ops:?}");
-        assert_eq!(sut.view().tx_status, SendTxStatus::Signing);
-
-        let ops = sut.resolve(Res::Proposed {
-            safe_tx_hash: "0xabc".to_owned(),
-        });
-        assert!(
-            ops.iter().any(|op| matches!(
-                op,
-                Op::Haptic {
-                    kind: SendHapticKind::Success
-                }
-            )),
-            "{ops:?}"
-        );
-        let view = sut.view();
-        assert_eq!(
-            view.proposed,
-            Some(SendProposed {
-                chain_id: 1,
-                safe_tx_hash: "0xabc".to_owned()
-            })
-        );
-        assert_eq!(view.tx_status, SendTxStatus::Idle);
-    }
-
-    #[test]
-    fn a_split_is_one_proposal_paying_every_row() {
-        let mut sut = boot_multisig(vec![eth("2")]);
-        sut.dispatch(Event::SelectToken {
-            token_id: eth("2").id(),
-        });
-        sut.dispatch(Event::EnterSplitMode);
-        let row = |id: &str, address: &str, amount: &str| SendRecipientDraft {
-            id: id.to_owned(),
-            address: address.to_owned(),
-            amount: amount.to_owned(),
-            name: None,
-        };
-        sut.dispatch(Event::RecipientsChanged {
-            recipients: vec![
-                row("rcpt_1", RECIPIENT, "0.25"),
-                row("rcpt_2", RECIPIENT_B, "0.5"),
-            ],
-        });
-        let ops = sut.dispatch(Event::Continue);
-        assert!(!ops.iter().any(fee_work), "{ops:?}");
-        if ops.iter().any(|op| matches!(op, Op::SimulateCalls { .. })) {
-            sut.drop_matching(|o| matches!(o, Op::SimulateCalls { .. }));
-        }
-        super::answer_every_risk_check(&mut sut);
-        let view = sut.view();
-        assert_eq!(view.stage, SendStage::Confirm);
-        let ops = sut.dispatch(Event::SlideConfirm {
-            review: view.review_digest.clone(),
-        });
-        let transfers = ops.iter().find_map(|op| match op {
-            Op::ProposeSafeTx { transfers, .. } => Some(transfers.clone()),
-            _ => None,
-        });
-        assert_eq!(
-            transfers,
-            Some(vec![
-                ReviewedTransfer {
-                    to: RECIPIENT.to_owned(),
-                    token: None,
-                    amount: "250000000000000000".to_owned(),
-                },
-                ReviewedTransfer {
-                    to: RECIPIENT_B.to_owned(),
-                    token: None,
-                    amount: "500000000000000000".to_owned(),
-                },
-            ]),
-            "{ops:?}"
-        );
-    }
-
-    #[test]
-    fn a_dismissed_passkey_leaves_the_review_as_it_was() {
-        let mut sut = boot_multisig(vec![eth("2")]);
-        let view = to_review(&mut sut, "0.5");
-        sut.dispatch(Event::SlideConfirm {
-            review: view.review_digest.clone(),
-        });
-        let ops = sut.resolve(Res::ProposeFailed {
-            cancelled: true,
-            reason: None,
-        });
-        assert!(ops.is_empty(), "{ops:?}");
-        let view = sut.view();
-        assert_eq!(view.tx_status, SendTxStatus::Idle);
-        assert!(view.proposed.is_none());
-        assert!(view.can_confirm, "the person can confirm again");
-    }
-
-    #[test]
-    fn a_failed_proposal_is_an_error_not_a_send() {
-        let mut sut = boot_multisig(vec![eth("2")]);
-        let view = to_review(&mut sut, "0.5");
-        sut.dispatch(Event::SlideConfirm {
-            review: view.review_digest.clone(),
-        });
-        sut.resolve(Res::ProposeFailed {
-            cancelled: false,
-            reason: None,
-        });
-        let view = sut.view();
-        assert_eq!(view.tx_status, SendTxStatus::Error);
-        assert_eq!(view.tx_error, Some(SendTxErrorKey::Generic));
-        assert!(view.proposed.is_none());
-    }
-
-    /// r4D-10: one cause, one message — the mailbox down and offline are
-    /// their own words, never the send's generic failure.
-    #[test]
-    fn a_proposal_the_mailbox_or_the_network_stopped_says_which() {
-        for (reason, key) in [
-            (
-                SendProposeFailure::MailboxDown,
-                SendTxErrorKey::ProposalMailboxDown,
-            ),
-            (SendProposeFailure::Offline, SendTxErrorKey::ProposalOffline),
-            // A shell that cannot propose yet says so — never "the mailbox".
-            (
-                SendProposeFailure::NotSupported,
-                SendTxErrorKey::ProposalNotSupported,
-            ),
-        ] {
-            let mut sut = boot_multisig(vec![eth("2")]);
-            let view = to_review(&mut sut, "0.5");
-            sut.dispatch(Event::SlideConfirm {
-                review: view.review_digest.clone(),
-            });
-            sut.resolve(Res::ProposeFailed {
-                cancelled: false,
-                reason: Some(reason),
-            });
-            let view = sut.view();
-            assert_eq!(view.tx_error, Some(key));
-            // The confirm itself proposes again: one message, one button.
-            assert!(view.can_confirm, "{key:?}: the confirm is the retry");
-            let ops = sut.dispatch(Event::SlideConfirm {
-                review: view.review_digest.clone(),
-            });
-            assert!(
-                ops.iter().any(|op| matches!(op, Op::ProposeSafeTx { .. })),
-                "{ops:?}"
-            );
-            assert_eq!(sut.view().tx_error, None);
-        }
-    }
-
-    /// r4b-5: leaving the confirm (‹, Escape) while the proposal is being
-    /// made withdraws it — the passkey is stopped, the form is back, and an
-    /// answer that still comes back opens nothing.
-    #[test]
-    fn leaving_the_confirm_while_proposing_withdraws_the_proposal() {
-        let mut sut = boot_multisig(vec![eth("2")]);
-        let view = to_review(&mut sut, "0.5");
-        sut.dispatch(Event::SlideConfirm {
-            review: view.review_digest.clone(),
-        });
-        let ops = sut.dispatch(Event::Back);
-        assert!(
-            ops.iter().any(|op| matches!(op, Op::CancelPasskeySign)),
-            "{ops:?}"
-        );
-        assert_eq!(sut.view().stage, SendStage::EnterDetails);
-        sut.resolve_matching(
-            |op| matches!(op, Op::ProposeSafeTx { .. }),
-            Res::Proposed {
-                safe_tx_hash: "0xabc".to_owned(),
-            },
-        );
-        assert!(sut.view().proposed.is_none());
-    }
-
-    /// r4b-5: dismissing the confirm while the proposal is being made stops
-    /// it — the shell is told to stop the passkey, and an answer that still
-    /// comes back opens nothing.
-    #[test]
-    fn a_proposal_withdrawn_before_it_is_made_opens_nothing() {
-        let mut sut = boot_multisig(vec![eth("2")]);
-        let view = to_review(&mut sut, "0.5");
-        sut.dispatch(Event::SlideConfirm {
-            review: view.review_digest.clone(),
-        });
-        let ops = sut.dispatch(Event::CancelSigning);
-        assert!(
-            ops.iter().any(|op| matches!(op, Op::CancelPasskeySign)),
-            "{ops:?}"
-        );
-        sut.resolve_matching(
-            |op| matches!(op, Op::ProposeSafeTx { .. }),
-            Res::Proposed {
-                safe_tx_hash: "0xabc".to_owned(),
-            },
-        );
-        let view = sut.view();
-        assert!(view.proposed.is_none(), "nothing opens after the dismissal");
-        assert_eq!(view.tx_status, SendTxStatus::Idle);
-    }
-
-    #[test]
-    fn a_vela_account_still_quotes_its_fee() {
-        // The multisig mode is the account's, never the form's default.
-        let mut sut = boot(vec![eth("2")]);
-        let ops = sut.dispatch(Event::SelectToken {
-            token_id: eth("2").id(),
-        });
-        assert_eq!(
-            ops,
-            vec![Op::LoadAccountCredential {
-                account_id: "cred-1".to_owned()
-            }]
-        );
-        assert!(sut.view().multisig.is_none());
-    }
 }
 
 // ===========================================================================
@@ -10972,4 +10122,280 @@ fn the_testnet_space_prices_nothing_on_send() {
         token_id: usdc("5").id(),
     });
     assert!(main.view().denom_toggle_shown);
+}
+
+// ===========================================================================
+// Spec 111 — the activation gate (B8) and Activate
+// ===========================================================================
+
+/// Polygon USDC addressed and typed, Continue pressed: off Ethereum the first
+/// thing asked is the activation — before any quote.
+fn polygon_form() -> Sut {
+    let mut sut = boot(vec![eth("1"), polygon_usdc("100"), polygon_pol("5")]);
+    sut.dispatch(Event::SelectToken {
+        token_id: polygon_usdc("100").id(),
+    });
+    settle_warm_quote(&mut sut);
+    set_recipient(&mut sut, RECIPIENT);
+    sut.dispatch(Event::SetAmount {
+        amount: "10".to_owned(),
+    });
+    drain_form_quote(&mut sut);
+    sut
+}
+
+#[test]
+fn off_ethereum_continue_asks_the_activation_before_any_quote_111() {
+    let mut sut = polygon_form();
+    let ops = sut.dispatch(Event::Continue);
+    assert_eq!(
+        ops,
+        vec![Op::ReadActivation {
+            address: ACCOUNT.to_owned()
+        }],
+        "nothing is quoted before the gate answers"
+    );
+    // Not active: refused on the form, with the reason and the way there.
+    let ops = sut.resolve(Res::ActivationRead {
+        activation: Activation::NotActive,
+        basis: None,
+    });
+    assert!(ops.is_empty(), "a refusal quotes nothing: {ops:?}");
+    let view = sut.view();
+    assert_eq!(view.stage, SendStage::EnterDetails);
+    let gate = view.gate.expect("the gate says why");
+    assert_eq!(gate.refusal, GateRefusal::NotActive);
+    assert_eq!(gate.reason_key, "activation.gate.notActiveReason");
+    assert_eq!(gate.way_forward_key, "activation.gate.notActiveWay");
+    assert!(!gate.retry);
+    assert!(!view.activating);
+
+    // Continue again asks again — and a read nobody answered offers a retry.
+    let ops = sut.dispatch(Event::Continue);
+    assert!(matches!(ops.as_slice(), [Op::ReadActivation { .. }]));
+    assert!(
+        sut.view().gate.is_none(),
+        "the press lowers the old refusal"
+    );
+    sut.resolve(Res::ActivationRead {
+        activation: Activation::Unknown,
+        basis: None,
+    });
+    let gate = sut.view().gate.expect("unknown is refused too");
+    assert_eq!(gate.refusal, GateRefusal::Unknown);
+    assert!(gate.retry);
+
+    // Active: the ordinary pre-check, and never asked again on this form.
+    sut.dispatch(Event::Continue);
+    let ops = sut.resolve(Res::ActivationRead {
+        activation: Activation::Active,
+        basis: None,
+    });
+    assert!(
+        matches!(
+            ops.as_slice(),
+            [
+                Op::EstimateFee { chain_id: 137, .. },
+                Op::ProbeTreasury { chain_id: 137 },
+                Op::StartTimer { .. }
+            ]
+        ),
+        "{ops:?}"
+    );
+    assert!(sut.view().gate.is_none());
+}
+
+/// The wallet's own Save to Ethereum still confirming: refused off Ethereum,
+/// saying so — not "Ethereum didn't answer", which it did — with Continue
+/// offered again; a later read that finds it confirmed lets the send go.
+#[test]
+fn a_save_still_confirming_is_said_as_such_at_the_gate_111() {
+    let mut sut = polygon_form();
+    sut.dispatch(Event::Continue);
+    let ops = sut.resolve(Res::ActivationRead {
+        activation: Activation::Unknown,
+        basis: Some(ActivationBasis::DeploymentPending),
+    });
+    assert!(ops.is_empty(), "a refusal quotes nothing: {ops:?}");
+    let gate = sut.view().gate.expect("the gate says why");
+    assert_eq!(gate.refusal, GateRefusal::DeploymentPending);
+    assert_eq!(gate.reason_key, "activation.gate.deploymentPendingReason");
+    assert_eq!(gate.way_forward_key, "activation.gate.deploymentPendingWay");
+    assert!(gate.retry, "the next read may find it confirmed");
+
+    // Any other basis behind `unknown` is the read that failed.
+    sut.dispatch(Event::Continue);
+    sut.resolve(Res::ActivationRead {
+        activation: Activation::Unknown,
+        basis: Some(ActivationBasis::Unanswered),
+    });
+    let gate = sut.view().gate.expect("unknown is refused");
+    assert_eq!(gate.refusal, GateRefusal::Unknown);
+    assert_eq!(gate.reason_key, "activation.gate.unknownReason");
+
+    // Confirmed since: the ordinary pre-check.
+    sut.dispatch(Event::Continue);
+    let ops = sut.resolve(Res::ActivationRead {
+        activation: Activation::Active,
+        basis: Some(ActivationBasis::OwnDeployment),
+    });
+    assert!(
+        matches!(ops.first(), Some(Op::EstimateFee { chain_id: 137, .. })),
+        "{ops:?}"
+    );
+    assert!(sut.view().gate.is_none());
+}
+
+#[test]
+fn on_ethereum_continue_never_asks_the_activation_111() {
+    let mut sut = boot(vec![eth("2")]);
+    select_eth(&mut sut);
+    set_recipient(&mut sut, RECIPIENT);
+    sut.dispatch(Event::SetAmount {
+        amount: "0.1".to_owned(),
+    });
+    let ops = sut.dispatch(Event::Continue);
+    drain_form_quote(&mut sut);
+    assert!(
+        !ops.iter().any(|op| matches!(op, Op::ReadActivation { .. })),
+        "the first operation on Ethereum IS the activation: {ops:?}"
+    );
+    assert!(matches!(
+        ops.first(),
+        Some(Op::EstimateFee { chain_id: 1, .. })
+    ));
+}
+
+#[test]
+fn a_late_activation_answer_for_an_abandoned_continue_changes_nothing_111() {
+    let mut sut = polygon_form();
+    sut.dispatch(Event::Continue);
+    // The person goes back to the picker before Ethereum answers.
+    sut.dispatch(Event::Back);
+    let ops = sut.resolve(Res::ActivationRead {
+        activation: Activation::Active,
+        basis: None,
+    });
+    assert!(
+        !ops.iter().any(|op| matches!(op, Op::EstimateFee { .. })),
+        "{ops:?}"
+    );
+}
+
+fn activation_open() -> Sut {
+    let mut sut = Sut::new();
+    let ops = sut.dispatch(open_event(SendOpenParams {
+        activate: true,
+        // Whatever else a shell sends, the activation is the activation.
+        prefilled_recipient: Some(RECIPIENT.to_owned()),
+        prefilled_amount_base: Some("5".to_owned()),
+        ..SendOpenParams::default()
+    }));
+    assert_eq!(
+        ops,
+        vec![Op::FetchTokens {
+            address: ACCOUNT.to_owned()
+        }]
+    );
+    let ops = sut.resolve(loaded(vec![eth("0.01"), polygon_usdc("3")]));
+    for op in ops {
+        match op {
+            Op::ResolveIdentity { .. } => {
+                sut.resolve(Res::IdentityResolved { identity: None });
+            }
+            Op::StartTimer {
+                tag: SendTimerTag::FormEstimate,
+                ..
+            } => drain_form_quote(&mut sut),
+            Op::PrewarmFees { .. } => {
+                sut.resolve(Res::FeesPrewarmed);
+            }
+            Op::LoadAccountCredential { .. } => {
+                sut.resolve(credential(Some(PK)));
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    sut
+}
+
+#[test]
+fn activate_is_the_zero_value_self_call_on_ethereum_through_the_ordinary_send_111() {
+    let mut sut = activation_open();
+    let view = sut.view();
+    assert_eq!(view.stage, SendStage::EnterDetails);
+    assert!(view.activating, "the form is the activation");
+    assert_eq!(view.recipient, ACCOUNT, "to the account itself");
+    assert!(
+        view.recipient_warning.is_none(),
+        "no 'your own address' warning"
+    );
+    assert!(view.can_continue, "its zero is a send");
+
+    let mut ops = sut.dispatch(Event::Continue);
+    drain_form_quote(&mut sut);
+    if matches!(ops.as_slice(), [Op::LoadAccountCredential { .. }]) {
+        ops = sut.resolve(credential(Some(PK)));
+    }
+    match ops.as_slice() {
+        [Op::EstimateFee {
+            chain_id: 1,
+            tx: Some(call),
+            batch: None,
+            ..
+        }, Op::ProbeTreasury { chain_id: 1 }, Op::StartTimer { .. }] => {
+            assert_eq!(call.to, ACCOUNT);
+            assert_eq!(call.value, "0");
+            assert_eq!(call.data, "0x");
+        }
+        other => panic!("the activation is quoted like any send: {other:?}"),
+    }
+    sut.resolve(fee_ok(native_fee(1, 1_000_000_000_000)));
+    let probes = sut.resolve(covered());
+    sut.drop_oldest();
+    for op in probes {
+        match op {
+            Op::ResolveRisk { .. } => {
+                sut.resolve(Res::RiskResolved { risk: None });
+            }
+            Op::StartTimer {
+                tag: SendTimerTag::RiskWait,
+                ..
+            } => {
+                sut.resolve(Res::TimerElapsed {
+                    tag: SendTimerTag::RiskWait,
+                });
+            }
+            Op::SimulateCalls { .. } => {
+                sut.resolve(Res::SimResolved { sim_json: None });
+            }
+            other => panic!("unexpected confirm probe {other:?}"),
+        }
+    }
+    assert_eq!(sut.view().stage, SendStage::Confirm);
+    match slide_to_submit(&mut sut) {
+        Op::SubmitUserOp {
+            chain_id, calls, ..
+        } => {
+            assert_eq!(chain_id, 1);
+            assert_eq!(calls.len(), 1);
+            assert_eq!(calls[0].to, ACCOUNT);
+            assert_eq!(calls[0].value, "0");
+            assert_eq!(calls[0].data, "0x");
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_zero_is_still_refused_on_an_ordinary_send_111() {
+    let mut sut = boot(vec![eth("2")]);
+    select_eth(&mut sut);
+    set_recipient(&mut sut, ACCOUNT);
+    sut.dispatch(Event::SetAmount {
+        amount: "0".to_owned(),
+    });
+    let view = sut.view();
+    assert!(!view.activating);
+    assert!(!view.can_continue);
 }

@@ -1,30 +1,13 @@
 {
   "componentsTx": {
     "receipt": {
-      "title": "Transaction Receipt",
-      "canvasTitle": "TRANSACTION RECEIPT",
-      "from": "From",
-      "to": "To",
-      "network": "Network",
-      "time": "Time",
       "txHash": "Tx Hash",
       "userOpHash": "UserOp Hash",
       "copyHash": "Copy transaction hash",
       "confirming": "Confirming…",
       "confirmingHint": "Sent! Confirming on-chain — the explorer link will appear shortly.",
-      "confirmingProgress": "Estimated confirmation progress",
-      "confirmingDelayed": "Still confirming",
-      "confirmingPoll": "Checking on-chain status every {{seconds}} seconds",
-      "scanHint": "Scan to view on explorer",
-      "footerBrand": "VELA WALLET",
-      "footerUrl": "getvela.app",
       "explorer": "Explorer",
-      "share": "Share",
       "done": "Done",
-      "copiedTitle": "Copied",
-      "copiedImageBody": "Receipt image copied to clipboard.",
-      "copiedLinkBody": "Explorer link copied.",
-      "recipientsCount": "{{n}} recipients",
       "assetsCount": "{{n}} assets",
       "statusConfirmed": "Confirmed",
       "statusSubmitted": "Submitted",
@@ -34,27 +17,19 @@
       "notSentBody": "Nothing left your account. You can try again."
     },
     "detail": {
-      "received": "Received",
       "sent": "Sent",
       "from": "From",
       "to": "To",
       "sectionTitle": "Transaction Details",
       "labelDate": "Date",
-      "labelStatus": "Status",
-      "labelFrom": "From",
-      "labelTo": "To",
       "labelOperation": "Operation",
       "labelChain": "Chain",
       "labelHash": "Hash",
       "statusFailed": "Failed",
-      "statusSucceeded": "Succeeded",
       "statusPending": "Pending",
       "opContractInteraction": "Contract interaction",
-      "opConnected": "Connected",
       "opSignature": "Signature",
-      "opTypedDataSignature": "Typed-data signature",
-      "opTransfer": "Transfer",
-      "breakdownTitle": "Breakdown"
+      "opTypedDataSignature": "Typed-data signature"
     }
   }
 }

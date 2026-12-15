@@ -31,7 +31,7 @@ Auto-High for any key/auth/crypto change forces the highest scrutiny exactly whe
 
 - **FR-1** — Classify changes Low/Medium/High; **auto-High** for any crypto/key/auth change.
 - **FR-2** — Apply the red-team audit prompt ("prove this code is unsafe until you can't") to High-risk changes.
-- **FR-3** — Follow the pre-launch hardening rulebook before releases (O03).
+- **FR-3** — Follow the pre-launch hardening rulebook before releases (`docs/agent-rules/LAUNCH_AUDIT.md`).
 - **FR-4** — Run the build→test→fix loop with **30-cycle stability verification** for stability-critical work.
 - **FR-5** — Rules live in-repo (`docs/agent-rules/`) and are open for inspection.
 
@@ -52,7 +52,7 @@ No user-facing UI; this is process. It underpins the "audited Safe + careful int
 
 ## 8. Out of scope / non-goals
 
-- Store submission — **O03**; test environment — **O01**.
+- Release procedure — `docs/RELEASING.md`; test environment — **O01**. (Store submission, former O03, was removed in spec 111: Vela is in no store.)
 
 ## 9. Dependencies, risks & open questions
 

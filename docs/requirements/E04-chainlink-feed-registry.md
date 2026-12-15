@@ -1,9 +1,13 @@
 # E04 · Per-Chain Chainlink Feed Registry
 
+> **Superseded (Spec 111 (2026-12-06), B5): one feed table, on Ethereum mainnet only.** The per-chain registry is gone; the core's `FEEDS` lists each Ethereum-mainnet feed (ETH, BTC, BNB, MATIC for POL, AVAX, USDC, USDT, DAI, and 16 fiat/USD feeds), its decimals (read per feed — PHP / USD has 18) and heartbeat. Polygon's POL is priced by MATIC / USD.
+>
+> **What is true:** `rust/crates/vela-core/src/app/price_feeds.rs`; `specs/111-slim-vela/spec.md` Appendix A. This document is kept as history; it does not describe the product.
+
 | | |
 |---|---|
 | **Epic** | E — Pricing & Fiat |
-| **Status** | ✅ Shipped |
+| **Status** | ⚠️ Superseded (spec 111, 2026-12-06): see the note above |
 | **Owner** | Shelchin |
 | **Depends on** | F01 |
 | **Related** | E01, E03 |
@@ -12,7 +16,7 @@
 
 A hardcoded registry maps each chain to its **Chainlink native/USD feed** (8-decimal answer): ETH / BNB
 / AVAX / DAI feeds per chain. **Polygon is deliberately omitted** (the MATIC→POL migration broke its
-feed; DEX pricing covers it, E02/E03). This registry is the reliability anchor for native pricing
+feed; DEX pricing covered it, former E02 (removed)/E03). This registry is the reliability anchor for native pricing
 (E03).
 
 ## 2. Background & context

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+	<title>sub3 example shop</title>
+	<rect width="128" height="128" rx="28" fill="#17191d" />
+	<g fill="none" stroke="#fff" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+		<path d="M64 30 98 48 64 66 30 48Z" fill="#fff" />
+		<path d="M30 64 64 82 98 64" />
+		<path d="M30 80 64 98 98 80" />
+	</g>
+</svg>

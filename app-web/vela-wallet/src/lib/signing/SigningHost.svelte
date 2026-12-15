@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { accountName } from '#lib/multisig/core/account-name.ts';
 	/**
 	 * The signing sheet, wherever a request can arrive (spec 027 T340).
 	 *
@@ -59,13 +58,18 @@
 	import type { FeeView } from '#lib/core/generated/FeeView.ts';
 	import type { HoldPhase } from '#lib/ui/hold-confirm.ts';
 	import { SpeedControl } from '#lib/flows/core/speed-control.svelte.ts';
-	import { panelSurface } from '#lib/dapp/panel-surface.svelte.ts';
 	import { onMount, untrack } from 'svelte';
-	import { adviceStanding, openReview, sheetBeside } from '#lib/agent/advice.svelte.ts';
-	import { adviceCard } from '#lib/agent/advisor.ts';
-	import PageHandoffSheet from '#lib/signing/ui/PageHandoffSheet.svelte';
-	import { pageHandoff } from '#lib/signing/page-handoff.svelte.ts';
-	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
+	import SignThisCeremonySheet from '#lib/signing/ui/SignThisCeremonySheet.svelte';
+	import {
+		openSignThisInPress,
+		releaseSignThisWindow,
+		signThisDoor,
+		signThisSession,
+		signThisWindowHeld
+	} from '#lib/signing/signthis-handoff.svelte.ts';
+	import { prepareSignThisFor, signsOnSignThis } from '#lib/signing/signthis-route.ts';
+	import { clearAccountNotHere, notHere } from '#lib/signing/account-not-here.svelte.ts';
+	import { shortSheet } from '#lib/signing/short-sheet.ts';
 	import { ownNodeSettingsHref } from '#lib/settings/own-node-href.ts';
 	import { ownNodes } from '#lib/services/own-node.svelte.ts';
 
@@ -82,7 +86,7 @@
 		 */
 		receipt?: DappReceiptCopy;
 		/**
-		 * A transaction has been answered and is landing HERE. The request
+		 * A transaction has been answered and is landing HERE. Vela Connect's
 		 * window uses it to stop closing itself.
 		 */
 		onlanding?: () => void;
@@ -172,8 +176,6 @@
 	let shownRequest: { id: string; kind: SignMethodKind; origin: string } | null = null;
 	let answerSeen: unknown = null;
 	let signedTick = $state(false);
-	/** The request the tick is for — so a DIFFERENT one owed is told apart from it. */
-	let tickFor = $state<{ id: string; origin: string } | null>(null);
 	$effect(() => {
 		const request = signRequest.view.request;
 		if (request && signRequest.view.surface !== 'hidden') {
@@ -200,32 +202,12 @@
 		// One answer per shown request: an id a site reuses later is not the
 		// request this sheet drew.
 		if (shown?.id === answer.id) shownRequest = null;
-		if (endsOnSignedTick(answer, shown)) {
-			tickFor = shown ? { id: shown.id, origin: shown.origin } : null;
-			signedTick = true;
-		}
+		if (endsOnSignedTick(answer, shown)) signedTick = true;
 	});
 	$effect(() => {
 		if (!signedTick) return;
 		const timer = setTimeout(() => (signedTick = false), autoCloseAfterMs({ kind: 'signed' }) ?? 0);
 		return () => clearTimeout(timer);
-	});
-
-	/**
-	 * Spec 082 G65 (RJ20): the full-panel tick hid the NEXT request's card for
-	 * ≥ 1.4 s — A signed, B's Connect already queued behind it, and B looked
-	 * like it arrived late. When the panel already owes another request, the
-	 * tick is skipped and that card shows at once; the page has its signature
-	 * either way. `panelSurface.current` is what the worker says this window
-	 * owes next (null outside the side panel, where the tick is unchanged).
-	 */
-	const nextOwed = $derived.by(() => {
-		const owed = panelSurface.current;
-		if (!owed || !signedTick) return false;
-		return !(tickFor !== null && owed.id === tickFor.id && owed.origin === tickFor.origin);
-	});
-	$effect(() => {
-		if (nextOwed) signedTick = false;
 	});
 
 	/**
@@ -394,10 +376,80 @@
 	const view = $derived(session.view);
 	const signView = $derived(signRequest.view);
 
+	/**
+	 * Spec 110 step 3: this request is signed on SignThis from here — the
+	 * account's route (`signingRouteWeb`): every `getvela.app` account. Its
+	 * sheet is the short sheet, the page's check starts as it opens, and its
+	 * confirm opens the page in the same press.
+	 */
+	const onSignThis = $derived.by(() => {
+		const request = signView.request;
+		if (!request || signView.surface === 'hidden' || messages.signthis === undefined) return false;
+		return signsOnSignThis(request.signer_address ?? view.address, request.method);
+	});
+	/**
+	 * The page's check when the sheet opens — on SignThis. A new request
+	 * forgets the last one's "not here".
+	 */
+	let lastRequestId: string | null = null;
+	$effect(() => {
+		const id = signView.request?.id ?? null;
+		// Only a NEW request forgets it: this effect re-runs when the route
+		// moves too (a failed signature can move it), and the failure's own
+		// words must stay on its sheet.
+		if (id !== lastRequestId) {
+			lastRequestId = id;
+			untrack(() => clearAccountNotHere());
+		}
+		if (id === null || !onSignThis) return;
+		const request = untrack(() => signView.request);
+		untrack(
+			() =>
+				void prepareSignThisFor(
+					request?.signer_address ?? view.address,
+					request?.method ?? '',
+					false,
+					request?.chain_id
+				)
+		);
+	});
+	/**
+	 * A window the press opened that no request was handed to — the core
+	 * would not approve, the operation failed before its digest, the request
+	 * went — is closed: nothing waits on it.
+	 */
+	$effect(() => {
+		const failed = signView.error !== null;
+		const gone = !signView.request || signView.surface === 'hidden';
+		if ((failed || gone) && untrack(() => signThisWindowHeld())) releaseSignThisWindow();
+	});
+	/**
+	 * The four outcomes of a signature on SignThis, kept apart in its words
+	 * (the person declining there is the core's refusal, 4001, as before):
+	 * the page refused it, could not be reached or verified, its answer did
+	 * not check out, its window closed or timed out.
+	 */
+	const sheetMessages = $derived.by((): SigningMessages => {
+		const words = messages.signthis;
+		if (!onSignThis || words === undefined) return messages;
+		return {
+			...messages,
+			signerReasons: {
+				...messages.signerReasons,
+				// The extension signs for another domain: said so, with where to fix it.
+				page_refused: signThisSession.lastRefusal === 'wrong_rp' ? words.wrongRp : words.refused,
+				page_not_opened: words.notOpened,
+				page_mismatch: words.unverified,
+				page_unanswered: words.closed
+			},
+			status: { ...messages.status, pageSigning: words.waiting }
+		};
+	});
+
 	const identity = $derived(
 		view.has_wallet
 			? {
-					name: accountName(view.address, view.accounts[view.active_index]?.account.name ?? ''),
+					name: view.accounts[view.active_index]?.account.name ?? '',
 					address: view.address,
 					identiconSvg: identiconSvgForClient(view.address)
 				}
@@ -583,7 +635,7 @@
 			}
 			return;
 		}
-		// A new request starts at the stored default, never at the last one's pick.
+		// A new request starts at the remembered speed (spec 111 B17).
 		speedControl.reset();
 		quotedFor = request.id;
 		const account = view.accounts.find(
@@ -701,31 +753,6 @@
 	let unreadFor = $state<string | null>(null);
 
 	/**
-	 * Spec 103: what this sheet holds beside the request — its simulation and
-	 * its fee — for the agent's `vela_review`, and for the digest an opinion
-	 * is bound to. Published for the request on the sheet, and for no other.
-	 */
-	$effect(() => {
-		const request = signView.request;
-		const id = request && signView.surface !== 'hidden' ? request.id : null;
-		const sim = id !== null && checked?.requestId === id ? checked.sim : null;
-		const onChain = request?.kind === 'transaction' || request?.kind === 'batch';
-		// A figure for another chain is a previous request's, not this one's.
-		const fee =
-			id !== null && (!feeShown.fee || feeShown.fee.chain_id === request?.chain_id)
-				? feeShown
-				: null;
-		untrack(() =>
-			sheetBeside.publish({
-				requestId: id,
-				sim,
-				simPending: id !== null && onChain && sim === null,
-				fee
-			})
-		);
-	});
-
-	/**
 	 * Round 7 (S4): the request whose signature went to the signing page. The
 	 * hand-off ends the moment the page answers, a beat before the core leaves
 	 * `awaiting_signature`: kept for that request, so the sheet never says
@@ -733,12 +760,12 @@
 	 */
 	let signedOnPage = $state<string | null>(null);
 	$effect(() => {
-		if (pageHandoff.current?.kind !== 'signature') return;
+		if (signThisSession.current?.kind !== 'signature') return;
 		const id = untrack(() => signView.request?.id ?? null);
 		if (id !== null) signedOnPage = id;
 	});
 	const onPage = $derived(
-		pageHandoff.current?.kind === 'signature' ||
+		signThisSession.current?.kind === 'signature' ||
 			(signedOnPage !== null && signedOnPage === (signView.request?.id ?? null))
 	);
 
@@ -756,8 +783,6 @@
 			sim: checked !== null && checked.requestId === signView.request?.id ? checked.sim : null,
 			simRechecking: recheckingFor !== null && recheckingFor === signView.request?.id,
 			messageUnread: unreadFor !== null && unreadFor === signView.request?.id,
-			// R22: "Refuse blind signing" — the core's gate refuses an "… anyway".
-			refuseBlind: refuseBlind.current(),
 			// R22: where "Only use my node" is, for an unconfirmed verdict's hint.
 			ownNodeHref: (chainId: number) =>
 				ownNodeSettingsHref(
@@ -774,26 +799,38 @@
 			currency: currency.view,
 			// r18-9: the testnet space shows no fiat on the sheet.
 			space: networkSpace.current,
-			m: messages,
+			m: sheetMessages,
 			identity,
 			identicon: identiconSvgForClient
 		});
 	});
 
 	/**
-	 * The sheet, with the AI agent's opinion on this request beside it
-	 * (spec 103, `vela_advise`) — its own card, set here and never by the
-	 * blocks. Drawn as current only while the review it was given for is the
-	 * one on the sheet (its digest) and the fee is still the one it was given
-	 * for, within the core's band; otherwise greyed, as given for an earlier
-	 * version or another fee. Nothing else of the model reads it.
+	 * Spec 110 step 3: on SignThis, the short sheet — the form only; a status
+	 * stays whole.
 	 */
 	const model = $derived.by(() => {
 		const sheet = built;
-		const held = sheetBeside.advice;
-		if (!sheet || !held || held.requestId !== signView.request?.id) return sheet;
-		const standing = adviceStanding(held.advice, openReview());
-		return { ...sheet, advice: adviceCard(held.advice, standing, messages.agentAdvice) };
+		const words = messages.signthis;
+		// D1: the account has no readable record here — said in its own words.
+		if (
+			sheet?.status?.stage === 'failed' &&
+			words !== undefined &&
+			notHere(signView.request?.signer_address ?? view.address)
+		) {
+			return { ...sheet, status: { ...sheet.status, captions: [words.accountNotHere] } };
+		}
+		if (!sheet || words === undefined || sheet.status) return sheet;
+		if (!onSignThis) return sheet;
+		return shortSheet(
+			sheet,
+			{
+				phase: signThisDoor.phase,
+				failure: signThisDoor.failure,
+				notice: signThisDoor.notice
+			},
+			words
+		);
 	});
 
 	/**
@@ -811,7 +848,6 @@
 				checked !== null && checked.requestId === signView.request?.id
 					? (checked.sim.verdict ?? null)
 					: null,
-			refuseBlind: refuseBlind.current(),
 			anyway: model?.confirm.anyway === true
 		});
 	}
@@ -872,7 +908,7 @@
 			ondone={closeLanding}
 		/>
 	</div>
-{:else if signedTick && receipt && !model && !nextOwed}
+{:else if signedTick && receipt && !model}
 	<!--
 		Spec 079: the message is signed — the tick, the same landing layer and
 		disc, gone by itself (`autoCloseAfterMs`). A new request's sheet wins
@@ -901,21 +937,23 @@
 		onclose={closeSheet}
 		onretry={() => signRequest.dispatch({ type: 'retry_tapped' })}
 		onconfirm={() => {
-			// R22 (D4): a hand-off card this confirm raises carries its posture.
-			const confirm = model.confirm;
-			pageHandoff.posture =
-				(confirm.holdMs ?? 0) > 0 || confirm.danger
-					? {
-							danger: confirm.danger === true,
-							holdMs: confirm.holdMs ?? 0,
-							holdLabel: confirm.holdLabel ?? '',
-							againLabel: confirm.againLabel ?? ''
-						}
-					: null;
+			// Spec 110 step 3: the signing page opens IN this press (a browser
+			// opens a window only inside one), its check already passed; the
+			// request follows once the core has built it. Not opened (the check
+			// not passed, the window blocked): nothing is approved, and the
+			// sheet says why in place of the button.
+			if (onSignThis && !openSignThisInPress()) return;
 			signRequest.dispatch({ type: 'approve_tapped', opts: approveOpts() });
 		}}
 		onmessageunread={(unread) => (unreadFor = unread ? (signView.request?.id ?? null) : null)}
 		onrecheck={() => simAgain?.()}
+		onretrycheck={() =>
+			void prepareSignThisFor(
+				signView.request?.signer_address ?? view.address,
+				signView.request?.method ?? '',
+				true,
+				signView.request?.chain_id
+			)}
 		onconfirmphase={onConfirmPhase}
 		onchip={guardChip}
 		oncustom={guardCustom}
@@ -983,20 +1021,10 @@
 	/>
 {/if}
 
-<!--
-	The page, everywhere (owner, 2026-10-30): an account that reviews and signs
-	on its trusted page is handed there from this sheet — the hand-off card,
-	over it (a bottom sheet, so it stacks above the signing sheet on every
-	width).
--->
-{#if messages.handoff !== undefined}
-	<PageHandoffSheet
-		m={messages.handoff}
-		locale={typeof document === 'undefined' ? 'en' : document.documentElement.lang || 'en'}
-		wide={false}
-		closeLabel={messages.close}
-		kind="signature"
-	/>
+<!-- Spec 110 step 3: a key's proof the wallet still owes the registry (a
+     pending upload), on SignThis — its line and its button. -->
+{#if messages.signthis !== undefined}
+	<SignThisCeremonySheet m={messages.signthis} closeLabel={messages.close} />
 {/if}
 
 <style>

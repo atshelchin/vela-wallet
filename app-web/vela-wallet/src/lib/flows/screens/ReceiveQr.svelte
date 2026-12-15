@@ -13,9 +13,9 @@
 	import AddressCard from '../ui/AddressCard.svelte';
 	import QRCard from '../ui/QRCard.svelte';
 	import ReceiveHeld from '../ui/ReceiveHeld.svelte';
+	import ReceiveNotice from '../ui/ReceiveNotice.svelte';
 	import TokenIcon from '#lib/wallet/ui/TokenIcon.svelte';
 	import { copyText } from '#lib/services/clipboard.ts';
-	import { track } from '#lib/analytics/index.ts';
 	import { saveShareImage } from '../share-image';
 	import { shortenAddress } from '#lib/wallet/identity.ts';
 	import type { ReceiveQrModel } from '../model';
@@ -57,8 +57,6 @@
 				? model.account.lines.join('')
 				: (model.contract?.copyValue ?? model.contract?.value ?? '')
 		);
-		// A drawn card (the gallery) has no code; only a live copy counts.
-		if (what === 'address' && model.code !== undefined) track('receive_address_copied');
 		copied = what;
 		clearTimeout(timer);
 		timer = setTimeout(() => (copied = null), 150);
@@ -76,6 +74,11 @@
 {#snippet code()}
 	<div class="qr">
 		<h3>{model.title}</h3>
+
+		{#if model.notice !== undefined}
+			<!-- Spec 111 B14: the Ethereum code of a wallet not active yet. -->
+			<ReceiveNotice notice={model.notice} />
+		{/if}
 
 		{#if model.contract !== undefined}
 			<p class="contract">

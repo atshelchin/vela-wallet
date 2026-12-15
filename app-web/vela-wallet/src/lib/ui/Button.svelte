@@ -43,7 +43,7 @@
 		/**
 		 * Opt-in: while `loading`, show this text BESIDE the spinner instead of
 		 * a bare spinner where the label was — for a wait long enough to name
-		 * (a bug report carrying screenshots: "Sending…"). Absent = the rule
+		 * ("Sending…"). Absent = the rule
 		 * above, unchanged.
 		 */
 		busyLabel?: string;

@@ -9,7 +9,7 @@
  * wiring of the core's own lists: the home reads `home_rows`, History reads
  * `rows`, and nothing in the shell counts to three.
  */
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BalanceView } from '#lib/core/generated/BalanceView.ts';
 import type { CurrencyView } from '#lib/core/generated/CurrencyView.ts';
 import type { FeedView } from '#lib/core/generated/FeedView.ts';
@@ -30,8 +30,17 @@ const USD: CurrencyView = { code: 'USD', rate: 1, committed: true, pending: null
 const ME = '0xD400866e00B055B20752a826CD5C89b811de130b';
 const BOB = '0x' + 'b0'.repeat(20);
 const DAY_S = 86_400;
-/** Noon, so "today" and "yesterday" do not depend on when the suite runs. */
+/**
+ * Noon, so "today" and "yesterday" do not depend on when the suite runs —
+ * and the clock the day labels read (`dayLabel`'s `Date.now()`) is pinned to
+ * it, so a run across midnight cannot read the next day.
+ */
 const NOW_S = Math.floor(new Date(new Date().setHours(12, 0, 0, 0)).getTime() / 1000);
+beforeAll(() => {
+	vi.useFakeTimers({ toFake: ['Date'] });
+	vi.setSystemTime(NOW_S * 1000);
+});
+afterAll(() => vi.useRealTimers());
 
 function received(id: string, at: number, chainId = 1): LocalTransaction {
 	return {

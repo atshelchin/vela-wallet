@@ -20,7 +20,12 @@ import type { CurrencyView } from '#lib/core/generated/CurrencyView.ts';
 import type { MtokView } from '#lib/core/generated/MtokView.ts';
 import type { NetCompatibility } from '#lib/core/generated/NetCompatibility.ts';
 import type { NetWizardView } from '#lib/core/generated/NetWizardView.ts';
-import { NET_HINT_KEYS, NET_STOP_KEYS } from '#lib/settings/messages.ts';
+import {
+	DESCRIBE_ISSUE_KEYS,
+	DESCRIBE_NETWORK_KEYS,
+	NET_HINT_KEYS,
+	NET_STOP_KEYS
+} from '#lib/settings/messages.ts';
 import { netRefusal, netRpcField, netStopLine, stopIsRefusal } from '#lib/settings/net-refusal.ts';
 import type { WalletFlowMessages } from './messages';
 import {
@@ -71,11 +76,6 @@ import { addressLines } from './fixtures';
 import { MASK } from '#lib/wallet/fixtures.ts';
 import { liveBatchImport, type BatchLiveInputs } from './live-batch';
 import {
-	liveContactPick,
-	unreadContactPick,
-	type ContactPickLiveInputs
-} from './live-contact-pick';
-import {
 	liveFeeTokenPick,
 	liveNetworkPill,
 	liveSendConfirm,
@@ -93,9 +93,11 @@ import type {
 	HistoryModel,
 	ReceiveHeldModel,
 	ReceiveListModel,
+	ReceiveNoticeModel,
 	ReceiveQrModel
 } from './model';
 import type { ReceiveStanding } from '#lib/core/kernels.ts';
+import type { PreActivation } from '#lib/core/generated/PreActivation.ts';
 
 export interface FlowsLiveInputs {
 	balance: BalanceView;
@@ -120,14 +122,6 @@ export interface FlowsLiveInputs {
 	send?: SendLiveInputs;
 	/** The batch importer, while its sheet is open (spec 026 US3). */
 	batch?: BatchLiveInputs;
-	/**
-	 * The address book, for the recipient picker (spec 028 US5). Present while
-	 * a send is open and the book has been read; absent, the live picker lists
-	 * nobody — never the gallery's people, whose addresses a tap would send
-	 * real money to (`unreadContactPick`). The gallery never comes through
-	 * here.
-	 */
-	contactPick?: ContactPickLiveInputs;
 	/**
 	 * The `manage_tokens` core's view while the add-token sheet is open (spec
 	 * 028 US4), with the flat flow corpus beside it — the same shape `batch`
@@ -167,6 +161,54 @@ export interface FlowsLiveInputs {
 	 * now. Absent: Receive as ever (a receivable account, a multisig).
 	 */
 	receiveHeld?: { standing: ReceiveStanding; checking: boolean };
+	/**
+	 * Spec 111 B14: the core's `pre_activation` for the account shown while
+	 * it is not known to be active (not saved to Ethereum). Absent: active —
+	 * Receive as ever.
+	 */
+	receiveScope?: { pre: PreActivation };
+	/**
+	 * Spec 112 (K7): whether the network Receive shows is out of step with
+	 * Ethereum's record (`receive-step.svelte.ts`). Absent or `false`: nothing said.
+	 */
+	receiveNotInStep?: (chainId: number) => boolean;
+}
+
+/**
+ * Spec 111 B14: the warning Receive draws before activation — the core's
+ * title ("Until this wallet is saved to Ethereum, receive on Ethereum only.",
+ * or the gate's "can't confirm" — "still confirming" while the wallet's own
+ * Save is on its way — with that sentence under it), and the storage
+ * line when the core names it. No amounts (owner, 2026-12-07). `undefined`
+ * when the account is active (or the words are not here).
+ */
+export function receiveNoticeOf(
+	scope: FlowsLiveInputs['receiveScope'],
+	fm: WalletFlowMessages | undefined
+): ReceiveNoticeModel | undefined {
+	if (scope === undefined || fm === undefined) return undefined;
+	const word = (key: string | null | undefined) =>
+		key ? ((fm as Record<string, string>)[key] ?? '') : '';
+	const { pre } = scope;
+	const lines = [word(pre.receive_line_key)];
+	if (pre.storage_key) lines.push(word(pre.storage_key));
+	return { title: word(pre.receive_title_key), lines: lines.filter((l) => l !== '') };
+}
+
+/**
+ * Spec 112 (K7): the short warning on a network not in step with Ethereum's
+ * record. `undefined` when it is (or nothing can be said).
+ */
+export function notInStepNoticeOf(
+	chainId: number,
+	inputs: Pick<FlowsLiveInputs, 'receiveNotInStep' | 'fm'>
+): ReceiveNoticeModel | undefined {
+	const fm = inputs.fm as Record<string, string> | undefined;
+	if (fm === undefined || inputs.receiveNotInStep?.(chainId) !== true) return undefined;
+	return {
+		title: fm['receive.notInStep.title'] ?? '',
+		lines: [fm['receive.notInStep.body'] ?? ''].filter((line) => line !== '')
+	};
 }
 
 /**
@@ -297,23 +339,35 @@ function liveReceiveList(model: ReceiveListModel, inputs: FlowsLiveInputs): Rece
 	if (held !== undefined) return { ...model, rows: [], held };
 	const template = model.rows[0];
 	const networks = receiveNetworks();
+	// B14: not active yet — Ethereum only; every other network says it opens
+	// after activation, with no copy and no code.
+	const scope = inputs.receiveScope;
+	const notice = receiveNoticeOf(scope, inputs.fm);
+	const locked = (chainId: number) =>
+		scope !== undefined && chainId !== scope.pre.receive_chain_id
+			? (inputs.fm?.['receive.beforeActivation.othersLocked'] ?? '')
+			: undefined;
 	return {
 		...model,
+		...(notice === undefined ? {} : { notice }),
 		subtitle:
 			inputs.fm === undefined
 				? model.subtitle
 				: fill(inputs.fm['receive.networksLine'], { count: networks.length }),
-		rows: networks.map((n) => ({
-			name: n.displayName,
-			code: nativeSymbol(n.chainId),
-			badgeColor: chainColor(n.chainId),
-			chainId: n.chainId,
-			logoUrl: chainLogoURL(n.chainId),
-			addressDisplay: shortenAddress(identity.address),
-			addressFull: identity.address,
-			copyLabel: template?.copyLabel ?? '',
-			qrLabel: template?.qrLabel ?? ''
-		}))
+		rows: networks.map((n) => {
+			const closed = locked(n.chainId);
+			return {
+				name: n.displayName,
+				code: nativeSymbol(n.chainId),
+				badgeColor: chainColor(n.chainId),
+				chainId: n.chainId,
+				logoUrl: chainLogoURL(n.chainId),
+				addressDisplay: shortenAddress(identity.address),
+				...(closed === undefined ? { addressFull: identity.address } : { locked: closed }),
+				copyLabel: template?.copyLabel ?? '',
+				qrLabel: template?.qrLabel ?? ''
+			};
+		})
 	};
 }
 
@@ -416,6 +470,33 @@ function liveReceiveQr(model: ReceiveQrModel, inputs: FlowsLiveInputs): ReceiveQ
 		};
 	}
 	const { chainId, token } = receiveSubject(inputs, model.contract !== undefined);
+	// B14: a wallet not active yet shows no code for a network other than
+	// Ethereum — its words in the code's place (a held token's code, or the
+	// sidebar's filter, can name another chain).
+	const scope = inputs.receiveScope;
+	const notice = receiveNoticeOf(scope, inputs.fm) ?? notInStepNoticeOf(chainId, inputs);
+	if (scope !== undefined && notice !== undefined && chainId !== scope.pre.receive_chain_id) {
+		const {
+			code: _code,
+			share: _share,
+			network: _network,
+			watch: _watch,
+			explorerUrl: _explorer,
+			...rest
+		} = model;
+		void [_code, _share, _network, _watch, _explorer];
+		return {
+			...rest,
+			contract: model.contract && { ...model.contract, copyValue: undefined },
+			account: {
+				...model.account,
+				name: identity.name,
+				identiconSvg: identity.identiconSvg,
+				lines: ['', '']
+			},
+			held: { title: notice.title, body: notice.lines.join(' ') }
+		};
+	}
 	const network = chainName(chainId);
 	const fm = inputs.fm;
 	const title =
@@ -440,6 +521,7 @@ function liveReceiveQr(model: ReceiveQrModel, inputs: FlowsLiveInputs): ReceiveQ
 	return {
 		...model,
 		...(watch === undefined ? {} : { watch }),
+		...(notice === undefined ? {} : { notice }),
 		title,
 		// The code is the ADDRESS, encoded (spec 028 T411). Until now this screen
 		// drew 021's placeholder pattern, which never encoded anything — a person
@@ -641,12 +723,12 @@ export interface AddNetworkTabInputs {
 
 /**
  * A chain's mark for the native tab — the network itself (`chain_mark`): its
- * own logo when the index has one, its coin's letters otherwise. An L2 being
+ * bundled logo when Vela ships one, its coin's letters otherwise. An L2 being
  * added wears its own logo, never Ethereum's.
  */
-function wizardMark(chainId: number, symbol: string, hasLogo: boolean): TokenMarkModel {
+function wizardMark(chainId: number, symbol: string): TokenMarkModel {
 	const view = chainMarkView(chainId, symbol);
-	if (view === null || !hasLogo) {
+	if (view === null) {
 		return { ticker: symbol, badgeColor: chainColor(chainId), badgeHidden: true };
 	}
 	return drawnMark(view, symbol, chainId);
@@ -708,7 +790,7 @@ function liveAddNetworkTab(
 		mark:
 			chainId === undefined
 				? { ticker: symbol ?? '', badgeColor: chainColor(0), badgeHidden: true }
-				: wizardMark(chainId, symbol ?? nativeSymbol(chainId), true),
+				: wizardMark(chainId, symbol ?? nativeSymbol(chainId)),
 		name: name ?? query,
 		...(chip === undefined ? {} : { chip }),
 		...more,
@@ -753,8 +835,6 @@ function liveAddNetworkTab(
 		);
 	} else if (query.trim() === '') {
 		result = { kind: 'none' };
-	} else if (wizard.phase === 'searching') {
-		result = { kind: 'searching', text: m['addToken.searchingNetworks'] };
 	} else if (wizard.phase === 'idle' || wizard.phase === 'suggested') {
 		result =
 			wizard.suggestions.length === 0
@@ -763,15 +843,13 @@ function liveAddNetworkTab(
 						kind: 'suggestions',
 						rows: wizard.suggestions.map((s) => ({
 							id: String(s.chain_id),
-							mark: wizardMark(s.chain_id, s.native_currency_symbol, s.has_logo),
+							mark: wizardMark(s.chain_id, s.native_currency_symbol),
 							name: s.name,
-							// One of Vela's own networks, out of the list: said so.
-							meta: s.vela
-								? `${m['addToken.labelChainId']} ${s.chain_id} · ${m['settingsModals.addNetwork.velaNetwork']}`
-								: `${m['addToken.labelChainId']} ${s.chain_id}`
+							// Always one of Vela's own networks, out of the list: said so.
+							meta: `${m['addToken.labelChainId']} ${s.chain_id} · ${m['settingsModals.addNetwork.velaNetwork']}`
 						}))
 					};
-	} else if (wizard.phase === 'resolving' || wizard.phase === 'checking') {
+	} else if (wizard.phase === 'checking') {
 		result = card({ text: m['addToken.searchingNetworks'], tone: 'info' });
 	} else if (wizard.phase === 'error') {
 		// The wizard stopped, and the core says why in a sentence of its own
@@ -835,6 +913,23 @@ function liveAddNetworkTab(
 		fieldPlaceholder: m['addToken.netSearchPlaceholder'],
 		fieldError: undefined,
 		result,
+		// Spec 111 B3: while searching (nothing picked, nothing just added), a
+		// network Vela does not ship is described — nothing is looked up.
+		...(addedChainId === null && (wizard.phase === 'idle' || wizard.phase === 'suggested')
+			? {
+					describe: {
+						title: m[DESCRIBE_NETWORK_KEYS.title],
+						body: m[DESCRIBE_NETWORK_KEYS.body],
+						chainId: m[DESCRIBE_NETWORK_KEYS.chainId],
+						name: m[DESCRIBE_NETWORK_KEYS.name],
+						symbol: m[DESCRIBE_NETWORK_KEYS.symbol],
+						rpcUrl: m[DESCRIBE_NETWORK_KEYS.rpcUrl],
+						explorer: m[DESCRIBE_NETWORK_KEYS.explorer],
+						check: m[DESCRIBE_NETWORK_KEYS.check],
+						issues: Object.fromEntries(DESCRIBE_ISSUE_KEYS.map((key) => [key, m[key]]))
+					}
+				}
+			: {}),
 		cta: m['addToken.addNetworkBtn'],
 		ctaDisabled: !canAdd
 	};
@@ -982,17 +1077,6 @@ export function withLiveFlow(model: FlowScreenModel, inputs: FlowsLiveInputs): F
 			sheet: { kind: 'token-detail', model: liveTokenDetail(model.sheet.model, inputs) }
 		};
 	}
-	if (model.sheet?.kind === 'contact-pick') {
-		next = {
-			...next,
-			sheet: {
-				kind: 'contact-pick',
-				model: inputs.contactPick
-					? liveContactPick(model.sheet.model, inputs.contactPick)
-					: unreadContactPick(model.sheet.model)
-			}
-		};
-	}
 	if (inputs.addToken && model.sheet?.kind === 'add-token') {
 		next = {
 			...next,
@@ -1088,16 +1172,6 @@ function withLiveDesktopBody(model: DesktopFlowModel, inputs: FlowsLiveInputs): 
 						body: { kind: 'batch-import', model: liveBatchImport(model.body.model, inputs.batch) }
 					}
 				: model;
-		case 'contact-pick':
-			return {
-				...model,
-				body: {
-					kind: 'contact-pick',
-					model: inputs.contactPick
-						? liveContactPick(model.body.model, inputs.contactPick)
-						: unreadContactPick(model.body.model)
-				}
-			};
 		default:
 			return model;
 	}

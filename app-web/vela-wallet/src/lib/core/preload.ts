@@ -23,9 +23,7 @@ import { WASM_URL } from '../../../../../rust/pkg-web/vela_core_wasm_url.js';
 export const CORE_ROUTES: ReadonlySet<string> = new Set([
 	'/[locale]/wallet',
 	'/[locale]/settings',
-	'/[locale]/contacts',
 	'/[locale]/create',
-	'/[locale]/request',
 	'/[locale]/parallel'
 ]);
 

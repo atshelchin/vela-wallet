@@ -25,45 +25,42 @@ import {
 	BALANCE_SAID_KEYS,
 	type WalletMessages
 } from '#lib/wallet/messages.ts';
-import type { ContactsMessages } from '#lib/contacts/messages.ts';
 import { INTRO_KEYS } from '#lib/intro/slides.ts';
 import { FEE_REASON_KEYS, WALLET_FLOW_KEYS, type WalletFlowMessages } from '#lib/flows/messages.ts';
-import type { ExploreMessages } from '#lib/explore/messages.ts';
 import type { RequestMessages } from '#lib/dapp/messages.ts';
 import { CONNECT_KEYS, type ConnectMessages } from '#lib/connect/messages.ts';
-import type { AgentMessages } from '#lib/agent/messages.ts';
 import type { NetworkSpaceMessages } from '#lib/network-space/messages.ts';
-import type { ExtensionMessages } from '#lib/extension/messages.ts';
-import { MULTISIG_SHAPE, type MultisigMessages } from '#lib/multisig/messages.ts';
 import {
 	CERTAIN_KEYS,
 	SIM_SAID_KEYS,
 	SIM_COULD_NOT_CHECK_KEY,
 	SIM_WILL_FAIL_KEY,
 	SIM_WILL_FAIL_REASON_KEY,
-	type HandoffMessages,
+	SIGNTHIS_KEYS,
+	MULTI_SIGN_KEYS,
+	type MultiSignMessages,
+	type SignThisMessages,
 	type SigningMessages
 } from '#lib/signing/messages.ts';
 import { CLEAR_TERMS, INTENT_TERMS } from '#lib/signing/terms.ts';
 import {
-	BACKUP_EXPLAIN_KEYS,
-	BACKUP_ROW_KEYS,
 	BALANCE_STATUS_KEYS,
 	DRAWN_CURRENCY_CODES,
 	NET_HINT_KEYS,
 	NET_RPC_FIELD_KEYS,
 	NET_STOP_KEYS,
+	DESCRIBE_ISSUE_KEYS,
+	DESCRIBE_NETWORK_KEYS,
 	UNREACHABLE_LINE_KEYS,
 	VENUE_BLOCK_KEYS,
-	type BackupExplainKey,
-	type BackupRowKey,
+	SIGNTHIS_SETTINGS_KEYS,
+	SERVICES_KEYS,
 	type NetHintKey,
 	type NetRpcFieldKey,
 	type NetStopKey,
 	type SettingsMessages,
 	type VenueBlockKey
 } from '#lib/settings/messages.ts';
-import type { AppPromptMessages } from '#lib/app-prompt/messages.ts';
 import { PAY_MESSAGE_KEYS, type PayMessages } from '#lib/pay/link.ts';
 import type { PluralCopy } from './plural';
 
@@ -75,41 +72,15 @@ const CATALOGS = import.meta.glob('../../../../../assets/i18n/*.json', {
 }) as Record<string, string>;
 
 /**
- * The on-demand namespaces (gen-i18n's `ON_DEMAND`, round 5): `home.multisig`
- * is left out of the main catalog every native shell holds — none draws it —
- * and written as `assets/i18n/multisig/<lng>.json`. This app draws it (the
- * multisig screens, the connect page, the send flow's token note), and
- * resolves at build time, so it merges each locale's back in here.
+ * The locale's generated catalog. The on-demand `home.multisig` namespace
+ * (`assets/i18n/multisig/`) is not merged any more: spec 111 removed
+ * multisig, and the few leaves this app drew from it (a token's provenance
+ * note, its copy and explorer controls) now live under `tokenDetail.*`.
  */
-const ON_DEMAND = import.meta.glob('../../../../../assets/i18n/*/*.json', {
-	query: '?raw',
-	import: 'default',
-	eager: true
-}) as Record<string, string>;
-
-function deepMerge(
-	a: Record<string, unknown>,
-	b: Record<string, unknown>
-): Record<string, unknown> {
-	const out: Record<string, unknown> = { ...a };
-	for (const [key, value] of Object.entries(b)) {
-		const here = out[key];
-		out[key] =
-			value && typeof value === 'object' && here && typeof here === 'object'
-				? deepMerge(here as Record<string, unknown>, value as Record<string, unknown>)
-				: value;
-	}
-	return out;
-}
-
 function catalogBytes(locale: string): Uint8Array {
 	const entry = Object.entries(CATALOGS).find(([path]) => path.endsWith(`/${locale}.json`));
 	if (!entry) throw new Error(`no generated catalog for locale "${locale}" in assets/i18n/`);
-	const parts = Object.entries(ON_DEMAND).filter(([path]) => path.endsWith(`/${locale}.json`));
-	if (parts.length === 0) return new TextEncoder().encode(entry[1]);
-	let doc = JSON.parse(entry[1]) as Record<string, unknown>;
-	for (const [, raw] of parts) doc = deepMerge(doc, JSON.parse(raw) as Record<string, unknown>);
-	return new TextEncoder().encode(JSON.stringify(doc));
+	return new TextEncoder().encode(entry[1]);
 }
 
 const engine = new WasmI18n(catalogBytes(FALLBACK_LOCALE));
@@ -148,9 +119,7 @@ export function resolveWelcomeMessages(locale: Locale): WelcomeMessages {
 		heroTitleFit: t(locale, 'onboarding.welcome.heroTitleFit'),
 		heroSubtitle: t(locale, 'onboarding.welcome.heroSubtitle'),
 		createWallet: t(locale, 'onboarding.welcome.createWallet'),
-		alreadyHaveWallet: t(locale, 'onboarding.welcome.alreadyHaveWallet'),
-		linkWaiting: t(locale, 'onboarding.welcomeWeb.linkWaiting'),
-		linkBroken: t(locale, 'onboarding.welcomeWeb.linkBroken')
+		alreadyHaveWallet: t(locale, 'onboarding.welcome.alreadyHaveWallet')
 	};
 }
 
@@ -183,23 +152,6 @@ export function resolveIntroMessages(locale: Locale): Readonly<Record<string, st
 	return Object.fromEntries(INTRO_KEYS.map((key) => [key, t(locale, key)]));
 }
 
-/**
- * The "Get Vela on your phone" prompt (the wallet home and the creation
- * screen). The two store names are product names, not prose: the corpus has
- * no key for them and should not.
- */
-export function resolveAppPromptMessages(locale: Locale): AppPromptMessages {
-	activate(locale);
-	return {
-		title: t(locale, 'home.getApp.title'),
-		body: t(locale, 'home.getApp.body'),
-		scanHint: t(locale, 'home.getApp.scanHint'),
-		close: t(locale, 'onboarding.common.close'),
-		appStore: 'App Store',
-		googlePlay: 'Google Play'
-	};
-}
-
 /** The `/pay` page's words (spec 039 Part B): a refused link, and no wallet yet. */
 export function resolvePayMessages(locale: Locale): PayMessages {
 	activate(locale);
@@ -217,8 +169,6 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 	return {
 		nav: {
 			wallet: k('componentsUi.mainNav.wallet'),
-			contacts: k('componentsUi.mainNav.contacts'),
-			explore: k('componentsUi.mainNav.explore'),
 			settings: k('componentsUi.mainNav.settings')
 		},
 		balance: {
@@ -232,9 +182,6 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 			currencyUnavailable: k('home.currencyUnavailable'),
 			nodeFallback: k('home.nodeFallbackNotice'),
 			nodeFallbackOpen: k('home.nodeFallbackOpen'),
-			syncing: k('home.syncingLine'),
-			syncStalled: k('home.syncStalledLine'),
-			syncRetry: k('home.balanceDetailRetry'),
 			unreachable: k('onboarding.common.networkBody'),
 			noPrice: k('home.balanceDetailNoPrice'),
 			a11yHide: k('home.a11yHideBalance'),
@@ -252,6 +199,14 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 			receive: k('componentsUi.dock.receive'),
 			send: k('componentsUi.dock.send'),
 			scan: k('componentsUi.dock.scan')
+		},
+		activation: {
+			title: k('activation.card.title'),
+			body: k('activation.card.body'),
+			storageAtRisk: k('activation.storageAtRisk'),
+			action: k('activation.card.action'),
+			confirming: k('activation.card.confirming'),
+			lapsed: k('activation.card.lapsed')
 		},
 		sections: {
 			activity: k('home.tabActivity'),
@@ -284,8 +239,8 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 			emptyTitleNetwork: k('home.emptyNoActivityNetwork'),
 			unreadOne: k('home.activityUnreadOne'),
 			unreadMany: k('home.activityUnreadMany'),
-			tokenUnverified: k('home.multisig.token.unverified'),
-			tokenLookalike: k('home.multisig.token.lookalike')
+			tokenUnverified: k('tokenDetail.unverified'),
+			tokenLookalike: k('tokenDetail.lookalike')
 		},
 		assets: {
 			emptyTitle: k('assets.emptyTitle'),
@@ -342,114 +297,13 @@ export function resolveWalletMessages(locale: Locale): WalletMessages {
 			title: k('settings.signOut.title'),
 			descMany: k('settings.signOut.descMany'),
 			keeps: k('settings.signOut.keeps'),
-			warning: k('settings.signOut.warning'),
+			notActive: k('settings.signOut.notActive'),
+			notActiveNamed: k('settings.signOut.notActiveNamed'),
 			button: k('settings.signOut.button'),
 			anyway: k('settings.signOut.anyway'),
 			cancel: k('settings.signOut.cancel')
 		},
 		close: k('componentsUi.identiconViewer.close')
-	};
-}
-
-/** The serializable strings the contacts screens render (spec 018, D3). */
-export function resolveContactsMessages(locale: Locale): ContactsMessages {
-	activate(locale);
-	const k = (key: string) => t(locale, key);
-	return {
-		title: k('contacts.title'),
-		searchPlaceholder: k('contacts.searchPlaceholder'),
-		sectionGroups: k('contacts.sectionGroups'),
-		sectionContacts: k('contacts.sectionContacts'),
-		manage: k('contacts.manage'),
-		allContacts: k('contacts.allContacts'),
-		countPeople: k('contacts.countPeople'),
-		groupMembers: k('contacts.groupMembers'),
-		membersCount: k('contacts.membersCount'),
-		groupNew: k('contacts.groupNew'),
-		groupEdit: k('contacts.groupEdit'),
-		groupRename: k('contacts.groupRename'),
-		groupDelete: k('contacts.groupDelete'),
-		moveGroup: k('contacts.moveGroup'),
-		addMember: k('contacts.addMember'),
-		addContact: k('contacts.addContact'),
-		addTitle: k('contacts.addTitle'),
-		saveToContacts: k('contacts.saveToContacts'),
-		editTitle: k('contacts.editTitle'),
-		sectionFavorites: k('contacts.sectionFavorites'),
-		favoriteAdd: k('contacts.favoriteAdd'),
-		favoriteRemove: k('contacts.favoriteRemove'),
-		noteLabel: k('contacts.noteLabel'),
-		notePlaceholder: k('contacts.notePlaceholder'),
-		nameLabel: k('contacts.nameLabel'),
-		namePlaceholder: k('contacts.namePlaceholder'),
-		addressPlaceholder: k('contacts.addressPlaceholder'),
-		save: k('contacts.save'),
-		invalidAddress: k('contacts.invalidAddress'),
-		invalidChecksum: k('contacts.invalidChecksum'),
-		groupNameLabel: k('contacts.groupNameLabel'),
-		groupNamePlaceholder: k('contacts.groupNamePlaceholder'),
-		edit: k('contacts.edit'),
-		empty: k('contacts.empty'),
-		emptyHint: k('contacts.emptyHint'),
-		noResults: k('contacts.noResults'),
-		batchSend: k('contacts.batchSend'),
-		batchSendHint: k('contacts.batchSendHint'),
-		batchSendHintTitled: k('contacts.batchSendHintTitled'),
-		batchSendNeedsMembers: k('contacts.batchSendNeedsMembers'),
-		importFile: k('contacts.importFile'),
-		importAll: k('contacts.importAll'),
-		importGroup: k('contacts.importGroup'),
-		exportTitle: k('contacts.exportTitle'),
-		exportAll: k('contacts.exportAll'),
-		exportGroup: k('contacts.exportGroup'),
-		recentActivity: k('contacts.recentActivity'),
-		viewAllActivity: k('contacts.viewAllActivity'),
-		addressLabel: k('contacts.addressLabel'),
-		copyAddress: k('componentsUi.identiconViewer.copyAddress'),
-		send: k('componentsUi.dock.send'),
-		deleteContact: k('contacts.deleteContact'),
-		delete: k('contacts.delete'),
-		deleteTitle: k('contacts.deleteTitle'),
-		deleteBody: k('contacts.deleteBody'),
-		cancel: k('contacts.cancel'),
-		importDoneTitle: k('contacts.importDoneTitle'),
-		importDoneBody: k('contacts.importDoneBody'),
-		importDoneInvalid: k('contacts.importDoneInvalid'),
-		importFailTitle: k('contacts.importFailTitle'),
-		importFailBody: k('contacts.importFailBody'),
-		importFailEncoding: k('contacts.importFailEncoding'),
-		importFailEmpty: k('contacts.importFailEmpty'),
-		exportBody: k('contacts.exportBody'),
-		groupDeleteBody: k('contacts.groupDeleteBody'),
-		groupMembersLabel: k('contacts.groupMembersLabel'),
-		groupNoContacts: k('contacts.groupNoContacts'),
-		copied: k('componentsUi.identiconViewer.copied'),
-		noActivity: k('history.emptyTitle'),
-		done: k('common.done'),
-		duplicateAddress: k('contacts.duplicateAddress'),
-		updateExisting: k('contacts.updateExisting'),
-		groupPickEmpty: k('contacts.groupPickEmpty'),
-		saveFailed: k('contacts.saveFailed'),
-		back: k('onboarding.common.back'),
-		memberCount: pluralCopy(locale, 'contacts.memberCount'),
-		batchSendHintCount: pluralCopy(locale, 'contacts.batchSendHintCount'),
-		batchSendHintTitledCount: pluralCopy(locale, 'contacts.batchSendHintTitledCount'),
-		activity: {
-			sent: k('history.labelSent'),
-			received: k('history.labelReceived'),
-			today: k('componentsUi.dayGroup.today'),
-			yesterday: k('componentsUi.dayGroup.yesterday'),
-			all: k('history.filterAll')
-		},
-		shell: {
-			navWallet: k('componentsUi.mainNav.wallet'),
-			navContacts: k('componentsUi.mainNav.contacts'),
-			navExplore: k('componentsUi.mainNav.explore'),
-			navSettings: k('componentsUi.mainNav.settings'),
-			networksTitle: k('settingsModals.network.modalTitle'),
-			allNetworks: k('componentsUi.networkFilter.allNetworks'),
-			close: k('componentsUi.identiconViewer.close')
-		}
 	};
 }
 
@@ -464,45 +318,6 @@ function venueBlockWords(k: (key: string) => string): Record<VenueBlockKey, stri
 	>;
 }
 
-/**
- * Spec 102 (D4): the hand-off card's words — every signing sheet's (the page,
- * everywhere: 2026-10-30), the multisig's, and the gallery's boards.
- */
-export function resolveHandoffMessages(locale: Locale): HandoffMessages {
-	activate(locale);
-	const k = (key: string) => t(locale, key);
-	const table = (keys: string[]) => Object.fromEntries(keys.map((key) => [key, k(key)]));
-	return {
-		title: k('componentsUi.signing.handoffTitle'),
-		// A key ceremony's own titles (`Ceremony::title_key`, spec 102 R8).
-		ceremonies: table([
-			'componentsUi.signing.ceremonyCreate',
-			'componentsUi.signing.ceremonySignIn',
-			'componentsUi.signing.ceremonyConfirm'
-		]),
-		// The labels a `KeyLabel.label_key` can name (the core's
-		// `CONFIRM_WITH_LABEL` / `NEW_KEY_ON_LABEL`).
-		keyLabels: table([
-			'componentsUi.signing.confirmWithLabel',
-			'componentsUi.signing.newKeyOnLabel'
-		]),
-		open: k('componentsUi.signing.openSigner'),
-		waiting: k('componentsUi.signing.trustedSignerWaiting'),
-		waitingHint: k('componentsUi.signing.trustedSignerWaitingHint'),
-		reopen: k('componentsUi.signing.trustedSignerReopen'),
-		official: k('settings.signing.pageOfficial'),
-		integrity: resolveSettingsMessages(locale).integrity,
-		places: table([
-			'onboarding.create.methodPlatformTitle',
-			'onboarding.create.methodHybridTitle',
-			'onboarding.create.methodSecurityKeyTitle'
-		]),
-		unanswered: k('componentsUi.signing.trustedSignerUnanswered'),
-		mismatch: k('componentsUi.signing.trustedSignerMismatch'),
-		refused: k('componentsUi.signing.trustedSignerRefused')
-	};
-}
-
 /** The serializable strings the settings screens render (spec 023). */
 export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 	activate(locale);
@@ -511,90 +326,16 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 		title: k('settings.title'),
 		nav: {
 			wallet: k('componentsUi.mainNav.wallet'),
-			contacts: k('componentsUi.mainNav.contacts'),
-			explore: k('componentsUi.mainNav.explore'),
 			settings: k('componentsUi.mainNav.settings')
 		},
 		sections: {
 			account: k('settings.sections.account'),
 			appearance: k('settings.sections.appearance'),
-			localization: k('settings.sections.localization'),
 			advanced: k('settings.sections.advanced'),
-			community: k('settings.sections.community'),
-			privacy: k('settings.sections.privacy'),
-			security: k('settings.sections.security')
+			community: k('settings.sections.community')
 		},
 		account: {
-			switch: k('settings.account.switch'),
-			contactsSubtitle: k('settings.account.contactsSubtitle'),
-			openInSafe: k('settings.account.openInSafe')
-		},
-		contacts: k('componentsUi.mainNav.contacts'),
-		feedback: { title: k('settings.feedback.title'), subtitle: k('settings.feedback.subtitle') },
-		analytics: {
-			title: k('settings.analytics.title'),
-			subtitle: k('settings.analytics.subtitle')
-		},
-		refuseBlind: {
-			title: k('settings.refuseBlind.title'),
-			subtitle: k('settings.refuseBlind.subtitle')
-		},
-		sites: {
-			title: k('settings.sites.title'),
-			subtitle: k('settings.sites.subtitle'),
-			listLabel: k('settings.sites.listLabel'),
-			empty: k('settings.sites.empty')
-		},
-		agent: {
-			title: k('settings.agent.title'),
-			subtitle: k('settings.agent.subtitle'),
-			description: k('settings.agent.description'),
-			enable: k('settings.agent.enable'),
-			bridge: k('settings.agent.bridge'),
-			bridgeHint: k('settings.agent.bridgeHint'),
-			bridgeInvalid: k('settings.agent.bridgeInvalid'),
-			token: k('settings.agent.token'),
-			tokenHint: k('settings.agent.tokenHint'),
-			endpoint: k('settings.agent.endpoint'),
-			endpointHint: k('settings.agent.endpointHint'),
-			statusOff: k('settings.agent.statusOff'),
-			statusConnecting: k('settings.agent.statusConnecting'),
-			statusOnline: k('settings.agent.statusOnline'),
-			statusOffline: k('settings.agent.statusOffline'),
-			statusRefused: k('settings.agent.statusRefused'),
-			statusElsewhere: k('settings.agent.statusElsewhere'),
-			useHere: k('settings.agent.useHere'),
-			lastAction: k('settings.agent.lastAction'),
-			lastDone: k('settings.agent.lastDone'),
-			lastRefused: k('settings.agent.lastRefused'),
-			lastWaiting: k('settings.agent.lastWaiting'),
-			connect: k('settings.agent.connect'),
-			connectHint: k('settings.agent.connectHint'),
-			connecting: k('settings.agent.connecting'),
-			connectedAs: k('settings.agent.connectedAs'),
-			connectAgent: k('settings.agent.connectAgent'),
-			connectAgentHint: k('settings.agent.connectAgentHint'),
-			reconnect: k('settings.agent.reconnect'),
-			disconnect: k('settings.agent.disconnect'),
-			ownBridge: k('settings.agent.ownBridge'),
-			linkRefused: k('settings.agent.linkRefused'),
-			linkUnavailable: k('settings.agent.linkUnavailable'),
-			linkExpired: k('settings.agent.linkExpired'),
-			linkNotOurs: k('settings.agent.linkNotOurs'),
-			linkNetwork: k('settings.agent.linkNetwork'),
-			linkFailed: k('settings.agent.linkFailed'),
-			linkReturn: k('settings.agent.linkReturn'),
-			agentAddress: k('settings.agent.agentAddress'),
-			agentAddressHint: k('settings.agent.agentAddressHint'),
-			show: k('settings.agent.show'),
-			hide: k('settings.agent.hide'),
-			copy: k('settings.agent.copy'),
-			copied: k('settings.agent.copied'),
-			share: k('settings.agent.share'),
-			clientId: k('settings.agent.clientId'),
-			wallets: k('settings.agent.wallets'),
-			walletsHint: k('settings.agent.walletsHint'),
-			walletsNone: k('settings.agent.walletsNone')
+			switch: k('settings.account.switch')
 		},
 		appearance: {
 			themeTitle: k('settings.appearance.themeTitle'),
@@ -640,59 +381,14 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			addNetworkTitle: k('settings.advanced.addNetworkTitle'),
 			addNetworkSubtitle: k('settings.advanced.addNetworkSubtitle'),
 			endpointsTitle: k('settings.advanced.endpointsTitle'),
-			endpointsSubtitle: k('settings.advanced.endpointsSubtitle'),
-			feeSpeedTitle: k('settings.advanced.feeSpeedTitle'),
-			feeSpeedSubtitle: k('settings.advanced.feeSpeedSubtitle')
+			endpointsSubtitle: k('settings.advanced.endpointsSubtitle')
 		},
-		feeSpeed: {
-			title: k('settings.feeSpeed.title'),
-			subtitle: k('settings.feeSpeed.subtitle'),
-			// The send form's own tier words, so the two surfaces cannot drift.
-			fast: k('send.gasTier.fast'),
-			standard: k('send.gasTier.standard'),
-			slow: k('send.gasTier.slow'),
-			fastHint: k('send.gasTierHintFast'),
-			standardHint: k('send.gasTierHintStandard'),
-			slowHint: k('send.gasTierHintSlow')
-		},
-		signing: {
-			title: k('settings.signing.title'),
-			subtitle: k('settings.signing.subtitle'),
-			pageOfficial: k('settings.signing.pageOfficial'),
-			pageInvalid: k('settings.signing.pageInvalid'),
-			pageInsecure: k('settings.signing.pageInsecure'),
-			pageDuplicate: k('settings.signing.pageDuplicate'),
-			pageAdd: k('settings.signing.pageAdd'),
-			pageSave: k('settings.signing.pageSave'),
-			keysOn: k('settings.signing.keysOn'),
-			pageSelfHosted: k('settings.signing.pageSelfHosted'),
-			pageRename: k('settings.signing.pageRename'),
-			pageRemove: k('settings.signing.pageRemove'),
-			pageTrust: k('settings.signing.pageTrust')
-		},
-		venue: {
-			title: k('settings.venue.title'),
-			subtitle: k('settings.venue.subtitle'),
-			inVela: k('settings.venue.inVela'),
-			inVelaBody: k('settings.venue.inVelaBody'),
-			page: k('settings.venue.page'),
-			pageBody: k('settings.venue.pageBody'),
-			pageProtects: k('settings.venue.pageProtects'),
-			pageLimit: k('settings.venue.pageLimit'),
-			blocked: venueBlockWords(k)
-		},
-		integrity: {
-			checking: k('componentsUi.signing.integrity.checking'),
-			matches: k('componentsUi.signing.integrity.matches'),
-			trusted: k('componentsUi.signing.integrity.trusted'),
-			unchecked: k('componentsUi.signing.integrity.unchecked'),
-			mismatch: k('componentsUi.signing.integrity.mismatch'),
-			blocked: k('componentsUi.signing.integrity.blocked'),
-			askTrust: k('componentsUi.signing.integrity.askTrust'),
-			couldNotCheck: k('componentsUi.signing.integrity.couldNotCheck'),
-			noVersion: k('componentsUi.signing.integrity.noVersion'),
-			allBlocked: k('componentsUi.signing.integrity.allBlocked')
-		},
+		signthis: Object.fromEntries(
+			SIGNTHIS_SETTINGS_KEYS.map((leaf) => [leaf, k(`settings.signthis.${leaf}`)])
+		) as SettingsMessages['signthis'],
+		services: Object.fromEntries(
+			SERVICES_KEYS.map((leaf) => [leaf, k(`settings.services.${leaf}`)])
+		) as SettingsMessages['services'],
 		networks: {
 			count: k('settings.networks.count'),
 			custom: k('settings.networks.custom'),
@@ -724,6 +420,17 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 		addNetwork: {
 			description: k('settingsModals.addNetwork.description'),
 			searchPlaceholder: k('settingsModals.addNetwork.searchPlaceholder'),
+			describe: {
+				title: k(DESCRIBE_NETWORK_KEYS.title),
+				body: k(DESCRIBE_NETWORK_KEYS.body),
+				chainId: k(DESCRIBE_NETWORK_KEYS.chainId),
+				name: k(DESCRIBE_NETWORK_KEYS.name),
+				symbol: k(DESCRIBE_NETWORK_KEYS.symbol),
+				rpcUrl: k(DESCRIBE_NETWORK_KEYS.rpcUrl),
+				explorer: k(DESCRIBE_NETWORK_KEYS.explorer),
+				check: k(DESCRIBE_NETWORK_KEYS.check),
+				issues: Object.fromEntries(DESCRIBE_ISSUE_KEYS.map((key) => [key, k(key)]))
+			},
 			compatible: k('settingsModals.addNetwork.compatible'),
 			incompatible: k('settingsModals.addNetwork.incompatible'),
 			compatibilityCheck: k('settingsModals.addNetwork.compatibilityCheck'),
@@ -771,16 +478,8 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 
 		endpoints: {
 			description: k('settingsModals.endpoints.description'),
-			chainDataLabel: k('settingsModals.endpoints.chainDataLabel'),
-			chainDataHint: k('settingsModals.endpoints.chainDataHint'),
-			passkeyLabel: k('settingsModals.endpoints.passkeyLabel'),
-			passkeyHint: k('settingsModals.endpoints.passkeyHint'),
 			bundlerLabel: k('settingsModals.endpoints.bundlerLabel'),
 			bundlerHint: k('settingsModals.endpoints.bundlerHint'),
-			fiatLabel: k('settingsModals.endpoints.fiatLabel'),
-			fiatHint: k('settingsModals.endpoints.fiatHint'),
-			genesisLabel: k('settingsModals.endpoints.genesisLabel'),
-			genesisHint: k('settingsModals.endpoints.genesisHint'),
 			reset: k('settingsModals.endpoints.resetToDefaults'),
 			resetTitle: k('settingsModals.endpoints.resetTitle'),
 			resetBody: k('settingsModals.endpoints.resetBody'),
@@ -799,15 +498,11 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			legendCaches: k('settings.storage.legendCaches'),
 			legendSessions: k('settings.storage.legendSessions'),
 			itemTransactions: k('settings.storage.itemTransactions'),
-			itemContacts: k('settings.storage.itemContacts'),
 			itemCustom: k('settings.storage.itemCustom'),
-			itemBrowsing: k('settings.storage.itemBrowsing'),
 			itemBalances: k('settings.storage.itemBalances'),
-			itemRates: k('settings.storage.itemRates'),
 			itemScan: k('settings.storage.itemScan'),
 			itemDapps: k('settings.storage.itemDapps'),
 			records: k('settings.storage.records'),
-			contactsCount: k('settings.storage.contactsCount'),
 			itemsCount: k('settings.storage.itemsCount'),
 			sitesCount: k('settings.storage.sitesCount'),
 			clear: k('settings.storage.clear'),
@@ -828,6 +523,7 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			linkPrivacy: k('about.linkPrivacy'),
 			linkTerms: k('about.linkTerms'),
 			linkSupport: k('about.linkSupport'),
+			linkIssues: k('about.linkIssues'),
 			sectionLinks: k('about.sectionLinks'),
 			footer: k('about.footer')
 		},
@@ -842,72 +538,19 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			removeNamed: k('settings.account.removeNamed'),
 			removeBody: k('settings.account.removeBody'),
 			cancel: k('common.cancel'),
-			syncing: k('home.syncingLine'),
 			unreadable: k('onboarding.storage.unreadableTitle')
 		},
 		signOut: {
 			button: k('settings.signOut.button'),
 			title: k('settings.signOut.title'),
-			desc: k('settings.signOut.desc'),
 			descMany: k('settings.signOut.descMany'),
 			keeps: k('settings.signOut.keeps'),
-			warning: k('settings.signOut.warning'),
+			notActive: k('settings.signOut.notActive'),
+			notActiveNamed: k('settings.signOut.notActiveNamed'),
 			anyway: k('settings.signOut.anyway'),
 			cancel: k('settings.signOut.cancel')
 		},
-		erase: {
-			title: k('settings.eraseDevice.title'),
-			subtitle: k('settings.eraseDevice.subtitle'),
-			desc: k('settings.eraseDevice.desc'),
-			loses: k('settings.eraseDevice.loses'),
-			keeps: k('settings.eraseDevice.keeps'),
-			confirm: k('settings.eraseDevice.confirm'),
-			cancel: k('settings.eraseDevice.cancel'),
-			failed: k('settings.eraseDevice.failed'),
-			failedHeld: k('settings.eraseDevice.failedHeld'),
-			unsynced: k('settings.eraseDevice.unsynced'),
-			unsyncedAck: k('settings.eraseDevice.unsyncedAck')
-		},
-		bugReport: {
-			helpTitle: k('componentsUi.bugReport.helpTitle'),
-			helpSubtitle: k('componentsUi.bugReport.helpSubtitle'),
-			helpPlaceholder: k('componentsUi.bugReport.helpPlaceholder'),
-			whatLabel: k('componentsUi.bugReport.whatLabel'),
-			previewVersion: k('componentsUi.bugReport.previewVersion'),
-			previewPlatform: k('componentsUi.bugReport.previewPlatform'),
-			previewLanguage: k('componentsUi.bugReport.previewLanguage'),
-			previewRpc: k('componentsUi.bugReport.previewRpc'),
-			chainFallback: k('assets.chainFallback'),
-			previewFailures: k('componentsUi.bugReport.previewFailures'),
-			previewNone: k('componentsUi.bugReport.previewNone'),
-			detailsIncluded: k('componentsUi.bugReport.detailsIncluded'),
-			detailsView: k('componentsUi.bugReport.detailsView'),
-			detailsHide: k('componentsUi.bugReport.detailsHide'),
-			consent: k('componentsUi.bugReport.consent'),
-			sendHelp: k('componentsUi.bugReport.sendHelp'),
-			sending: k('componentsUi.bugReport.sending'),
-			thanksTitle: k('componentsUi.bugReport.thanksTitle'),
-			thanksBody: k('componentsUi.bugReport.thanksBody'),
-			followUpGithub: k('componentsUi.bugReport.followUpGithub'),
-			viewIssue: k('componentsUi.bugReport.viewIssue'),
-			fallbackTitle: k('componentsUi.bugReport.fallbackTitle'),
-			fallbackBody: k('componentsUi.bugReport.fallbackBody'),
-			openGithub: k('componentsUi.bugReport.openGithub'),
-			screenshotsLabel: k('componentsUi.bugReport.screenshotsLabel'),
-			attachScreenshot: k('componentsUi.bugReport.attachScreenshot'),
-			screenshotsPublic: k('componentsUi.bugReport.screenshotsPublic'),
-			removeScreenshot: k('componentsUi.bugReport.removeScreenshot'),
-			screenshotsLimit: k('componentsUi.bugReport.screenshotsLimit'),
-			screenshotsFull: k('componentsUi.bugReport.screenshotsFull'),
-			screenshotUnsupported: k('componentsUi.bugReport.screenshotUnsupported'),
-			dropHint: k('componentsUi.bugReport.dropHint'),
-			screenshotsDropped: k('componentsUi.bugReport.screenshotsDropped'),
-			fallbackScreenshots: k('componentsUi.bugReport.fallbackScreenshots'),
-			done: k('componentsUi.bugReport.done'),
-			viewScreenshot: k('componentsUi.bugReport.viewScreenshot'),
-			closeViewer: k('componentsUi.bugReport.closeViewer'),
-			removeFromViewer: k('componentsUi.bugReport.removeFromViewer')
-		},
+
 		rescue: {
 			unreachableOne: k('assets.unreachableOne'),
 			unreachableMany: k('assets.unreachableMany'),
@@ -923,8 +566,7 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			rpcFixLabel: k('assets.rpcFixLabel'),
 			rpcFixSaveBtn: k('assets.rpcFixSaveBtn'),
 			rpcFixRestored: k('assets.rpcFixRestored'),
-			rpcProvidersTitle: k('assets.rpcProvidersTitle'),
-			rpcReport: k('assets.rpcReport')
+			rpcProvidersTitle: k('assets.rpcProvidersTitle')
 		},
 		balanceDetail: {
 			title: k('home.balanceDetailTitle'),
@@ -939,24 +581,12 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			retry: k('home.balanceDetailRetry'),
 			allUnpriced: k('home.allUnpriced')
 		},
-		backup: {
-			// By corpus key: the core names which one each state says.
-			words: Object.fromEntries(BACKUP_ROW_KEYS.map((key) => [key, k(key)])) as Record<
-				BackupRowKey,
-				string
-			>,
-			explains: Object.fromEntries(BACKUP_EXPLAIN_KEYS.map((key) => [key, k(key)])) as Record<
-				BackupExplainKey,
-				string
-			>
-		},
 		keys: {
 			title: k('settingsModals.keys.title'),
-			subtitle: k('settingsModals.keys.subtitle'),
-			subtitleSingle: k('settingsModals.keys.subtitleSingle'),
 			keyN: k('settingsModals.keys.keyN'),
 			synced: k('onboarding.create.keySyncedBadge'),
 			notSynced: k('settingsModals.keys.notSynced'),
+			phrase: k('onboarding.create.keyPhraseBadge'),
 			fromDevice: k('settingsModals.keys.fromDevice'),
 			providerPlatform: k('onboarding.create.providerPlatform'),
 			providerGeneric: k('onboarding.create.providerGeneric'),
@@ -968,7 +598,71 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			userVerified: k('settingsModals.keys.userVerified'),
 			signsHere: k('settingsModals.keys.signsHere'),
 			copy: k('componentsUi.signing.copyValue'),
-			copied: k('receive.copied')
+			copied: k('receive.copied'),
+			change: {
+				needed: k('settingsModals.keys.change.needed'),
+				founding: k('settingsModals.keys.change.founding'),
+				added: k('settingsModals.keys.change.added'),
+				otherKind: k('settingsModals.keys.change.otherKind'),
+				closed: k('settingsModals.keys.change.closed'),
+				add: k('settingsModals.keys.change.add'),
+				remove: k('settingsModals.keys.change.remove'),
+				replace: k('settingsModals.keys.change.replace'),
+				changeNeeded: k('settingsModals.keys.change.changeNeeded'),
+				keyName: k('settingsModals.keys.change.keyName'),
+				reviewAdd: k('settingsModals.keys.change.reviewAdd'),
+				reviewRemove: k('settingsModals.keys.change.reviewRemove'),
+				reviewReplace: k('settingsModals.keys.change.reviewReplace'),
+				reviewThreshold: k('settingsModals.keys.change.reviewThreshold'),
+				onEthereum: k('settingsModals.keys.change.onEthereum'),
+				confirm: k('settingsModals.keys.change.confirm'),
+				cancel: k('settingsModals.keys.change.cancel'),
+				done: k('settingsModals.keys.change.done'),
+				reading: k('settingsModals.keys.change.reading'),
+				unreadable: k('settingsModals.keys.change.unreadable'),
+				foundingUnread: k('settingsModals.keys.change.foundingUnread'),
+				retry: k('settingsModals.keys.change.retry'),
+				networks: k('settingsModals.keys.change.networks'),
+				inStep: k('settingsModals.keys.change.inStep'),
+				needsUpdate: k('settingsModals.keys.change.needsUpdate'),
+				notDeployed: k('settingsModals.keys.change.notDeployed'),
+				unknown: k('settingsModals.keys.change.unknown'),
+				update: k('settingsModals.keys.change.update'),
+				updateAll: k('settingsModals.keys.change.updateAll'),
+				updateAllBody: k('settingsModals.keys.change.updateAllBody'),
+				foundingSign: k('settingsModals.keys.change.foundingSign'),
+				updated: k('settingsModals.keys.change.updated'),
+				// By the core's `reason_key` (spec 112 K11).
+				refused: {
+					'keyChange.refused.notSavedOnEthereum': k('keyChange.refused.notSavedOnEthereum'),
+					'keyChange.refused.invalidKey': k('keyChange.refused.invalidKey'),
+					'keyChange.refused.keyAlreadyAdded': k('keyChange.refused.keyAlreadyAdded'),
+					'keyChange.refused.notAnOwner': k('keyChange.refused.notAnOwner'),
+					'keyChange.refused.thresholdTooLow': k('keyChange.refused.thresholdTooLow'),
+					'keyChange.refused.thresholdTooHigh': k('keyChange.refused.thresholdTooHigh'),
+					'keyChange.refused.tooManyKeys': k('keyChange.refused.tooManyKeys'),
+					'keyChange.refused.tooFewKeys': k('keyChange.refused.tooFewKeys'),
+					'keyChange.refused.noChange': k('keyChange.refused.noChange'),
+					'keyChange.refused.mixedRpIds': k('keyChange.refused.mixedRpIds'),
+					'keyChange.refused.rpIdUnknown': k('keyChange.refused.rpIdUnknown')
+				},
+				// A step that did not land (spec 112).
+				failed: k('settingsModals.keys.change.failed'),
+				unpayable: k('settingsModals.keys.change.unpayable'),
+				// Spec 114: legacy passkeys, and the move to new ones.
+				legacyTitle: k('settingsModals.keys.change.legacyTitle'),
+				legacyBody: k('settingsModals.keys.change.legacyBody'),
+				migrate: k('settingsModals.keys.change.migrate'),
+				migrateBody: k('settingsModals.keys.change.migrateBody'),
+				migrateCreating: k('settingsModals.keys.change.migrateCreating'),
+				migrateReview: k('settingsModals.keys.change.migrateReview'),
+				migrateSigned: k('settingsModals.keys.change.migrateSigned'),
+				migrateConfirm: k('settingsModals.keys.change.migrateConfirm'),
+				migrated: k('settingsModals.keys.change.migrated'),
+				keepOld: k('settingsModals.keys.change.keepOld'),
+				legacyLocked: k('settingsModals.keys.change.legacyLocked'),
+				legacyNoExtension: k('settingsModals.keys.change.legacyNoExtension')
+			}
 		},
 		relayer: {
 			title: k('componentsUi.treasuryBootstrap.title'),
@@ -979,7 +673,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			retryBtn: k('componentsUi.treasuryBootstrap.retryBtn'),
 			copyBtn: k('componentsUi.treasuryBootstrap.copyBtn'),
 			operatorLead: k('componentsUi.treasuryBootstrap.operatorLead'),
-			reportBtn: k('componentsUi.treasuryBootstrap.reportBtn'),
 			selfFundToggle: k('componentsUi.treasuryBootstrap.selfFundToggle'),
 			customLead: k('componentsUi.treasuryBootstrap.customLead'),
 			balanceLine: k('componentsUi.treasuryBootstrap.balanceLine'),
@@ -991,17 +684,8 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			operatorLead: k('componentsUi.relayUnreachable.operatorLead'),
 			customLead: k('componentsUi.relayUnreachable.customLead'),
 			settingsHint: k('componentsUi.relayUnreachable.settingsHint'),
-			reportBtn: k('componentsUi.relayUnreachable.reportBtn'),
 			retryBtn: k('componentsUi.relayUnreachable.retryBtn'),
 			closeBtn: k('componentsUi.relayUnreachable.closeBtn')
-		},
-		indexDown: {
-			title: k('settings.indexDown.title'),
-			subtitle: k('settings.indexDown.subtitle'),
-			warning: k('onboarding.settings.warningText'),
-			endpointLabel: k('onboarding.settings.endpointUrlLabel'),
-			editEndpoint: k('settings.indexDown.editEndpoint'),
-			passkeyHint: k('onboarding.settings.passkeyHint')
 		},
 		common: {
 			cancel: k('common.cancel'),
@@ -1035,14 +719,6 @@ export function resolveWalletFlowMessages(locale: Locale): WalletFlowMessages {
 }
 
 /**
- * The send picker's "N members" under a group (set-16): the address book's
- * own plural key, picked by count where the picker draws.
- */
-export function resolveMemberCountCopy(locale: Locale): PluralCopy {
-	return pluralCopy(locale, 'contacts.memberCount');
-}
-
-/**
  * A plural key as the forms `locale` has — the core's categories for it, the
  * same set `resolveFlowMessages` ships — for a screen that knows the count
  * only when it draws (`pluralForm`).
@@ -1063,7 +739,6 @@ export function rawResolve(locale: Locale, key: string): string {
 	return engine.t(key);
 }
 
-/** The serializable strings the Explore screens render (spec 022 §5). */
 /**
  * The request window's copy (spec 027). These keys were written for the in-app
  * browser's connect sheet and say the right thing wherever a request arrives
@@ -1086,58 +761,12 @@ export function resolveRequestMessages(locale: Locale): RequestMessages {
 		connect: k('connect.browser.connect'),
 		cancel: k('connect.browser.cancel'),
 		preparing: k('connect.browser.preparing'),
-		accountLabel: k('explore.account'),
-		networkLabel: k('explore.network'),
+		accountLabel: k('connect.browser.a11yAccount'),
+		networkLabel: k('componentsUi.signing.labelNetwork'),
 		noWallet: k('connect.browser.signedOut'),
 		createWallet: k('onboarding.welcome.createWallet'),
 		haveWallet: k('onboarding.welcome.alreadyHaveWallet'),
-		signInTitle: k('connect.browser.signInTitle'),
-		multisigNoMessagesTitle: k('connect.browser.multisigNoMessagesTitle'),
-		multisigNoMessagesBody: k('connect.browser.multisigNoMessagesBody'),
-		multisigConnectNote: k('connect.browser.multisigConnectNote'),
-		parentSafeTitle: k('componentsUi.signing.selfCallBlockedTitle'),
-		parentSafeBlocked: k('componentsUi.signing.parentSafeBlocked'),
-		parentSafeUnchecked: k('componentsUi.signing.parentSafeUnchecked'),
-		multisigSelfCallBlocked: k('componentsUi.signing.multisigSelfCallBlocked'),
-		spaceMoved: k('connect.browser.spaceMoved'),
-		gotIt: k('common.gotIt'),
-		addNetwork: {
-			title: k('settingsModals.addNetwork.modalTitle'),
-			lead: k('connect.browser.addLead'),
-			fromSite: k('connect.browser.addFromSite'),
-			name: k('addToken.labelName'),
-			chainIdLabel: k('addToken.labelChainId'),
-			nativeToken: k('addToken.labelNativeToken'),
-			rpcUrl: k('addToken.labelRpcUrl'),
-			explorer: k('addToken.labelExplorer'),
-			chainName: k('addToken.chainId'),
-			checking: k('settingsModals.addNetwork.checkingCompatibility'),
-			compatible: k('settingsModals.addNetwork.compatible'),
-			incompatible: k('settingsModals.addNetwork.incompatible'),
-			hints: Object.fromEntries(NET_HINT_KEYS.map((key) => [key, k(key)])) as Record<
-				NetHintKey,
-				string
-			>,
-			singleKeyOnly: k('settingsModals.addNetwork.singleKeyOnly'),
-			velaNetwork: k('settingsModals.addNetwork.velaNetwork'),
-			velaNetworkHint: k('settingsModals.addNetwork.velaNetworkHint'),
-			unableToVerify: k('settingsModals.addNetwork.unableToVerify'),
-			rpcFromSite: k('connect.browser.addRpcFromSite'),
-			whyNoRpc: k('connect.browser.addWhyNoRpc'),
-			whyUnreachable: k('connect.browser.addWhyUnreachable'),
-			addUnverified: k('connect.browser.addUnverified'),
-			unverifiedWarning: k('connect.browser.addUnverifiedWarning'),
-			addUnverifiedConfirm: k('connect.browser.addUnverifiedConfirm'),
-			wrongRpc: k('assets.rpcFixWrongChain'),
-			noRpc: k('componentsUi.browserStatus.reason.badRpc'),
-			checksTitle: k('settingsModals.addNetwork.compatibilityCheck'),
-			checkSigner: k('settingsModals.addNetwork.checkSigner'),
-			add: k('settingsModals.addNetwork.addNetworkBtn'),
-			retry: k('settingsModals.addNetwork.retry'),
-			setupTool: k('settingsModals.addNetwork.openChainSetupTool'),
-			cancel: k('connect.browser.cancel'),
-			done: k('common.done')
-		}
+		signInTitle: k('connect.browser.signInTitle')
 	};
 }
 
@@ -1165,207 +794,6 @@ export function resolveNetworkSpaceMessages(locale: Locale): NetworkSpaceMessage
 		addedTestnet: k('addedTestnet'),
 		addedMainnet: k('addedMainnet'),
 		cancel: t(locale, 'common.cancel')
-	};
-}
-
-/** The packaged extension's notices (spec 094), on every `[locale]` page. */
-/** The agent's layer over every page (spec 103). Keys by action `type`. */
-export function resolveAgentMessages(locale: Locale): AgentMessages {
-	activate(locale);
-	const k = (key: string) => t(locale, key);
-	const action = (name: string) => k(`settings.agent.action.${name}`);
-	const detail = (name: string) => k(`settings.agent.detail.${name}`);
-	return {
-		title: k('settings.agent.title'),
-		connected: k('settings.agent.statusOnline'),
-		elsewhere: k('settings.agent.statusElsewhere'),
-		useHere: k('settings.agent.useHere'),
-		approveTitle: k('settings.agent.approveTitle'),
-		approveHint: k('settings.agent.approveHint'),
-		approveLine: k('settings.agent.approveLine'),
-		approveAction: k('settings.agent.approveAction'),
-		pair: k('settings.agent.detailPair'),
-		allow: k('settings.agent.allow'),
-		deny: k('settings.agent.deny'),
-		stop: k('settings.agent.stop'),
-		showBalance: k('home.a11yShowBalance'),
-		hideBalance: k('home.a11yHideBalance'),
-		on: k('settings.agent.statusOn'),
-		off: k('settings.agent.statusOff'),
-		chain: k('settings.agent.chain'),
-		// As Settings names them, so the request and the page it changes agree.
-		preferences: {
-			theme: k('settings.appearance.themeTitle'),
-			language: k('language.title'),
-			text_scale: k('settings.appearance.textScale'),
-			number_format: k('settings.localization.numberTitle'),
-			date_format: k('settings.localization.dateTitle'),
-			time_format: k('settings.localization.timeTitle'),
-			currency: k('settings.localization.currencyTitle'),
-			fee_speed: k('settings.feeSpeed.title'),
-			analytics: k('settings.analytics.title')
-		},
-		values: {
-			'theme.system': k('settings.appearance.themeAuto'),
-			'theme.light': k('settings.appearance.themeLight'),
-			'theme.dark': k('settings.appearance.themeDark'),
-			'language.auto': k('language.followSystem'),
-			'number_format.auto': k('settings.formatNote.system'),
-			'number_format.indian': k('settings.formatNote.indian'),
-			'date_format.auto': k('settings.formatNote.system'),
-			'time_format.auto': k('settings.formatNote.system'),
-			'time_format.h24': k('settings.formatNote.h24'),
-			'time_format.h12': k('settings.formatNote.h12'),
-			'fee_speed.fast': k('send.gasTier.fast'),
-			'fee_speed.standard': k('send.gasTier.standard'),
-			'fee_speed.slow': k('send.gasTier.slow')
-		},
-		storage: {
-			transactions: k('settings.storage.itemTransactions'),
-			contacts: k('settings.storage.itemContacts'),
-			custom: k('settings.storage.itemCustom'),
-			browsing: k('settings.storage.itemBrowsing'),
-			balances: k('settings.storage.itemBalances'),
-			rates: k('settings.storage.itemRates'),
-			scan: k('settings.storage.itemScan'),
-			dapps: k('settings.storage.itemDapps')
-		},
-		services: {
-			ethereum_data: detail('ethereumData'),
-			passkey_index: detail('passkeyIndex'),
-			bundler_service: detail('bundlerService'),
-			fiat_rates: detail('fiatRates')
-		},
-		fields: { rpc: detail('rpc'), explorer: detail('explorer') },
-		// The switch's own name on the network's page, so the two agree.
-		onlyMine: k('settingsModals.network.onlyMine'),
-		actions: {
-			show: action('show'),
-			switch_account: action('switchAccount'),
-			set_preference: action('setPreference'),
-			save_contact: action('saveContact'),
-			delete_contact: action('deleteContact'),
-			save_group: action('saveGroup'),
-			delete_group: action('deleteGroup'),
-			set_group_members: action('setGroupMembers'),
-			set_contact_groups: action('setContactGroups'),
-			remove_wallet: action('removeWallet'),
-			sign_out: action('signOut'),
-			erase_device: action('eraseDevice'),
-			clear_storage_item: action('clearStorageItem'),
-			clear_caches: action('clearCaches'),
-			prepare_transfer: action('prepareTransfer'),
-			submit_transfer: action('submitTransfer'),
-			cancel_transfer: action('cancelTransfer'),
-			prepare_batch_transfer: action('prepareBatchTransfer'),
-			add_token: action('addToken'),
-			delete_activity: action('deleteActivity'),
-			set_balance_privacy: action('setBalancePrivacy'),
-			set_network_space: action('setNetworkSpace'),
-			refresh_balances: action('refreshBalances'),
-			set_contact_favorite: action('setContactFavorite'),
-			add_network: action('addNetwork'),
-			set_network_endpoint: action('setNetworkEndpoint'),
-			set_only_my_node: action('setOnlyMyNode'),
-			remove_network: action('removeNetwork'),
-
-			set_service_endpoint: action('setServiceEndpoint'),
-			reset_service_endpoints: action('resetServiceEndpoints'),
-			open_site: action('openSite'),
-			browse: action('browse'),
-			close_tab: action('closeTab'),
-			close_all_tabs: action('closeAllTabs'),
-			set_site_favorite: action('setSiteFavorite'),
-			clear_recent_sites: action('clearRecentSites'),
-			forget_site: action('forgetSite'),
-			disconnect_site: action('disconnectSite'),
-			set_site_network: action('setSiteNetwork'),
-			reject_dapp_request: action('rejectDappRequest'),
-			ask_person_dapp_request: action('askPersonDappRequest')
-		}
-	};
-}
-
-export function resolveExtensionMessages(locale: Locale): ExtensionMessages {
-	activate(locale);
-	const k = (key: string) => t(locale, key);
-	return {
-		installedNote: k('connect.ext.installedNote'),
-		accessNote: k('connect.ext.accessNote'),
-		accessAllow: k('connect.ext.accessAllow'),
-		dismiss: k('common.gotIt'),
-		openInTabTitle: k('connect.ext.openInTabTitle'),
-		openInTabBody: k('connect.ext.openInTabBody'),
-		goToTab: k('connect.ext.goToTab'),
-		useHereInstead: k('connect.ext.useHereInstead'),
-		openInPanelTitle: k('connect.ext.openInPanelTitle'),
-		openInPanelBody: k('connect.ext.openInPanelBody'),
-		goToPanel: k('connect.ext.goToPanel')
-	};
-}
-
-export function resolveExploreMessages(locale: Locale): ExploreMessages {
-	activate(locale);
-	const k = (key: string) => t(locale, key);
-	return {
-		title: k('explore.title'),
-		searchPlaceholder: k('explore.searchPlaceholder'),
-		scan: k('explore.scan'),
-		startTitle: k('explore.startTitle'),
-		startHint: k('explore.startHint'),
-		startCta: k('explore.startCta'),
-		favorites: k('explore.favorites'),
-		recent: k('explore.recent'),
-		edit: k('explore.edit'),
-		done: k('explore.done'),
-		add: k('explore.add'),
-		clear: k('explore.clear'),
-		manageGroups: k('explore.manageGroups'),
-		rename: k('explore.rename'),
-		hide: k('explore.hide'),
-		show: k('explore.show'),
-		delete: k('explore.delete'),
-		openInNewTab: k('explore.openInNewTab'),
-		removeFromFavorites: k('explore.removeFromFavorites'),
-		siteCount: pluralCopy(locale, 'explore.siteCount'),
-		tabs: k('explore.tabs'),
-		newTab: k('explore.newTab'),
-		startPage: k('explore.startPage'),
-		closeAllTabs: k('explore.closeAllTabs'),
-		closeTab: k('explore.closeTab'),
-		openTabs: pluralCopy(locale, 'explore.openTabs'),
-		addToFavorites: k('explore.addToFavorites'),
-		addedToFavorites: k('explore.addedToFavorites'),
-		share: k('explore.share'),
-		copyLink: k('explore.copyLink'),
-		refresh: k('explore.refresh'),
-		openInSystemBrowser: k('explore.openInSystemBrowser'),
-		disconnect: k('explore.disconnect'),
-		closePage: k('explore.closePage'),
-		secureSite: k('explore.secureSite'),
-		localSite: k('explore.localSite'),
-		a11yLocal: k('connect.browser.a11yLocal'),
-		a11yInsecure: k('connect.browser.a11yInsecure'),
-		connectedTag: k('explore.connectedTag'),
-		connectionTitle: k('explore.connectionTitle'),
-		switchAccount: k('explore.switchAccount'),
-		network: k('explore.network'),
-		connectionExplainer: k('explore.connectionExplainer'),
-		autoRequestHint: k('explore.autoRequestHint'),
-		back: k('explore.back'),
-		forward: k('explore.forward'),
-		reload: k('explore.reload'),
-		siteMenu: k('explore.siteMenu'),
-		account: k('explore.account'),
-		addressBar: k('explore.addressBar'),
-		close: k('explore.close'),
-		nav: {
-			wallet: k('componentsUi.mainNav.wallet'),
-			contacts: k('componentsUi.mainNav.contacts'),
-			explore: k('componentsUi.mainNav.explore'),
-			settings: k('componentsUi.mainNav.settings')
-		},
-		closeLabel: k('componentsUi.signing.close')
 	};
 }
 
@@ -1444,10 +872,7 @@ export const CONFIRM_BLOCK_KEYS = [
 	// cs-10: a message taller than the sheet whose end has not been in sight
 	// (`ConfirmBlock::MessageUnread`) — "The message continues — scroll to
 	// read all of it".
-	'componentsUi.signing.confirmBlock.messageUnread',
-	// R22: the request signs only "… anyway" and the person turned on
-	// "Refuse blind signing" (`ConfirmBlock::BlindRefused`).
-	'componentsUi.signing.confirmBlock.blindRefused'
+	'componentsUi.signing.confirmBlock.messageUnread'
 	// No `FeeShort` line: issue #438 — the fee section already says a short
 	// coin, and the confirm's note said it again.
 ] as const;
@@ -1539,6 +964,19 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 		valueUnlimited: k('componentsUi.signingApprove.unlimitedValue'),
 		valueAllNfts: k('componentsUi.signingApprove.allNfts'),
 		unlimitedDisabled: k('componentsUi.signingApprove.unlimitedDisabled'),
+		gate: {
+			words: Object.fromEntries(
+				[
+					'activation.gate.notActiveReason',
+					'activation.gate.notActiveWay',
+					'activation.gate.unknownReason',
+					'activation.gate.unknownWay',
+					'activation.gate.deploymentPendingReason',
+					'activation.gate.deploymentPendingWay'
+				].map((key) => [key, k(key)])
+			),
+			tryAgain: k('common.tryAgain')
+		},
 		selfCallBlockedTitle: k('componentsUi.signing.selfCallBlockedTitle'),
 		selfCallBlockedBody: k('componentsUi.signing.selfCallBlockedBody'),
 		selfCallBlockedLegBody: k('componentsUi.signing.selfCallBlockedLegBody'),
@@ -1585,7 +1023,6 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 		warnBestEffort: k('componentsUi.signing.bestEffortWarning'),
 		warnPartial: k('componentsUi.signing.partialWarning'),
 		warnVerifiedAbi: k('componentsUi.signing.verifiedAbiWarning'),
-		warnDescriptorFetched: k('componentsUi.signing.descriptorFetchedWarning'),
 		warnOrderTerms: k('componentsUi.signing.warnOrderTerms'),
 		warnSimUnavailable: k(SIM_COULD_NOT_CHECK_KEY),
 		spaceMoved: k('connect.browser.spaceMoved'),
@@ -1671,19 +1108,6 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 			CERTAIN_KEYS.map((key) => [key, k(`componentsUi.signing.certain.${key}`)])
 		) as SigningMessages['certain'],
 		terms: Object.fromEntries(CLEAR_TERMS.map((term) => [term, k(`componentsUi.signing.${term}`)])),
-		// Spec 103: the AI agent's opinion, in its own card.
-		agentAdvice: {
-			title: k('componentsUi.signing.agentAdvice.title'),
-			looksFine: k('componentsUi.signing.agentAdvice.looksFine'),
-			caution: k('componentsUi.signing.agentAdvice.caution'),
-			danger: k('componentsUi.signing.agentAdvice.danger'),
-			unsure: k('componentsUi.signing.agentAdvice.unsure'),
-			sources: k('componentsUi.signing.agentAdvice.sources'),
-			footer: k('componentsUi.signing.agentAdvice.footer'),
-			stale: k('componentsUi.signing.agentAdvice.stale'),
-			feeWhenGiven: k('componentsUi.signing.agentAdvice.feeWhenGiven'),
-			feeChanged: k('componentsUi.signing.agentAdvice.feeChanged')
-		},
 		// Spec 077: the send receipt's own words, for the landing this sheet
 		// draws once a transaction is submitted.
 		receipt: {
@@ -1727,7 +1151,9 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 			pageSigning: k('componentsUi.signing.trustedSignerWaiting'),
 			failedHint: k('send.txErrorGeneric'),
 			retry: k('send.txRetryBtn'),
-			notSentTitle: k('componentsUi.signing.notSentTitle')
+			notSentTitle: k('componentsUi.signing.notSentTitle'),
+			// §28 (r18-8): a submission this test build refused, said as that.
+			testBuildRefused: k('common.testBuild.productionWriteRefused')
 		},
 		viewOnExplorer: k('componentsUi.signing.viewOnExplorer'),
 		byteSize: k('componentsUi.signing.byteSize'),
@@ -1736,44 +1162,19 @@ export function resolveSigningMessages(locale: Locale): SigningMessages {
 		labelTotal: k('send.splitTotalLabel'),
 		expiredValue: k('componentsUi.signing.expiredValue'),
 		sentToTokenContract: k('componentsUi.signing.sendingToTokenContract'),
-		// The page, everywhere (2026-10-30): an account that reviews and signs
-		// on its trusted page is handed there from every signing sheet.
-		handoff: resolveHandoffMessages(locale)
+		// Spec 110 step 3: the short sheet of an account that signs on SignThis.
+		signthis: resolveSignThisMessages(locale),
+		// Spec 112 (K9): a signature collected key by key.
+		multi: Object.fromEntries(
+			MULTI_SIGN_KEYS.map((leaf) => [leaf, k(`componentsUi.signing.multi.${leaf}`)])
+		) as MultiSignMessages
 	};
 }
 
-/** The multisig screens' copy: every leaf of `home.multisig`, by the shape's keys. */
-export function resolveMultisigMessages(locale: Locale): MultisigMessages {
+/** Spec 110 step 3: `componentsUi.signing.signthis`, by its leaves. */
+export function resolveSignThisMessages(locale: Locale): SignThisMessages {
 	activate(locale);
-	// A leaf shaped `{ locale, forms }` in the shape is a plural key: it ships
-	// as this locale's forms, picked at render by count (`pluralForm`).
-	const walk = (node: Record<string, unknown>, prefix: string): Record<string, unknown> =>
-		Object.fromEntries(
-			Object.entries(node).map(([key, value]) => [
-				key,
-				typeof value === 'string'
-					? t(locale, `${prefix}.${key}`)
-					: 'forms' in (value as Record<string, unknown>)
-						? pluralCopy(locale, `${prefix}.${key}`)
-						: walk(value as Record<string, unknown>, `${prefix}.${key}`)
-			])
-		);
-	const words = walk(
-		MULTISIG_SHAPE as unknown as Record<string, unknown>,
-		'home.multisig'
-	) as unknown as MultisigMessages;
-	// A member who approves on a trusted signing page sees the apps' hand-off card.
-	return {
-		...words,
-		handoff: resolveHandoffMessages(locale),
-		// r18-8 (§28, §32): a test build's refusal, in its own words.
-		testBuild: { productionWriteRefused: t(locale, 'common.testBuild.productionWriteRefused') },
-		// R22 / r21-1: the held confirm's words and an expired execution's.
-		signing: {
-			holdToConfirm: t(locale, 'componentsUi.signing.holdToConfirm'),
-			confirmAgain: t(locale, 'componentsUi.signing.confirmAgain'),
-			notSent: t(locale, 'componentsTx.receipt.statusNotSent'),
-			expired: t(locale, 'componentsUi.signing.expired')
-		}
-	};
+	return Object.fromEntries(
+		SIGNTHIS_KEYS.map((key) => [key, t(locale, `componentsUi.signing.signthis.${key}`)])
+	) as SignThisMessages;
 }

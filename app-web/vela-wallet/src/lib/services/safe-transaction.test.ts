@@ -462,7 +462,12 @@ import {
 	signerAddressFor,
 	type WalletKeySet
 } from './safe-transaction';
-import { computeWebauthnSignerAddress, toHex, WEBAUTHN_SIGNER } from '#lib/core/kernels.ts';
+import {
+	computeSafeAddressMulti,
+	computeWebauthnSignerAddress,
+	toHex,
+	WEBAUTHN_SIGNER
+} from '#lib/core/kernels.ts';
 
 const KEY_A =
 	'04a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90b1c2d3e4f50617283940a1b2c3d4e5f6b1c2d3e4f50617283940a1b2c3d4e5f6';
@@ -630,6 +635,35 @@ describe('submitting a signed op (spec 082 RA1, RA5)', () => {
 		expect((error as UserOpNotSentError).rejection).toBeNull();
 		expect((error as Error).message).toBe(userOpNotSentDetail());
 		expect((error as Error).message).not.toMatch(/endpoints failed/);
+	});
+
+	// §28 (r18-8): this test build's guard refused the submission before it
+	// left (the pool's fact). Still "not sent" with the fixed detail — the
+	// classification is the core's — and the reason goes with it.
+	test('refused by this test build → not sent, and it says the guard refused it', async () => {
+		relay(() => {
+			throw new PoolFailedError('All bundler endpoints failed for chain 100', {
+				maybeDelivered: false,
+				rateLimited: false,
+				productionWriteRefused: true
+			});
+		});
+		const error = await submitSigned(op(), CHAIN, SAFE).catch((e: unknown) => e);
+		expect(error).toBeInstanceOf(UserOpNotSentError);
+		expect((error as UserOpNotSentError).rejection).toBeNull();
+		expect((error as Error).message).toBe(userOpNotSentDetail());
+		expect((error as UserOpNotSentError).productionWriteRefused).toBe(true);
+	});
+
+	test('nothing left for any other reason → not sent, and no guard is named', async () => {
+		relay(() => {
+			throw new PoolFailedError('All bundler endpoints failed for chain 100', {
+				maybeDelivered: false,
+				rateLimited: false
+			});
+		});
+		const error = await submitSigned(op(), CHAIN, SAFE).catch((e: unknown) => e);
+		expect((error as UserOpNotSentError).productionWriteRefused).toBe(false);
 	});
 
 	test('a relay refusal → not sent, in the relay’s words', async () => {
@@ -814,9 +848,39 @@ describe('the receipt wait keeps its window (spec 082 RJ4)', () => {
 });
 
 /** Spec 082 RJ19 (T228, G57): the relay's estimate says it reverts. */
-describe('a relay estimate that reverts reaches the sheet (spec 082 RJ19)', () => {
-	const ACCOUNT = '0x' + '5e'.repeat(20);
+describe('an undeployed account is deployed only from keys that make it (spec 111 B10)', () => {
 	const KEY = '04' + '11'.repeat(64);
+	test('the estimate refuses a key set that derives another address', async () => {
+		rpcMock.impl = async () => ({
+			jsonrpc: '2.0',
+			id: 1,
+			result: { verificationGasLimit: '0x1', callGasLimit: '0x1', preVerificationGas: '0x1' }
+		});
+		const calls = [{ to: '0x' + '76'.repeat(20), value: '0x0', data: '0x' }];
+		const other = await simulateUserOpGas({
+			chainId: 100,
+			account: '0x' + '5e'.repeat(20),
+			deployed: false,
+			calls,
+			publicKeyHex: KEY
+		});
+		expect(other.kind).toBe('context_unavailable');
+		const own = await simulateUserOpGas({
+			chainId: 100,
+			account: computeSafeAddressMulti([KEY]).address,
+			deployed: false,
+			calls,
+			publicKeyHex: KEY
+		});
+		expect(own.kind).not.toBe('context_unavailable');
+	});
+});
+
+describe('a relay estimate that reverts reaches the sheet (spec 082 RJ19)', () => {
+	const KEY = '04' + '11'.repeat(64);
+	// The account its key makes: an undeployed Safe's initCode is built only
+	// from keys that derive its address (`initCodeForAccount`, spec 111 B10).
+	const ACCOUNT = computeSafeAddressMulti([KEY]).address;
 	const calls = [{ to: '0x' + '76'.repeat(20), value: '0x0', data: '0xa9059cbb' }];
 
 	test('the EX-W3 answer is recorded as a revert; a clean estimate clears it', async () => {

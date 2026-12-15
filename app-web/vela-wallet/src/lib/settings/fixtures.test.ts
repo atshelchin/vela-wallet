@@ -1,11 +1,12 @@
 /**
- * Spec 023 gates: every settings key resolves in all 15 locales, the state-id
+ * Spec 023 gates: every settings key resolves in both locales (en, zh), the state-id
  * inventory covers every mock in `design/settings/`, each state builds, and the
  * numbers a reviewer would compare against the PNGs are pinned.
  */
 import { describe, expect, it } from 'vitest';
 import { rawResolve, resolveSettingsMessages } from '#lib/i18n/engine.server.ts';
 import { SUPPORTED_LOCALES } from '#lib/i18n/locales.ts';
+import { i18nEndonym } from '#lib/core/kernels.ts';
 import {
 	ACCOUNT_NAME,
 	ADDRESS_FULL,
@@ -41,18 +42,21 @@ describe('settings messages', () => {
 
 // Spec 095 (App Review 5.1.1(i)): About links the support page, the privacy
 // policy and the terms, on every shell, in every language — then the code
-// (owner, 2026-10-29: no website row, no Safe Wallet row).
+// (owner, 2026-10-29: no website row, no Safe Wallet row). Spec 111 D18:
+// GitHub issues, right after support, as a plain link (the wallet files no
+// reports itself).
 describe('Settings → About', () => {
 	it.each(SUPPORTED_LOCALES)(
-		'links support, the policy, the terms and the code in %s',
+		'links support, GitHub issues, the policy, the terms and the code in %s',
 		(locale) => {
 			const m = resolveSettingsMessages(locale);
 			const about = buildMobileState('st14', m, IDENTICON_STUB).about;
 			expect(about.links.map((link) => link.href)).toEqual([
 				'https://getvela.app/support',
+				'https://github.com/atshelchin/vela-wallet/issues',
 				'https://getvela.app/privacy',
 				'https://getvela.app/terms',
-				'https://github.com/mondaylabsltd/vela-wallet'
+				'https://github.com/atshelchin/vela-wallet'
 			]);
 			for (const link of about.links) {
 				expect(link.label, locale).not.toMatch(/^about\./);
@@ -71,30 +75,15 @@ describe('Settings → About', () => {
 		expect(zh.footer).toBe('真正属于你的以太坊钱包');
 		expect(en.links.at(-1)?.label).toBe('Open source code');
 		expect(zh.links.at(-1)?.label).toBe('开源代码');
+		expect(en.links[1].label).toBe('Report a problem');
+		expect(zh.links[1].label).toBe('报告问题');
 	});
 });
 
-// Owner, 2026-10-29: under an account's keys — a Vela account's or a
-// multisig's — one line says it is a standard Safe and links Safe{Wallet}.
-describe('the Safe{Wallet} line', () => {
-	it.each(SUPPORTED_LOCALES)('reads as one sentence around the link in %s', (locale) => {
-		const m = resolveSettingsMessages(locale);
-		for (const line of [
-			buildMobileState('st1', m, IDENTICON_STUB).safeWallet,
-			buildDesktopState('dst1', m, IDENTICON_STUB).safeWallet
-		]) {
-			expect(line.app).toBe('Safe{Wallet}');
-			expect(line.href).toBe('https://app.safe.global');
-			expect(`${line.before}${line.after}`, locale).not.toContain('{{');
-			expect(line.before.length + line.after.length, locale).toBeGreaterThan(0);
-		}
-	});
-});
-
-// 078 (founder, 2026-09-27): the official accounts in Settings. The strings
-// are pinned here so this shell cannot drift from getvela.app's footer or from
-// the three native shells, which pin the same three.
-describe('Settings → Community', () => {
+// 078 (founder, 2026-09-27): the official accounts, in About since the owner
+// folded Community into it (2026-12-07). The strings are pinned here so this
+// shell cannot drift from getvela.app's footer.
+describe('About → Community', () => {
 	it('links exactly the three official accounts', () => {
 		expect(COMMUNITY_LINKS.map((link) => [link.title, link.handle, link.url])).toEqual([
 			['X (Twitter)', '@realvelawallet', 'https://x.com/realvelawallet'],
@@ -142,25 +131,24 @@ describe('Settings → Community', () => {
 		expect(advanced?.rows.map((row) => row.id)).not.toContain('rpc-providers');
 	});
 
-	it('ends the phone list Advanced → Community → About, Send feedback', () => {
+	it('ends the phone list Advanced → About — no Community section, no Send feedback', () => {
 		const m = resolveSettingsMessages('en');
 		const sections = buildMobileState('st1', m, IDENTICON_STUB).sections;
 		const labels = sections.map((section) => section.label);
-		expect(labels.slice(-3)).toEqual([m.sections.advanced, m.sections.community, undefined]);
-		expect(sections.at(-2)?.rows.map((row) => row.id)).toEqual([
-			'community-x',
-			'community-telegram',
-			'community-discord'
-		]);
-		expect(sections.at(-1)?.rows.map((row) => row.id)).toEqual(['about', 'feedback']);
-		// The report opens a sheet here — a chevron, not the external mark the
-		// Community rows above it wear.
-		expect(sections.at(-1)?.rows[1].trailing).toBe('chevron');
-		// And nowhere else: the first block is Contacts alone.
-		expect(sections[0].rows.map((row) => row.id)).toEqual(['contacts']);
+		expect(labels.slice(-2)).toEqual([m.sections.advanced, undefined]);
+		expect(labels).not.toContain(m.sections.community);
+		expect(sections.flatMap((section) => section.rows).map((row) => row.id)).not.toContain(
+			'community-x'
+		);
+		// Spec 111 D18: the wallet files no reports.
+		expect(sections.at(-1)?.rows.map((row) => row.id)).toEqual(['about']);
+		// No address book row (spec 111).
+		expect(sections.flatMap((section) => section.rows).map((row) => row.id)).not.toContain(
+			'contacts'
+		);
 	});
 
-	it.each(['en', 'zh', 'de', 'es-MX'] as const)('titles the group in %s', (locale) => {
+	it.each(['en', 'zh'] as const)('titles the group in %s', (locale) => {
 		const m = resolveSettingsMessages(locale);
 		expect(m.sections.community.trim()).not.toBe('');
 		expect(m.sections.community).not.toBe('settings.sections.community');
@@ -168,19 +156,23 @@ describe('Settings → Community', () => {
 });
 
 describe('state-id inventory (one id per mock in design/settings/)', () => {
-	it('mobile states cover ST1–ST18 and SR1–SR5', () => {
+	it('mobile states cover ST1–ST14 and SR1–SR4', () => {
 		expect(MOBILE_STATES).toEqual(MOBILE_SETTINGS_STATES);
 		// 16 ST mocks — ST1b, ST3b, ST9b, ST10b, ST10c and ST13b are their own
 		// states, so the ST count is 22 — plus spec 102's ST17/ST17b (where you
 		// review and sign) and ST18/ST18b (signing pages): 26 — plus ST10d, the
 		// second refusal (no P-256 verifier; ST10c is missing contracts): 27 —
-		// less ST11, RPC Providers, retired 2026-10-29: 26.
-		// Then SR1, SR2, SR2b, SR3, SR4, SR5.
-		expect(MOBILE_STATES.filter((s) => s.startsWith('st'))).toHaveLength(26);
-		expect(MOBILE_STATES.filter((s) => s.startsWith('sr'))).toHaveLength(6);
+		// less ST11, RPC Providers, retired 2026-10-29: 26 — less ST17/ST17b
+		// and ST18/ST18b, gone with the trusted signing page (spec 111 B18): 22 —
+		// less ST16, "Erase this device", gone (owner, 2026-12-07): 21 — less
+		// ST15, Send feedback, gone (spec 111 D18): 20.
+		// Then SR1, SR2, SR2b, SR3, SR4 (SR5, the passkey index down, went with
+		// the index — spec 111).
+		expect(MOBILE_STATES.filter((s) => s.startsWith('st'))).toHaveLength(20);
+		expect(MOBILE_STATES.filter((s) => s.startsWith('sr'))).toHaveLength(5);
 	});
 
-	it('desktop states cover DST1–DST9 (less the retired DST5) plus DST4b and DSR1', () => {
+	it('desktop states cover DST1–DST8 (less the retired DST5) plus DST4b and DSR1', () => {
 		expect(DESKTOP_STATES).toEqual(DESKTOP_SETTINGS_STATES);
 		expect(DESKTOP_STATES).toEqual([
 			'dst1',
@@ -191,8 +183,6 @@ describe('state-id inventory (one id per mock in design/settings/)', () => {
 			'dst6',
 			'dst7',
 			'dst8',
-			// Spec 102: Settings → Signing pages.
-			'dst9',
 			'dsr1'
 		]);
 	});
@@ -239,9 +229,7 @@ describe('page / overlay shape (what each mock actually shows)', () => {
 			['st6', 'number-format'],
 			['st7', 'date-format'],
 			['st8', 'time-format'],
-			['st13b', 'clear-caches'],
-			['st15', 'feedback'],
-			['st16', 'erase-device']
+			['st13b', 'clear-caches']
 		] as const;
 		for (const [state, overlay] of pairs) {
 			expect(buildMobileState(state, zh, IDENTICON_STUB).overlay, state).toBe(overlay);
@@ -263,7 +251,7 @@ describe('page / overlay shape (what each mock actually shows)', () => {
 	});
 
 	it('the rescue states sit on the 钱包 tab, not on 设置', () => {
-		for (const state of ['sr1', 'sr2', 'sr2b', 'sr3', 'sr4', 'sr5'] as const) {
+		for (const state of ['sr1', 'sr2', 'sr2b', 'sr3', 'sr4'] as const) {
 			expect(buildMobileState(state, zh, IDENTICON_STUB).tab, state).toBe('wallet');
 		}
 	});
@@ -273,8 +261,9 @@ describe('canon numbers (pinned against the PNGs)', () => {
 	const zh = resolveSettingsMessages('zh');
 	const st1 = buildMobileState('st1', zh, IDENTICON_STUB);
 
-	it('ST9 lists eight networks, the last one custom and removable', () => {
-		expect(st1.networks.rows).toHaveLength(8);
+	// Spec 111 D14: the six built-in mainnets, then one the person added.
+	it('ST9 lists the six and one more, the last one custom and removable', () => {
+		expect(st1.networks.rows).toHaveLength(7);
 		const last = st1.networks.rows.at(-1);
 		expect(last?.name).toBe('X Layer');
 		expect(last?.removable).toBe(true);
@@ -324,7 +313,10 @@ describe('canon numbers (pinned against the PNGs)', () => {
 		expect(st1.storage.amount).toBe('2.4');
 		expect(st1.storage.unit).toBe('MB');
 		expect(st1.storage.summary).toContain('216');
-		expect(st1.storage.groups.map((g) => g.items.length)).toEqual([4, 3, 1]);
+		// The web's user data: history and custom items (no address book, no
+		// browser history — spec 111); its caches: balances and scan data (no
+		// exchange rates — spec 111 B5, prices are Chainlink's).
+		expect(st1.storage.groups.map((g) => g.items.length)).toEqual([2, 2, 1]);
 		// Only the cache group offers a clear-them-all action.
 		expect(st1.storage.groups.map((g) => g.action !== undefined)).toEqual([false, true, false]);
 		// User data and connections clear destructively; caches do not.
@@ -347,7 +339,8 @@ describe('canon numbers (pinned against the PNGs)', () => {
 		expect(restored.callout.tone).toBe('success');
 		// Nothing left to go and get once it works.
 		expect(restored.providers).toBeUndefined();
-		expect(restored.report).toBeUndefined();
+		// Spec 111 D18: no "Report it" link on either.
+		expect(failing).not.toHaveProperty('report');
 	});
 
 	it('SR3 tells rate-limiting (quiet, no button) from a dead RPC (loud, retry)', () => {
@@ -360,7 +353,7 @@ describe('canon numbers (pinned against the PNGs)', () => {
 
 	it('SR1 names both unreachable networks in the banner', () => {
 		const banner = buildMobileState('sr1', zh, IDENTICON_STUB).rpcBanner;
-		expect(banner?.chips.map((c) => c.name)).toEqual(['Polygon', 'Gnosis']);
+		expect(banner?.chips.map((c) => c.name)).toEqual(['Polygon', 'Arbitrum']);
 		expect(banner?.text).toContain('2');
 	});
 
@@ -371,7 +364,6 @@ describe('canon numbers (pinned against the PNGs)', () => {
 
 	it('every destructive confirm is red and every reversible one is accent', () => {
 		expect(st1.signOutSheet.tone).toBe('danger');
-		expect(st1.eraseSheet.tone).toBe('danger');
 		expect(st1.clearCachesSheet.tone).toBe('accent');
 	});
 });
@@ -383,37 +375,32 @@ describe('desktop canon', () => {
 		const nav = buildDesktopState('dst1', zh, IDENTICON_STUB).nav;
 		expect(nav.map((n) => n.id)).toEqual([
 			'account',
+			// Region format is on Appearance (owner, 2026-12-07).
 			'appearance',
-			'localization',
 			'networks',
 			'endpoints',
-			// Spec 068 — the stored default transaction speed, in the position
-			// the phone's 高级 section gives it (after 服务端点, before 存储).
-			'fee-speed',
-			// Spec 102 — the signing pages this device trusts, in the phone's
-			// 高级 position (just before 存储).
-			'signing-pages',
 			'storage',
-			// 078 — the official accounts, directly above the last group.
-			'community',
-			// The last group, the same on all four shells (2026-09-27): About,
-			// then the report (spec 081 FR-016 gave the report its desktop
-			// entrance — before it, only `/gallery` reached it).
-			'about',
-			'feedback'
+			// About last (spec 111 D18: no Send feedback).
+			'about'
 		]);
 	});
 
-	it('the desktop Community panel carries the phone group’s three rows', () => {
+	it('About carries the three official accounts, on the phone and the desktop', () => {
 		const desktop = buildDesktopState('dst1', zh, IDENTICON_STUB);
-		expect(desktop.community.rows).toEqual(communityRows());
+		expect(desktop.about.community).toEqual({
+			title: zh.sections.community,
+			rows: communityRows()
+		});
+		expect(buildMobileState('st14', zh, IDENTICON_STUB).about.community.rows).toEqual(
+			communityRows()
+		);
 	});
 
 	it('each DST mock selects its own panel', () => {
 		const pairs = [
 			['dst1', 'account'],
 			['dst2', 'appearance'],
-			['dst3', 'localization'],
+			['dst3', 'appearance'],
 			['dst4', 'networks'],
 			['dst6', 'endpoints'],
 			['dst7', 'storage'],
@@ -452,6 +439,8 @@ describe('desktop canon', () => {
 describe('language endonyms', () => {
 	it('names every shipped locale in its own language', () => {
 		expect(LOCALE_ENDONYMS.map((l) => l.id)).toEqual([...SUPPORTED_LOCALES]);
+		// The core's endonyms (spec 111 D7), not a copy that could drift.
+		for (const { id, label } of LOCALE_ENDONYMS) expect(label).toBe(i18nEndonym(id));
 	});
 
 	it('reads the same whichever locale the app is in — they are data, not copy', () => {

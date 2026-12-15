@@ -95,7 +95,6 @@ const MOBILE_STEPS: Record<string, FlowStateId> = {
 	'send-form': 'sd2',
 	'send-confirm': 'sd3',
 	'send-receipt': 'sd4b',
-	'contact-pick': 'sd2e',
 	'fee-token': 'sd2f',
 	'batch-import': 'sd2c',
 	'send-multi': 'sd1b',
@@ -110,7 +109,6 @@ const DESKTOP_STEPS: Record<string, DesktopFlowStateId> = {
 	'send-form': 'dsd2',
 	'send-confirm': 'dsd3',
 	'send-receipt': 'dsd4',
-	'contact-pick': 'dsd2e',
 	'fee-token': 'dsd2f',
 	'batch-import': 'dsd2c',
 	scan: 'ds1'
@@ -244,21 +242,15 @@ export class FlowNav {
  * entry it used, for the next Back.
  */
 export type SendBackStep =
-	| 'close_fee_sheet'
-	| 'close_scanner'
-	| 'close_contact_picker'
-	| 'close_batch_import'
-	| 'core_back'
-	| 'leave';
+	'close_fee_sheet' | 'close_scanner' | 'close_batch_import' | 'core_back' | 'leave';
 
 export function sendBackStep(
-	send: { stage: string; show_scanner: boolean; show_contact_picker: boolean } | null,
+	send: { stage: string; show_scanner: boolean } | null,
 	open: { feeSheet: boolean; batch: boolean }
 ): SendBackStep {
 	if (send === null) return 'leave';
 	if (open.feeSheet) return 'close_fee_sheet';
 	if (send.show_scanner) return 'close_scanner';
-	if (send.show_contact_picker) return 'close_contact_picker';
 	if (open.batch) return 'close_batch_import';
 	return send.stage === 'confirm' ? 'core_back' : 'leave';
 }

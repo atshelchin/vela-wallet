@@ -31,9 +31,34 @@
 		onmessageunread?: (unread: boolean) => void;
 		/** dapp-15: "Check again" on a could-not-check line (`WarningBlock.recheck`). */
 		onrecheck?: () => void;
+		/**
+		 * Spec 110 (a multisig proposal's short sheet): an address nobody has
+		 * named is drawn once (its full form is under the sheet's "Details"),
+		 * and a simulation that found nothing moving is one line, not a card.
+		 * Off by default: the signing sheet draws as it always did.
+		 */
+		compact?: boolean;
 	}
 
-	let { blocks, onchip, oncustom, onmessageunread, onrecheck }: Props = $props();
+	let { blocks, onchip, oncustom, onmessageunread, onrecheck, compact = false }: Props = $props();
+
+	/** The name is the address itself, or its short form ("0xABaB…aBAB"): nobody named it. */
+	function unnamed(name: string, address: string): boolean {
+		const n = name.trim().toLowerCase();
+		const a = address.trim().toLowerCase();
+		if (n === a) return true;
+		const short = n.match(/^(0x[0-9a-f]+)(?:…|\.\.\.)([0-9a-f]+)$/);
+		return !!short && a.startsWith(short[1]) && a.endsWith(short[2]);
+	}
+
+	/** A landed verdict that found nothing moving: its one line, for the short sheet. */
+	function quietVerdict(block: Block): { note: string; source?: string } | null {
+		if (!compact || block.kind !== 'verdict' || !block.landed || block.inner.length !== 1)
+			return null;
+		const only = block.inner[0];
+		if (only.kind !== 'balances' || only.rows.length > 0 || !only.note) return null;
+		return { note: only.note, source: only.source };
+	}
 </script>
 
 {#each blocks as block, i (i)}
@@ -63,7 +88,9 @@
 		<PartyRow
 			label={block.label}
 			name={block.name}
-			address={block.address}
+			address={compact && block.address && unnamed(block.name, block.address)
+				? undefined
+				: block.address}
 			badge={block.badge}
 			source={block.source}
 		/>
@@ -90,8 +117,17 @@
 		/>
 	{:else if block.kind === 'card'}
 		<DetailCard title={block.title} rows={block.rows} tone={block.tone} />
+	{:else if block.kind === 'verdict' && quietVerdict(block)}
+		{@const quiet = quietVerdict(block)!}
+		<p class="balances-line" data-testid="balances-line">
+			{quiet.note}{#if quiet.source}<span class="balances-source">{` · ${quiet.source}`}</span>{/if}
+		</p>
 	{:else if block.kind === 'verdict'}
 		<VerdictPlace inner={block.inner} rooms={block.rooms} landed={block.landed} {onrecheck} />
+	{:else if compact && block.kind === 'balances' && block.rows.length === 0 && block.note}
+		<p class="balances-line" data-testid="balances-line">
+			{block.note}{#if block.source}<span class="balances-source">{` · ${block.source}`}</span>{/if}
+		</p>
 	{:else}
 		<BalanceChanges
 			title={block.title}
@@ -103,3 +139,15 @@
 		/>
 	{/if}
 {/each}
+
+<style>
+	.balances-line {
+		margin: 0;
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		color: var(--color-fg-base);
+	}
+	.balances-source {
+		font-size: calc(var(--text-xs) * var(--text-scale, 1));
+		color: var(--color-fg-muted);
+	}
+</style>

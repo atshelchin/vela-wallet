@@ -20,13 +20,13 @@ leg_index: number | null,
 nested: boolean, 
 /**
  * §31: the Safe this account owns that the request would have acted
- * for — a multisig it is a member of. `None`: the account itself
+ * for. `None`: the account itself
  * (spec 081). The sheet says `componentsUi.signing.parentSafeBlocked`
  * for it, or `parentSafeUnchecked` when `reason` is `unchecked`.
  */
 parent: string | null, 
 /**
- * §31: why — `member`, `owner` or `unchecked`; `None` with `parent`.
+ * §31: why — `owner` or `unchecked`; `None` with `parent`.
  */
 reason: ParentReason | null, 
 /**

@@ -19,7 +19,7 @@ day zero; the Safe self-deploys on the first outbound transaction. This is the m
 
 The address must be derivable from nothing but the P-256 public key so that a restored passkey
 (B09) reproduces the exact same wallet with no stored state, and so the address is stable across all
-24 built-in networks (F01). `chainId` is deliberately **not** an input to the salt — that is what
+24 built-in networks (F01; six since spec 111 D14). `chainId` is deliberately **not** an input to the salt — that is what
 makes the address chain-independent. The derivation exists **once**, in
 `rust/crates/vela-core/src/safe.rs` (`compute_safe_address` / `compute_safe_address_multi`), and
 every shell calls it, because a one-bit divergence between re-implementations would strand funds —
@@ -60,7 +60,7 @@ the account is "created on-chain" until the first tx — it is *counterfactual* 
 
 ## 7. Acceptance criteria
 
-- [ ] **AC-1** — For a fixed test public key, the derived address equals the golden-vector address when the corpus is replayed through Rust, the Swift and Kotlin bindings and the shipped wasm.
+- [ ] **AC-1** — For a fixed test public key, the derived address equals the golden-vector address when the corpus is replayed through Rust and the shipped wasm.
 - [ ] **AC-2** — The derived address is identical across all supported chainIds for the same key.
 - [ ] **AC-3** — `eth_getCode` on an undeployed account returns the expected non-empty runtime bytecode.
 - [ ] **AC-4** — Address derivation completes with the device offline (no network).
@@ -68,7 +68,7 @@ the account is "created on-chain" until the first tx — it is *counterfactual* 
 ## 8. Out of scope / non-goals
 
 - The actual on-chain deployment / initCode assembly — see **G01**.
-- Publishing the public key to the index — see **B08**.
+- Publishing the public keys: since spec 111 there is no index; the Safe's own first transaction on Ethereum (the activation) records them, and every other network reads them from there (spec 111 B9/B10).
 
 ## 9. Dependencies, risks & open questions
 

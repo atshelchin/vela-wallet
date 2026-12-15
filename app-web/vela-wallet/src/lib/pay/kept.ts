@@ -6,13 +6,12 @@
  * cases the page meets: a wallet already on this device (taken at once), and
  * none yet — kept while the person creates one or signs in, and taken when
  * the wallet first opens, so the request is not lost to the trip through
- * Welcome (the multisig link's r4b-9 rule, for payments).
+ * Welcome.
  *
  * The RAW query is kept, never a ruling on it: the wallet asks the core
  * again, so what opens Send is always the core's reading of the link.
  *
- * An hour, not the multisig link's day. A kept multisig link opens a page to
- * look at; a kept payment opens a Send — a request found on a device the next
+ * An hour: a kept payment opens a Send — a request found on a device the next
  * morning is a surprise, and an hour is enough to create a wallet or sign in.
  * Taken once. Nothing secret: a link anyone could have read in the chat.
  */

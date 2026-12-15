@@ -13,15 +13,15 @@ const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
 describe('storageClearQuestion', () => {
 	it('names the row, carries its group’s warning, and confirms with its own word', () => {
 		const storage = buildMobileState('st13', m, IDENTICON).storage;
-		expect(storageClearQuestion(storage, 'contacts', m.common.cancel)).toEqual({
-			title: m.storage.itemContacts,
+		expect(storageClearQuestion(storage, 'transactions', m.common.cancel)).toEqual({
+			title: m.storage.itemTransactions,
 			body: m.storage.userData,
 			confirm: m.storage.clear,
 			cancel: m.common.cancel,
 			tone: 'danger'
 		});
 		// A cache's Clear is not destructive, and its question says so by tone.
-		expect(storageClearQuestion(storage, 'rates', m.common.cancel)?.tone).toBe('accent');
+		expect(storageClearQuestion(storage, 'balances', m.common.cancel)?.tone).toBe('accent');
 		expect(storageClearQuestion(storage, 'nothing-drawn', m.common.cancel)).toBeUndefined();
 	});
 });

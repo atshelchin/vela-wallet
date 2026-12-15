@@ -349,9 +349,7 @@ fn is_zero(delta: &str) -> bool {
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct SimVerdict {
     /// `deltas | reverts | not_offered | unreachable`. Only `deltas` means
-    /// the node checked the transaction. A multisig review adds `withheld`
-    /// (`multisig_review::sim_withheld`): refused, so nothing is said about
-    /// what moves — every other field empty.
+    /// the node checked the transaction.
     pub kind: String,
     /// The person's signed per-asset moves (the input `token_trust` takes).
     /// Empty for every kind but `deltas` — and empty WITH `deltas` is
@@ -397,9 +395,8 @@ pub fn verdict(reply: SimReply, user: &str) -> SimVerdict {
     verdict_of(classify(reply, user))
 }
 
-/// The verdict record of an outcome another reading made — a multisig's
-/// state probe reads the Safe's balances before and after its execution
-/// (`multisig_review`), the same outcome a simulation's logs give.
+/// The verdict record of an outcome another reading made — the same outcome
+/// a simulation's logs give.
 #[must_use]
 pub fn verdict_of(outcome: SimOutcome) -> SimVerdict {
     let notice = notice(&outcome);
@@ -459,41 +456,6 @@ pub fn grants_unlimited(verdict: &SimVerdict) -> bool {
             && d.token_id.is_none()
             && U256::from_str_radix(d.delta.trim(), 10).map_or(true, |amount| amount >= line)
     })
-}
-
-/// r9-2: one line per balance.
-/// A chain whose native coin also wears an
-/// ERC-20 interface (`manage_tokens::native_alias_token`: Arc's USDC at
-/// `0x3600…0000`, Stable's USDT0) moves ONE balance when either is used:
-/// the coin's line says it, and the interface's line — the same money in
-/// other units — is dropped. Without a coin line the interface's stays: it
-/// is then the only word about that balance.
-#[must_use]
-pub fn one_line_per_balance(chain_id: u64, verdict: SimVerdict) -> SimVerdict {
-    let Some(alias) = u32::try_from(chain_id)
-        .ok()
-        .and_then(super::manage_tokens::native_alias_token)
-    else {
-        return verdict;
-    };
-    if !verdict
-        .deltas
-        .iter()
-        .any(|d| d.kind == TrustDeltaKind::Native)
-    {
-        return verdict;
-    }
-    let mut verdict = verdict;
-    verdict.deltas.retain(|d| {
-        !(d.kind == TrustDeltaKind::Erc20
-            && d.token
-                .as_deref()
-                .is_some_and(|t| t.eq_ignore_ascii_case(alias)))
-    });
-    if verdict.kind == "deltas" && verdict.deltas.is_empty() {
-        return verdict_of(SimOutcome::Deltas { deltas: Vec::new() });
-    }
-    verdict
 }
 
 // ---------------------------------------------------------------------------
@@ -755,15 +717,6 @@ fn parse_quantity(text: &str) -> Option<u128> {
     }
 }
 
-/// [`verdict_of_envelope`] over the reply's wire form (a corroborated
-/// envelope, R22), as JSON — the wasm client's export. A record that cannot be written out is an
-/// answer nobody can read: the could-not-check line, never an empty list
-/// that reads "nothing moves".
-#[must_use]
-pub fn verdict_json(user: &str, reply_json: &str) -> String {
-    verdict_json_valued(user, reply_json, None)
-}
-
 /// [`verdict_json`] with the native value the wallet decoded from the
 /// request ([`with_decoded_value`], §39).
 #[must_use]
@@ -960,7 +913,7 @@ pub fn derive_deltas(logs: &[&Value], user: &str) -> Vec<TrustAssetDelta> {
     // r5reg-1: a node that ran `traceTransfers` reports EVERY value move
     // from `0xeeee…`; a chain that logs its own native moves (Arc's EIP-7708
     // log from `0xffff…fffe`) reports the same move again in the same answer.
-    // Counted twice, a multisig's batch read −0.004 for −0.002. When the
+    // Counted twice, a batch read −0.004 for −0.002. When the
     // traced logs are there they are the record, and the chain's own native
     // logs are the copy; without them (a receipt, a node with no trace) the
     // chain's own logs are the only record and count.

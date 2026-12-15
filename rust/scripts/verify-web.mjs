@@ -52,27 +52,12 @@ const indexOf = (section, svg) => fragmentIndex.get(`${section}:${svg}`) ?? null
 // the same 18,975 cases run through `Values::Owned` on this surface and through
 // `Values::Static` in the Rust suite — the cheapest available proof that the two
 // representations agree (spec 004 T048).
-const LOCALES = ['en', 'zh', 'zh-TW', 'zh-HK', 'ja', 'ko', 'vi', 'id', 'tr', 'es-MX', 'pt-BR', 'fr', 'de', 'ru', 'it'];
+// Spec 111 D7 (2026-12-06): English and Simplified Chinese only.
+const LOCALES = ['en', 'zh'];
 const ASSET_DIR = join(RUST_DIR, '..', 'assets', 'i18n');
-// The on-demand namespaces (gen-i18n's `ON_DEMAND`, `assets/i18n/<name>/<lng>.json`)
-// are deep-merged in, as the web app merges them for the screens that draw them:
-// the corpus's every key is replayed, wherever it loads from.
-const ON_DEMAND = ['multisig'];
-const deepMerge = (a, b) => {
-  const out = { ...a };
-  for (const [k, v] of Object.entries(b)) {
-    out[k] = v && typeof v === 'object' && out[k] && typeof out[k] === 'object' ? deepMerge(out[k], v) : v;
-  }
-  return out;
-};
+// One catalog per locale (the on-demand namespaces went with multisig, spec 111).
 const assets = Object.fromEntries(
-  LOCALES.map((l) => {
-    let doc = JSON.parse(readFileSync(join(ASSET_DIR, `${l}.json`), 'utf8'));
-    for (const name of ON_DEMAND) {
-      doc = deepMerge(doc, JSON.parse(readFileSync(join(ASSET_DIR, name, `${l}.json`), 'utf8')));
-    }
-    return [l, new TextEncoder().encode(JSON.stringify(doc))];
-  }),
+  LOCALES.map((l) => [l, new TextEncoder().encode(readFileSync(join(ASSET_DIR, `${l}.json`), 'utf8'))]),
 );
 
 /** Build an engine with `catalogLng` resident and `changeLng` active. */
@@ -93,7 +78,13 @@ function canonicalTag(t) {
 
 function i18nEngine(catalogLng, changeLng) {
   const e = new wasm.I18n(assets.en);
-  const c = canonicalTag(catalogLng);
+  // The catalog a host holds is the one the CORE resolves the tag to — spec 111
+  // B12: any `zh*` (zh-TW, zh-Hant, zh-HK…) is zh, everything else en — never
+  // the raw tag. Keying the asset map by the tag as asked loaded nothing for
+  // `zh-TW`, so the engine resolved to zh with no zh catalog resident and said
+  // English (the `fallback/removed-locale/zh-TW` vector). conformance.rs does
+  // the same (`i18n::resolve_language(lng).language`).
+  const c = e.changeLanguage(catalogLng).language;
   if (c !== 'en' && assets[c]) e.loadCatalog(c, assets[c]);
   e.changeLanguage(changeLng);
   return e;
@@ -185,7 +176,9 @@ const DISPATCH = {
   i18n_t_legacy_plural: (i) => {
     const lng = i.lng ?? 'en';
     const e = wasm.I18n.newWithLegacyPlurals(assets.en);
-    if (lng !== 'en' && assets[lng]) e.loadCatalog(lng, assets[lng]);
+    // As `i18nEngine`: the catalog the core resolves `lng` to.
+    const c = e.changeLanguage(lng).language;
+    if (c !== 'en' && assets[c]) e.loadCatalog(c, assets[c]);
     e.changeLanguage(lng);
     return e.t(String(i.key), i18nOpts(i.opts));
   },
@@ -213,14 +206,12 @@ const DISPATCH = {
   // --- marks (app::remote_mark): the object the wasm hands back IS the
   // surface under test, so it is compared as returned (null, not undefined,
   // for an absent badge — what the generated MarkView.ts promises).
-  token_mark: (i) =>
-    wasm.tokenMark(i.ethereum_data_url, i.chain_id, i.symbol, i.token_address, i.named),
-  chain_mark: (i) => wasm.chainMark(i.ethereum_data_url, i.chain_id, i.native_symbol),
-  chain_logo_url: (i) => wasm.chainLogoUrl(i.ethereum_data_url, i.chain_id) ?? null,
+  token_mark: (i) => wasm.tokenMark(i.chain_id, i.symbol, i.token_address),
+  chain_mark: (i) => wasm.chainMark(i.chain_id, i.native_symbol),
+  chain_logo_asset: (i) => wasm.chainLogoAsset(i.chain_id) ?? null,
   // --- intents (app::intent_json): JSON in as the text a shell sends, the
   // answer parsed back; every field of the expectation is compared.
-  intent_check: (i) =>
-    JSON.parse(wasm.intentCheck(i.actor, JSON.stringify(i.action), JSON.stringify(i.grants))),
+  intent_check: (i) => JSON.parse(wasm.intentCheck(JSON.stringify(i.action))),
   intent_examine: (i) =>
     JSON.parse(wasm.intentExamine(JSON.stringify(i.action), JSON.stringify(i.world))),
   intent_baseline: (i) =>
@@ -230,25 +221,6 @@ const DISPATCH = {
       wasm.intentVerdict(JSON.stringify(i.action), JSON.stringify(i.world), JSON.stringify(i.baseline))
     ),
   intent_world_needs: (i) => JSON.parse(wasm.intentWorldNeeds(JSON.stringify(i.action))),
-  intent_operation_progress: (i) =>
-    JSON.parse(
-      wasm.intentOperationProgress(
-        JSON.stringify(i.progress),
-        JSON.stringify(i.send),
-        JSON.stringify(i.ceremony),
-        JSON.stringify(i.tracker)
-      )
-    ),
-  intent_agent_state: (i) =>
-    JSON.parse(
-      wasm.intentAgentState(
-        JSON.stringify(i.world),
-        i.page,
-        JSON.stringify(i.approvals),
-        JSON.stringify(i.activity)
-      )
-    ),
-  intent_review: (i) => JSON.parse(wasm.intentReview(JSON.stringify(i.input))),
   // --- relative time: the web's own route. The words are resolved by the
   // engine the way the prerender resolves them (no `{{n}}` filled), and the
   // client export spells the core's rule with them.
@@ -361,14 +333,17 @@ const failures = [];
 const seenSuites = [];
 
 // Vector files at the top level that are NOT suites of this runner: each is a
-// rule's table replayed by its own runners (core conformance, the native vector
-// tests, the extension twin). Named one by one, so a new file without a `suite`
+// rule's table replayed by its own runners (core conformance, the web's vector
+// tests, Vela Connect's twin). Named one by one, so a new file without a `suite`
 // fails here instead of being skipped unseen.
 const OTHER_RUNNERS = new Map([
-  ['balance-pool-unreached.json', 'app_balance_dashboard.rs, PoolUnreachedVectorsTest.kt, R13NativeAdoptionTests.swift, desktop balance_dashboard.rs'],
-  ['balance-stamp.json', 'app_balance_dashboard.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift'],
-  ['incoming-scan.json', 'app_incoming_scan.rs, R10CoreVectorsTest.kt, R10CoreAdoptionTests.swift'],
-  ['site-start-chain.json', 'site_start_chain_vectors.rs, dapp/protocol.test.ts'],
+  ['activation.json', 'activation_vectors.rs, services/activation.test.ts (spec 111 step 6)'],
+  ['balance-pool-unreached.json', 'app_balance_dashboard.rs'],
+  ['balance-stamp.json', 'app_balance_dashboard.rs'],
+  ['incoming-scan.json', 'app_incoming_scan.rs'],
+  ['key-recovery.json', 'key_recovery_vectors.rs (spec 111 B14)'],
+  ['price-feeds.json', 'price_feed_vectors.rs (spec 111 B5)'],
+  ['site-start-chain.json', 'site_start_chain_vectors.rs, connect/chains.test.ts'],
 ]);
 const otherRunnerFiles = [];
 
@@ -385,8 +360,10 @@ for (const file of readdirSync(VECTORS_DIR).sort()) {
   // branch it would register its name, contribute zero cases through
   // `suite.cases ?? []`, and report green over nothing.
   if (suite.values && Array.isArray(suite.keys)) {
-    if (suite.locales.length !== 15) {
-      failures.push(`${suite.suite}: locale set shrank to ${suite.locales.length}`);
+    // The shipped set, exactly (spec 111 D7: en + zh) — a column missing is a
+    // language untested, a column extra is one nothing ships.
+    if (JSON.stringify(suite.locales) !== JSON.stringify(LOCALES)) {
+      failures.push(`${suite.suite}: locale set is ${JSON.stringify(suite.locales)}, not the shipped ${JSON.stringify(LOCALES)}`);
     }
     for (const lng of suite.locales) {
       const column = suite.values[lng];
@@ -484,8 +461,8 @@ const boundary = [];
 // available: the UI pins to the boot language while `i18n.language` moves.
 {
   const e = new wasm.I18n(assets.en);
-  e.loadCatalog('ja', assets.ja);
-  e.changeLanguage('ja');
+  e.loadCatalog('zh', assets.zh);
+  e.changeLanguage('zh');
   try {
     // `ordinal` is a typed `bool`; `undefined` decodes as a unit value.
     e.t('common.cancel', { ordinal: undefined });
@@ -493,14 +470,14 @@ const boundary = [];
     /* rejecting the option is fine — poisoning the engine is not */
   }
   try {
-    e.changeLanguage('ja');
+    e.changeLanguage('zh');
   } catch (err) {
     boundary.push(
       `FR-023: a rejected option poisoned the engine — changeLanguage now throws "${err?.message ?? err}"`,
     );
   }
   try {
-    e.loadCatalog('ja', assets.ja);
+    e.loadCatalog('zh', assets.zh);
   } catch (err) {
     boundary.push(
       `FR-023: a rejected option poisoned the engine — loadCatalog now throws "${err?.message ?? err}"`,
@@ -556,11 +533,12 @@ if (boundary.length) {
 }
 
 // ---------------------------------------------------------------------------
-// F0.2 native parity: the exports the native apps take over from the web. The
-// corpus lives in its own directory (it is not a conformance suite: its
-// expectations ARE this artifact's answers, recorded); this run says the
-// shipped wasm still gives them, and the uniffi tests, smoke-kotlin.sh and
-// smoke-swift.sh say the native bindings give the same.
+// F0.2 native parity: exports the native apps used to take over from the web.
+// The corpus lives in its own directory (it is not a conformance suite: its
+// expectations ARE this artifact's answers, recorded). The native apps that
+// held their bindings to it are gone (spec 111 D8/D9); it stays as a recorded
+// regression of these wasm exports: this run says the shipped wasm still gives
+// the same answers.
 // ---------------------------------------------------------------------------
 
 let parityTotal = 0;
@@ -591,8 +569,7 @@ let parityTotal = 0;
 // parent-safe-guard.json`), through the shipped wasm's door to it
 // (`parentSafeCheck`). The table lives under `rules/`, which the corpus scan
 // above never reads; it is replayed here case for case — deep equality with
-// `expect` — as `app_parent_safe_guard.rs` replays it in the crate and the
-// uniffi bridge on the natives.
+// `expect` — as `app_parent_safe_guard.rs` replays it in the crate.
 // ---------------------------------------------------------------------------
 
 let parentSafeTotal = 0;
@@ -631,7 +608,7 @@ console.log(
     ` (${skipped} skipped — core-only functions with no binding surface: ${[...CORE_ONLY_FNS].join(', ')})`,
 );
 console.log(`verify-web: ${2 + 3} boundary regressions green (FR-023 borrow safety, FR-024 non-finite vars)`);
-console.log(`verify-web: ${parityTotal} native-parity cases green (the uniffi exports' recorded answers)`);
+console.log(`verify-web: ${parityTotal} native-parity cases green (the wasm exports' recorded answers)`);
 console.log(`verify-web: ${parentSafeTotal} parent-safe-guard cases green (§31, parentSafeCheck)`);
 console.log(
   `verify-web: ${otherRunnerFiles.length} rule tables left to their own runners: ` +

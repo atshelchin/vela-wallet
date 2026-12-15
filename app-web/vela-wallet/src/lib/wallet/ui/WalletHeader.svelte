@@ -2,7 +2,7 @@
 	import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 	import { identiconViewer } from '../identicon-viewer.svelte';
 	import { receiveIdentity } from '#lib/onboarding/core/receive-identity.svelte.ts';
-	import { session } from '#lib/session/core/session.svelte.ts';
+	import { preActivation } from '../pre-activation.svelte';
 	import type { WalletHeaderModel } from '../model';
 	import { UTILITY_ICONS } from '../icons';
 	import Icon from './Icon.svelte';
@@ -32,6 +32,10 @@
 
 	async function copyAddress(): Promise<void> {
 		if (receiveIdentity.held(header.addressFull) !== null) return;
+		// Spec 111 B14: not active yet — Receive (Ethereum only, with the
+		// warning) instead of a bare copy that says nothing about where it is
+		// safe to use.
+		if (preActivation.redirect(header.addressFull)) return;
 		try {
 			await navigator.clipboard.writeText(header.addressFull);
 		} catch {
@@ -53,18 +57,6 @@
 	     it is drawn; a header with no address yet stays a picture. -->
 	<span class="avatar">
 		<Identicon svg={header.identiconSvg} size="header" address={header.addressFull} />
-		{#if header.rule}
-			<!-- A multisig: a members badge on its artwork, the way to its
-			     settings; its rule is the badge's name ("2 of 3 members approve"). -->
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- the page resolved it -->
-			<a
-				class="members"
-				href={header.rule.href}
-				title={header.rule.title}
-				aria-label={header.rule.title}><Icon icon={UTILITY_ICONS['users-round']} size="xs" /></a
-			>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
-		{/if}
 	</span>
 	<div class="text">
 		<!-- The name has the whole column: nothing beside it squeezes it.
@@ -77,18 +69,7 @@
 			<!-- The full name on hover: the clamp below is the only place a long
 			     name is ever cut, and the switcher this opens prints it whole. -->
 			<span class="name" title={header.name}>{header.name}</span>
-			<span class="chevron"
-				><Icon
-					icon={UTILITY_ICONS['chevron-down']}
-					size="sm"
-				/>{#if header.waiting}<!-- r4D-7:
-					     another account has something waiting: a dot the switcher's
-					     button carries, said in words for whoever cannot see it. --><span
-						class="waiting"
-						data-testid="others-waiting"
-						title={header.waiting}
-					></span><span class="visually-hidden">{header.waiting}</span>{/if}</span
-			>
+			<span class="chevron"><Icon icon={UTILITY_ICONS['chevron-down']} size="sm" /></span>
 		</button>
 		<span class="facts">
 			<!-- §37: an account the core holds the address of back (not yet
@@ -121,23 +102,6 @@
 			{:else}
 				<span class="address">{header.addressDisplay}</span>
 			{/if}
-			{#if header.rule}
-				<!-- r4D-7: a multisig's rule, beside its address on every layout —
-				     the rule in force on its networks now; the way to its members. -->
-				<!-- eslint-disable svelte/no-navigation-without-resolve -- the page resolved it -->
-				{#if onclick}
-					<a
-						class="chip rule"
-						data-tap
-						data-testid="rule-chip"
-						href={header.rule.href}
-						title={header.rule.title}>{header.rule.label}</a
-					>
-				{:else}
-					<span class="chip rule" title={header.rule.title}>{header.rule.label}</span>
-				{/if}
-				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-			{/if}
 			<!-- The space in front (spec 105), beside the account it shows: tapping it
 			     offers the other space. Live headers only — the gallery's is a picture. -->
 			{#if onclick && networkSpace.words}
@@ -153,19 +117,6 @@
 				</button>
 			{/if}
 		</span>
-		{#if header.sync}
-			<!-- ob-2: saved here, not yet findable elsewhere. Quiet and neutral:
-			     the session keeps trying on its own; after a while of failing,
-			     the person may ask it to try now. -->
-			<span class="sync" role="status" class:stalled={header.sync.stalled}>
-				<span>{header.sync.text}</span>
-				{#if header.sync.retry && onclick}
-					<button type="button" class="retry" data-tap onclick={() => session.syncPending()}
-						>{header.sync.retry}</button
-					>
-				{/if}
-			</span>
-		{/if}
 	</div>
 </div>
 
@@ -211,18 +162,6 @@
 		position: relative;
 		display: flex;
 		flex-shrink: 0;
-	}
-
-	/* Something waits in another account: a small neutral dot on the chevron. */
-	.waiting {
-		position: absolute;
-		inset-block-start: calc(var(--space-xs) * -1);
-		inset-inline-end: calc(var(--space-xs) * -1);
-		width: var(--space-sm);
-		height: var(--space-sm);
-		border-radius: var(--radius-full);
-		background: var(--color-fg-base);
-		box-shadow: 0 0 0 var(--border-hairline) var(--color-bg-base);
 	}
 
 	/* vis-23: the name opens the switcher; under a pointer it says so, as a
@@ -295,80 +234,10 @@
 		color: var(--color-fg-muted);
 	}
 
-	.sync {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: baseline;
-		gap: var(--space-xs) var(--space-sm);
-		font-size: calc(var(--text-xs) * var(--text-scale, 1));
-		line-height: var(--leading-normal);
-		color: var(--color-fg-muted);
-	}
-
-	.sync.stalled {
-		color: var(--color-fg-base);
-	}
-
-	.retry {
-		padding: 0;
-		border: none;
-		background: none;
-		font-family: var(--font-ui);
-		font-size: inherit;
-		font-weight: var(--weight-semibold);
-		color: var(--color-fg-base);
-		text-decoration: underline;
-		text-decoration-thickness: var(--border-hairline);
-		text-underline-offset: var(--space-xs);
-		cursor: pointer;
-	}
-
 	.avatar {
 		position: relative;
 		display: inline-flex;
 		flex: none;
-	}
-
-	/* A multisig's mark: a small soft disc tucked on the artwork's lower
-	   edge, set off by a ring of the surface it sits on rather than an
-	   outline — it says "members" without covering the art. */
-	/* r4D-12: the link is the target floor (--size-targetMin) and leaves the
-	   artwork's own button at least that much uncovered: its box sits
-	   `--space-xs` further out than the disc, and the disc and its glyph are
-	   drawn back where they always sat (icon-md, its centre unmoved). */
-	.members {
-		--slack: calc((var(--size-targetMin) - var(--icon-md)) / 2 + var(--space-xs));
-		position: absolute;
-		inset-inline-end: calc(var(--space-sm) * -1 - var(--slack));
-		inset-block-end: calc(var(--space-sm) * -1 - var(--slack));
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		width: var(--size-targetMin);
-		height: var(--size-targetMin);
-		border-radius: var(--radius-full);
-		color: var(--color-fg-muted);
-	}
-
-	.members::before {
-		content: '';
-		position: absolute;
-		inset-inline-start: calc((var(--size-targetMin) - var(--icon-md)) / 2 - var(--space-xs));
-		inset-block-start: calc((var(--size-targetMin) - var(--icon-md)) / 2 - var(--space-xs));
-		width: var(--icon-md);
-		height: var(--icon-md);
-		border-radius: var(--radius-full);
-		background: var(--color-bg-sunken);
-		box-shadow: 0 0 0 var(--border-emphasis) var(--color-bg-base);
-	}
-
-	.members :global(svg) {
-		position: relative;
-		inset-inline-end: var(--space-xs);
-		inset-block-end: var(--space-xs);
-		width: calc(var(--icon-xs) * 0.85);
-		height: calc(var(--icon-xs) * 0.85);
-		stroke-width: var(--icon-stroke-bold);
 	}
 
 	.chip {
@@ -388,12 +257,6 @@
 		color: var(--color-fg-muted);
 		text-decoration: none;
 		cursor: pointer;
-	}
-
-	/* r4D-7: the rule, in the chip's own neutral ink. */
-	.rule {
-		color: var(--color-fg-base);
-		white-space: nowrap;
 	}
 
 	.space.testnet {

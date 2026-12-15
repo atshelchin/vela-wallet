@@ -7,8 +7,8 @@
  * and then jump to "₫112,500,000"; the home total has waited since the last
  * round, and the rule now has no surface it skips.
  *
- * Here the real app runs with VND stored and its rate HELD by the test, so
- * the core's view stays uncommitted (`pending: 'VND'`) for as long as the
+ * Here the real app runs with EUR stored and its rate HELD by the test, so
+ * the core's view stays uncommitted (`pending: 'EUR'`) for as long as the
  * test needs — inside the app's own 8 s limit on that read. Each surface is
  * opened in that state and every drawn text is recorded with its box; then
  * the rate is released and the same is recorded once the figure has landed.
@@ -19,9 +19,10 @@
  * 2. every text that is in both frames is where it was: same x, same y, same
  *    height. The figure lands in room that was already kept for it.
  *
- * Hermetic: the home-truth stubs (1.5 ETH at $3,000), plus the configured
- * rates endpoint answering VND at 25,000 — the one source asked, since VND has
- * no Chainlink feed.
+ * Hermetic: the home-truth stubs (1.5 ETH at $3,000), plus the EUR / USD
+ * feed answering 1.25 — €0.80 per dollar. The rate and the prices are one
+ * read on Ethereum since spec 111 B5: held, the balances price from the
+ * rounds kept from the last read, while the currency waits for its own.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { CHAINS } from '../src/lib/services/chains';
@@ -32,8 +33,10 @@ import {
 	denyOffOrigin,
 	encodeAggregate3Result,
 	happyRelay,
+	holdFeedRounds,
+	resetFeedStubs,
 	seedNetworkOverrides,
-	stubChainRegistry,
+	setFeedAnswer,
 	stubJsonRpc,
 	stubRelay
 } from './stub-chain';
@@ -47,22 +50,11 @@ const ONE_AND_A_HALF_ETH = 1_500_000_000_000_000_000n;
 const PRICE_8DP = 3000n * 100_000_000n;
 const RECIPIENT = '0x' + 'ab'.repeat(20);
 
-/** A fiat figure in any money this run could draw: dollars or đồng, then a digit. */
-const FIAT_FIGURE = /[$₫]\s?\d/;
+/** A fiat figure in any money this run could draw: dollars or euros, then a digit. */
+const FIAT_FIGURE = /[$€]\s?\d/;
 
 async function stubChain(page: Page): Promise<void> {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);
@@ -87,34 +79,27 @@ async function stubChain(page: Page): Promise<void> {
 }
 
 /**
- * The rates endpoint, answering VND — after `release()` when held. Registered
- * after the chain stubs, so it wins over the off-origin refusal.
+ * The EUR feed, answering 1.25 USD (€0.80 per dollar) — after `release()`
+ * when held. Holding holds every read of the rounds: the currency's rate and
+ * the prices are one read since spec 111.
  */
-async function rates(page: Page): Promise<{ hold: () => void; release: () => void }> {
-	let gate: Promise<void> | null = null;
-	let open: (() => void) | null = null;
-	await page.route(/vela-currency\.getvela\.app\/v2\/rates/, async (route) => {
-		if (gate) await gate;
-		await route
-			.fulfill({
-				contentType: 'application/json',
-				body: JSON.stringify([{ base: 'USD', quote: 'VND', rate: 25000 }])
-			})
-			.catch(() => {});
-	});
+async function rates(): Promise<{ hold: () => void; release: () => void }> {
+	resetFeedStubs();
+	setFeedAnswer('EUR', 125_000_000n);
+	let release: (() => void) | null = null;
 	return {
 		hold: () => {
-			gate = new Promise<void>((resolve) => (open = resolve));
+			release = holdFeedRounds();
 		},
 		release: () => {
-			open?.();
-			gate = null;
+			release?.();
+			release = null;
 		}
 	};
 }
 
 /** The stored display currency, as the core's own write leaves it. */
-async function storeVnd(page: Page): Promise<void> {
+async function storeEur(page: Page): Promise<void> {
 	await page.evaluate(
 		() =>
 			new Promise<void>((resolve, reject) => {
@@ -123,7 +108,7 @@ async function storeVnd(page: Page): Promise<void> {
 				open.onerror = () => reject(open.error);
 				open.onsuccess = () => {
 					const tx = open.result.transaction('kv', 'readwrite');
-					tx.objectStore('kv').put('VND', 'vela.displayCurrency');
+					tx.objectStore('kv').put('EUR', 'vela.displayCurrency');
 					tx.oncomplete = () => resolve();
 					tx.onerror = () => reject(tx.error);
 				};
@@ -225,6 +210,11 @@ async function withheldThenLanded(
 		await page.reload();
 		const started = Date.now();
 		await expect(page.getByText('ETH', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+		// The lists' row skeletons gone: the balances have priced from the rounds
+		// kept from the last read (the held read is the rate's too since spec
+		// 111, and a round waits for it at most its cap) — what is withheld now
+		// is the currency alone.
+		await expect(page.locator('.lines .shimmer')).toHaveCount(0, { timeout: 6_000 });
 		await open(page);
 		// Entrances and sheet slides finish before the frame is worth reading.
 		await page.waitForTimeout(700);
@@ -248,10 +238,10 @@ async function openHome(page: Page): Promise<void> {
 		page,
 		CHAINS.map((c) => ({ chainId: c.chainId, rpcURL: `${STUB}/${c.chainId}` }))
 	);
-	await storeVnd(page);
+	await storeEur(page);
 	await page.reload();
 	// The figure, in the person's money: the starting point every case leaves.
-	await expect(page.getByText(/₫112,500,000/).first()).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByText(/€3,600(\.00)?/).first()).toBeVisible({ timeout: 30_000 });
 }
 
 test('home, the token page and the account switcher: no figure until the currency commits, and nothing moves when it does', async ({
@@ -259,19 +249,19 @@ test('home, the token page and the account switcher: no figure until the currenc
 }) => {
 	await seedSignedIn(page);
 	await stubChain(page);
-	const rate = await rates(page);
+	const rate = await rates();
 	await openHome(page);
 	const figure = (p: Page) =>
-		expect(p.getByText(/₫[\d,]+/).first()).toBeVisible({ timeout: 30_000 });
+		expect(p.getByText(/€[\d,.]+/).first()).toBeVisible({ timeout: 30_000 });
 
 	// --- the home: the total and a holding's worth ---------------------------
 	const home = await withheldThenLanded(page, rate, async () => {}, figure);
 	expect(texts(home.before)).not.toMatch(FIAT_FIGURE);
 	// The currency on its way is named; the placeholder's "USD" never is.
-	expect(texts(home.before)).toContain(`${en('home.totalBalance')} · VND`);
+	expect(texts(home.before)).toContain(`${en('home.totalBalance')} · EUR`);
 	// The token amount is not fiat: it does not wait.
 	expect(home.before.map((item) => item.text)).toContain('1.5');
-	expect(texts(home.after)).toMatch(/₫112,500,000/);
+	expect(texts(home.after)).toMatch(/€3,600(\.00)?/);
 	expect(moved(home.before, home.after), 'home').toEqual([]);
 
 	// --- the token page: its worth and its price -----------------------------
@@ -285,11 +275,11 @@ test('home, the token page and the account switcher: no figure until the currenc
 				.click();
 			await expect(p.getByText(/^1 ETH = /)).toBeVisible();
 		},
-		async (p) => expect(p.getByText(/^1 ETH = ₫/)).toBeVisible({ timeout: 30_000 })
+		async (p) => expect(p.getByText(/^1 ETH = €/)).toBeVisible({ timeout: 30_000 })
 	);
 	expect(texts(token.before)).not.toMatch(FIAT_FIGURE);
 	expect(texts(token.before)).toContain('1.5 ETH');
-	expect(texts(token.after)).toContain('1 ETH = ₫75,000,000');
+	expect(texts(token.after)).toMatch(/1 ETH = €2,400(\.00)?/);
 	expect(moved(token.before, token.after), 'the token page').toEqual([]);
 
 	// --- the account switcher: each account's total, and their sum ------------
@@ -307,7 +297,7 @@ test('home, the token page and the account switcher: no figure until the currenc
 			expect(
 				p
 					.getByRole('dialog')
-					.getByText(/₫112,500,000/)
+					.getByText(/€3,600(\.00)?/)
 					.first()
 			).toBeVisible()
 	);
@@ -320,7 +310,7 @@ test('the send form and its review: the "≈" lines and the fee’s money wait, 
 }) => {
 	await stubChain(page);
 	await stubRelay(page, RELAY, happyRelay('0x' + 'a1'.repeat(32), '0x' + 'b2'.repeat(32)));
-	const rate = await rates(page);
+	const rate = await rates();
 	// The parallel space's fixture wallet: it can price a send.
 	await page.goto('/en/parallel');
 	await page.locator('li code').first().waitFor({ timeout: 60_000 });
@@ -347,22 +337,22 @@ test('the send form and its review: the "≈" lines and the fee’s money wait, 
 
 	// --- the form -------------------------------------------------------------
 	const form = await withheldThenLanded(page, rate, compose, async () =>
-		expect(feeRow).toContainText(/₫[\d,]+/, { timeout: 30_000 })
+		expect(feeRow).toContainText(/€[\d,.]+/, { timeout: 30_000 })
 	);
 	expect(texts(form.before)).not.toMatch(FIAT_FIGURE);
 	// What is sent and what it costs in the coin: there to decide with.
 	expect(texts(form.before)).toMatch(/[\d.]+ ETH/);
-	// "No VND rate right now" is a refusal, and this is a wait: not said.
-	expect(texts(form.before)).not.toContain('VND rate');
-	expect(texts(form.after)).toMatch(/≈ ₫7,500,000/);
+	// "No EUR rate right now" is a refusal, and this is a wait: not said.
+	expect(texts(form.before)).not.toContain('EUR rate');
+	expect(texts(form.after)).toMatch(/≈ €240(\.00)?/);
 	expect(moved(form.before, form.after), 'the send form').toEqual([]);
 
 	// The pair has landed while the form was open: the ⇄ row enters fiat in
 	// the person's money — the machine was told (`display_changed`), where it
 	// used to keep the placeholder's dollars for as long as the send stayed open.
 	// (It is named by the line it shows — the unit it switches to.)
-	await page.getByRole('button', { name: /≈ ₫7,500,000/ }).click();
-	await expect(page.getByRole('textbox', { name: 'VND' })).toBeVisible();
+	await page.getByRole('button', { name: /≈ €240(\.00)?/ }).click();
+	await expect(page.getByRole('textbox', { name: 'EUR' })).toBeVisible();
 
 	// --- the review -----------------------------------------------------------
 	const review = await withheldThenLanded(
@@ -373,7 +363,7 @@ test('the send form and its review: the "≈" lines and the fee’s money wait, 
 			await p.getByRole('button', { name: en('send.continueBtn') }).click();
 			await expect(p.getByText(en('send.estFeeLabel'))).toBeVisible({ timeout: 6_000 });
 		},
-		async (p) => expect(p.getByText(/· ≈₫[\d,]+/).first()).toBeVisible({ timeout: 30_000 })
+		async (p) => expect(p.getByText(/· ≈€[\d,.]+/).first()).toBeVisible({ timeout: 30_000 })
 	);
 	expect(texts(review.before)).not.toMatch(FIAT_FIGURE);
 	expect(texts(review.before)).toMatch(/[\d.]+ ETH · ≈…/);
@@ -384,7 +374,7 @@ test('the send form and its review: the "≈" lines and the fee’s money wait, 
  * PR 3 final note F12 — the signing sheet at 320 px.
  *
  * The fee was one string: "0.0015 ETH · ≈…" fitted beside "Network fee",
- * "0.0015 ETH · ≈₫112,500.00" did not, the label wrapped, the row grew a line,
+ * "0.0015 ETH · ≈₫112,500.00" (đồng, before spec 111) did not, the label wrapped, the row grew a line,
  * and the bottom-anchored sheet — the request, the recipient, everything above
  * the fee — moved 18 px under the person. The row draws the send form's two
  * pieces now, the money on a line of its own while it is withheld.
@@ -424,7 +414,7 @@ test.describe('the signing sheet at 320 px', () => {
 		);
 		await stubChain(page);
 		await stubRelay(page, RELAY, happyRelay('0x' + '11'.repeat(32), '0x' + '22'.repeat(32)));
-		const rate = await rates(page);
+		const rate = await rates();
 		await openHome(page);
 
 		const confirm = page.getByTestId('signing-confirm');
@@ -453,11 +443,11 @@ test.describe('the signing sheet at 320 px', () => {
 				// The fee in its coin is there to decide with; its money waits.
 				await expect(p.getByText(/^[\d.]+ ETH$/).first()).toBeVisible({ timeout: 6_000 });
 			},
-			async (p) => expect(p.getByText(/^≈ ₫[\d,.]+$/).first()).toBeVisible({ timeout: 30_000 })
+			async (p) => expect(p.getByText(/^≈ €[\d,.]+$/).first()).toBeVisible({ timeout: 30_000 })
 		);
 		expect(texts(sheet.before)).not.toMatch(FIAT_FIGURE);
 		expect(texts(sheet.before)).toMatch(/[\d.]+ ETH/);
-		expect(texts(sheet.after)).toMatch(/≈ ₫112,500/);
+		expect(texts(sheet.after)).toMatch(/≈ €3\.60/);
 		// Nothing drawn in both frames is anywhere else: not the fee's label,
 		// not the request above it, not the confirm under a thumb.
 		expect(moved(sheet.before, sheet.after), 'the signing sheet').toEqual([]);

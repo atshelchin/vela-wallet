@@ -56,7 +56,6 @@ const BNB: SendToken = {
 	decimals: 18,
 	token_address: null,
 	price_usd: 600,
-	logo_urls: [],
 	spam: false
 };
 const BSC_USDT: SendToken = {
@@ -116,7 +115,8 @@ function realSend(tokens: SendToken[] = [BSC_USDT, BNB]) {
 			prefilled_token_address: null,
 			prefilled_amount_base: null,
 			locked: false,
-			preselected_multi: null
+			preselected_multi: null,
+			activate: false
 		},
 		display: { code: 'USD', rate: 1, fiat_decimals: 2, space: 'mainnet' }
 	});

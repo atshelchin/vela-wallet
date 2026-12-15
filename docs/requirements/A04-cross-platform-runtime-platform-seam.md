@@ -1,4 +1,4 @@
-> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期；该应用及其 `src/**` 已退役并删除，文中的实现引用请对照 `app-web/vela-wallet`、`app-desktop/vela-wallet`、`app-ios`、`app-android` 与 `rust/crates/vela-core`。需求本身仍有效，正文按原样保留。
+> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期；该应用及其 `src/**` 已退役并删除，文中的实现引用请对照 `app-web/vela-wallet` 与 `rust/crates/vela-core`（iOS / Android 应用已于 spec 111 D8 移除，桌面应用已于 D9 移除）。需求本身仍有效，正文按原样保留。
 
 # A04 · Cross-Platform Runtime & Platform-Abstraction Seam
 
@@ -8,14 +8,14 @@
 | **Status** | ✅ Shipped |
 | **Owner** | Shelchin |
 | **Depends on** | — |
-| **Related** | A05, A06, M01–M05, O03 |
+| **Related** | A05, A06, M01–M05 |
 
 ## 1. Summary
 
 Vela runs from **one React Native + Expo Router codebase** on iOS, Android, and the web. All
 platform branching is funneled through **a single seam** (`platform.ts`) so screens never scatter
 `Platform.OS` checks, and the web build degrades gracefully (in-app modal alerts, `navigator.clipboard`,
-`window.open`). Web is the first-class, no-download surface; native apps are in device testing.
+`window.open`). Web is the first-class, no-download surface. (Spec 111 (2026-12-06), D8/D9: Vela ships as the web wallet and the browser extension built from it; the iOS, Android and desktop apps are gone.)
 
 ## 2. Background & context
 

@@ -132,10 +132,10 @@ describe('a board never opens a camera', () => {
 		'/dev/gallery',
 		'/dev/gallery/',
 		'/en/gallery',
-		'/en/gallery/e1',
+		'/en/gallery/h1',
 		'/zh/gallery/s1',
-		'/zh-HK/gallery/ds1',
-		'/en/gallery/sd2e'
+		'/zh/gallery/ds1',
+		'/en/gallery/sd2f'
 	])('%s: the fixture frame, and the camera API is not so much as looked at', async (pathname) => {
 		expect(boardSession(pathname)).toBe(true);
 		const { status, camera } = await startedAt(pathname);

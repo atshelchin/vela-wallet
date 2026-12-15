@@ -1,11 +1,15 @@
 # C03 · Account Naming & On-Chain Name Publish
 
+> **Superseded (Spec 111 (2026-12-06)): nothing is published.** The public-key index (former B08, deleted with its service) is gone, and nothing new is written to the Gnosis registry (D6). A wallet's name lives only in its passkeys (`user.id` = `name\0uuid`) and on the devices; other people do not resolve it. Accounts are still named, and the name labels the switcher (C05).
+>
+> **What is true:** `rust/crates/vela-core/src/app/create_wallet.rs`; `specs/111-slim-vela/spec.md` (D3, D6, "Design — step 6"). This document is kept as history; it does not describe the product.
+
 | | |
 |---|---|
 | **Epic** | C — Onboarding & Wallet Lifecycle |
-| **Status** | ✅ Shipped |
+| **Status** | ⚠️ Superseded (spec 111, 2026-12-06): see the note above |
 | **Owner** | Shelchin |
-| **Depends on** | B08 |
+| **Depends on** | — (was B08, removed) |
 | **Related** | C02, C05, H02 |
 
 ## 1. Summary

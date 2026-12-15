@@ -17,8 +17,8 @@
  *   (docs/FONT-POLICY.md), so text never changes face after it appears.
  * - **`X-Content-Type-Options: nosniff`.**
  *
- * The other `*.getvela.app` hosts (relay, key index, ethereum-data, genesis,
- * currency) live in other repositories; the same passkey denial is a go-live
+ * The other `*.getvela.app` hosts (the relay, the signing pages, PeerConnect)
+ * live in other repositories; the same passkey denial is a go-live
  * item there (docs/security/hardening.md).
  */
 
@@ -37,20 +37,7 @@ export const SITE_HEADERS: Readonly<Record<string, string>> = {
 	'X-Content-Type-Options': 'nosniff'
 };
 
-/**
- * Put {@link SITE_HEADERS} on a response. A CSP the response carries already
- * (the bug report's own) is kept, with `frame-ancestors 'none'` appended when
- * it says nothing about framing.
- */
+/** Put {@link SITE_HEADERS} on a response. */
 export function applySiteHeaders(headers: Headers): void {
-	for (const [name, value] of Object.entries(SITE_HEADERS)) {
-		if (name === 'Content-Security-Policy') {
-			const existing = headers.get(name);
-			if (!existing) headers.set(name, value);
-			else if (!/frame-ancestors/.test(existing))
-				headers.set(name, `${existing}; ${SITE_FRAME_CSP}`);
-			continue;
-		}
-		headers.set(name, value);
-	}
+	for (const [name, value] of Object.entries(SITE_HEADERS)) headers.set(name, value);
 }

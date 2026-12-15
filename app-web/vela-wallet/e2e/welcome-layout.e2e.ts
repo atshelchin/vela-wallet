@@ -233,7 +233,8 @@ for (const [width, height] of [
 		}).toPass({ timeout: 20_000 });
 		const rows = page.locator('.methods .method');
 		await expect(rows).toHaveCount(3);
-		await expect(page.getByText(en('onboarding.create.signingPageTitle'))).toHaveCount(0);
+		// The trusted signing page is retired (spec 111 B18): nothing offers it.
+		await expect(page.getByText(/trusted signing page/i)).toHaveCount(0);
 		for (let i = 0; i < 3; i += 1) {
 			await expect(rows.nth(i).locator('svg')).toBeVisible();
 		}

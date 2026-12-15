@@ -10,7 +10,6 @@
  */
 
 import { showsFiat } from '#lib/network-space/fiat.ts';
-import { accountName } from '#lib/multisig/core/account-name.ts';
 import { resetEndpointsQuestion } from './questions';
 import { fill } from '#lib/wallet/messages.ts';
 import { pluralForm } from '#lib/i18n/plural.ts';
@@ -33,15 +32,15 @@ import { chainName } from '#lib/services/networks.ts';
 import { encodeQr } from '#lib/wallet/qr.ts';
 import { MASK } from '#lib/wallet/fixtures.ts';
 
-import type { NetChainIndexEntry } from '#lib/core/generated/NetChainIndexEntry.ts';
+import type { NetChainSuggestion } from '#lib/core/generated/NetChainSuggestion.ts';
 import type { NetCompatibility } from '#lib/core/generated/NetCompatibility.ts';
 import type { NetNetworkRow } from '#lib/core/generated/NetNetworkRow.ts';
 import type { NetProbeHealth } from '#lib/core/generated/NetProbeHealth.ts';
 import type { NetServiceHealth } from '#lib/core/generated/NetServiceHealth.ts';
 import type { NetView } from '#lib/core/generated/NetView.ts';
+import type { NetEndpointField } from '#lib/core/generated/NetEndpointField.ts';
 import type { NetWizardView } from '#lib/core/generated/NetWizardView.ts';
 import type { CurrencyView } from '#lib/core/generated/CurrencyView.ts';
-import type { FeeTierPrefView } from '#lib/core/generated/FeeTierPrefView.ts';
 import {
 	dateFormatOptions,
 	formatDate,
@@ -57,7 +56,7 @@ import {
 	type ThemeChoice
 } from '#lib/services/preferences.svelte.ts';
 import { chainLogoURL } from '#lib/flows/marks.ts';
-import { chainMeta, feedbackPanel, languageRows, markFor } from './fixtures';
+import { chainMeta, languageRows, markFor } from './fixtures';
 import type { SettingsMessages } from './messages';
 import type { NetworkSpaceMessages } from '#lib/network-space/messages.ts';
 import type { NetworkSpace } from '#lib/network-space/network-space.svelte.ts';
@@ -70,9 +69,7 @@ import type {
 	RpcFixModel,
 	SettingsDesktopModel,
 	CheckItemModel,
-	ConfirmSheetModel,
 	EndpointsModel,
-	FeedbackModel,
 	NetworkDetailModel,
 	NetworkRowModel,
 	NetworkSpaceHeadingModel,
@@ -85,20 +82,14 @@ import type {
 	AccountsSheetModel
 } from './model';
 import {
-	environmentLines,
-	type DeviceFacts,
-	type EnvironmentLabels
-} from '#lib/services/bug-report.ts';
-import type { EthereumBackupRow } from '#lib/services/registry-backup.ts';
-import {
 	netRefusal,
 	netRpcField,
 	netStopLine,
 	stopIsRefusal,
 	type NetRefusal
 } from './net-refusal';
-import type { EthereumBackupRowModel, WalletKeysModel } from './model';
-import type { WalletKeys } from '#lib/services/wallet-keys.ts';
+import type { WalletKeysModel } from './model';
+import type { WalletKeyRow, WalletKeys } from '#lib/services/wallet-keys.ts';
 import type { CreateKeyRow } from '#lib/onboarding/generated/CreateKeyRow.ts';
 
 // ---------------------------------------------------------------------------
@@ -150,9 +141,8 @@ function servicePill(health: NetServiceHealth, m: SettingsMessages): StatusPillM
 // ---------------------------------------------------------------------------
 
 /**
- * A chain's mark with its logo from the data endpoint, the drawn letter and
- * colour beneath for when the fetch fails. No chain id — an index row the
- * index itself says has no logo — draws the letter and asks for nothing.
+ * A chain's mark with its bundled logo, the drawn letter and colour beneath
+ * for a network without one. No chain id draws the letter alone.
  */
 function chainMark(id: string, name: string, chainId?: number): ChainMarkModel {
 	const drawn = markFor(id, name);
@@ -330,16 +320,14 @@ export function liveNetworkDetail(
 // Add-network wizard
 // ---------------------------------------------------------------------------
 
-function suggestionRow(entry: NetChainIndexEntry, m: SettingsMessages): NetworkRowModel {
+/** A suggestion is always one of Vela's own networks, out of the list (spec 111 B3). */
+function suggestionRow(entry: NetChainSuggestion, m: SettingsMessages): NetworkRowModel {
 	return {
 		id: String(entry.chain_id),
-		mark: entry.vela
-			? chainMark(entry.short_name, entry.name, entry.chain_id)
-			: chainMark('', entry.name, entry.has_logo ? entry.chain_id : undefined),
+		mark: chainMark(entry.short_name, entry.name, entry.chain_id),
 		name: entry.name,
 		meta: chainMeta(m, entry.chain_id),
-		// One of Vela's own networks, out of the list — said as what it is.
-		...(entry.vela ? { tag: m.addNetwork.velaNetwork } : {})
+		tag: m.addNetwork.velaNetwork
 	};
 }
 
@@ -380,7 +368,7 @@ function addNetworkBody(
 	// Search phases: the list is the whole surface. The field shows the
 	// core's query — the model always had a place for it and nothing filled
 	// it, so the field kept its text only for as long as it stayed mounted.
-	if (wizard.phase === 'idle' || wizard.phase === 'searching' || wizard.phase === 'suggested') {
+	if (wizard.phase === 'idle' || wizard.phase === 'suggested') {
 		// set-5: an add empties the wizard, and it used to say nothing else —
 		// the search came back blank as if the tap had not taken. It says what
 		// was added and to which space (it may not be the one in front), until
@@ -400,6 +388,8 @@ function addNetworkBody(
 			...base,
 			query: wizard.query,
 			results: wizard.suggestions.map((s) => suggestionRow(s, m)),
+			// A network Vela does not ship is described, never looked up.
+			describe: m.addNetwork.describe,
 			...notice
 		};
 	}
@@ -409,8 +399,8 @@ function addNetworkBody(
 	const meta = info !== null ? chainMeta(m, info.chain_id) : '';
 	const mark = chainMark('', name, info?.chain_id);
 
-	// Resolving / checking: a candidate with the neutral "checking" badge.
-	if (wizard.phase === 'resolving' || wizard.phase === 'checking') {
+	// Checking: a candidate with the neutral "checking" badge.
+	if (wizard.phase === 'checking') {
 		return {
 			...base,
 			subtitle: info !== null ? `${name} · ${meta}` : m.addNetwork.searching,
@@ -619,13 +609,12 @@ function setupLink(refusal: NetRefusal, m: SettingsMessages): AddNetworkModel['s
 // Endpoints
 // ---------------------------------------------------------------------------
 
-const ENDPOINT_COPY = {
-	ethereum_data: { label: 'chainDataLabel', hint: 'chainDataHint' },
-	passkey_index: { label: 'passkeyLabel', hint: 'passkeyHint' },
-	bundler_service: { label: 'bundlerLabel', hint: 'bundlerHint' },
-	fiat_rates: { label: 'fiatLabel', hint: 'fiatHint' },
-	genesis_service: { label: 'genesisLabel', hint: 'genesisHint' }
-} as const;
+type EndpointCopyKey = keyof SettingsMessages['endpoints'];
+
+/** The words for each service field the core lists. */
+const ENDPOINT_COPY: Record<NetEndpointField, { label: EndpointCopyKey; hint: EndpointCopyKey }> = {
+	bundler_service: { label: 'bundlerLabel', hint: 'bundlerHint' }
+};
 
 export function liveEndpoints(view: NetView, m: SettingsMessages): EndpointsModel {
 	return {
@@ -646,6 +635,8 @@ export function liveEndpoints(view: NetView, m: SettingsMessages): EndpointsMode
 				tone: e.refused ? ('error' as const) : ('default' as const)
 			};
 		}),
+		change: m.services.change,
+		resetOne: m.services.reset,
 		reset: m.endpoints.reset,
 		resetSheet: resetEndpointsQuestion(m),
 		guide: m.endpoints.guide
@@ -774,56 +765,6 @@ export function withLiveCurrency(
 		currencySheet: {
 			...model.currencySheet,
 			rows: liveCurrencyRows(model.currencySheet.rows, view, catalog)
-		}
-	};
-}
-
-/**
- * The default-speed preference, live (spec 068).
- *
- * One shape for both layouts: the row shows the tier in force and the picker
- * marks it. `view.tier` is ALWAYS a real tier — the core answers the factory
- * `standard` when nothing was stored — so neither surface ever has to draw an
- * "unknown speed", and neither can disagree with the send screen's folded
- * control, which reads the same view.
- */
-export function withLiveFeeSpeed(
-	model: SettingsHomeModel,
-	view: FeeTierPrefView
-): SettingsHomeModel {
-	const label =
-		model.feeSpeedSheet.rows.find((row) => row.id === view.tier)?.label ??
-		model.feeSpeedSheet.rows[0]?.label ??
-		'';
-	return {
-		...model,
-		sections: model.sections.map((section) => ({
-			...section,
-			rows: section.rows.map((row) => (row.id === 'fee-speed' ? { ...row, value: label } : row))
-		})),
-		feeSpeedSheet: {
-			...model.feeSpeedSheet,
-			rows: model.feeSpeedSheet.rows.map((row) => ({
-				...row,
-				selected: row.id === view.tier
-			}))
-		}
-	};
-}
-
-/** DST's 交易速度 row, live: the committed tier, and the menu it opens. */
-export function withLiveFeeSpeedDesktop(
-	model: SettingsDesktopModel,
-	view: FeeTierPrefView,
-	sheet: SelectSheetModel
-): SettingsDesktopModel {
-	const rows = sheet.rows.map((row) => ({ ...row, selected: row.id === view.tier }));
-	const label = rows.find((row) => row.selected)?.label ?? rows[0]?.label ?? '';
-	return {
-		...model,
-		feeSpeed: {
-			...model.feeSpeed,
-			rows: model.feeSpeed.rows.map((row) => ({ ...row, value: label, options: rows }))
 		}
 	};
 }
@@ -1172,140 +1113,6 @@ export function withLivePreferencesDesktop(
 	};
 }
 
-/**
- * How an erase did not finish: data is still here (`incomplete`), or
- * everything was deleted but the emptied database, which another tab holds
- * open (`held` — `ERASE_HELD`, `services/erase-device.ts`). `false`: it has not
- * failed.
- */
-export type EraseFailure = 'incomplete' | 'held';
-
-/** The callout's words for a failure — the held one names its way out. */
-function eraseFailureText(m: SettingsMessages, failed: EraseFailure): string {
-	return failed === 'held' ? m.erase.failedHeld : m.erase.failed;
-}
-
-/**
- * The failure the erase can have, said where the person is looking.
- *
- * The sheet already draws a danger callout — the one listing what is lost — so
- * a failed erase replaces that text rather than growing a second surface. The
- * distinction it preserves is the whole reason `EraseIncompleteError` exists:
- * data is still here, and the person is still signed in. Held, it says the
- * one thing that lets the next try finish: close Vela in the other tabs.
- */
-export function withEraseFailure<M extends { eraseSheet: ConfirmSheetModel }>(
-	model: M,
-	m: SettingsMessages,
-	failed: EraseFailure | false
-): M {
-	if (!failed) return model;
-	return {
-		...model,
-		eraseSheet: {
-			...model.eraseSheet,
-			callout: { tone: 'danger', text: eraseFailureText(m, failed) }
-		}
-	};
-}
-
-/**
- * ob-2: erasing means everything, the pending-upload outbox included — so a
- * wallet on this device whose registration has not landed would go with it,
- * and no other device can find it yet. The sheet names every such wallet (the
- * session core's `unsynced`, by the name this device shows) and its confirm
- * waits for an explicit acknowledgement. Nothing owed: the sheet as it was.
- *
- * Both layouts draw the same `ConfirmSheet`, so one builder serves both.
- */
-export function withEraseUnsynced<M extends { eraseSheet: ConfirmSheetModel }>(
-	model: M,
-	m: SettingsMessages,
-	unsynced: readonly { name: string; address: string }[],
-	locale: string
-): M {
-	if (unsynced.length === 0) return model;
-	const names = unsynced.map((wallet) =>
-		wallet.name.trim() !== '' ? wallet.name : shortenAddress(wallet.address)
-	);
-	return {
-		...model,
-		eraseSheet: {
-			...model.eraseSheet,
-			warning: m.erase.unsynced.replace('{{names}}', listOf(names, locale)),
-			ack: m.erase.unsyncedAck
-		}
-	};
-}
-
-/** "A, B and C", in the person's language; a plain comma list where the browser has no formatter. */
-function listOf(items: readonly string[], locale: string): string {
-	try {
-		return new Intl.ListFormat(locale, { type: 'conjunction' }).format(items);
-	} catch {
-		return items.join(', ');
-	}
-}
-
-/** The same failure, in the wide layout's dialog (spec 081 FR-017). */
-export function withEraseFailureDesktop(
-	model: SettingsDesktopModel,
-	m: SettingsMessages,
-	failed: EraseFailure | false
-): SettingsDesktopModel {
-	if (!failed) return model;
-	return {
-		...model,
-		eraseSheet: {
-			...model.eraseSheet,
-			callout: { tone: 'danger', text: eraseFailureText(m, failed) }
-		}
-	};
-}
-
-/**
- * The report's preview lines, which are the report (spec 081 FR-016).
- *
- * The fixture drew five invented lines — `iOS 26.0`, `zh`, two dashes — under
- * a consent note promising that the preview IS what leaves the device. This
- * builder makes that true by calling the SAME function the payload is built
- * from (`services/bug-report.ts`), so the two cannot drift apart again.
- */
-export function withFeedback(
-	model: SettingsHomeModel,
-	m: SettingsMessages,
-	facts: DeviceFacts
-): SettingsHomeModel {
-	return {
-		...model,
-		feedback: { ...model.feedback, previewLines: environmentLines(feedbackLabels(m), facts) }
-	};
-}
-
-/** The desktop panel shows the same five lines, from the same call. */
-export function withFeedbackDesktop(
-	model: SettingsDesktopModel,
-	m: SettingsMessages,
-	facts: DeviceFacts
-): SettingsDesktopModel {
-	return {
-		...model,
-		feedback: { ...model.feedback, previewLines: environmentLines(feedbackLabels(m), facts) }
-	};
-}
-
-/** The corpus labels the five lines wear, in one place for both layouts. */
-export function feedbackLabels(m: Pick<SettingsMessages, 'bugReport'>): EnvironmentLabels {
-	return {
-		version: m.bugReport.previewVersion,
-		platform: m.bugReport.previewPlatform,
-		language: m.bugReport.previewLanguage,
-		rpc: m.bugReport.previewRpc,
-		failures: m.bugReport.previewFailures,
-		none: m.bugReport.previewNone
-	};
-}
-
 // ---------------------------------------------------------------------------
 // The account switcher (spec 028 Phase 8) — the session's rows, the balance
 // core's totals.
@@ -1325,11 +1132,6 @@ export interface LiveAccountsInput {
 	currency: CurrencyView;
 	identicon: (address: string) => string;
 	/**
-	 * The multisigs on this device, by address: accounts too — counted and
-	 * summed with the rows, their own rows drawn by the multisig section.
-	 */
-	others?: readonly string[];
-	/**
 	 * The testnet space (spec 105, home-9): test coins have no value, so no
 	 * row and no total says a figure — the hero says none either.
 	 */
@@ -1340,8 +1142,6 @@ export interface LiveAccountsInput {
 	 * loading, not as an empty cell — and never as a $0.00.
 	 */
 	loading?: boolean;
-	/** ob-2: the session's wallets saved here and not synced yet (`SessionView.unsynced`). */
-	unsynced?: readonly { address: string }[];
 	/** §18 item 2: stored account records this browser cannot read (`storedUnreadable()`). */
 	unreadable?: number;
 }
@@ -1396,14 +1196,10 @@ export function switcherBalances(
 	return balances;
 }
 
-function liveAccountRows(input: LiveAccountsInput, syncing: string) {
-	const unsynced = new Set((input.unsynced ?? []).map((wallet) => wallet.address.toLowerCase()));
+function liveAccountRows(input: LiveAccountsInput) {
 	return input.rows.map((row, position) => {
 		return {
-			// ob-2: saved here, not yet findable elsewhere — said on its row.
-			...(unsynced.has(row.account.address.toLowerCase()) ? { note: syncing } : {}),
-			// r9-12: the one name the core gives this address everywhere.
-			name: accountName(row.account.address, row.account.name),
+			name: row.account.name,
 			addressDisplay: shortenAddress(row.account.address),
 			addressFull: row.account.address,
 			identiconSvg: input.identicon(row.account.address),
@@ -1418,7 +1214,7 @@ function liveAccountRows(input: LiveAccountsInput, syncing: string) {
 
 /** "3 accounts · $3,262.40 total" over what is actually known. */
 function liveAccountsSummary(input: LiveAccountsInput, m: SettingsMessages['accounts']): string {
-	const addresses = [...input.rows.map((row) => row.account.address), ...(input.others ?? [])];
+	const addresses = input.rows.map((row) => row.account.address);
 	let total = 0;
 	// ms-24: an account whose figure is not known yet adds nothing — and the
 	// total says it is only what is known so far, never a whole it is not.
@@ -1453,7 +1249,7 @@ export function liveAccountsSheet(
 	return {
 		title: m.title,
 		summary: liveAccountsSummary(input, m),
-		rows: liveAccountRows(input, m.syncing),
+		rows: liveAccountRows(input),
 		primary: m.createNew,
 		secondary: m.signInExisting,
 		remove: m.remove,
@@ -1480,7 +1276,7 @@ export function withLiveAccounts(
 		accountsSheet: {
 			...model.accountsSheet,
 			summary: liveAccountsSummary(input, m.accounts),
-			rows: liveAccountRows(input, m.accounts.syncing),
+			rows: liveAccountRows(input),
 			// ob-14: an account can be removed from Settings as from the
 			// header's switcher — the same ×, the same confirm.
 			remove: m.accounts.remove,
@@ -1503,7 +1299,7 @@ export function withLiveAccountsDesktop(
 		account: {
 			...model.account,
 			summary: liveAccountsSummary(input, m.accounts),
-			rows: liveAccountRows(input, m.accounts.syncing),
+			rows: liveAccountRows(input),
 			remove: m.accounts.remove,
 			removeNamed: m.accounts.removeNamed,
 			removeBody: m.accounts.removeBody,
@@ -1522,9 +1318,6 @@ function sizeText(bytes: number): string {
 	return `${amount} ${unit}`;
 }
 
-/** The drawn rows that describe something this client does not have. */
-const WEB_HAS_NO: Partial<Record<StorageItemId, true>> = { browsing: true };
-
 /** The row's meta line: the fixture's own shape, with the measured figures. */
 function storageItemMeta(
 	id: StorageItemId,
@@ -1535,10 +1328,7 @@ function storageItemMeta(
 	const size = sizeText(item.bytes);
 	switch (id) {
 		case 'transactions':
-		case 'browsing':
 			return `${fill(m.storage.records, { count: item.count })} · ${size}`;
-		case 'contacts':
-			return `${fill(m.storage.contactsCount, { count: item.count })} · ${size}`;
 		case 'custom':
 			return `${fill(m.storage.itemsCount, { count: item.count })} · ${size}`;
 		case 'dapps':
@@ -1557,7 +1347,7 @@ function storageItemMeta(
  * The headline and the bar count what the page LISTS (set-19): the rows'
  * bytes and the rows' records. Every key a row names is in a row; the rest —
  * the wallet list and the preferences, which no row lists and no Clear here
- * touches (that is sign-out's and erase's) — made "2 KB · 10 records in
+ * touches (that is sign-out's, and the browser's own site-data setting's) — made "2 KB · 10 records in
  * total" stand over rows that added up to 1 KB and 0 records.
  */
 export function withLiveStorage<M extends { storage: SettingsHomeModel['storage'] }>(
@@ -1565,9 +1355,7 @@ export function withLiveStorage<M extends { storage: SettingsHomeModel['storage'
 	report: DeviceStorageReport,
 	m: SettingsMessages
 ): M {
-	const listed = (Object.entries(report.items) as [StorageItemId, StorageItemReport][]).filter(
-		([id]) => !WEB_HAS_NO[id]
-	);
+	const listed = Object.entries(report.items) as [StorageItemId, StorageItemReport][];
 	const groupBytes = { user: 0, cache: 0, sessions: 0 };
 	for (const [, item] of listed) groupBytes[item.group] += item.bytes;
 	const total = groupBytes.user + groupBytes.cache + groupBytes.sessions;
@@ -1598,17 +1386,12 @@ export function withLiveStorage<M extends { storage: SettingsHomeModel['storage'
 			}),
 			groups: model.storage.groups.map((group) => ({
 				...group,
-				// 浏览记录 is the phone's: the web has no in-app browser (spec 022),
-				// so its key list is empty by construction and the row would only
-				// ever say "0 records" about a thing that cannot exist here.
-				items: group.items
-					.filter((item) => !WEB_HAS_NO[item.id as StorageItemId])
-					.map((item) => {
-						const row = measured(item.id);
-						return row !== undefined && row.group !== 'sessions'
-							? { ...item, meta: storageItemMeta(item.id as StorageItemId, report, m) }
-							: item;
-					})
+				items: group.items.map((item) => {
+					const row = measured(item.id);
+					return row !== undefined && row.group !== 'sessions'
+						? { ...item, meta: storageItemMeta(item.id as StorageItemId, report, m) }
+						: item;
+				})
 			}))
 		}
 	};
@@ -1631,11 +1414,6 @@ export interface RescueMessages {
 		'chainId' | 'online' | 'slow' | 'offline' | 'mismatch' | 'relayNotice'
 	>;
 	addNetwork: Pick<SettingsMessages['addNetwork'], 'checkingCompatibility'>;
-	/**
-	 * The report sheet a relay stop's "Report this" swaps in (issue 466) — the
-	 * same sheet, and the same words, as Settings → Send feedback.
-	 */
-	bugReport: SettingsMessages['bugReport'];
 	common: Pick<SettingsMessages['common'], 'done' | 'close' | 'tryAgain'>;
 }
 
@@ -1655,7 +1433,6 @@ export function pickRescueMessages(m: SettingsMessages): RescueMessages {
 			relayNotice: m.networks.relayNotice
 		},
 		addNetwork: { checkingCompatibility: m.addNetwork.checkingCompatibility },
-		bugReport: m.bugReport,
 		common: { done: m.common.done, close: m.common.close, tryAgain: m.common.tryAgain }
 	};
 }
@@ -1738,8 +1515,7 @@ export function liveRpcFix(input: LiveRpcFixInput, m: RescueMessages): RpcFixMod
 		},
 		primary: restored ? m.common.done : m.rescue.rpcFixSaveBtn,
 		providersLabel: restored ? undefined : m.rescue.rpcProvidersTitle,
-		providers: restored ? undefined : RPC_PROVIDER_LINKS,
-		report: restored ? undefined : m.rescue.rpcReport
+		providers: restored ? undefined : RPC_PROVIDER_LINKS
 	};
 }
 
@@ -1908,16 +1684,12 @@ export function liveRelayer(status: SendTreasuryStatus, m: RescueMessages): Rela
 	const symbol = coin?.symbol ?? '';
 	// WHO can fix this is the core's verdict (`operator_served`), not a guess
 	// from the chain id here. On a network Vela ships the operator owns that
-	// relayer; on one the person added — a devnet, an internal chain — there
-	// may be nobody else who could hold gas on it (spec 060).
-	// Whether to offer it is the decision here; the route files it through the
-	// in-app report, with the core's own words, area and marker (issue 466).
-	const report = status.operator_served
-		? { label: m.relayer.reportBtn, selfFundLabel: m.relayer.selfFundToggle }
-		: undefined;
+	// relayer, and funding it is folded away; on one the person added — a
+	// devnet, an internal chain — there may be nobody else who could hold gas
+	// on it (spec 060).
 	return {
 		title: m.relayer.title,
-		report,
+		selfFundLabel: status.operator_served ? m.relayer.selfFundToggle : undefined,
 		lead: status.operator_served ? m.relayer.operatorLead : m.relayer.customLead,
 		mark: rescueMark(status.chain_id),
 		name: chainName(status.chain_id),
@@ -1949,7 +1721,7 @@ export function liveRelayer(status: SendTreasuryStatus, m: RescueMessages): Rela
 /**
  * Spec 098 §2: the relay cannot serve this chain. Whose it is to fix is the
  * core's verdict (`operator_served`), as on the treasury sheet: a network Vela
- * ships is the operator's — report it; one the person added is theirs — its
+ * ships is the operator's to fix; one the person added is theirs — its
  * RPC must be public `https`, or a relay must run beside their node.
  */
 export function liveRelayUnreachable(
@@ -1962,60 +1734,7 @@ export function liveRelayUnreachable(
 		mark: rescueMark(sheet.chain_id),
 		name: chainName(sheet.chain_id),
 		hint: sheet.operator_served ? undefined : m.relayUnreachable.settingsHint,
-		report: sheet.operator_served ? { label: m.relayUnreachable.reportBtn } : undefined,
 		primary: m.relayUnreachable.retryBtn
-	};
-}
-
-/**
- * Issue 466: the report a relay stop's "Report this" opens — the in-app
- * report sheet, with this device's five preview lines from the same call the
- * payload's `environment` is built from, so the consent line stays true. Its
- * words are the core's (`SendView.relay_report`), seeded into the draft when
- * the button is pressed.
- */
-export function liveRelayReport(m: RescueMessages, facts: DeviceFacts): FeedbackModel {
-	return { ...feedbackPanel(m), previewLines: environmentLines(feedbackLabels(m), facts) };
-}
-
-// ---------------------------------------------------------------------------
-// The Ethereum backup row (spec 062 §5a)
-// ---------------------------------------------------------------------------
-
-/**
- * The row the core says to draw (`registry_backup::BackupRow`), in words —
- * or `undefined` when it says to draw nothing: no registry on Ethereum (the
- * feature is dark) or no record to copy.
- *
- * Nothing here maps a state. Which words a state says, in which tone, what a
- * tap does and whether a paragraph stands under it are the core's, the same
- * on all four apps; this looks the corpus keys up. A key the manifest does not carry draws no row rather
- * than a dotted path — `ethereum-backup-row.test.ts` holds the manifest to
- * every key the core can name.
- */
-export function ethereumBackupRow(
-	row: EthereumBackupRow | null,
-	m: SettingsMessages
-): EthereumBackupRowModel | undefined {
-	if (row === null) return undefined;
-	const words = m.backup.words as Record<string, string | undefined>;
-	const title = words[row.title_key];
-	const subtitle = words[row.subtitle_key];
-	if (title === undefined || subtitle === undefined) return undefined;
-	// The paragraph under the row is the core's too (`explain_key`, PR 3 note
-	// 6): present while a copy can still be made or checked, absent for a
-	// record that can never be copied — which used to be told how to copy it.
-	const explains = m.backup.explains as Record<string, string | undefined>;
-	const explain =
-		row.explain_key && Object.hasOwn(explains, row.explain_key)
-			? explains[row.explain_key]
-			: undefined;
-	return {
-		title,
-		subtitle,
-		tone: row.tone,
-		action: row.action,
-		...(explain === undefined ? {} : { explain })
 	};
 }
 
@@ -2072,8 +1791,6 @@ export function keyLabel(
 
 export function walletKeysModel(
 	keys: WalletKeys | null,
-	/** The core's row for where the record stands — `CHECKING_ROW` while asking. */
-	backup: EthereumBackupRow | null,
 	m: SettingsMessages,
 	/**
 	 * Spec 102 (P2-10): the account's signing domain when it is NOT the apps'
@@ -2112,6 +1829,20 @@ export function walletKeysModel(
 	const verified = { text: m.keys.userVerified, tone: 'verified' as const };
 	const synced = { text: m.keys.synced, tone: 'synced' as const };
 	const local = { text: m.keys.notSynced, tone: 'local' as const };
+	// Spec 110: backed up by its provider's recovery phrase, not by a sync
+	// (AirKeys). Neutral, like "Device-bound": it says how the key comes back.
+	const phrase = { text: m.keys.phrase, tone: 'local' as const };
+	const backupPill = (key: WalletKeyRow) => {
+		const backup =
+			key.backup ?? (key.synced === null ? null : key.synced ? 'synced' : 'device_bound');
+		return backup === 'synced'
+			? synced
+			: backup === 'recovery_phrase'
+				? phrase
+				: backup
+					? local
+					: null;
+	};
 	const rows = (keys?.keys ?? []).map((key, index) => ({
 		// The core's label, said (r10 follow-up, never blank): the key's own
 		// name, else "Key n" by its place in the founding order — the same
@@ -2122,17 +1853,18 @@ export function walletKeysModel(
 		pills: [
 			...(key.signs_here ? [signsHere] : []),
 			...(key.user_verified === true ? [verified] : []),
-			...(key.synced === null ? [] : [key.synced ? synced : local])
+			...(backupPill(key) ? [backupPill(key)!] : [])
 		],
 		// Which key this device signs with is the device's own knowledge, so
 		// that badge is in the room only on its row; the other two are the
 		// registry's to give, and "synced" has two wordings of two widths.
-		pillRoom: [synced, local].map((last) => [
+		pillRoom: [synced, local, phrase].map((last) => [
 			...(key.signs_here ? [signsHere] : []),
 			verified,
 			last
 		]),
 		details: keyDetails(key, m),
+		publicKeyHex: key.public_key_hex,
 		// The row as the create flow's components expect it. `method` here is
 		// already the authenticator's REPORT (`wallet_keys::method_of`), so it
 		// is also this row's `kind` — the field the mark is drawn from. And
@@ -2143,16 +1875,15 @@ export function walletKeysModel(
 			...key,
 			synced: key.synced ?? true,
 			synced_known: key.synced !== null,
+			backup: key.backup ?? undefined,
 			method: key.method as CreateKeyRow['method'],
 			kind: key.method as CreateKeyRow['kind']
 		}
 	}));
 	return {
 		title: m.keys.title,
-		// Exactly one key is "This passkey signs…" — a different statement from
-		// "Any one of them…", in every locale, so not a plural form. Until the
-		// list is known, and for one that came back empty, the general line.
-		subtitle: rows.length === 1 ? m.keys.subtitleSingle : m.keys.subtitle,
+		// No line under the title (owner, 2026-12-07).
+		subtitle: undefined,
 		count: keys === null ? '' : String(rows.length),
 		loading: keys === null,
 		asking,
@@ -2160,17 +1891,8 @@ export function walletKeysModel(
 		// while it is still being asked.
 		note: keys !== null && !asking && keys.source === 'device' ? m.keys.fromDevice : undefined,
 		domain:
-			customDomain === undefined ? undefined : fill(m.signing.keysOn, { domain: customDomain }),
+			customDomain === undefined ? undefined : fill(m.signthis.keysOn, { domain: customDomain }),
 		rows,
-		backup: ethereumBackupRow(backup, m),
-		// The words map is keyed by every line the core's row can name
-		// (`BACKUP_ROW_KEYS`); all but the title are second lines.
-		backupLines:
-			backup === null
-				? []
-				: Object.entries(m.backup.words as Record<string, string>)
-						.filter(([key]) => key !== backup.title_key)
-						.map(([, line]) => line),
 		copy: { action: m.keys.copy, done: m.keys.copied }
 	};
 }

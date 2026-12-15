@@ -1,0 +1,13 @@
+# Package Managers
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+bun.lockb
+
+# Miscellaneous
+/static/
+
+# Vendored WalletPair (upstream 83b45d7) and generated PeerConnect bindings: kept byte-identical to their sources
+/src/lib/walletpair/
+/src/lib/pair/

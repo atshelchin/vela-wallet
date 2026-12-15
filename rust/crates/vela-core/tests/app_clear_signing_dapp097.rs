@@ -3,11 +3,13 @@
 //!
 //! Every fixture under `tests/fixtures/dapp097/` is a request a real dApp
 //! sent the extension on 2026-10-03 (1inch, Aave, PancakeSwap, Uniswap,
-//! Curve on BNB Chain), verbatim. The shell here answers as the pass's did:
-//! Vela's descriptor service serves the two descriptors it served then
-//! (`fixtures/dapp097/descriptors/`, copied from the chain-data repository),
+//! Curve on BNB Chain), verbatim. The shell here answers as the pass's did —
 //! the chain answers `decimals()`/`symbol()` for the tokens these dApps
-//! touched, and the public 4-byte database answers unnamed signatures.
+//! touched, and the public 4-byte database answers unnamed signatures — but
+//! no descriptor is fetched any more (spec 111). The 1inch NativeOrderFactory
+//! descriptor the pass was served (`fixtures/dapp097/descriptors/`) is kept
+//! as a fixture of the ERC-7730 engine, read by `clear_signing`'s own unit
+//! tests.
 //!
 //! The rules pinned (097 N1, N2, N3, N6, N8 sheet part): an address the ABI
 //! carries as a number reads as that address; an amount nobody can scale is
@@ -52,18 +54,6 @@ const TOKENS: &[(&str, u32, &str)] = &[
     (USDC_ETHEREUM, 6, "USDC"),
 ];
 
-/// What the descriptor service served in the pass, by path.
-const DESCRIPTORS: &[(&str, &str)] = &[
-    (
-        "/erc7730/calldata/eip155-56/0xe12e0f117d23a5ccc57f8935cd8c4e80cd91ff01.json",
-        "calldata-eip155-56-0xe12e0f117d23a5ccc57f8935cd8c4e80cd91ff01.json",
-    ),
-    (
-        "/erc7730/eip712/eip155-56/0x111111125421ca6dc452d289314280a0f8842a65.json",
-        "eip712-eip155-56-0x111111125421ca6dc452d289314280a0f8842a65.json",
-    ),
-];
-
 /// What the public 4-byte database answers: signatures with no names.
 const SELECTOR_DB: &[(&str, &str)] = &[(
     "0x5c9c18e2",
@@ -100,18 +90,6 @@ fn fixture(name: &str) -> Value {
     serde_json::from_str(&read_text(&path)).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
-fn descriptor_body(path: &str) -> Option<String> {
-    DESCRIPTORS
-        .iter()
-        .find(|(served, _)| *served == path)
-        .map(|(_, file)| {
-            read_text(&format!(
-                "{}/tests/fixtures/dapp097/descriptors/{file}",
-                env!("CARGO_MANIFEST_DIR")
-            ))
-        })
-}
-
 fn abi_word(n: u64) -> String {
     format!("0x{n:064x}")
 }
@@ -131,10 +109,6 @@ fn abi_string(text: &str) -> String {
 fn answer(op: &Op, chain_silent: bool) -> Res {
     match op {
         Op::Now => Res::Clock { now_ms: NOW },
-        Op::HttpGet { path } => Res::DescriptorFetched {
-            path: path.clone(),
-            json: descriptor_body(path),
-        },
         Op::RpcGetCode { chain_id, address } => Res::RpcAnswer {
             probe: ClearProbe::Code,
             chain_id: *chain_id,
@@ -298,117 +272,9 @@ fn field<'a>(result: &'a ClearSignResult, label: &str) -> &'a ClearSignField {
         .unwrap_or_else(|| panic!("no {label:?} row in {:#?}", result.fields))
 }
 
-/// The native-order request with one 32-byte word of its calldata replaced:
-/// word 0 is the tuple's `salt`, 1 `maker`, 2 `receiver`, 3 `makerAsset`, 4
-/// `takerAsset`, 5 `makingAmount`, 6 `takingAmount`, 7 `makerTraits`.
-fn native_order_with_word(word: usize, hex64: &str) -> Event {
-    let request = fixture("oneinch-native-order.json");
-    let tx = &request["params"][0];
-    let data = tx["data"].as_str().expect("data");
-    let at = 10 + word * 64;
-    let edited = format!("{}{hex64}{}", &data[..at], &data[at + 64..]);
-    Event::ResolveTransaction {
-        to: tx["to"].as_str().map(str::to_owned),
-        data: Some(edited),
-        value: tx["value"].as_str().map(str::to_owned),
-        chain_id: 56,
-        locale: beijing(),
-        from: None,
-        probe_code: false,
-    }
-}
-
 // ---------------------------------------------------------------------------
 // N1 — 1inch's native order: the beneficiary, and a token nobody can scale
 // ---------------------------------------------------------------------------
-
-/// 1inch BNB → USDC (NativeOrderFactory `create`), read through the
-/// descriptor Vela's service served. Before 097: "+2.418… tokens" — as sure
-/// as any figure — and "Beneficiary 78098611...991444", the account itself
-/// written as a `uint256`.
-#[test]
-fn oneinch_native_order_reads_its_beneficiary_and_its_token() {
-    let view = read("oneinch-native-order.json");
-    assert_eq!(view.surface, ClearSurface::ClearSign);
-    let lines = readable(&view);
-    assert_eq!(
-        lines,
-        vec![
-            "[create order]",
-            "Amount to Send: 0.003 BNB",
-            "Receive amount: 2.418146082462759045 USDC",
-            "Beneficiary: 0x88cca0...266894",
-        ]
-    );
-    let result = view.result.expect("read");
-    assert_eq!(result.provenance, ClearProvenance::Fetched);
-    assert_eq!(result.contract_name.as_deref(), Some("NativeOrderFactory"));
-    // The uint256 holds the account: drawn as the address it is, with its
-    // full form, where every other recipient is drawn.
-    let beneficiary = field(&result, "Beneficiary");
-    assert_eq!(beneficiary.address.as_deref(), Some(WALLET));
-    assert_eq!(beneficiary.role, ClearFieldRole::Recipient);
-    // The token the uint256 names is the token the sheet asked the chain about.
-    let receive = field(&result, "Receive amount");
-    assert_eq!(receive.token_address.as_deref(), Some(USDC_BSC));
-    assert!(!receive.unverified && !result.partial);
-    assert_eq!(receive.role, ClearFieldRole::ReceiveAmount);
-}
-
-/// The same order for a token the wallet does not know on BNB Chain, with
-/// the chain silent: the token is known by its address and nothing else, so
-/// its amount is no figure — and the reading says it is incomplete. (097 D:
-/// BNB Chain's USDC itself is the registry's now, so the derived fixture's
-/// order names Ethereum's USDC address, which on this chain is nobody's
-/// word.)
-#[test]
-fn an_amount_whose_token_never_answered_is_unknown_and_incomplete() {
-    let request = fixture("oneinch-native-order-unlisted.json");
-    let view = resolve(event_of(&request, 56, beijing()), true);
-    let result = view.result.expect("read");
-    let receive = field(&result, "Receive amount");
-    assert_eq!(receive.value, format!("{UNKNOWN_AMOUNT} 0xa0b8..."));
-    assert!(receive.unverified);
-    assert_eq!(receive.usd_value, None);
-    assert!(
-        result.partial,
-        "an unscaled amount leaves the reading incomplete"
-    );
-}
-
-/// An amount whose descriptor names no token the reading can read — not an
-/// address, not a number that holds one — is not "N tokens" at a guessed 18
-/// decimals. Before 097 it was, and `unverified` was false.
-#[test]
-fn an_amount_with_no_token_is_never_a_guessed_figure() {
-    // The takerAsset word as a number wider than 160 bits: no address.
-    let view = resolve(native_order_with_word(4, &"f".repeat(64)), false);
-    let result = view.result.expect("read");
-    let receive = field(&result, "Receive amount");
-    assert!(
-        receive.value.starts_with(UNKNOWN_AMOUNT),
-        "no figure: {}",
-        receive.value
-    );
-    assert!(receive.unverified);
-    assert!(result.partial);
-}
-
-/// A number wider than an address is shown whole — never cut to 160 bits,
-/// never shortened into something that looks like one.
-#[test]
-fn an_address_row_holding_a_wider_number_shows_the_number() {
-    // 2^160: one past the widest address.
-    let two_160 = format!("{:0>64}", format!("1{}", "0".repeat(40)));
-    let view = resolve(native_order_with_word(2, &two_160), false);
-    let result = view.result.expect("read");
-    let beneficiary = field(&result, "Beneficiary");
-    assert_eq!(
-        beneficiary.value,
-        "1461501637330902918203684832716283019655932542976"
-    );
-    assert_eq!(beneficiary.address, None);
-}
 
 // ---------------------------------------------------------------------------
 // N2 — a borrow is money coming in
@@ -516,7 +382,7 @@ fn a_oneinch_order_that_fills_in_parts_says_so() {
         vec![
             "[Swap]",
             "You pay (max): 1.16 USDC",
-            "You receive: 0.001430509396956033 WBNB",
+            "You receive: 0.001430509396956033 WBNB?",
             "Recipient: 0x777777...777777",
             "Valid until: 2026-10-02, 16:42",
         ]
@@ -615,21 +481,6 @@ fn a_batch_call_on_a_token_names_the_token() {
 // ---------------------------------------------------------------------------
 // 097 D — the registry is per chain
 // ---------------------------------------------------------------------------
-
-/// BNB Chain's USDC is the registry's there, 18 decimals: the native order
-/// reads its figure with the chain silent, and nothing is incomplete. Before
-/// 097 D the address-only table did not know it, so a node that was down
-/// left "— 0x8ac7..." and "Incomplete".
-#[test]
-fn a_registry_token_reads_with_the_chain_silent() {
-    let request = fixture("oneinch-native-order.json");
-    let view = resolve(event_of(&request, 56, beijing()), true);
-    let result = view.result.expect("read");
-    let receive = field(&result, "Receive amount");
-    assert_eq!(receive.value, "2.418146082462759045 USDC");
-    assert!(!receive.unverified);
-    assert!(!result.partial);
-}
 
 /// Approves at Ethereum's USDC address, on BNB Chain. The registry names
 /// those bytes on Ethereum only: here the token is whatever the contract

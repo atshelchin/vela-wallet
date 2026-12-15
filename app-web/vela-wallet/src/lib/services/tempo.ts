@@ -20,20 +20,23 @@
  *
  * Everything else branches on `isTempoChain(chainId)` exactly once.
  *
- * This module is intentionally dependency-light (only the chain table) so its math is
+ * This module is intentionally dependency-free so its math is
  * pure and unit-testable. On Tempo testnet, a 50k-gas transfer's raw chain cost can be
  * ~$0.001 (= 1000 fee-token units at 6 decimals), while Vela's stablecoin reimbursement
  * is intentionally floored at $0.01.
  */
 
-import { chainMeta } from './chains';
-
-/** Tempo mainnet (4217) + Moderato testnet (42431). */
+/**
+ * Tempo mainnet (4217) + Moderato testnet (42431). Not built-in networks
+ * since spec 111 D14, but a person may keep or add one, and its gas is still
+ * settled this way — the rule goes by chain id, as the core's
+ * (`fee_policy::is_tempo_chain`) does.
+ */
 export const TEMPO_CHAIN_IDS = new Set<number>([4217, 42431]);
 
 /** True for any Tempo chain (stablecoin gas model). */
 export function isTempoChain(chainId: number): boolean {
-	return TEMPO_CHAIN_IDS.has(chainId) || chainMeta(chainId)?.gasModel === 'tempo';
+	return TEMPO_CHAIN_IDS.has(chainId);
 }
 
 /**

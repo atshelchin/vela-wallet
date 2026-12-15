@@ -1,7 +1,8 @@
 /**
  * About (owner, 2026-10-29): the mark, the name and the build — the build
  * copies itself for a support request — then help, the policy, the terms and
- * the code, and one slogan. No technical rows, no tagline, no switch.
+ * the code, the official accounts (Community moved in, 2026-12-07), and one
+ * slogan. No technical rows, no tagline, no switch.
  */
 import { tick } from 'svelte';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -26,6 +27,19 @@ const PANEL: AboutModel = {
 	copyLabel: 'Copy',
 	copiedLabel: 'Copied',
 	links: [{ label: 'Privacy Policy', value: 'getvela.app/privacy' }],
+	community: {
+		title: 'Community',
+		rows: [
+			{
+				id: 'community-x',
+				icon: 'brand-x',
+				title: 'X (Twitter)',
+				subtitle: '@realvelawallet',
+				trailing: 'external',
+				href: 'https://x.com/realvelawallet'
+			}
+		]
+	},
 	footer: 'The Ethereum wallet that’s truly yours'
 };
 
@@ -40,6 +54,18 @@ describe('About', () => {
 		expect(root.querySelector('button.version')?.textContent).toContain('v0.9.8 (ced8298)');
 		expect(root.querySelector('[role="switch"]')).toBe(null);
 		expect(root.querySelector('.footer')?.textContent).toBe(PANEL.footer);
+		await screen.unmount();
+	});
+
+	it('lists the official accounts under the links, each leaving in a new tab (2026-12-07)', async () => {
+		const screen = render(AboutPanel, { props: { panel: PANEL } });
+		await tick();
+		const root = screen.container;
+		expect(root.textContent).toContain('Community');
+		const link = root.querySelector<HTMLAnchorElement>('.community a.row');
+		expect(link?.getAttribute('href')).toBe('https://x.com/realvelawallet');
+		expect(link?.target).toBe('_blank');
+		expect(link?.rel).toBe('noopener noreferrer');
 		await screen.unmount();
 	});
 
@@ -61,16 +87,18 @@ describe('About', () => {
 		await screen.unmount();
 	});
 
-	it('lists help, the policy, the terms and the code — no website, no Safe, no technical rows', () => {
+	it('lists help, GitHub issues, the policy, the terms and the code — no website, no Safe, no technical rows', () => {
 		for (const about of [
 			buildMobileState('st14', m, IDENTICON).about,
 			buildDesktopState('dst8', m, IDENTICON).about
 		]) {
 			expect(about.links.map((link) => link.href)).toEqual([
 				'https://getvela.app/support',
+				// Spec 111 D18: GitHub issues, a plain link.
+				'https://github.com/atshelchin/vela-wallet/issues',
 				'https://getvela.app/privacy',
 				'https://getvela.app/terms',
-				'https://github.com/mondaylabsltd/vela-wallet'
+				'https://github.com/atshelchin/vela-wallet'
 			]);
 			expect(about.links.at(-1)?.label).toBe(m.about.linkGitHub);
 			expect(about.name).toBe('Vela');

@@ -1,7 +1,7 @@
 /**
  * Issue #328 (reported on Android; the web had the same shape): every flow
  * sheet the person closes — the token, the transaction, the code, add by
- * address, the contact picker, the fee coin, the import — tells the route,
+ * address, the fee coin, the import — tells the route,
  * through every door (✕, the scrim, Escape; the drag shares BottomSheet's one
  * close path). The token, transaction and code sheets only hid themselves:
  * their step stayed on the route's stack, so the same row tapped again pushed
@@ -49,7 +49,6 @@ describe('a closed flow sheet tells the route', () => {
 		expect([...kinds].sort()).toEqual([
 			'add-token',
 			'batch-import',
-			'contact-pick',
 			'fee-token',
 			'receive-qr',
 			'token-detail',

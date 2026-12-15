@@ -10,6 +10,7 @@
 mod support;
 
 use support::DomainDriver;
+use vela_core::app::activation::{Activation, ActivationBasis, GateRefusal};
 use vela_core::app::fee_policy::{tempo_reimbursement, FeeTier, TEMPO_FEE_TOKEN_DECIMALS};
 use vela_core::app::sign_request::{
     dapp_receipt_wait_ms, ending_of, ending_state, extract_request_chain_id, is_signing_method,
@@ -18,17 +19,67 @@ use vela_core::app::sign_request::{
     SignDappIdentity, SignEnding, SignEndingState, SignErrorKind, SignFundingNeeded,
     SignFundingPresentation, SignMethodKind, SignNotice, SignOperation as Op, SignPhase,
     SignQuotedFee, SignRecord, SignRecordClose, SignRecordKind, SignRecordStatus, SignRequest,
-    SignResponsePayload, SignSettledOutcome, SignShellResult as Res, SignSponsorship,
-    SignSubmitOutcome, SignSurface, SignSwipeAction, SignTrackerHandoff, SignTrackerWithdraw,
-    CHAIN_MISMATCH_MESSAGE, CODE_INTERNAL, CODE_INVALID_PARAMS, CODE_UNAUTHORIZED,
-    CODE_UNSUPPORTED_CAPABILITY, CODE_UNSUPPORTED_CHAIN, CODE_USER_REJECTED,
-    DAPP_TX_ANSWER_WINDOW_MS, EXTENSION_REQUEST_TTL_MS, NOT_CONFIRMED_MESSAGE, PAGE_WAIT_CAP_MS,
-    REVERTED_MESSAGE,
+    SignResponsePayload, SignSettledOutcome, SignShellResult as Res, SignSubmitOutcome,
+    SignSurface, SignSwipeAction, SignTrackerHandoff, SignTrackerWithdraw, CHAIN_MISMATCH_MESSAGE,
+    CODE_INTERNAL, CODE_INVALID_PARAMS, CODE_UNAUTHORIZED, CODE_UNSUPPORTED_CAPABILITY,
+    CODE_UNSUPPORTED_CHAIN, CODE_USER_REJECTED, DAPP_TX_ANSWER_WINDOW_MS, EXTENSION_REQUEST_TTL_MS,
+    NOT_CONFIRMED_MESSAGE, PAGE_WAIT_CAP_MS, REVERTED_MESSAGE,
 };
 use vela_core::app::token_trust::TrustSimJudgment;
 use vela_core::app::tx_tracker::{TrackEntryView, TrackOutcome, TrackStatus};
 
-type Sut = DomainDriver<SignRequest>;
+/// The driver, with one difference for the rules below that are not about the
+/// activation gate (spec 111, B8): a transaction off Ethereum asks whether the
+/// account is active there, and this driver answers `active` at once — the
+/// shell answering from the account record's cache — and leaves the read out
+/// of what `dispatch` returns. The gate's own rules drive `raw`.
+struct Sut {
+    raw: DomainDriver<SignRequest>,
+}
+
+impl Sut {
+    fn new() -> Self {
+        Self {
+            raw: DomainDriver::new(),
+        }
+    }
+
+    fn dispatch(&mut self, event: Event) -> Vec<Op> {
+        let ops = self.raw.dispatch(event);
+        let mut out = Vec::new();
+        for op in ops {
+            if matches!(op, Op::ReadActivation { .. }) {
+                if let Op::ReadActivation { id, .. } = &op {
+                    let id = id.clone();
+                    out.extend(self.raw.resolve_matching(
+                        |o| matches!(o, Op::ReadActivation { id: i, .. } if *i == id),
+                        Res::ActivationRead {
+                            id: id.clone(),
+                            activation: Activation::Active,
+                            basis: None,
+                        },
+                    ));
+                }
+            } else {
+                out.push(op);
+            }
+        }
+        out
+    }
+}
+
+impl std::ops::Deref for Sut {
+    type Target = DomainDriver<SignRequest>;
+    fn deref(&self) -> &Self::Target {
+        &self.raw
+    }
+}
+
+impl std::ops::DerefMut for Sut {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.raw
+    }
+}
 
 const WP: &str = "wp-1"; // the durable WalletPair transport
 const EXT: &str = "ext-9"; // a one-shot extension/popup transport
@@ -454,24 +505,16 @@ fn funding_retry_replays_same_rid_with_original_capped_opts() {
     );
     sut.dispatch(approve(opts_with_override(&capped)));
 
+    // Spec 111 D4: nothing is sponsored — the person tops up, at once.
     let ops = sut.resolve(Res::PreCheck {
         funding: Some(funding_fixture()),
     });
-    assert!(matches!(
-        ops.as_slice(),
-        [Op::AttemptSponsorship { force: false, .. }]
-    ));
-    let ops = sut.resolve(Res::Sponsorship {
-        outcome: SignSponsorship::Denied {
-            reason: Some("budget".to_owned()),
-        },
-    });
-    assert!(ops.is_empty());
+    assert!(ops.is_empty(), "no sponsorship is asked for: {ops:?}");
     let view = sut.view();
     assert_eq!(view.surface, SignSurface::Funding);
     let funding = view.funding.expect("funding view");
     assert_eq!(funding.presentation, SignFundingPresentation::Topup);
-    assert_eq!(funding.denial_reason.as_deref(), Some("budget"));
+    assert_eq!(funding.denial_reason, None);
 
     // Continue after top-up: fresh cache, SAME capped params all the way in.
     let ops = sut.dispatch(Event::FundingCompleteTapped);
@@ -498,15 +541,12 @@ fn late_funding_outcome_never_hijacks_a_newer_request() {
     let mut sut = boot();
     sut.dispatch(Arrive::global("req-A", "eth_sendTransaction", &plain_send_params()).event());
     sut.dispatch(approve(support::reviewed_opts()));
-    sut.resolve(Res::PreCheck {
-        funding: Some(funding_fixture()),
-    });
 
-    // A fresh request takes the sheet while sponsorship runs.
+    // A fresh request takes the sheet while the pre-check runs.
     sut.dispatch(Arrive::global("req-B", "personal_sign", r#"["0xdead","0x0"]"#).event());
 
-    let ops = sut.resolve(Res::Sponsorship {
-        outcome: SignSponsorship::Denied { reason: None },
+    let ops = sut.resolve(Res::PreCheck {
+        funding: Some(funding_fixture()),
     });
     // The superseded pipeline is answered (fail-closed), the funding view
     // does NOT cover the new request.
@@ -525,9 +565,6 @@ fn fresh_request_clears_leftover_funding_and_pin() {
     sut.dispatch(approve(support::reviewed_opts()));
     sut.resolve(Res::PreCheck {
         funding: Some(funding_fixture()),
-    });
-    sut.resolve(Res::Sponsorship {
-        outcome: SignSponsorship::Denied { reason: None },
     });
     assert_eq!(sut.view().surface, SignSurface::Funding);
 
@@ -1588,9 +1625,6 @@ fn only_an_explicit_reject_carries_4001() {
     sut.resolve(Res::PreCheck {
         funding: Some(funding_fixture()),
     });
-    sut.resolve(Res::Sponsorship {
-        outcome: SignSponsorship::Denied { reason: None },
-    });
     assert_eq!(sut.view().swipe_action, SignSwipeAction::FundingCancel);
     let ops = sut.dispatch(Event::SwipeDismissed);
     let (code, kind, _) = response_error(&ops[0]).expect("cancellation");
@@ -2227,7 +2261,7 @@ fn a_dismissed_request_cancelled_under_a_newer_one_answers_only_itself() {
 /// still to come — no close at all — is off the sheet just the same: nobody
 /// can retry or refuse it any more, so a prompt that comes back unsigned is
 /// its refusal, once, and the newer request is untouched (the rule
-/// `on_sponsorship` already keeps for a superseded pipeline).
+/// `funding_for_inflight` already keeps for a superseded pipeline).
 #[test]
 fn a_superseded_request_cancelled_answers_only_itself() {
     let mut sut = boot();
@@ -2380,13 +2414,14 @@ fn transport_drop_clears_only_requests_it_owns() {
 }
 
 #[test]
-fn underfunded_submit_heals_silently_then_offers_funding_and_retries() {
+fn underfunded_submit_offers_funding_and_retries() {
     let mut sut = boot();
     sut.dispatch(Arrive::global("req-24", "eth_sendTransaction", &plain_send_params()).event());
     sut.dispatch(approve(support::reviewed_opts()));
     sut.resolve(Res::PreCheck { funding: None });
 
-    // Submit fails underfunded — silent sponsorship is FORCED first.
+    // Submit fails underfunded — spec 111 D4: no sponsorship, the person
+    // tops up the gas account.
     let ops = sut.resolve(Res::Submit {
         outcome: SignSubmitOutcome::Underfunded {
             message: "AA21 didn't pay prefund".to_owned(),
@@ -2394,21 +2429,11 @@ fn underfunded_submit_heals_silently_then_offers_funding_and_retries() {
         },
         now_ms: 12_000.0,
     });
-    assert!(
-        matches!(ops.as_slice(), [Op::AttemptSponsorship { force: true, .. }]),
-        "{ops:?}"
-    );
-
-    let ops = sut.resolve(Res::Sponsorship {
-        outcome: SignSponsorship::Denied {
-            reason: Some("cap reached".to_owned()),
-        },
-    });
-    assert!(ops.is_empty());
+    assert!(ops.is_empty(), "no sponsorship is asked for: {ops:?}");
     let view = sut.view();
     let funding = view.funding.expect("funding view");
     assert_eq!(funding.presentation, SignFundingPresentation::Topup);
-    assert_eq!(funding.denial_reason.as_deref(), Some("cap reached"));
+    assert_eq!(funding.denial_reason, None);
 
     // Continue → fresh pre-check → submit again, same request.
     let ops = sut.dispatch(Event::FundingCompleteTapped);
@@ -2421,41 +2446,6 @@ fn underfunded_submit_heals_silently_then_offers_funding_and_retries() {
     ));
     let ops = sut.resolve(Res::PreCheck { funding: None });
     assert!(matches!(ops.as_slice(), [Op::SignAndSubmit { id, .. }] if id == "req-24"));
-}
-
-#[test]
-fn sponsorship_confirming_shows_the_confirming_beat() {
-    let mut sut = boot();
-    sut.dispatch(Arrive::global("req-25", "eth_sendTransaction", &plain_send_params()).event());
-    sut.dispatch(approve(support::reviewed_opts()));
-    sut.resolve(Res::PreCheck {
-        funding: Some(funding_fixture()),
-    });
-    sut.resolve(Res::Sponsorship {
-        outcome: SignSponsorship::Confirming,
-    });
-    let view = sut.view();
-    assert_eq!(
-        view.funding.expect("funding").presentation,
-        SignFundingPresentation::Confirming
-    );
-}
-
-#[test]
-fn proactive_sponsorship_funded_proceeds_straight_to_submit() {
-    let mut sut = boot();
-    sut.dispatch(Arrive::global("req-26", "eth_sendTransaction", &plain_send_params()).event());
-    sut.dispatch(approve(support::reviewed_opts()));
-    sut.resolve(Res::PreCheck {
-        funding: Some(funding_fixture()),
-    });
-    let ops = sut.resolve(Res::Sponsorship {
-        outcome: SignSponsorship::Funded,
-    });
-    assert!(
-        matches!(ops.as_slice(), [Op::SignAndSubmit { .. }]),
-        "{ops:?}"
-    );
 }
 
 #[test]
@@ -2690,15 +2680,7 @@ fn the_phase_follows_the_stage_and_the_prompt() {
         .is_empty());
     assert_eq!(sut.view().phase, SignPhase::Preparing);
 
-    let ops = sut.resolve(Res::PreCheck {
-        funding: Some(funding_fixture()),
-    });
-    assert!(matches!(ops.as_slice(), [Op::AttemptSponsorship { .. }]));
-    assert_eq!(sut.view().phase, SignPhase::Preparing, "sponsoring");
-
-    let ops = sut.resolve(Res::Sponsorship {
-        outcome: SignSponsorship::Funded,
-    });
+    let ops = sut.resolve(Res::PreCheck { funding: None });
     assert!(matches!(ops.as_slice(), [Op::SignAndSubmit { .. }]));
     assert_eq!(
         sut.view().phase,
@@ -2730,7 +2712,8 @@ fn the_phase_follows_the_stage_and_the_prompt() {
         .is_empty());
     assert_eq!(sut.view().phase, SignPhase::Submitting);
 
-    // Reactive sponsorship after an underfunded submit: still Submitting.
+    // An underfunded submit opens the top-up (spec 111 D4): the pipeline
+    // ends, and the sheet is the funding view's.
     let ops = sut.resolve(Res::Submit {
         outcome: SignSubmitOutcome::Underfunded {
             message: "AA21".to_owned(),
@@ -2738,11 +2721,8 @@ fn the_phase_follows_the_stage_and_the_prompt() {
         },
         now_ms: 12_000.0,
     });
-    assert!(matches!(
-        ops.as_slice(),
-        [Op::AttemptSponsorship { force: true, .. }]
-    ));
-    assert_eq!(sut.view().phase, SignPhase::Submitting);
+    assert!(ops.is_empty(), "{ops:?}");
+    assert_eq!(sut.view().surface, SignSurface::Funding);
 }
 
 /// T021: a message goes straight to the prompt; persisting its record is
@@ -3127,23 +3107,6 @@ fn a_transport_drop_during_the_precheck_stops_the_pipeline() {
         ops.is_empty(),
         "nothing signs for a page that is gone: {ops:?}"
     );
-
-    // During sponsoring too.
-    let mut sut = boot();
-    sut.dispatch(
-        Arrive::extension("rid-d2", "eth_sendTransaction", &plain_send_params(), 1).event(),
-    );
-    sut.dispatch(approve(support::reviewed_opts()));
-    sut.resolve(Res::PreCheck {
-        funding: Some(funding_fixture()),
-    });
-    sut.dispatch(Event::TransportDropped {
-        transport_id: EXT.to_owned(),
-    });
-    let ops = sut.resolve(Res::Sponsorship {
-        outcome: SignSponsorship::Funded,
-    });
-    assert!(ops.is_empty(), "{ops:?}");
 
     // Another transport's drop leaves a dedicated request's pipeline alone.
     let mut sut = boot();
@@ -4105,10 +4068,9 @@ fn a_withdrawn_write_ahead_s_late_ack_never_clears_a_newer_post() {
 }
 
 /// Moving the attempt on for the withdrawn write-ahead's late ack drops that
-/// ack only: the reactive sponsorship an underfunded verdict starts is issued
-/// under the new attempt, and its answer still opens the funding view.
+/// ack only: the funding view an underfunded verdict opens stays open.
 #[test]
-fn a_withdrawn_write_ahead_s_bump_keeps_the_reactive_sponsorship() {
+fn a_withdrawn_write_ahead_s_bump_keeps_the_funding_view() {
     let mut sut = submitting("req-u");
     sut.dispatch(op_signed("req-u"));
     // The wait ran out before the ack: nothing was POSTed.
@@ -4126,22 +4088,11 @@ fn a_withdrawn_write_ahead_s_bump_keeps_the_reactive_sponsorship() {
         ops.iter().any(|op| matches!(op, Op::DeleteRecord { .. })),
         "{ops:?}"
     );
-    assert!(
-        ops.iter()
-            .any(|op| matches!(op, Op::AttemptSponsorship { force: true, .. })),
-        "{ops:?}"
-    );
     // The withdrawn record's ack is dropped...
     assert!(sut
         .resolve_matching(is_persist, Res::RecordPersisted)
         .is_empty());
-    // ...and the sponsorship's answer is not.
-    sut.resolve_matching(
-        |op| matches!(op, Op::AttemptSponsorship { .. }),
-        Res::Sponsorship {
-            outcome: SignSponsorship::Denied { reason: None },
-        },
-    );
+    // ...and the funding view stands.
     let funding = sut.view().funding.expect("the funding view");
     assert_eq!(funding.presentation, SignFundingPresentation::Topup);
 }
@@ -5518,8 +5469,8 @@ fn a_page_that_did_not_sign_is_said_as_the_pages() {
     }
 }
 
-/// Spec 102: the account cannot sign here (its keys answer only on its page,
-/// and this is the web; or no page for its domain is known here). The sheet
+/// Spec 111 B18: the account cannot sign here (no SignThis endpoint here
+/// signs for its domain). The sheet
 /// says why with the block's own words, Try again is not offered, and the
 /// page hears -32603 in a calm sentence.
 #[test]
@@ -5530,7 +5481,9 @@ fn a_blocked_venue_is_said_and_not_retried() {
     sut.dispatch(approve(support::reviewed_opts()));
     let ops = sut.resolve(Res::Submit {
         outcome: SignSubmitOutcome::VenueBlocked {
-            block: VenueBlock::NotOnWeb,
+            block: VenueBlock::NoSignThis {
+                domain: "example.com".to_owned(),
+            },
         },
         now_ms: 11_000.0,
     });
@@ -5538,10 +5491,9 @@ fn a_blocked_venue_is_said_and_not_retried() {
     let view = sut.view();
     let error = view.error.clone().expect("a failure on the sheet");
     assert_eq!(error.kind, SignErrorKind::VenueBlocked);
-    assert_eq!(error.venue_block, Some(VenueBlock::NotOnWeb));
     assert_eq!(
         error.venue_block.as_ref().map(VenueBlock::key),
-        Some("settings.venue.blockedWeb")
+        Some("settings.signthis.noEndpoint")
     );
     assert!(!view.failure_retryable);
     let ops = sut.dispatch(Event::RejectTapped);
@@ -5867,4 +5819,224 @@ fn a_batch_waiver_covers_only_the_leg_it_was_given_for() {
             );
         }
     }
+}
+
+// ===========================================================================
+// Spec 111 (B8) — the activation gate on a dApp's transactions
+// ===========================================================================
+
+fn arrives_on_polygon(sut: &mut Sut, id: &str, method: &str, params: &str) -> Vec<Op> {
+    sut.raw
+        .dispatch(Arrive::extension(id, method, params, 137).event())
+}
+
+#[test]
+fn a_transaction_off_ethereum_asks_the_activation_before_it_can_be_confirmed_111() {
+    let mut sut = boot();
+    let ops = arrives_on_polygon(
+        &mut sut,
+        "rid-g1",
+        "eth_sendTransaction",
+        &plain_send_params(),
+    );
+    assert_eq!(
+        ops,
+        vec![Op::ReadActivation {
+            id: "rid-g1".to_owned(),
+            address: ACCT0.to_owned()
+        }]
+    );
+    let view = sut.view();
+    assert!(!view.confirm_gate_open, "shut while Ethereum is read");
+    // An approve from a stale frame signs nothing meanwhile.
+    assert!(sut
+        .raw
+        .dispatch(approve(support::reviewed_opts()))
+        .is_empty());
+
+    // Not active: refused on the sheet, never signable.
+    let ops = sut.raw.resolve(Res::ActivationRead {
+        id: "rid-g1".to_owned(),
+        activation: Activation::NotActive,
+        basis: None,
+    });
+    assert!(ops.is_empty(), "the answer waits for the close: {ops:?}");
+    let view = sut.view();
+    assert_eq!(
+        view.error.as_ref().map(|e| e.kind),
+        Some(SignErrorKind::NotActivated)
+    );
+    let gate = view.gate.expect("the sheet says why");
+    assert_eq!(gate.refusal, GateRefusal::NotActive);
+    assert_eq!(gate.reason_key, "activation.gate.notActiveReason");
+    assert!(!view.confirm_gate_open);
+    assert!(
+        !view.failure_retryable,
+        "not active stays so until activated"
+    );
+    assert!(sut
+        .raw
+        .dispatch(approve(support::reviewed_opts()))
+        .is_empty());
+    assert_eq!(view.swipe_action, SignSwipeAction::Reject);
+
+    // Closing it answers the page 4100, in the refusal's words.
+    let ops = sut.raw.dispatch(Event::SwipeDismissed);
+    let (code, kind, transport) = response_error(&ops[0]).expect("answered");
+    assert_eq!((code, kind), (4100, SignErrorKind::NotActivated));
+    assert_eq!(transport, EXT);
+    assert_eq!(
+        vela_core::app::dapp_rpc::sign_error_words(kind, None),
+        vela_core::app::activation::NOT_ACTIVE_DAPP_MESSAGE
+    );
+}
+
+#[test]
+fn an_unreadable_activation_offers_try_again_which_reads_again_111() {
+    let mut sut = boot();
+    let calls = format!(r#"[{{"to":"{SPENDER}","data":"0x","value":"0x1"}}]"#);
+    let ops = arrives_on_polygon(
+        &mut sut,
+        "rid-g2",
+        "wallet_sendCalls",
+        &batch_params(&calls, None),
+    );
+    assert!(
+        matches!(ops.as_slice(), [Op::ReadActivation { .. }]),
+        "{ops:?}"
+    );
+    sut.raw.resolve(Res::ActivationRead {
+        id: "rid-g2".to_owned(),
+        activation: Activation::Unknown,
+        basis: None,
+    });
+    let view = sut.view();
+    assert_eq!(
+        view.error.as_ref().map(|e| e.kind),
+        Some(SignErrorKind::ActivationUnknown)
+    );
+    assert!(view.gate.expect("refused").retry);
+    assert!(view.failure_retryable);
+
+    let ops = sut.raw.dispatch(Event::RetryTapped);
+    assert_eq!(
+        ops,
+        vec![Op::ReadActivation {
+            id: "rid-g2".to_owned(),
+            address: ACCT0.to_owned()
+        }]
+    );
+    assert!(sut.view().error.is_none());
+    sut.raw.resolve(Res::ActivationRead {
+        id: "rid-g2".to_owned(),
+        activation: Activation::Active,
+        basis: None,
+    });
+    let view = sut.view();
+    assert!(view.gate.is_none());
+    assert!(view.confirm_gate_open, "active: confirmable");
+}
+
+/// The wallet's own Save to Ethereum still confirming: the sheet says so (not
+/// "Ethereum didn't answer"), Try again reads again, and the page is told the
+/// same reason under 4100.
+#[test]
+fn a_save_still_confirming_is_said_as_such_on_the_sheet_and_to_the_page_111() {
+    let mut sut = boot();
+    arrives_on_polygon(
+        &mut sut,
+        "rid-g6",
+        "eth_sendTransaction",
+        &plain_send_params(),
+    );
+    sut.raw.resolve(Res::ActivationRead {
+        id: "rid-g6".to_owned(),
+        activation: Activation::Unknown,
+        basis: Some(ActivationBasis::DeploymentPending),
+    });
+    let view = sut.view();
+    assert_eq!(
+        view.error.as_ref().map(|e| e.kind),
+        Some(SignErrorKind::ActivationPending)
+    );
+    let gate = view.gate.expect("refused");
+    assert_eq!(gate.refusal, GateRefusal::DeploymentPending);
+    assert_eq!(gate.reason_key, "activation.gate.deploymentPendingReason");
+    assert_eq!(gate.way_forward_key, "activation.gate.deploymentPendingWay");
+    assert!(gate.retry);
+    assert!(view.failure_retryable);
+    assert!(!view.confirm_gate_open);
+
+    // Try again reads again; still confirming, still said so.
+    let ops = sut.raw.dispatch(Event::RetryTapped);
+    assert_eq!(
+        ops,
+        vec![Op::ReadActivation {
+            id: "rid-g6".to_owned(),
+            address: ACCT0.to_owned()
+        }]
+    );
+    sut.raw.resolve(Res::ActivationRead {
+        id: "rid-g6".to_owned(),
+        activation: Activation::Unknown,
+        basis: Some(ActivationBasis::DeploymentPending),
+    });
+    assert_eq!(
+        sut.view().gate.map(|g| g.refusal),
+        Some(GateRefusal::DeploymentPending)
+    );
+
+    // Closing it answers the page 4100, with the same reason.
+    let ops = sut.raw.dispatch(Event::SwipeDismissed);
+    let (code, kind, _) = response_error(&ops[0]).expect("answered");
+    assert_eq!((code, kind), (4100, SignErrorKind::ActivationPending));
+    let words = vela_core::app::dapp_rpc::sign_error_words(kind, None);
+    assert_eq!(
+        words,
+        vela_core::app::activation::DEPLOYMENT_PENDING_DAPP_MESSAGE
+    );
+    assert!(
+        words.starts_with("This wallet's save to Ethereum is still confirming"),
+        "{words}"
+    );
+}
+
+#[test]
+fn messages_and_ethereum_are_never_gated_111() {
+    // A signature off Ethereum is not a transaction.
+    let mut sut = boot();
+    let ops = arrives_on_polygon(&mut sut, "rid-g3", "personal_sign", r#"["0xdead","0x0"]"#);
+    assert!(
+        !ops.iter().any(|op| matches!(op, Op::ReadActivation { .. })),
+        "{ops:?}"
+    );
+    assert!(sut.view().confirm_gate_open);
+    // A transaction on Ethereum is (or becomes) the activation itself.
+    let mut sut = boot();
+    let ops = sut.raw.dispatch(
+        Arrive::extension("rid-g4", "eth_sendTransaction", &plain_send_params(), 1).event(),
+    );
+    assert!(
+        !ops.iter().any(|op| matches!(op, Op::ReadActivation { .. })),
+        "{ops:?}"
+    );
+    assert!(sut.view().confirm_gate_open);
+}
+
+#[test]
+fn a_late_activation_answer_for_another_request_changes_nothing_111() {
+    let mut sut = boot();
+    arrives_on_polygon(
+        &mut sut,
+        "rid-g5",
+        "eth_sendTransaction",
+        &plain_send_params(),
+    );
+    let ops = sut.raw.resolve(Res::ActivationRead {
+        id: "rid-other".to_owned(),
+        activation: Activation::NotActive,
+        basis: None,
+    });
+    assert!(ops.is_empty());
+    assert!(sut.view().gate.is_none());
 }

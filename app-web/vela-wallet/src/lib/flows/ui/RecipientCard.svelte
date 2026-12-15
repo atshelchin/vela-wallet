@@ -8,17 +8,16 @@
 	 * is only there to keep three otherwise-similar cards apart.
 	 *
 	 * Live (spec 028 Phase 10), the row is ALSO where the person and the amount
-	 * are typed: the drawn card assumed every recipient arrived from the book or
-	 * a spreadsheet, and a "+ add recipient" that produced a card nothing could
+	 * are typed: the drawn card assumed every recipient arrived from a
+	 * spreadsheet, and a "+ add recipient" that produced a card nothing could
 	 * fill was a dead promise. `oninput` present ⇒ the address and the amount
-	 * are fields, with the book's door and the scan door for THIS row, exactly
-	 * as the single form's field has them (issue 471: scanning into a split
-	 * used to be a row inside the contact picker, and nowhere else).
+	 * are fields, with the scan door for THIS row, exactly as the single
+	 * form's field has it (issue 471).
 	 *
-	 * The two doors sit on the row's label line, over the end of the address
-	 * field, not inside it: at 390 px the field is about 110 px wide, and two
-	 * icons inside it clipped "0x... address" to "0x... addr…". On the label
-	 * line they cost the field nothing and the card no height.
+	 * The door sits on the row's label line, over the end of the address
+	 * field, not inside it: at 390 px the field is about 110 px wide, and an
+	 * icon inside it clipped "0x... address" to "0x... addr…". On the label
+	 * line it costs the field nothing and the card no height.
 	 *
 	 * The card has two faces, and they are the same fields. AT REST a filled row
 	 * reads as the drawn card does — a name over a short address, or the short
@@ -46,13 +45,11 @@
 		onremove?: () => void;
 		/** Present ⇒ the row can be typed into. Absent, the drawn card stands. */
 		oninput?: (patch: { address?: string; amount?: string }) => void;
-		/** The book, for THIS row. */
-		onpick?: () => void;
 		/** The scanner, for THIS row: the code it reads lands here. */
 		onscan?: () => void;
 	}
 
-	let { recipient, symbol, onremove, oninput, onpick, onscan }: Props = $props();
+	let { recipient, symbol, onremove, oninput, onscan }: Props = $props();
 
 	/** Ties the warning to the field it is about, for a screen reader. */
 	const duplicateId = $props.id();
@@ -73,18 +70,11 @@
 	<span class="text">
 		<span class="head">
 			<span class="ordinal">{recipient.ordinal}</span>
-			{#if oninput && (onpick || (onscan && recipient.scanLabel !== undefined))}
+			{#if oninput && onscan && recipient.scanLabel !== undefined}
 				<span class="doors" class:resting={hasAddress}>
-					{#if onpick}
-						<button type="button" class="door" aria-label={recipient.pickLabel} onclick={onpick}>
-							<Icon icon={UTILITY_ICONS['user-round']} size="sm" />
-						</button>
-					{/if}
-					{#if onscan && recipient.scanLabel !== undefined}
-						<button type="button" class="door" aria-label={recipient.scanLabel} onclick={onscan}>
-							<Icon icon={UTILITY_ICONS['qr-code']} size="sm" />
-						</button>
-					{/if}
+					<button type="button" class="door" aria-label={recipient.scanLabel} onclick={onscan}>
+						<Icon icon={UTILITY_ICONS['qr-code']} size="sm" />
+					</button>
 				</span>
 			{/if}
 		</span>
@@ -228,10 +218,10 @@
 		text-overflow: ellipsis;
 	}
 	/*
-	 * The row's two doors — the book, the scanner — on the label line. The
-	 * box has no height of its own: each door is a finger wide and tall and
-	 * overhangs the line equally above and below, so the label line stays one
-	 * line of small text and adding the doors moved nothing.
+	 * The row's scan door on the label line. The box has no height of its
+	 * own: the door is a finger wide and tall and overhangs the line equally
+	 * above and below, so the label line stays one line of small text and
+	 * adding the door moved nothing.
 	 */
 	.doors {
 		display: flex;

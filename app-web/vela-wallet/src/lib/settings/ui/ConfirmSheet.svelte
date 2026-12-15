@@ -7,8 +7,8 @@
 	 * the CTA's colour, so "清除缓存" is accent and "全部清除" is red without
 	 * either screen owning a button of its own.
 	 *
-	 * ob-2: a loss nothing brings back (`warning` — the erase's unsynced
-	 * wallets, by name) is drawn first, and with `ack` the confirm waits for
+	 * ob-2: a loss nothing brings back (`warning` — wallets not yet saved to
+	 * Ethereum, by name) is drawn first, and with `ack` the confirm waits for
 	 * the person to tick that they understand it.
 	 */
 	import type { ConfirmSheetModel } from '../model';
@@ -28,7 +28,7 @@
 </script>
 
 <div class="confirm">
-	<p class="body">{sheet.body}</p>
+	{#if sheet.body}<p class="body">{sheet.body}</p>{/if}
 	{#if sheet.warning !== undefined}
 		<Callout callout={{ tone: 'danger', text: sheet.warning }} />
 	{/if}

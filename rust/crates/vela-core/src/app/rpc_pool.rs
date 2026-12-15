@@ -142,10 +142,10 @@
 //! ([`own_only_pool`]): nobody else is asked, and a failure is said as theirs
 //! ([`RpcPoolView::own_node_unreached_chains`]).
 //!
-//! # Corroborated reads (R22, docs/multisig-machines.md §36)
+//! # Corroborated reads (R22)
 //!
 //! A read a plain signing verdict stands on (a simulation, a state diff,
-//! `eth_getCode`, a multisig's authority) is asked with
+//! `eth_getCode`, a Safe's `isOwner`) is asked with
 //! [`Event::CallRequested::corroborate`]. Once one endpoint answers, the
 //! machine asks a SECOND, independent one ([`super::corroborate::provider_of`]
 //! differs) the same question — one endpoint per other provider, best-scored
@@ -164,7 +164,7 @@
 //! Time never originates here: every shell result carries `now_ms` (epoch
 //! milliseconds, f64). Randomness never originates here: the backoff jitter
 //! is drawn by the shell via [`RpcOperation::DrawJitter`]. The two global
-//! failure sets consumed by balance_dashboard and bug-report become
+//! failure sets the balance dashboard consumes become
 //! [`RpcPoolView`] fields (view push, not module-global reads).
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -239,7 +239,7 @@ pub const OUTAGE_PROBE_ENDPOINTS: usize = 2;
 /// second answer, from the first answer in: one pass, no backoff, over every
 /// OTHER provider in the pool — one endpoint each, the best-scored first — and
 /// past this budget the first answer goes back alone. A budget, not a count
-/// (R22 asked at most two): Arc's chain index lists two hosts that answer
+/// (R22 asked at most two): Arc's public RPCs held two hosts that answer
 /// nothing from many places ahead of the one that does, and two asks never
 /// reached it. Ten seconds is a chain-id probe that hangs (3 s) twice and
 /// one more answer, and stays under the review's own read bound. The extra
@@ -294,10 +294,11 @@ pub enum RpcSource {
     Default,
     /// Vela curated public fallback.
     Public,
-    /// ethereum-data chain-index (first few).
+    /// Built into the core: an RPC pool's public RPCs
+    /// ([`super::chain_rpcs::builtin_rpc_urls`], spec 111 B3 — the chain
+    /// index the shells once fetched for this tier is gone), and a bundler
+    /// pool's Vela relay.
     Builtin,
-    /// Chain-index extras — only when everything else is exhausted.
-    Fallback,
 }
 
 /// `SOURCE_PRIORITY` (`rpc-pool.ts:387-394`), verbatim.
@@ -307,7 +308,6 @@ pub fn source_priority(source: RpcSource) -> f64 {
         RpcSource::Default => 1_000.0,
         RpcSource::Public => 500.0,
         RpcSource::Builtin => 100.0,
-        RpcSource::Fallback => 10.0,
     }
 }
 
@@ -489,8 +489,7 @@ pub enum RpcCallVerdict {
         /// this chain (every endpoint is the first one's provider, or was
         /// proven another chain's) — not because one failed. The shell passes
         /// it into the envelope (`corroborate::SOLE_PROVIDER_KEY`): still
-        /// never a plain verdict, but the member's own multisig flows may go
-        /// on with it as an explicit "… anyway".
+        /// never a plain verdict, and said as "only one node could check".
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[cfg_attr(feature = "bindings", ts(as = "Option<bool>", optional))]
         sole_provider: bool,
@@ -534,8 +533,9 @@ pub enum RpcCallVerdict {
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum RpcOperation {
     /// Collect the endpoint lists for one chain (user override, defaults,
-    /// curated public, chain index — all shell config;
-    /// `collectRpcUrls`/`collectBundlerUrls` stay there). Do NOT filter
+    /// curated public, the core's built-in public RPCs
+    /// ([`super::chain_rpcs::builtin_rpc_urls`]); `collectRpcUrls` /
+    /// `collectBundlerUrls` stay in the shell). Do NOT filter
     /// banned URLs — bans are this core's state.
     LoadPoolConfig { chain_id: u32 },
     /// POST the JSON-RPC payload the shell holds for `call_id` to `url`.
@@ -1764,8 +1764,8 @@ fn note_answer_source(model: &mut Model, chain_id: u32, url: &str) {
 
 /// The collected endpoints minus every one on a host known to be dead
 /// (`network_admin::DEAD_RPC_HOSTS`), in every tier the pool fills itself —
-/// the chain index is a third party's list and may still name one, and each
-/// costs a sweep its full timeout. Two things are never dropped: a person's
+/// a list made from a third party's may still name one, and each costs a
+/// sweep its full timeout. Two things are never dropped: a person's
 /// own endpoint ([`RpcSource::User`]) — theirs to choose — and the last
 /// endpoints of a chain: when nothing else was collected the list is kept
 /// whole, because a dead endpoint that may have come back beats no endpoint

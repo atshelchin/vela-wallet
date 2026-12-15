@@ -9,9 +9,8 @@
 
 use vela_core::i18n::{Catalog, I18n, Options};
 use vela_core::l10n::{
-    format_compact, format_date, format_date_time, format_fiat, format_number, format_time,
-    format_token_amount, group_digits, parse_locale_number, Civil, DatePreset, FiatOptions,
-    FractionDigits, NumberPreset, TimePreset,
+    format_compact, format_date, format_date_time, format_number, format_time, format_token_amount,
+    group_digits, Civil, DatePreset, FractionDigits, NumberPreset, TimePreset,
 };
 
 const P: [(NumberPreset, &str); 4] = [
@@ -168,50 +167,6 @@ fn token_ladder_and_its_dust_rule() {
 }
 
 #[test]
-fn parse_locale_number_normalises_back_to_canonical() {
-    assert_eq!(
-        parse_locale_number("1,234.56", NumberPreset::CommaDot),
-        "1234.56"
-    );
-    assert_eq!(
-        parse_locale_number("1.234,56", NumberPreset::DotComma),
-        "1234.56"
-    );
-    assert_eq!(
-        parse_locale_number("1 234,56", NumberPreset::SpaceComma),
-        "1234.56"
-    );
-    assert_eq!(
-        parse_locale_number("1,23,45,678.9", NumberPreset::Indian),
-        "12345678.9"
-    );
-    // A foreign keyboard's plain form still parses under comma_dot.
-    assert_eq!(
-        parse_locale_number("1234.56", NumberPreset::CommaDot),
-        "1234.56"
-    );
-    // Arabic-Indic and Extended Arabic-Indic digits map to ASCII.
-    assert_eq!(
-        parse_locale_number("١٢٣٤,٥٦", NumberPreset::SpaceComma),
-        "1234.56"
-    );
-    assert_eq!(
-        parse_locale_number("۱۲۳۴,۵۶", NumberPreset::SpaceComma),
-        "1234.56"
-    );
-    // Space grouping strips EVERY whitespace kind, so an NBSP or U+202F pasted
-    // from another app parses too.
-    assert_eq!(
-        parse_locale_number("1\u{00A0}234,56", NumberPreset::SpaceComma),
-        "1234.56"
-    );
-    assert_eq!(
-        parse_locale_number("1\u{202F}234,56", NumberPreset::SpaceComma),
-        "1234.56"
-    );
-}
-
-#[test]
 fn date_and_time_presets_match_the_settings_picker() {
     // 2026-06-13 13:45 UTC — `locale-format.ts:232`'s SAMPLE.
     let c = Civil::from_unix_millis(1_781_358_300_000, 0);
@@ -230,162 +185,9 @@ fn date_and_time_presets_match_the_settings_picker() {
     );
 }
 
-/// Every assertion in `src/__tests__/services/locale-format.test.ts`, transcribed
-/// literally rather than paraphrased.
-///
-/// That file is the app's own statement of what these functions do, so matching it
-/// is what "byte-identical to `locale-format.ts`" actually means. Anything I
-/// inferred from reading the implementation could be wrong in the same direction
-/// the implementation is.
-#[test]
-fn matches_the_apps_own_locale_format_test_suite() {
-    let cd = NumberPreset::CommaDot;
-    let dc = NumberPreset::DotComma;
-    let sc = NumberPreset::SpaceComma;
-    let ind = NumberPreset::Indian;
-    let f2 = FractionDigits { min: 2, max: 2 };
-
-    // -- formatNumber -------------------------------------------------------
-    assert_eq!(format_number(1_234_567.89, cd, f2), "1,234,567.89");
-    assert_eq!(format_number(1_234_567.89, dc, f2), "1.234.567,89");
-    assert_eq!(format_number(1_234_567.89, sc, f2), "1 234 567,89");
-    assert_eq!(format_number(1_234_567.89, ind, f2), "12,34,567.89");
-    assert_eq!(
-        format_number(1.0, cd, FractionDigits { min: 0, max: 2 }),
-        "1"
-    );
-    assert_eq!(
-        format_number(1.5, cd, FractionDigits { min: 0, max: 2 }),
-        "1.5"
-    );
-    assert_eq!(
-        format_number(2_460_539.4, cd, FractionDigits { min: 0, max: 0 }),
-        "2,460,539"
-    );
-    assert_eq!(format_number(-1234.5, cd, f2), "-1,234.50");
-
-    // -- separators ---------------------------------------------------------
-    assert_eq!(cd.separators().group, ",");
-    assert_eq!(cd.separators().decimal, ".");
-    assert_eq!(dc.separators().group, ".");
-    assert_eq!(dc.separators().decimal, ",");
-    for p in [cd, dc, sc, ind] {
-        assert_eq!(
-            p.input_separators().group,
-            "",
-            "input grouping must be empty"
-        );
-        assert_eq!(p.input_separators().decimal, p.separators().decimal);
-    }
-
-    // -- groupDigits --------------------------------------------------------
-    assert_eq!(group_digits("1234567", cd), "1,234,567");
-    assert_eq!(group_digits("1234567", dc), "1.234.567");
-    assert_eq!(group_digits("1234567", sc), "1 234 567");
-    assert_eq!(group_digits("1234567", ind), "12,34,567");
-    assert_eq!(group_digits("12", cd), "12");
-    assert_eq!(group_digits("0", dc), "0");
-
-    // -- parseLocaleNumber --------------------------------------------------
-    assert_eq!(parse_locale_number("1,234.56", cd), "1234.56");
-    assert_eq!(parse_locale_number("47.284177", cd), "47.284177");
-    assert_eq!(parse_locale_number("47,284177", dc), "47.284177");
-    assert_eq!(parse_locale_number("1.234,56", dc), "1234.56");
-    assert_eq!(parse_locale_number("1 234,56", sc), "1234.56");
-    assert_eq!(parse_locale_number("12,34,567.8", ind), "1234567.8");
-    assert_eq!(parse_locale_number("٤٧,٥", dc), "47.5");
-
-    // -- formatCompact ------------------------------------------------------
-    assert_eq!(format_compact(1_234_567.89, cd), "1.23M");
-    assert_eq!(format_compact(12_345_678.9, cd), "12.3M");
-    assert_eq!(format_compact(4.5e9, cd), "4.5B");
-    assert_eq!(format_compact(123_456_789_012.0, cd), "123B");
-    assert_eq!(format_compact(-1_500_000.0, cd), "-1.5M");
-    assert_eq!(format_compact(820.0, cd), "820");
-    assert_eq!(format_compact(0.5, cd), "0.5");
-
-    // -- formatTokenAmount --------------------------------------------------
-    assert_eq!(format_token_amount(0.0, cd, false), "0");
-    assert_eq!(format_token_amount(1234.5678, cd, false), "1,234.57");
-    assert_eq!(format_token_amount(12.3456, cd, false), "12.3456");
-    assert_eq!(format_token_amount(0.000_042_12, cd, false), "0.000042");
-    assert_eq!(format_token_amount(12_345_678.9, cd, true), "12.3M");
-    assert_eq!(format_token_amount(999_999.0, cd, true), "999,999.00");
-    assert_eq!(format_token_amount(0.5, cd, true), "0.5");
-    assert_eq!(
-        format_token_amount(12_345_678.9, cd, false),
-        "12,345,678.90"
-    );
-
-    // -- dates & times ------------------------------------------------------
-    let d = Civil::from_unix_millis(1_781_358_300_000, 0); // 2026-06-13 13:45
-    assert_eq!(format_date(&d, DatePreset::YmdSlash), "2026/06/13");
-    assert_eq!(format_date(&d, DatePreset::MdySlash), "06/13/2026");
-    assert_eq!(format_date(&d, DatePreset::DmySlash), "13/06/2026");
-    assert_eq!(format_date(&d, DatePreset::DmyDot), "13.06.2026");
-    assert_eq!(format_date(&d, DatePreset::Iso), "2026-06-13");
-    assert_eq!(format_time(&d, TimePreset::H24, "en"), "13:45");
-    assert_eq!(format_time(&d, TimePreset::H12, "en"), "1:45 PM");
-    let midnight = Civil::from_unix_millis(1_781_309_100_000, 0); // 2026-06-13 00:05
-    assert_eq!(format_time(&midnight, TimePreset::H12, "en"), "12:05 AM");
-    assert_eq!(format_time(&midnight, TimePreset::H24, "en"), "00:05");
-    assert_eq!(
-        format_date_time(&d, DatePreset::YmdSlash, TimePreset::H24, "en"),
-        "2026/06/13, 13:45"
-    );
-}
-
 // ---------------------------------------------------------------------------
 // Currency — the part that was never right
 // ---------------------------------------------------------------------------
-
-#[test]
-fn the_21_wrong_decimal_codes_are_corrected() {
-    let o = FiatOptions {
-        preset: NumberPreset::CommaDot,
-        drop_minor_units_above: None,
-    };
-    // 6 codes CLDR gives 3 digits; the app rendered all of them with 2.
-    for c in ["KWD", "BHD", "OMR", "JOD", "TND", "LYD"] {
-        assert!(format_fiat(1.0, c, "X", "en", o).ends_with("1.000"), "{c}");
-    }
-    // 15 codes CLDR gives 0 digits; the app rendered all of them with 2.
-    for c in [
-        "LBP", "PKR", "MMK", "LAK", "COP", "ALL", "AFN", "IRR", "IQD", "SYP", "YER", "SOS", "BIF",
-        "MGA", "SLL",
-    ] {
-        let got = format_fiat(1234.0, c, "X", "en", o);
-        assert!(
-            !got.contains('.'),
-            "{c}: expected no minor units, got {got}"
-        );
-    }
-}
-
-#[test]
-fn the_7_wrong_placement_locales_are_corrected() {
-    let o = FiatOptions {
-        preset: NumberPreset::CommaDot,
-        drop_minor_units_above: None,
-    };
-    // 5 symbol-after locales.
-    for l in ["vi", "ru", "fr", "it", "de"] {
-        assert_eq!(
-            format_fiat(1234.5, "EUR", "€", l, o),
-            "1,234.50\u{00A0}€",
-            "{l}"
-        );
-    }
-    // pt-BR: symbol-before, with the NBSP.
-    assert_eq!(
-        format_fiat(1234.5, "BRL", "R$", "pt-BR", o),
-        "R$\u{00A0}1,234.50"
-    );
-    // id: no-space locale, but `Rp` is alphabetic so currencySpacing applies.
-    assert_eq!(format_fiat(1234.0, "IDR", "Rp", "id", o), "Rp\u{00A0}1,234");
-    // es-MX is NOT in the wrong set — measured with its own currency it is correct.
-    assert_eq!(format_fiat(1234.5, "MXN", "$", "es-MX", o), "$1,234.50");
-}
 
 // ---------------------------------------------------------------------------
 // Relative time and day headers
@@ -519,22 +321,22 @@ fn relative_time_is_localised() {
     let now_ms = 1_781_358_300_000_i64;
     let now_s = now_ms / 1000;
     let d = DatePreset::MdySlash;
-    let ja = engine("ja");
+    let zh = engine("zh");
     assert_eq!(
-        ja.format_relative_time(now_s, now_ms, 0, d).as_deref(),
-        Ok("たった今")
+        zh.format_relative_time(now_s, now_ms, 0, d).as_deref(),
+        Ok("刚刚")
     );
     // The weekday comes from the compiled table, not the host.
     assert_eq!(
-        ja.format_relative_time(now_s - 3 * 86_400, now_ms, 0, d)
+        zh.format_relative_time(now_s - 3 * 86_400, now_ms, 0, d)
             .as_deref(),
-        Ok("水")
+        Ok("周三")
     );
-    let ru = engine("ru");
+    let en = engine("en");
     assert_eq!(
-        ru.format_relative_time(now_s - 3 * 86_400, now_ms, 0, d)
+        en.format_relative_time(now_s - 3 * 86_400, now_ms, 0, d)
             .as_deref(),
-        Ok("ср")
+        Ok("Wed")
     );
 }
 
@@ -557,22 +359,6 @@ fn day_label_compares_civil_days_not_elapsed_hours() {
         e.day_label(today_s - 5 * 86_400, now_ms, 0, d).as_deref(),
         Ok("06/08/2026")
     );
-}
-
-#[test]
-fn bidi_isolation_is_off_by_default_and_wraps_only_when_asked() {
-    let e = engine("en");
-    let vars = [("addr", vela_core::i18n::Var::Str("Alice"))];
-    let opts = Options {
-        vars: &vars,
-        ..Options::default()
-    };
-    // Default: byte-identical to i18next, no isolate marks anywhere.
-    let got = e.t("activity.toAddr", &opts).unwrap_or_default();
-    assert_eq!(got, "to Alice");
-    assert!(!got.contains('\u{2068}'), "isolation must be opt-in");
-    // Explicit isolation wraps only the substituted value.
-    assert_eq!(vela_core::l10n::isolate("Alice"), "\u{2068}Alice\u{2069}");
 }
 
 /// Spec 082 RJ15 (G49): a signed balance change never reads `−0`. A delta the
@@ -611,4 +397,92 @@ fn a_signed_token_amount_never_reads_minus_zero() {
     for junk in ["", "-", "0x10", "1.5", "abc", "--1"] {
         assert_eq!(format_signed_token_amount(junk, 18, cd), None, "{junk:?}");
     }
+}
+
+/// Every assertion in `src/__tests__/services/locale-format.test.ts`, transcribed
+/// literally rather than paraphrased.
+///
+/// That file is the app's own statement of what these functions do, so matching it
+/// is what "byte-identical to `locale-format.ts`" actually means. Anything I
+/// inferred from reading the implementation could be wrong in the same direction
+/// the implementation is.
+#[test]
+fn matches_the_apps_own_locale_format_test_suite() {
+    let cd = NumberPreset::CommaDot;
+    let dc = NumberPreset::DotComma;
+    let sc = NumberPreset::SpaceComma;
+    let ind = NumberPreset::Indian;
+    let f2 = FractionDigits { min: 2, max: 2 };
+
+    // -- formatNumber -------------------------------------------------------
+    assert_eq!(format_number(1_234_567.89, cd, f2), "1,234,567.89");
+    assert_eq!(format_number(1_234_567.89, dc, f2), "1.234.567,89");
+    assert_eq!(format_number(1_234_567.89, sc, f2), "1 234 567,89");
+    assert_eq!(format_number(1_234_567.89, ind, f2), "12,34,567.89");
+    assert_eq!(
+        format_number(1.0, cd, FractionDigits { min: 0, max: 2 }),
+        "1"
+    );
+    assert_eq!(
+        format_number(1.5, cd, FractionDigits { min: 0, max: 2 }),
+        "1.5"
+    );
+    assert_eq!(
+        format_number(2_460_539.4, cd, FractionDigits { min: 0, max: 0 }),
+        "2,460,539"
+    );
+    assert_eq!(format_number(-1234.5, cd, f2), "-1,234.50");
+
+    // -- separators ---------------------------------------------------------
+    assert_eq!(cd.separators().group, ",");
+    assert_eq!(cd.separators().decimal, ".");
+    assert_eq!(dc.separators().group, ".");
+    assert_eq!(dc.separators().decimal, ",");
+
+    // -- groupDigits --------------------------------------------------------
+    assert_eq!(group_digits("1234567", cd), "1,234,567");
+    assert_eq!(group_digits("1234567", dc), "1.234.567");
+    assert_eq!(group_digits("1234567", sc), "1 234 567");
+    assert_eq!(group_digits("1234567", ind), "12,34,567");
+    assert_eq!(group_digits("12", cd), "12");
+    assert_eq!(group_digits("0", dc), "0");
+
+    // -- formatCompact ------------------------------------------------------
+    assert_eq!(format_compact(1_234_567.89, cd), "1.23M");
+    assert_eq!(format_compact(12_345_678.9, cd), "12.3M");
+    assert_eq!(format_compact(4.5e9, cd), "4.5B");
+    assert_eq!(format_compact(123_456_789_012.0, cd), "123B");
+    assert_eq!(format_compact(-1_500_000.0, cd), "-1.5M");
+    assert_eq!(format_compact(820.0, cd), "820");
+    assert_eq!(format_compact(0.5, cd), "0.5");
+
+    // -- formatTokenAmount --------------------------------------------------
+    assert_eq!(format_token_amount(0.0, cd, false), "0");
+    assert_eq!(format_token_amount(1234.5678, cd, false), "1,234.57");
+    assert_eq!(format_token_amount(12.3456, cd, false), "12.3456");
+    assert_eq!(format_token_amount(0.000_042_12, cd, false), "0.000042");
+    assert_eq!(format_token_amount(12_345_678.9, cd, true), "12.3M");
+    assert_eq!(format_token_amount(999_999.0, cd, true), "999,999.00");
+    assert_eq!(format_token_amount(0.5, cd, true), "0.5");
+    assert_eq!(
+        format_token_amount(12_345_678.9, cd, false),
+        "12,345,678.90"
+    );
+
+    // -- dates & times ------------------------------------------------------
+    let d = Civil::from_unix_millis(1_781_358_300_000, 0); // 2026-06-13 13:45
+    assert_eq!(format_date(&d, DatePreset::YmdSlash), "2026/06/13");
+    assert_eq!(format_date(&d, DatePreset::MdySlash), "06/13/2026");
+    assert_eq!(format_date(&d, DatePreset::DmySlash), "13/06/2026");
+    assert_eq!(format_date(&d, DatePreset::DmyDot), "13.06.2026");
+    assert_eq!(format_date(&d, DatePreset::Iso), "2026-06-13");
+    assert_eq!(format_time(&d, TimePreset::H24, "en"), "13:45");
+    assert_eq!(format_time(&d, TimePreset::H12, "en"), "1:45 PM");
+    let midnight = Civil::from_unix_millis(1_781_309_100_000, 0); // 2026-06-13 00:05
+    assert_eq!(format_time(&midnight, TimePreset::H12, "en"), "12:05 AM");
+    assert_eq!(format_time(&midnight, TimePreset::H24, "en"), "00:05");
+    assert_eq!(
+        format_date_time(&d, DatePreset::YmdSlash, TimePreset::H24, "en"),
+        "2026/06/13, 13:45"
+    );
 }

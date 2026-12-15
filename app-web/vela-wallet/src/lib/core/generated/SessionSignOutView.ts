@@ -2,10 +2,16 @@
 
 export type SessionSignOutView = { 
 /**
- * Un-synced pending uploads exist — the dialog must show the warning and
- * relabel the button ("Sign out anyway").
+ * Spec 111: this device holds a multi-key wallet not known to be active
+ * on Ethereum ([`SessionView::unrecoverable`]) — the dialog must show the
+ * warning and relabel the button ("Sign out anyway").
+ *
+ * The words are the shell's: `settings.signOut.notActiveNamed` with
+ * `names` = [`SessionView::unrecoverable`]'s names as an and-list, or
+ * `settings.signOut.notActive` where the names are not drawn. Not
+ * `settings.signOut.warning`: that one is about the retired sync server.
  */
-pending_upload_warning: boolean, 
+unrecoverable_warning: boolean, 
 /**
  * How many wallets this device is signed into, so the dialog can say so.
  *

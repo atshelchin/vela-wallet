@@ -22,12 +22,6 @@ vi.mock('#lib/onboarding/core/storage.ts', () => ({
 	})
 }));
 
-const indexRows: { rows: unknown[] } = { rows: [] };
-vi.mock('#lib/services/chain-registry.ts', () => ({
-	loadSearchIndex: vi.fn(async () => indexRows.rows),
-	fetchRawChainData: vi.fn(async () => null)
-}));
-
 import {
 	executeNetworkAdminOperation,
 	networkAdminOperationFailure
@@ -44,7 +38,6 @@ const STORED_CUSTOM = {
 	iconLabel: 'X',
 	iconColor: '#fff',
 	iconBg: '#000',
-	logoURL: '',
 	isL2: true,
 	rpcURL: 'https://rpc.xlayer.tech',
 	explorerURL: 'https://www.oklink.com/xlayer',
@@ -65,8 +58,7 @@ describe('read_store', () => {
 		kv.set('vela.networkConfig', JSON.stringify([{ chainId: 1, rpcURL: 'https://rpc.example' }]));
 		kv.set('vela.rpcProviders', JSON.stringify({ alchemy: 'key-a' }));
 		endpointsStore.record = {
-			passkeyIndexURL: 'https://idx.example',
-			genesisServiceURL: 'http://127.0.0.1:8788'
+			passkeyIndexURL: 'https://idx.example'
 		};
 
 		const result = await executeNetworkAdminOperation(effect({ type: 'read_store' }));
@@ -92,15 +84,8 @@ describe('read_store', () => {
 		});
 		expect(result.provider_keys).toEqual({ alchemy: 'key-a', drpc: null, ankr: null });
 		// Absent endpoint fields stay absent (null) — the core applies defaults.
-		expect(result.endpoints).toEqual({
-			ethereum_data_url: null,
-			passkey_index_url: 'https://idx.example',
-			bundler_service_url: null,
-			fiat_rates_url: null,
-			genesis_service_url: 'http://127.0.0.1:8788'
-		});
-		// The web keeps multisig accounts: their service is one of its endpoints.
-		expect(result.multisig_service).toBe(true);
+		// A stored passkey-index address (spec 111: retired) is not read.
+		expect(result.endpoints).toEqual({ bundler_service_url: null });
 	});
 
 	// set-2: `[null]`, a record with no chain, a chain id serde cannot read as
@@ -147,7 +132,6 @@ describe('writes', () => {
 			icon_label: 'X',
 			icon_color: '#fff',
 			icon_bg: '#000',
-			logo_url: '',
 			is_l2: true,
 			rpc_url: 'https://rpc.xlayer.tech',
 			explorer_url: 'https://www.oklink.com/xlayer',
@@ -183,20 +167,14 @@ describe('writes', () => {
 			effect({
 				type: 'write_service_endpoints',
 				endpoints: {
-					ethereum_data_url: 'https://data.example',
-					passkey_index_url: 'https://idx.example',
-					bundler_service_url: 'https://relay.example',
-					fiat_rates_url: 'https://fx.example',
-					genesis_service_url: 'http://127.0.0.1:8788'
+					bundler_service_url: 'https://relay.example'
 				}
 			})
 		);
+		// The retired services' fields (chain data, fiat rates, the passkey
+		// index — spec 111) are not written back.
 		expect(saveServiceEndpoints).toHaveBeenCalledWith({
-			ethereumDataURL: 'https://data.example',
-			passkeyIndexURL: 'https://idx.example',
-			bundlerServiceURL: 'https://relay.example',
-			fiatRatesURL: 'https://fx.example',
-			genesisServiceURL: 'http://127.0.0.1:8788'
+			bundlerServiceURL: 'https://relay.example'
 		});
 	});
 });
@@ -302,66 +280,8 @@ describe('the failure twin', () => {
 	});
 	it('fetch_service_health failure lands in the failed body', () => {
 		const result = networkAdminOperationFailure(
-			effect({ type: 'fetch_service_health', field: 'passkey_index', base_url: 'https://x' })
+			effect({ type: 'fetch_service_health', field: 'bundler_service', base_url: 'https://x' })
 		);
 		expect(result).toMatchObject({ type: 'service_health', body: { type: 'failed' } });
-	});
-});
-
-describe('fetch_search_index', () => {
-	it('drops a row whose chain id the core cannot represent instead of poisoning the whole index', async () => {
-		indexRows.rows = [
-			{
-				chainId: 1,
-				name: 'Ethereum',
-				shortName: 'eth',
-				nativeCurrencySymbol: 'ETH',
-				hasLogo: true
-			},
-			// The live index's first over-u32 id: one row, and serde used to refuse ALL of them.
-			{ chainId: 7078815900, name: 'Mezo Matsnet', shortName: 'mezo', nativeCurrencySymbol: 'BTC' },
-			{ chainId: '100', name: 'Gnosis', shortName: 'gno', nativeCurrencySymbol: 'XDAI' },
-			{ chainId: -5, name: 'Nope' },
-			{ chainId: 1.5, name: 'Nope' },
-			{ chainId: 'abc', name: 'Nope' }
-		];
-		const result = await executeNetworkAdminOperation(effect({ type: 'fetch_search_index' }));
-		expect(result.type).toBe('search_index');
-		if (result.type !== 'search_index') throw new Error('unreachable');
-		expect(result.chains.map((c) => c.chain_id)).toEqual([1, 100]);
-		expect(result.chains[0]).toEqual({
-			chain_id: 1,
-			name: 'Ethereum',
-			short_name: 'eth',
-			native_currency_symbol: 'ETH',
-			has_logo: true,
-			vela: false
-		});
-	});
-});
-
-describe('fetch_chain_info', () => {
-	it('hands the core the document’s slip44, whose meaning is the core’s (set-5)', async () => {
-		const { fetchRawChainData } = await import('#lib/services/chain-registry.ts');
-		const doc = (extra: Record<string, unknown>) => ({
-			chainId: 10200,
-			name: 'Gnosis Chiado Testnet',
-			nativeCurrency: { name: 'Chiado xDAI', symbol: 'XDAI', decimals: 18 },
-			rpc: ['https://rpc.chiadochain.net'],
-			explorers: [{ url: 'https://blockscout.chiadochain.net' }],
-			...extra
-		});
-		const read = async (extra: Record<string, unknown>) => {
-			vi.mocked(fetchRawChainData).mockResolvedValueOnce(doc(extra));
-			const result = await executeNetworkAdminOperation(
-				effect({ type: 'fetch_chain_info', chain_id: 10200 })
-			);
-			if (result.type !== 'chain_info') throw new Error('unreachable');
-			return result.data;
-		};
-		expect((await read({ slip44: 1 }))?.slip44).toBe(1);
-		expect(await read({})).not.toHaveProperty('slip44');
-		expect(await read({ slip44: 'one' })).not.toHaveProperty('slip44');
-		expect(await read({ slip44: -1 })).not.toHaveProperty('slip44');
 	});
 });

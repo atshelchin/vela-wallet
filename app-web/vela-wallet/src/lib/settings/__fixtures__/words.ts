@@ -3,7 +3,7 @@
  *
  * The corpus is resolved at build time by the wasm engine, which a browser
  * test cannot run — so here every string is its own path (`networks.remove`,
- * `storage.itemContacts`). A test of what a control DOES finds it by that
+ * `storage.itemTransactions`). A test of what a control DOES finds it by that
  * path. Each node is a `String` that also answers deeper paths, and the same
  * path always answers the same object, so the fixture builders' own
  * comparisons hold.

@@ -2,8 +2,7 @@
 //! the signer believes.
 //!
 //! Every read a "plain" verdict stands on — the simulation, the state-diff
-//! guard, `eth_getCode`, a multisig's owners, threshold, modules, guard and
-//! nonce, an unlisted Safe's `isOwner` — is asked of two independent sources
+//! guard, `eth_getCode`, an unlisted Safe's `isOwner` — is asked of two independent sources
 //! ([`crate::app::rpc_pool`]'s corroborated calls) and believed only when
 //! they agree. A shell hands the core both answers in one envelope:
 //!
@@ -18,8 +17,8 @@
 //! Pure. What "independent" means ([`provider_of`]), how two answers are
 //! compared for an exact read ([`same_answer`]) and what a read's standing is
 //! ([`standing_exact`]) are here; a simulation's and a state diff's answers are
-//! compared by what they MEAN (`sim_outcome::verdict_of_envelope`,
-//! `multisig_review`), never byte for byte — two honest clients differ in
+//! compared by what they MEAN (`sim_outcome::verdict_of_envelope`), never
+//! byte for byte — two honest clients differ in
 //! gas, block hashes and the accounts a prestate diff lists.
 
 use serde::{Deserialize, Serialize};
@@ -36,8 +35,8 @@ pub const OWN_NODE_KEY: &str = "ownNode";
 /// §39 (R22 follow-up, r22-2): the envelope's member saying the network's
 /// pool holds no other, independent provider — one node is all there is to
 /// ask, by the network's configuration, not by a failure. Such a read is
-/// still never plain ([`Standing::Single`]); only the member's own multisig
-/// flows may go on with it, as an explicit "… anyway" ([`ONE_NODE`]).
+/// still never plain ([`Standing::Single`]); it is said as such
+/// ([`ONE_NODE`]).
 pub const SOLE_PROVIDER_KEY: &str = "soleProvider";
 
 /// Who stands behind a read.
@@ -55,33 +54,7 @@ pub enum Standing {
     Disagreed,
 }
 
-impl Standing {
-    /// May a plain verdict stand on it?
-    #[must_use]
-    pub fn believed(self) -> bool {
-        matches!(self, Self::Corroborated | Self::OwnNode)
-    }
-
-    /// The reason word a could-not-check carries (`uncorroborated`,
-    /// `disagreed`); `None` for a believed read.
-    #[must_use]
-    pub fn unread_reason(self) -> Option<&'static str> {
-        match self {
-            Self::Corroborated | Self::OwnNode => None,
-            Self::Single => Some(UNCORROBORATED),
-            Self::Disagreed => Some(DISAGREED),
-        }
-    }
-}
-
-/// The reason of a check nobody independent confirmed.
-pub const UNCORROBORATED: &str = "uncorroborated";
-/// The reason of a check two independent nodes answered differently.
-pub const DISAGREED: &str = "disagreed";
-/// §39 (r22-2): the reason of a check one node answered on a network whose
-/// pool holds no other provider ([`SOLE_PROVIDER_KEY`]): said as "only one
-/// node could check", with the way to add one's own node.
-pub const ONE_NODE: &str = "oneNode";
+impl Standing {}
 
 // ---------------------------------------------------------------------------
 // Independence
@@ -250,65 +223,6 @@ pub fn own_node(envelope: &Value) -> bool {
     envelope.get(OWN_NODE_KEY).and_then(Value::as_bool) == Some(true)
 }
 
-/// §39 (r22-2): did one node answer on a network whose pool holds no other
-/// provider to ask? Never with a witness or the person's own node.
-#[must_use]
-pub fn sole_provider(envelope: &Value) -> bool {
-    envelope.get(SOLE_PROVIDER_KEY).and_then(Value::as_bool) == Some(true)
-        && witness_of(envelope).is_none()
-        && !own_node(envelope)
-}
-
-/// §39 (r22-2): the reason a could-not-check carries for `standing` read
-/// from `envelope`: [`ONE_NODE`] for one node's word where the pool holds no
-/// other provider, else [`Standing::unread_reason`].
-#[must_use]
-pub fn unread_reason_of(envelope: &Value, standing: Standing) -> Option<&'static str> {
-    match standing {
-        Standing::Single if sole_provider(envelope) => Some(ONE_NODE),
-        other => other.unread_reason(),
-    }
-}
-
-/// §39 (R22 follow-up, r22-2): what an exact authority read (a multisig's
-/// owners, threshold, modules, guard, nonce; an unlisted Safe's `isOwner`)
-/// lets a flow do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AuthorityRead {
-    /// Two independent nodes agreed, or the person's own node answered
-    /// alone by their choice: believed.
-    Believed,
-    /// One node answered on a network whose pool holds no other provider,
-    /// in the member's OWN multisig flow: it goes on — as an explicit
-    /// "… anyway", held, said "checked by one node" with the way to add
-    /// one's own node.
-    OneNode,
-    /// Nobody independent confirmed it (a witness that did not answer, or a
-    /// guard against a site — §31's `isOwner` — on one provider): couldn't
-    /// check; nothing is signed.
-    Unchecked,
-    /// Two independent nodes answered differently: a real signal; nothing
-    /// is signed, not even "… anyway".
-    Disagreed,
-}
-
-/// §39: [`AuthorityRead`] of an exact read's `envelope`. `own_flow`: the
-/// member's own multisig flow (approve, execute, propose, a member change,
-/// the outside page's signature) — one node on a single-provider network
-/// goes on there; a guard against a site (`own_flow` false) stays strict,
-/// because refusing a site's request locks nobody out.
-#[must_use]
-pub fn authority_read(envelope: &Value, own_flow: bool) -> AuthorityRead {
-    let standing = standing_exact(envelope);
-    match unread_reason_of(envelope, standing) {
-        None => AuthorityRead::Believed,
-        Some(ONE_NODE) if own_flow => AuthorityRead::OneNode,
-        Some(DISAGREED) => AuthorityRead::Disagreed,
-        Some(_) => AuthorityRead::Unchecked,
-    }
-}
-
 /// `envelope` without its witness, own-node and sole-provider members: what
 /// one node said.
 #[must_use]
@@ -320,57 +234,4 @@ pub fn first_answer(envelope: &Value) -> Value {
         map.remove(SOLE_PROVIDER_KEY);
     }
     e
-}
-
-/// Do two envelopes say exactly the same thing? Two results equal as JSON
-/// (hex strings compared without regard to case), or two errors with the same
-/// code and `data` (a revert's payload). Silence agrees with nothing.
-#[must_use]
-pub fn same_answer(a: &Value, b: &Value) -> bool {
-    match (a.get("result"), b.get("result")) {
-        (Some(x), Some(y)) => return same_json(x, y),
-        (Some(_), None) | (None, Some(_)) => return false,
-        (None, None) => {}
-    }
-    match (
-        a.get("error").filter(|e| !e.is_null()),
-        b.get("error").filter(|e| !e.is_null()),
-    ) {
-        (Some(x), Some(y)) => {
-            x.get("code") == y.get("code")
-                && same_json(
-                    x.get("data").unwrap_or(&Value::Null),
-                    y.get("data").unwrap_or(&Value::Null),
-                )
-        }
-        _ => false,
-    }
-}
-
-fn same_json(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::String(x), Value::String(y)) => x.eq_ignore_ascii_case(y),
-        (Value::Array(x), Value::Array(y)) => {
-            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_json(x, y))
-        }
-        (Value::Object(x), Value::Object(y)) => {
-            x.len() == y.len()
-                && x.iter()
-                    .all(|(k, v)| y.get(k).is_some_and(|w| same_json(v, w)))
-        }
-        _ => a == b,
-    }
-}
-
-/// The standing of an exact read's envelope ([`same_answer`]).
-#[must_use]
-pub fn standing_exact(envelope: &Value) -> Standing {
-    if own_node(envelope) {
-        return Standing::OwnNode;
-    }
-    match witness_of(envelope) {
-        None => Standing::Single,
-        Some(witness) if same_answer(&first_answer(envelope), witness) => Standing::Corroborated,
-        Some(_) => Standing::Disagreed,
-    }
 }

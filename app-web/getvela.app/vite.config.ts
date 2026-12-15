@@ -135,11 +135,16 @@ export default defineConfig(({ command }) => ({
 	],
 	server: {
 		// The site's hashing/signing module is committed in the repository's
-		// rust/ (rust/pkg-web-site-crypto), outside this app.
+		// rust/ (rust/pkg-web-site-crypto), outside this app; the networks'
+		// logos are the wallet's own bundled set in the repository's assets/.
 		fs: {
 			allow: [
 				searchForWorkspaceRoot(process.cwd()),
-				join(import.meta.dirname, '../../rust/pkg-web-site-crypto')
+				join(import.meta.dirname, '../../rust/pkg-web-site-crypto'),
+				join(import.meta.dirname, '../../assets/logos'),
+				// The files served to programs (#lib/content/machine-files.ts).
+				join(import.meta.dirname, '../../docs/spec'),
+				join(import.meta.dirname, '../../services/signthis')
 			]
 		}
 	},

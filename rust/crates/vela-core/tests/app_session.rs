@@ -15,21 +15,15 @@
 mod support;
 
 use support::DomainDriver;
+use vela_core::app::activation::Activation;
 use vela_core::app::session::{
     Event, Session, SessionOperation as Op, SessionRoute, SessionShellResult as Res,
 };
 use vela_core::app::shell::CompletionMode;
 use vela_core::app::{Account, AccountKey};
 
-/// The session machine, with its landing watch (issue #409) answered out of
-/// the way.
-///
-/// The watch starts on every restore into Active and every establishment, by
-/// reading the pending-upload outbox. The rules in THIS file are about the
-/// session's other duties, so that one read is answered here with an empty
-/// outbox — which asks for nothing further — and kept out of the operation
-/// lists the tests compare. The watch's own rules are pinned in
-/// `app_session_landing_409.rs`, against the bare machine.
+/// The session machine. Spec 111 retired its landing watch; every operation
+/// it asks for is one the tests compare.
 struct Sut {
     inner: DomainDriver<Session>,
 }
@@ -42,33 +36,15 @@ impl Sut {
     }
 
     fn dispatch(&mut self, event: Event) -> Vec<Op> {
-        let ops = self.inner.dispatch(event);
-        self.without_the_watch(ops)
+        self.inner.dispatch(event)
     }
 
     fn resolve(&mut self, result: Res) -> Vec<Op> {
-        let ops = self.inner.resolve(result);
-        self.without_the_watch(ops)
+        self.inner.resolve(result)
     }
 
     fn view(&self) -> vela_core::app::session::SessionView {
         self.inner.view()
-    }
-
-    fn without_the_watch(&mut self, ops: Vec<Op>) -> Vec<Op> {
-        if ops.contains(&Op::LoadPendingUploads) {
-            let more = self.inner.resolve_matching(
-                |op| *op == Op::LoadPendingUploads,
-                Res::PendingUploadsLoaded { records: vec![] },
-            );
-            assert!(
-                more.is_empty(),
-                "an empty outbox asks for nothing: {more:?}"
-            );
-        }
-        ops.into_iter()
-            .filter(|op| *op != Op::LoadPendingUploads)
-            .collect()
     }
 }
 
@@ -720,7 +696,6 @@ fn removing_a_row_that_is_not_there_does_nothing() {
 fn the_sign_out_dialog_counts_the_wallets_it_takes() {
     let mut sut = active_pair();
     sut.dispatch(Event::SignOut);
-    sut.resolve(Res::PendingUploads { has_pending: false });
     assert_eq!(
         sut.view().sign_out.map(|s| s.account_count),
         Some(2),
@@ -728,27 +703,28 @@ fn the_sign_out_dialog_counts_the_wallets_it_takes() {
     );
 }
 
-/// Invariant ⑤ — signing out with un-synced pending uploads warns; and LOGOUT
-/// ends the sign-in on disk too (open question 2, decided in spec 017): the
-/// confirm emits both clears alongside the in-memory wipe.
+/// Invariant ⑤ (spec 111) — a multi-key wallet not known to be active on
+/// Ethereum can be opened on no other device, so signing out warns, naming
+/// it; and LOGOUT ends the sign-in on disk too (open question 2, decided in
+/// spec 017): the confirm emits both clears alongside the in-memory wipe.
 #[test]
-fn sign_out_warns_when_uploads_are_pending() {
-    let mut sut = active_pair();
-    let ops = sut.dispatch(Event::SignOut);
-    assert_eq!(ops, vec![Op::CheckPendingUploads]);
-    assert!(
-        sut.view().sign_out.is_none(),
-        "the dialog waits for the check"
+fn sign_out_warns_of_a_multi_key_wallet_not_yet_active() {
+    let mut sut = restored(
+        vec![legacy("c1", "Ann", ADDR_A), multi("m1", "Duo", ADDR_B)],
+        0,
     );
-    assert!(sut
-        .resolve(Res::PendingUploads { has_pending: true })
-        .is_empty());
+    let duo = sut.view().accounts[1].account.address.clone();
+    let ops = sut.dispatch(Event::SignOut);
+    assert!(ops.is_empty(), "nothing to ask: {ops:?}");
     let view = sut.view();
     assert_eq!(
-        view.sign_out.map(|s| s.pending_upload_warning),
+        view.sign_out.map(|s| s.unrecoverable_warning),
         Some(true),
         "the warning rides the dialog"
     );
+    assert_eq!(view.unrecoverable.len(), 1);
+    assert_eq!(view.unrecoverable[0].name, "Duo");
+    assert_eq!(view.unrecoverable[0].address, duo);
 
     let ops = sut.dispatch(Event::SignOutConfirmed);
     assert_eq!(
@@ -766,68 +742,87 @@ fn sign_out_warns_when_uploads_are_pending() {
     assert!(view.sign_out.is_none());
 }
 
+/// One-key wallets are found anywhere from their key alone: no warning.
 #[test]
-fn sign_out_without_pending_uploads_carries_no_warning() {
+fn sign_out_with_one_key_wallets_carries_no_warning() {
     let mut sut = active_pair();
     sut.dispatch(Event::SignOut);
-    sut.resolve(Res::PendingUploads { has_pending: false });
     assert_eq!(
-        sut.view().sign_out.map(|s| s.pending_upload_warning),
+        sut.view().sign_out.map(|s| s.unrecoverable_warning),
+        Some(false)
+    );
+    assert!(sut.view().unrecoverable.is_empty());
+}
+
+/// Spec 111: Active, once known, is cached on the account for good — the
+/// record is re-saved once; anything else changes nothing.
+#[test]
+fn an_active_wallet_is_cached_once_and_stops_warning() {
+    let mut sut = restored(vec![multi("m1", "Duo", ADDR_B)], 0);
+    let address = sut.view().accounts[0].account.address.clone();
+    assert!(sut
+        .dispatch(Event::ActivationKnown {
+            address: address.clone(),
+            activation: Activation::NotActive,
+        })
+        .is_empty());
+    assert!(sut
+        .dispatch(Event::ActivationKnown {
+            address: address.to_uppercase().replace("0X", "0x"),
+            activation: Activation::Unknown,
+        })
+        .is_empty());
+    let ops = sut.dispatch(Event::ActivationKnown {
+        address: address.clone(),
+        activation: Activation::Active,
+    });
+    let [Op::SaveAccount { account }] = ops.as_slice() else {
+        panic!("the cache is written: {ops:?}");
+    };
+    assert!(account.activated);
+    assert!(sut.view().unrecoverable.is_empty());
+    assert!(sut
+        .dispatch(Event::ActivationKnown {
+            address,
+            activation: Activation::Active,
+        })
+        .is_empty());
+    sut.dispatch(Event::SignOut);
+    assert_eq!(
+        sut.view().sign_out.map(|s| s.unrecoverable_warning),
         Some(false)
     );
 }
 
-/// Invariant ⑤ structurally — there is no confirm path that skips the check:
-/// without the dialog open, `SignOutConfirmed` is inert, including while the
-/// check is still in flight.
+/// Invariant ⑤ structurally — without the dialog open, `SignOutConfirmed` is
+/// inert.
 #[test]
 fn confirm_without_the_dialog_is_inert() {
     let mut sut = active_pair();
     assert!(sut.dispatch(Event::SignOutConfirmed).is_empty());
     assert!(sut.view().has_wallet, "no dialog → no logout");
-
-    sut.dispatch(Event::SignOut); // check in flight, dialog not open yet
-    assert!(sut.dispatch(Event::SignOutConfirmed).is_empty());
-    assert!(sut.view().has_wallet);
 }
 
-/// Ported verbatim: `hasPendingUploads()` throwing kills `handleOpenSignOut`
-/// before `setShowSignOut(true)` — the dialog silently never opens. Fail-closed
-/// for ⑤, and the user can simply tap again.
-#[test]
-fn failed_upload_check_leaves_the_dialog_closed() {
-    let mut sut = active_pair();
-    sut.dispatch(Event::SignOut);
-    assert!(sut.resolve(Res::PendingUploadsUnavailable).is_empty());
-    assert!(sut.view().sign_out.is_none());
-    assert!(sut.view().has_wallet, "still signed in");
-    // The next tap re-checks.
-    assert_eq!(sut.dispatch(Event::SignOut), vec![Op::CheckPendingUploads]);
-}
-
-/// Dismissing closes the dialog without logging out; reopening re-runs the
-/// pending-upload check (its answer may have changed).
+/// Dismissing closes the dialog without logging out; reopening decides the
+/// warning afresh.
 #[test]
 fn dismiss_closes_the_dialog_and_reopen_rechecks() {
     let mut sut = active_pair();
     sut.dispatch(Event::SignOut);
-    sut.resolve(Res::PendingUploads { has_pending: true });
     assert!(sut.dispatch(Event::SignOutDismissed).is_empty());
     let view = sut.view();
     assert!(view.sign_out.is_none());
     assert!(view.has_wallet, "dismiss is not a logout");
     assert_eq!(view.allowed_route, SessionRoute::Wallet);
-
-    assert_eq!(sut.dispatch(Event::SignOut), vec![Op::CheckPendingUploads]);
+    sut.dispatch(Event::SignOut);
+    assert!(sut.view().sign_out.is_some());
 }
 
-/// The check is single-flight and the dialog does not stack.
+/// The dialog does not stack.
 #[test]
 fn sign_out_is_single_flight() {
     let mut sut = active_pair();
-    assert_eq!(sut.dispatch(Event::SignOut), vec![Op::CheckPendingUploads]);
-    assert!(sut.dispatch(Event::SignOut).is_empty(), "check in flight");
-    sut.resolve(Res::PendingUploads { has_pending: false });
+    sut.dispatch(Event::SignOut);
     assert!(
         sut.dispatch(Event::SignOut).is_empty(),
         "dialog already open"
@@ -848,7 +843,6 @@ fn sign_out_requires_an_active_session() {
 fn the_logout_clear_acks_change_nothing() {
     let mut sut = active_pair();
     sut.dispatch(Event::SignOut);
-    sut.resolve(Res::PendingUploads { has_pending: false });
     sut.dispatch(Event::SignOutConfirmed);
     assert!(sut.resolve(Res::SignedInWalletCleared).is_empty());
     assert!(sut.resolve(Res::ExtensionCacheCleared).is_empty());
@@ -864,7 +858,6 @@ fn the_logout_clear_acks_change_nothing() {
 fn sign_in_again_after_sign_out() {
     let mut sut = active_pair();
     sut.dispatch(Event::SignOut);
-    sut.resolve(Res::PendingUploads { has_pending: false });
     sut.dispatch(Event::SignOutConfirmed);
     assert_eq!(sut.view().allowed_route, SessionRoute::Onboarding);
 
@@ -905,17 +898,16 @@ fn route_gate_follows_the_session_phase() {
 }
 
 /// A result the machine never asked for (or no longer expects) changes
-/// nothing — here a pending-upload answer arriving with no check in flight
-/// must not open the dialog.
+/// nothing — here an accounts answer arriving outside the restore.
 #[test]
 fn mispaired_results_are_inert() {
     let mut sut = active_pair();
     sut.dispatch(Event::SwitchAccount { index: 1 }); // SaveActiveIndex outstanding
     let before = sut.view();
     assert!(sut
-        .resolve(Res::PendingUploads { has_pending: true })
+        .resolve(Res::AccountsLoaded { accounts: vec![] })
         .is_empty());
-    assert_eq!(sut.view(), before, "no dialog from an unrequested answer");
+    assert_eq!(sut.view(), before, "no change from an unrequested answer");
 }
 
 // ---------------------------------------------------------------------------
@@ -939,8 +931,20 @@ fn an_expo_era_record_restores_the_session() {
         }],
         sign_in_key: None,
         signing_domain: "getvela.app".to_owned(),
-        signing_venue: vela_core::signing_venue::SigningVenue::InVela,
+        // Spec 114 (C4): a legacy record signs in the extension only.
+        signing_venue: vela_core::signing_venue::SigningVenue::SignThis {
+            channel: vela_core::signing_venue::SignThisChannel::Extension,
+        },
         identity: Default::default(),
+        activated: false,
+        // Spec 112: a record from before m-of-n reads as its keys, m = 1.
+        founding: Some(vela_core::app::StoredFounding {
+            keys: vec!["04ab".to_owned()],
+            threshold: 1,
+            rp_id: None,
+        }),
+        current: None,
+        deployment_block: None,
     };
     let json = serde_json::to_string(&Res::AccountsLoaded {
         accounts: vec![stored.clone()],
@@ -1099,11 +1103,14 @@ fn an_out_of_range_index_still_lands_on_zero_after_collapsing() {
 // Spec 102: where an account reviews and signs
 // ---------------------------------------------------------------------------
 
-/// D1: the venue is chosen per account, by address, and written at once —
-/// keys untouched.
+/// Where an account confirms is chosen per account, by address, and written
+/// at once — keys untouched.
 #[test]
 fn an_accounts_venue_is_chosen_by_address_and_saved() {
-    use vela_core::signing_venue::SigningVenue;
+    use vela_core::signing_venue::{SignThisChannel, SigningVenue};
+    let signthis = SigningVenue::SignThis {
+        channel: SignThisChannel::Web,
+    };
     let correct = correct_address();
     let mut sut = restored(
         vec![
@@ -1114,9 +1121,7 @@ fn an_accounts_venue_is_chosen_by_address_and_saved() {
     );
     let ops = sut.dispatch(Event::SigningVenueChosen {
         address: correct.to_uppercase().replace("0X", "0x"),
-        venue: SigningVenue::Page {
-            url: "sign.getvela.app".to_owned(),
-        },
+        venue: signthis.clone(),
     });
     match ops.as_slice() {
         [Op::SaveAccount { account }] => {
@@ -1124,17 +1129,13 @@ fn an_accounts_venue_is_chosen_by_address_and_saved() {
                 account.id, "k",
                 "the row with that address, not the active one"
             );
-            assert_eq!(
-                account.signing_venue,
-                SigningVenue::official(),
-                "normalised"
-            );
+            assert_eq!(account.signing_venue, signthis);
             assert_eq!(account.keys, support::account("k", "Kit", &correct).keys);
         }
         other => panic!("expected the account saved, got {other:?}"),
     }
     let rows = sut.view().accounts;
-    assert_eq!(rows[1].account.signing_venue, SigningVenue::official());
+    assert_eq!(rows[1].account.signing_venue, signthis);
     assert_eq!(
         rows[0].account.signing_venue,
         SigningVenue::InVela,
@@ -1145,37 +1146,25 @@ fn an_accounts_venue_is_chosen_by_address_and_saved() {
     assert!(sut
         .dispatch(Event::SigningVenueChosen {
             address: correct.clone(),
-            venue: SigningVenue::official(),
+            venue: signthis,
         })
         .is_empty());
 }
 
-/// R1: a venue that cannot reach the account's keys is refused, and nothing is
-/// written — a page on another domain, or Vela's sheet for a custom-domain
-/// account (R2: locked to its page).
+/// SignThis's Chrome extension signs for `getvela.app` only: chosen for a
+/// custom-domain account it is refused, and nothing is written; an unknown
+/// address writes nothing either.
 #[test]
 fn a_venue_that_cannot_reach_the_keys_is_refused() {
-    use vela_core::signing_venue::SigningVenue;
-    // `legacy`: no public key, so the restore keeps ADDR_B as the address —
-    // otherwise invariant ② would rewrite it and every refusal below would
-    // pass for the wrong reason.
-    let mut own = legacy("o", "Own", ADDR_B);
-    own.signing_domain = "sign.example.com".to_owned();
-    own.signing_venue = SigningVenue::Page {
-        url: "https://sign.example.com/".to_owned(),
+    use vela_core::signing_venue::{SignThisChannel, SigningVenue};
+    let extension = SigningVenue::SignThis {
+        channel: SignThisChannel::Extension,
     };
+    // `legacy`: no public key, so the restore keeps ADDR_B as the address.
+    let mut own = legacy("o", "Own", ADDR_B);
+    own.signing_domain = "example.com".to_owned();
     let mut sut = restored(vec![legacy("a", "Ann", ADDR_A), own], 0);
-    for (address, venue) in [
-        (
-            ADDR_A,
-            SigningVenue::Page {
-                url: "https://sign.example.com/".to_owned(),
-            },
-        ),
-        (ADDR_B, SigningVenue::InVela),
-        (ADDR_B, SigningVenue::official()),
-        (ADDR_C, SigningVenue::official()),
-    ] {
+    for (address, venue) in [(ADDR_B, extension.clone()), (ADDR_C, extension.clone())] {
         let ops = sut.dispatch(Event::SigningVenueChosen {
             address: address.to_owned(),
             venue: venue.clone(),
@@ -1183,26 +1172,181 @@ fn a_venue_that_cannot_reach_the_keys_is_refused() {
         assert!(ops.is_empty(), "{address} → {venue:?}: {ops:?}");
     }
     let rows = sut.view().accounts;
-    assert_eq!(
-        rows[1].account.address, ADDR_B,
-        "the row under test is there"
-    );
-    assert_eq!(rows[0].account.signing_venue, SigningVenue::InVela);
-    assert_eq!(
-        rows[1].account.signing_venue,
-        SigningVenue::Page {
-            url: "https://sign.example.com/".to_owned()
-        }
-    );
-    // Another page on ITS domain is fine (R2: several pages, one active).
+    assert_eq!(rows[1].account.address, ADDR_B);
+    assert_eq!(rows[1].account.signing_venue, SigningVenue::InVela);
+    // The extension's own confirm is fine for it.
     let ops = sut.dispatch(Event::SigningVenueChosen {
         address: ADDR_B.to_owned(),
-        venue: SigningVenue::Page {
-            url: "https://sign.example.com/backup/".to_owned(),
+        venue: SigningVenue::SignThis {
+            channel: SignThisChannel::Web,
         },
     });
     assert!(
         matches!(ops.as_slice(), [Op::SaveAccount { .. }]),
         "{ops:?}"
     );
+}
+
+/// Spec 112: what was learned of an account's keys replaces only its keys
+/// state — saved once, nothing else of the record touched, and a list that
+/// would move key 0 refused.
+#[test]
+fn keys_learned_replace_only_the_keys_state() {
+    let mut sut = restored(vec![multi("m1", "Duo", ADDR_B)], 0);
+    let stored = sut.view().accounts[0].account.clone();
+    let mut learned = stored.clone();
+    learned.name = "Someone else".to_owned();
+    learned.current = Some(vela_core::safe_config::OwnerSet {
+        owners: Vec::new(),
+        threshold: 2,
+    });
+    learned.deployment_block = Some(21_000_000);
+    let ops = sut.dispatch(Event::AccountKeysKnown {
+        address: stored.address.clone(),
+        account: Box::new(learned.clone()),
+    });
+    let [Op::SaveAccount { account }] = ops.as_slice() else {
+        panic!("saved: {ops:?}");
+    };
+    assert_eq!(account.name, stored.name, "only the keys state");
+    assert_eq!(account.threshold(), 2);
+    assert_eq!(account.deployment_block, Some(21_000_000));
+    assert!(sut
+        .dispatch(Event::AccountKeysKnown {
+            address: stored.address.clone(),
+            account: Box::new(learned.clone()),
+        })
+        .is_empty());
+    let mut moved = learned;
+    moved.keys.reverse();
+    moved.public_key_hex = moved.keys[0].public_key_hex.clone();
+    assert!(sut
+        .dispatch(Event::AccountKeysKnown {
+            address: stored.address,
+            account: Box::new(moved),
+        })
+        .is_empty());
+}
+
+/// Spec 114 (C3): a move to new passkeys, learned — the account takes the new
+/// rpId, the key it signs with and its venue; the founding set keeps the legacy
+/// rpId. A record that changes the rpId with no founding rpId (no move) does
+/// not change it.
+#[test]
+fn a_move_to_new_passkeys_is_learned() {
+    let mut legacy = multi("m1", "Duo", ADDR_B);
+    legacy.signing_domain = "getvela.app".to_owned();
+    // Stored before the move (spec 114 §3): its founding set.
+    legacy.founding = Some(vela_core::app::StoredFounding {
+        keys: legacy
+            .keys
+            .iter()
+            .map(|k| vela_core::safe_config::normalized_key(&k.public_key_hex))
+            .collect(),
+        threshold: 1,
+        rp_id: None,
+    });
+    let mut sut = restored(vec![legacy], 0);
+    let stored = sut.view().accounts[0].account.clone();
+    assert!(stored.is_legacy());
+    // Not a move: no founding rpId named.
+    let mut stray = stored.clone();
+    stray.signing_domain = "signthis.getvela.app".to_owned();
+    let _ = sut.dispatch(Event::AccountKeysKnown {
+        address: stored.address.clone(),
+        account: Box::new(stray),
+    });
+    assert!(sut.view().accounts[0].account.is_legacy());
+    // A move.
+    let new_key = AccountKey {
+        credential_id: "new-1".to_owned(),
+        public_key_hex: format!("04{}", "22".repeat(64)),
+        name: "Duo".to_owned(),
+        transports: "internal,hybrid".to_owned(),
+        signer_origin: None,
+    };
+    let resulting = vela_core::safe_config::OwnerSet {
+        owners: vec![vela_core::safe_config::Owner {
+            address: "0x00000000000000000000000000000000000000aa".to_owned(),
+            kind: vela_core::safe_config::OwnerKind::SignerProxy,
+            key: Some(new_key.public_key_hex.clone()),
+        }],
+        threshold: 1,
+    };
+    let learned =
+        stored
+            .clone()
+            .after_migration(&resulting, vec![new_key.clone()], "signthis.getvela.app");
+    assert_eq!(
+        learned.founding.as_ref().and_then(|f| f.rp_id.as_deref()),
+        Some("getvela.app")
+    );
+    let ops = sut.dispatch(Event::AccountKeysKnown {
+        address: stored.address.clone(),
+        account: Box::new(learned),
+    });
+    let [Op::SaveAccount { account }] = ops.as_slice() else {
+        panic!("saved: {ops:?}");
+    };
+    assert_eq!(account.signing_domain, "signthis.getvela.app");
+    assert!(!account.is_legacy());
+    assert_eq!(account.founding_rp_id(), "getvela.app");
+    assert_eq!(
+        account
+            .sign_in_key
+            .as_ref()
+            .map(|k| k.credential_id.as_str()),
+        Some("new-1")
+    );
+    assert_eq!(account.rp_id_of_signers(&resulting), "signthis.getvela.app");
+    let founders = vela_core::safe_config::OwnerSet {
+        owners: vec![vela_core::safe_config::Owner {
+            address: "0x00000000000000000000000000000000000000bb".to_owned(),
+            kind: vela_core::safe_config::OwnerKind::SharedSigner,
+            key: account.founding.as_ref().map(|f| f.keys[0].clone()),
+        }],
+        threshold: 1,
+    };
+    assert_eq!(account.rp_id_of_signers(&founders), "getvela.app");
+    // It reads back the same.
+    let json = serde_json::to_string(account).unwrap();
+    let back: vela_core::app::Account = serde_json::from_str(&json).unwrap();
+    assert_eq!(&back, account);
+}
+
+/// Spec 112: invariant ② derives from the FOUNDING set and its m — a 2-of-2
+/// account and one with a key added since keep their addresses on restore.
+#[test]
+fn an_m_of_n_address_is_not_rewritten_on_restore() {
+    let mut duo = multi("m2", "Duo", ADDR_B);
+    let founding: Vec<String> = duo
+        .keys
+        .iter()
+        .map(|k| vela_core::safe_config::normalized_key(&k.public_key_hex))
+        .collect();
+    let parsed: Vec<_> = founding
+        .iter()
+        .map(|k| vela_core::safe::parse_public_key(k).unwrap())
+        .collect();
+    let two_of_two = vela_core::safe::compute_safe_address_m_of_n(&parsed, 2)
+        .unwrap()
+        .address;
+    duo.address = two_of_two.clone();
+    duo.founding = Some(vela_core::app::StoredFounding {
+        keys: founding,
+        threshold: 2,
+        rp_id: None,
+    });
+    let mut grown = duo.clone();
+    grown.keys.push(AccountKey {
+        credential_id: "added".to_owned(),
+        public_key_hex: format!("04{}", "11".repeat(64)),
+        name: "Laptop".to_owned(),
+        transports: String::new(),
+        signer_origin: None,
+    });
+    let sut = restored(vec![duo], 0);
+    assert_eq!(sut.view().accounts[0].account.address, two_of_two);
+    let sut = restored(vec![grown], 0);
+    assert_eq!(sut.view().accounts[0].account.address, two_of_two);
 }

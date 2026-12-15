@@ -1,22 +1,22 @@
-//! The tokens the wallet names by itself, per chain (spec 097 part D).
+//! The tokens the wallet names by itself, per chain (spec 097 part D,
+//! narrowed by spec 111 B4).
 //!
-//! One table, decided once: each built-in network's stablecoins and wrapped
-//! native coin as the chain-data service lists them — the same registry every
-//! shell's asset list reads — and the well-known tokens the wallet carried
-//! before, each pinned to the chain it lives on. A token here is the
-//! wallet's own word: the signing sheet names it without its address, its
-//! decimals are never asked of the chain, Activity lets it lead a row, and
-//! the trust rules treat it as trusted.
+//! One table, decided once: USDC, USDT, USDT0 (where that is Tether's
+//! deployment) and DAI on the chains where their issuers deployed them. A
+//! token here is the wallet's own word: the signing sheet names it without
+//! its address, its decimals are never asked of the chain, Activity lets it
+//! lead a row, the trust rules treat it as trusted, and it wears its bundled
+//! logo (`remote_mark`). Any other token — one a person adds by address, one
+//! a dApp's call names — is read on chain like any contract.
 //!
 //! The key is `(chain, address)`, never the address alone. The same bytes
-//! are different tokens on different chains — `0x4200…0006` is WETH on the
-//! OP-stack chains but Plume's wrapped coin, `0x779d…3736` is "USD₮0" on X
-//! Layer and "USDT0" on Mantle, and USDC has 6 decimals on Ethereum but 18
-//! on BNB Chain — and an Ethereum address on another chain may be anybody's
-//! contract.
+//! are different tokens on different chains — USDC has 6 decimals on
+//! Ethereum but 18 on BNB Chain — and an Ethereum address on another chain
+//! may be anybody's contract.
 //!
-//! The table is generated (`scripts/gen-token-registry.mjs`) and committed;
-//! nothing here touches the network.
+//! The table is generated (`scripts/gen-token-registry.mjs`, from its
+//! checked-in list, every row's `decimals()` and `symbol()` re-read on chain)
+//! and committed; nothing here touches the network.
 
 mod table;
 
@@ -41,6 +41,24 @@ pub fn registry_token(chain_id: u32, address: &str) -> Option<RegistryToken> {
         })
 }
 
+/// Every token the registry lists on `chain_id` with its contract
+/// (lowercased), in address order.
+pub fn registry_contracts_on(chain_id: u32) -> impl Iterator<Item = (&'static str, RegistryToken)> {
+    let start = table::TABLE.partition_point(|(chain, ..)| *chain < chain_id);
+    table::TABLE[start..]
+        .iter()
+        .take_while(move |(chain, ..)| *chain == chain_id)
+        .map(|(_, address, symbol, decimals)| {
+            (
+                *address,
+                RegistryToken {
+                    symbol,
+                    decimals: *decimals,
+                },
+            )
+        })
+}
+
 /// Every token the registry lists on `chain_id`, in address order.
 pub fn registry_tokens_on(chain_id: u32) -> impl Iterator<Item = RegistryToken> {
     let start = table::TABLE.partition_point(|(chain, ..)| *chain < chain_id);
@@ -59,7 +77,6 @@ mod tests {
 
     const USDC_BSC: &str = "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d";
     const USDC_ETH: &str = "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48";
-    const OP_WETH: &str = "0x4200000000000000000000000000000000000006";
 
     fn token(symbol: &'static str, decimals: u32) -> Option<RegistryToken> {
         Some(RegistryToken { symbol, decimals })
@@ -67,7 +84,8 @@ mod tests {
 
     /// Strictly increasing `(chain, address)`: sorted for the binary search,
     /// and no token listed twice. Every address lowercased and well formed,
-    /// every symbol present, every width a `uint8` the amounts can carry.
+    /// every symbol one of the four stablecoins, every width a `uint8` the
+    /// amounts can carry, every chain one Vela ships.
     #[test]
     fn the_table_is_sorted_unique_and_well_formed() {
         for pair in table::TABLE.windows(2) {
@@ -79,7 +97,10 @@ mod tests {
             );
         }
         for (chain, address, symbol, decimals) in table::TABLE {
-            assert!(chain > 0);
+            assert!(
+                crate::app::network_admin::builtin_display_name(chain).is_some(),
+                "{chain}"
+            );
             assert!(
                 address.len() == 42
                     && address.starts_with("0x")
@@ -88,7 +109,10 @@ mod tests {
                         .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
                 "{address}"
             );
-            assert!(!symbol.trim().is_empty(), "{address}");
+            assert!(
+                ["USDC", "USDT", "USDT0", "DAI"].contains(&symbol),
+                "{address}: {symbol}"
+            );
             assert!(
                 decimals <= crate::l10n::number::MAX_TOKEN_DECIMALS,
                 "{address}"
@@ -116,40 +140,35 @@ mod tests {
     fn the_same_address_resolves_per_chain() {
         assert_eq!(registry_token(1, USDC_BSC), None);
         assert_eq!(registry_token(56, USDC_ETH), None);
-        for chain in [10, 8453, 130, 480, 1868, 4326, 57073] {
-            assert_eq!(registry_token(chain, OP_WETH), token("WETH", 18), "{chain}");
-        }
-        // Plume's wrapped coin at the same address answers no decimals():
-        // left out, not guessed.
-        assert_eq!(registry_token(98866, OP_WETH), None);
-        let usdt0 = "0x779ded0c9e1022225f8e0630b35a9b54be713736";
-        assert_eq!(registry_token(196, usdt0), token("USD₮0", 6));
-        assert_eq!(registry_token(5000, usdt0), token("USDT0", 6));
+        // DAI on Arbitrum; the same 20 bytes on Ethereum are nothing of ours.
+        let dai = "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1";
+        assert_eq!(registry_token(42_161, dai), token("DAI", 18));
+        assert_eq!(registry_token(1, dai), None);
+        // D14: a network Vela no longer ships has no built-in token.
+        assert_eq!(
+            registry_token(43_114, "0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e"),
+            None
+        );
     }
 
-    /// The well-known tokens kept from the old tables, on their own chains,
-    /// and the wrapped native coins under their own symbols.
+    /// Only the four stablecoins: no wrapped native coin, no bridged USDC.e,
+    /// no other token, however well known.
     #[test]
-    fn well_known_tokens_live_on_their_chains() {
-        let wbtc = "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599";
-        assert_eq!(registry_token(1, wbtc), token("WBTC", 8));
-        assert_eq!(registry_token(137, wbtc), None);
-        assert_eq!(
-            registry_token(137, "0x2791bca1f2de4661ed88a30c99a7a9449aa84174"),
-            token("USDC.e", 6)
-        );
-        assert_eq!(
-            registry_token(42161, "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9"),
-            token("USDT", 6)
-        );
-        assert_eq!(
-            registry_token(56, "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"),
-            token("WBNB", 18)
-        );
+    fn nothing_but_the_stablecoins_is_built_in() {
+        // WETH on Ethereum, WBNB, USDC.e on Polygon, WBTC.
+        for (chain, address) in [
+            (1, "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2"),
+            (56, "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c"),
+            (137, "0x2791bca1f2de4661ed88a30c99a7a9449aa84174"),
+            (1, "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599"),
+        ] {
+            assert_eq!(registry_token(chain, address), None, "{address}");
+        }
         assert_eq!(
             registry_token(56, "0x0101010101010101010101010101010101010101"),
             None
         );
         assert_eq!(registry_token(56, ""), None);
+        assert!(registry_tokens_on(1).all(|t| ["USDC", "USDT", "DAI"].contains(&t.symbol)));
     }
 }

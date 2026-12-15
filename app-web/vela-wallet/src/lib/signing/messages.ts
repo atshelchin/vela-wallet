@@ -16,8 +16,6 @@
  */
 
 import type { SpeedWords } from '#lib/flows/speed-control.ts';
-import type { SettingsMessages } from '#lib/settings/messages.ts';
-import type { AgentAdviceMessages } from '#lib/agent/advisor.ts';
 
 /**
  * Every quiet line the core can name for the verdict's place
@@ -60,69 +58,16 @@ export const SIM_UNCONFIRMED_KEY = 'componentsUi.signing.simUnconfirmed';
 export const SIM_DISAGREED_KEY = 'componentsUi.signing.simDisagreed';
 export const SIM_OWN_NODE_KEY = 'componentsUi.signing.simOwnNode';
 
-/**
- * Spec 102 (D4): the hand-off card's words — the gallery's, and live wherever
- * a signature goes to the account's trusted signing page: every signing sheet
- * (`SigningMessages.handoff`, the page everywhere since 2026-10-30) and a
- * multisig member's approval (`MultisigMessages.handoff`). The apps draw the
- * same card from the same keys.
- */
-export interface HandoffMessages {
-	/** "Review and sign on a trusted signing page". */
-	title: string;
-	/**
-	 * A key ceremony's card title, by the corpus key the core names
-	 * (`trusted_signer::ceremony::Ceremony::title_key`): "Create a key on the
-	 * signing page", "Sign in on the signing page", "Confirm with the key on
-	 * the signing page". Absent where no ceremony is drawn.
-	 */
-	ceremonies?: Record<string, string>;
-	/**
-	 * The key row's label, by the corpus key a `KeyLabel` names (`label_key`):
-	 * 「确认方式」 / "Confirm with" — and 「新钥匙存在」 / "New key on" while a
-	 * ceremony makes the key. The signing page's own row labels.
-	 */
-	keyLabels: Record<string, string>;
-	/** Open — the sheet's "Continue to signing page". */
-	open: string;
-	/** After Open: "Waiting for the signing page…", where to look, and the way back. */
-	waiting: string;
-	waitingHint: string;
-	reopen: string;
-	/** The official page's name. */
-	official: string;
-	integrity: SettingsMessages['integrity'];
-	/**
-	 * The three places a key lives, by the corpus key a `KeyLabel` names
-	 * (`place_key`) — the key row's value for a key that carries the wallet's
-	 * name (D-17).
-	 */
-	places: Record<string, string>;
-	/**
-	 * Round 7: why the page did not sign, when the person did not decline
-	 * there — it is not answering (r7-2), its answer is not this request's
-	 * (r7-7), its own rules refused it.
-	 */
-	unanswered: string;
-	mismatch: string;
-	refused: string;
-}
-
 export const CERTAIN_KEYS = [
 	'readByVela',
 	'readByVelaSignature',
 	'describedBuiltIn',
 	'describedBuiltInPlain',
-	'describedFetched',
-	'describedFetchedPlain',
-	'shapeOnly',
 	'selectorName',
 	'siteClaim',
 	'labelFrom',
 	'sourceBuiltIn',
-	'sourceFetched',
 	'sourceSelectorDb',
-	'sourceShape',
 	'sourceList',
 	'contractNamed',
 	'contractUnnamed',
@@ -144,13 +89,64 @@ export const CERTAIN_KEYS = [
 ] as const;
 export type CertainKey = (typeof CERTAIN_KEYS)[number];
 
+/** The leaves of `componentsUi.signing.signthis` (spec 110 step 3). */
+export const SIGNTHIS_KEYS = [
+	'open',
+	'checking',
+	'waiting',
+	'waitingHint',
+	'unreachable',
+	'notAccepted',
+	'slow',
+	'blocked',
+	'retry',
+	'declined',
+	'refused',
+	'unverified',
+	'notOpened',
+	'closed',
+	'wrongRp',
+	'extensionGone',
+	'extensionNotAccepted',
+	'ceremonyCreate',
+	'ceremonySignIn',
+	'ceremonyConfirm',
+	'ceremonyOpen',
+	'offer',
+	'offerUse',
+	'offerKeep',
+	'accountNotHere',
+	'legacyNeedsExtension',
+	'ceremonyLegacy'
+] as const;
+
+/**
+ * Spec 110 step 3: the short sheet's words, for an account that signs on
+ * SignThis — the button, the page's check, the wait, why the page cannot be
+ * opened (said in place of the button), and the four outcomes kept apart.
+ */
+export type SignThisMessages = Record<(typeof SIGNTHIS_KEYS)[number], string>;
+
+/** Spec 112 (K9): the leaves of `componentsUi.signing.multi` — k of m, collected key by key. */
+export const MULTI_SIGN_KEYS = [
+	'progress',
+	'nextKey',
+	'deadline',
+	'otherDevice',
+	'otherDeviceBody',
+	'copyRequest',
+	'pasteAnswer',
+	'answerRefused',
+	'startOver',
+	'foundingSigns'
+] as const;
+export type MultiSignMessages = Record<(typeof MULTI_SIGN_KEYS)[number], string>;
+
 export interface SigningMessages {
-	/**
-	 * The hand-off card, for an account that reviews and signs on its trusted
-	 * page (owner, 2026-10-30: the page, everywhere). Absent in fixtures that
-	 * draw no hand-off.
-	 */
-	handoff?: HandoffMessages;
+	/** Spec 110 step 3: the short sheet's words. Absent in fixtures that draw none. */
+	signthis?: SignThisMessages;
+	/** Spec 112: the words of a signature collected key by key. Absent in fixtures that draw none. */
+	multi?: MultiSignMessages;
 	panelTitle: string;
 	signingAccount: string;
 	advancedToggle: string;
@@ -229,6 +225,13 @@ export interface SigningMessages {
 	 */
 	selfCallBlockedTitle: string;
 	selfCallBlockedBody: string;
+	/**
+	 * Spec 111 (B8): the activation gate's words, BY CORPUS KEY — the core
+	 * names the reason and the way forward (`SignView.gate`), and Try again
+	 * when the read of Ethereum failed. Optional only for fixtures that draw
+	 * no gate.
+	 */
+	gate?: { words: Readonly<Record<string, string>>; tryAgain: string };
 	selfCallBlockedLegBody: string;
 	selfCallBlockedSafeTx: string;
 	/**
@@ -290,14 +293,6 @@ export interface SigningMessages {
 	/** The core's `partial`: the reading is incomplete (spec 097 N1). */
 	warnPartial: string;
 	warnVerifiedAbi: string;
-	/**
-	 * Spec 081 FR-008: this description came from the descriptor service and
-	 * nobody authenticated it. Optional only until its corpus key lands with
-	 * the feature's i18n pass — the resolver hands `undefined` while the
-	 * catalogs lack it, and the sheet says one thing less rather than drawing
-	 * a raw key path.
-	 */
-	warnDescriptorFetched: string;
 	/**
 	 * Spec 096 F5: the call signs an order whose amounts live off chain (a CoW
 	 * pre-signature) — the core's `terms_off_chain`.
@@ -474,11 +469,11 @@ export interface SigningMessages {
 	 */
 	signerReasons: Record<string, string>;
 	/**
-	 * Spec 102 (P2b-W1): why this account cannot sign here — the core's
-	 * `VenueBlock`, the same words Settings draws under "Where you review and
-	 * sign". The failed status says it in place of the generic hint.
+	 * Spec 111 B18: why this account cannot sign here — the core's
+	 * `VenueBlock` (no SignThis here signs for its domain). The failed status
+	 * says it in place of the generic hint.
 	 */
-	venueBlock: SettingsMessages['venue']['blocked'];
+	venueBlock: Record<import('#lib/settings/messages.ts').VenueBlockKey, string>;
 	/**
 	 * The speed control under the fee row (spec 069) — the send form's words,
 	 * so the two surfaces name a speed identically.
@@ -609,6 +604,13 @@ export interface SigningMessages {
 		 * (`componentsUi.signing.notSentBody`, in `receipt.refusals`).
 		 */
 		notSentTitle: string;
+		/**
+		 * §28 (r18-8): `common.testBuild.productionWriteRefused` — the
+		 * submission was refused by this test build's guard before it left,
+		 * said in place of {@link failedHint}. Absent in fixtures that draw no
+		 * refusal: the corpus' English then.
+		 */
+		testBuildRefused?: string;
 	};
 	viewOnExplorer: string;
 	byteSize: string;
@@ -618,9 +620,4 @@ export interface SigningMessages {
 	labelTotal: string;
 	expiredValue: string;
 	sentToTokenContract: string;
-	/**
-	 * The person's AI agent's opinion, in its own card under Vela's own lines
-	 * (spec 103, `vela_advise`): never one of the sheet's words.
-	 */
-	agentAdvice: AgentAdviceMessages;
 }

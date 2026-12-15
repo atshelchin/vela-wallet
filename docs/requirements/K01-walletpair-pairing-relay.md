@@ -20,7 +20,9 @@ non-goal, A01) with a delegated, minimal-surface connection.
 The reasoning below is preserved as the record of a road not taken. WalletPair was specified but
 **never built** (founder decision: spec 027 for web, 2026-09-08 for desktop). What shipped instead is
 the thing this requirement argued against — an in-app dApp browser on iOS, Android and desktop, plus
-the Chrome extension — with the attack surface answered by one signing path rather than by a relay.
+the Chrome extension — (spec 111 later removed the in-app browsers and the phone and desktop apps; the browser
+extension's provider and Vela Connect, `docs/vela-connect/PROTOCOL.md`, are how dApps reach the wallet;
+spec 111 B7 also lists WalletPair among the connections that stay) with the attack surface answered by one signing path rather than by a relay.
 Nothing in the dApp path uses Bluetooth, and that part still holds; do not generalise it to the whole
 product, since the "another phone" key method rides the platform's hybrid/caBLE transport.
 
@@ -54,7 +56,7 @@ Connect tab → scan pairing QR → fingerprint confirm (K02) → connected card
 
 ## 8. Out of scope / non-goals
 
-- Fingerprint/E2E details — **K02**; session lifecycle — **K03**; capabilities — **K04**. Desktop dApp connect shipped without a phone, through the desktop app's own browser (`app-desktop/vela-wallet/src/webview.rs`, specs 030–038).
+- Fingerprint/E2E details — **K02**; session lifecycle — **K03**; capabilities — **K04**. Desktop dApp connect shipped without a phone, through the desktop app's own browser (specs 030–038); that browser was removed in spec 111 (B7), and the desktop app in D9.
 
 ## 9. Dependencies, risks & open questions
 

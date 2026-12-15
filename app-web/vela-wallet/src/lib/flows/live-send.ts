@@ -50,10 +50,14 @@ import {
 import { fill, type WalletMessages } from '#lib/wallet/messages.ts';
 import type { BalanceView } from '#lib/core/generated/BalanceView.ts';
 import { venueBlockText } from '#lib/settings/venue.ts';
-import { sendEstimateFailureBodyKey } from '#lib/core/kernels.ts';
+import { confirmFeeRow, sendEstimateFailureBodyKey } from '#lib/core/kernels.ts';
 import type { FeeFailureView } from '#lib/core/generated/FeeFailureView.ts';
+import {
+	PRODUCTION_WRITE_REFUSED_ENGLISH,
+	PRODUCTION_WRITE_REFUSED_KEY
+} from '#lib/core/generated/serviceDefaults.ts';
 import { failureForChain } from './fee-failure';
-import type { WalletFlowMessages } from './messages';
+import type { WalletFlowKey, WalletFlowMessages } from './messages';
 import {
 	feeAmountText,
 	feeLine,
@@ -86,40 +90,31 @@ import { provenanceNote } from '#lib/services/token-provenance.ts';
 
 export interface SendLiveInputs {
 	send: SendView;
-	/**
-	 * A multisig's words (its own corpus, `home.multisig`): where a Vela
-	 * account's send shows its fee, a multisig's shows who must approve —
-	 * the member who executes pays the fee — and its confirm proposes.
-	 * Read only when the core says the send is a multisig's (`send.multisig`).
-	 */
-	multisig?: {
-		/** "Approvals" */
-		label: string;
-		/** "Needs {{m}} of {{n}} members" */
-		rule: string;
-		/** r4D-13: a multisig of one — "Needs its only member's approval", never "1 of 1 members". */
-		ruleSolo?: string;
-		/** "The network fee is paid by the executing member's account." */
-		feeNote: string;
-		/** "Propose and approve" */
-		confirm: string;
-		/**
-		 * The network's members now, as this wallet read them there (owners are
-		 * each network's; owner, 2026-10-29) — an undeployed network's are what
-		 * its genesis starts it with. `'reading'`: being read now, and no rule
-		 * is said yet (r4a-6: never the genesis's standing in for the chain's);
-		 * `null`: the chain could not be read, and the rule is the genesis's.
-		 */
-		membersOn?: (chainId: number) => { threshold: number; owners: number } | 'reading' | null;
-		/** r4D-10: the proposal's own words when its waiting list could not be read. */
-		mailboxDown?: string;
-		/** r4D-10: …and when this device is offline. */
-		offline?: string;
-	};
 	fee: FeeView;
 	m: WalletFlowMessages;
-	/** The review on screen is one the person's AI agent drafted (spec 103). */
-	draftedByAgent?: boolean;
+	/**
+	 * Spec 110 step 3: the account signs on SignThis, and where the page's
+	 * check stands (`signThisDoor`) — the confirm screen then opens the page
+	 * in its press, and says the SignThis outcomes in their own words.
+	 */
+	signthis?: {
+		state: 'checking' | 'ready' | 'failed';
+		failure: 'unreachable' | 'not_accepted' | 'slow' | 'blocked' | 'extension_needed' | null;
+		/** The page's own code for the last refusal (`wrong_rp`: the extension signs for another domain). */
+		refusal?: string | null;
+		/** The chosen extension could not be used, and the web page opens instead. */
+		notice?: 'extension_gone' | 'extension_not_accepted' | null;
+	};
+	/** Spec 110 D1: the send was refused — this account has no readable record here. */
+	accountNotHere?: boolean;
+	/**
+	 * §28 (r18-8): the submit the confirm says failed was refused by this
+	 * test build's guard before it left (`SendSession.productionWriteRefused`)
+	 * — said with `common.testBuild.productionWriteRefused` in place of the
+	 * generic line, as the onboarding path says it. Nothing else
+	 * changes: nothing was sent, and Try again stays.
+	 */
+	productionWriteRefused?: boolean;
 	currency: CurrencyView;
 	/**
 	 * r18-9 (spec 105): the space in front — the testnet space shows no fiat
@@ -266,8 +261,7 @@ export function liveNetworkPill(
 }
 
 /**
- * Ids for recipient rows the SHELL adds (a blank row, a row a contact is
- * picked into). The `s` marks the minter: the core seeds its own rows from a
+ * Ids for recipient rows the SHELL adds (a blank row). The `s` marks the minter: the core seeds its own rows from a
  * `rcpt_{n}` counter this module cannot see, and two counters sharing one
  * namespace would eventually hand two rows the same id — a duplicate key,
  * and a picker that fills both. Ids are opaque everywhere they are read.
@@ -292,14 +286,14 @@ export function sendTokenId(token: SendToken): string {
 // ---------------------------------------------------------------------------
 
 function mark(token: SendToken): TokenMarkModel {
-	return tokenMarkFor(token.chain_id, token.symbol, token.token_address, token.logo_urls);
+	return tokenMarkFor(token.chain_id, token.symbol, token.token_address);
 }
 
 /** The words a token's provenance note is drawn with (r4a-2). */
 function provenanceWords(m: WalletFlowMessages) {
 	return {
-		unverified: m['home.multisig.token.unverified'],
-		lookalike: m['home.multisig.token.lookalike']
+		unverified: m['tokenDetail.unverified'],
+		lookalike: m['tokenDetail.lookalike']
 	};
 }
 
@@ -318,9 +312,9 @@ function provenanceView(token: SendToken, m: WalletFlowMessages): ProvenanceView
 	return note
 		? {
 				note,
-				contractLabel: m['home.multisig.token.contract'],
-				copyLabel: m['home.multisig.proposal.copy'],
-				explorerLabel: m['home.multisig.proposal.explorer']
+				contractLabel: m['tokenDetail.tokenContract'],
+				copyLabel: m['tokenDetail.copy'],
+				explorerLabel: m['tokenDetail.explorer']
 			}
 		: undefined;
 }
@@ -520,21 +514,6 @@ export function formChainOf(
 }
 
 /**
- * "2 of 3 members approve" on the send's network: its members there now when
- * this wallet read them, else the multisig's own rule (its genesis's, what a
- * network it is not deployed on starts with).
- */
-function multisigRule(inputs: SendLiveInputs, send: SendView): string {
-	const own = send.multisig!;
-	const chain = formChainOf(send);
-	const there = chain === null ? null : (inputs.multisig?.membersOn?.(chain) ?? null);
-	if (there === 'reading') return '…';
-	const n = there?.owners ?? own.owners;
-	if (n === 1 && inputs.multisig!.ruleSolo) return inputs.multisig!.ruleSolo;
-	return fill(inputs.multisig!.rule, { m: there?.threshold ?? own.threshold, n });
-}
-
-/**
  * The fee's failure, as the send form and its confirm may draw it (PR 2
  * polish): only when it answered the form's own chain. Right after a token
  * switch the form names another chain before the fee machine has been asked
@@ -546,21 +525,6 @@ function sendFeeFailure(inputs: Pick<SendLiveInputs, 'send' | 'fee'>): FeeFailur
 
 function feeRow(inputs: SendLiveInputs, template: FeeRowModel): FeeRowModel {
 	const { send, fee, m } = inputs;
-	// A multisig pays no fee of its own: the row says who must approve.
-	if (send.multisig && inputs.multisig) {
-		return {
-			label: inputs.multisig.label,
-			mark: template.mark,
-			value: multisigRule(inputs, send),
-			openLabel: template.openLabel,
-			refreshLabel: m['send.feeRefresh'],
-			refreshing: false,
-			// Calm, as the stale note is: a fact about who pays, not a fault.
-			staleNote: inputs.multisig.feeNote,
-			tap: 'none',
-			plain: true
-		};
-	}
 	// PR 2 note 1: the fee failed — said once by the core for this row and
 	// the line under the confirm, and kept through the re-ask it makes by
 	// itself. Nothing in hand is drawn over it: the send machine may still
@@ -868,39 +832,36 @@ function unnamed(address: string): SendPayee {
 }
 
 /**
- * Whose word a payee's name is (spec 097 F): "Vela User" for the public
- * registry, where anyone can register any name; the service ("ENS") for a
- * name service; nothing for the person's own names. The core decided which
- * is which.
+ * Whose word a payee's name is (spec 097 F): the service ("ENS") for a name
+ * service; nothing for the person's own names. The core decided which is
+ * which. (Spec 111: the public registry's "Vela User" names are gone.)
  */
-function payeeTag(payee: SendPayee | undefined, m: WalletFlowMessages): string | undefined {
+function payeeTag(payee: SendPayee | undefined): string | undefined {
 	const source = payee?.name == null ? null : payee.name_source;
-	if (source?.type === 'registry') return m['send.velaUser'];
 	if (source?.type === 'service') return source.label;
 	return undefined;
 }
 
-/** "Wallet · Vela User", "bob.eth · ENS", "Savings" — a sentence's worth. */
-function payeeName(payee: SendPayee | undefined, m: WalletFlowMessages): string | undefined {
+/** "bob.eth · ENS", "Savings" — a sentence's worth. */
+function payeeName(payee: SendPayee | undefined): string | undefined {
 	if (payee?.name == null) return undefined;
-	const tag = payeeTag(payee, m);
+	const tag = payeeTag(payee);
 	return tag === undefined ? payee.name : `${payee.name} · ${tag}`;
 }
 
 /**
  * A named payee's two lines on the page that signs (spec 097 F, S2): the name
  * alone, which a long one may cut, and under it the line nothing cuts — whose
- * word the name is, and the short address it stands for ("Vela User ·
- * 0x14fB…eA5c"). A long registered name can push neither out of sight.
+ * word the name is, and the short address it stands for ("ENS ·
+ * 0x14fB…eA5c"). A long claimed name can push neither out of sight.
  * `undefined` when nobody named them: the address is then the whole row.
  */
 function payeeLines(
 	payee: SendPayee | undefined,
-	address: string,
-	m: WalletFlowMessages
+	address: string
 ): { name: string; detail: string } | undefined {
 	if (payee?.name == null) return undefined;
-	const tag = payeeTag(payee, m);
+	const tag = payeeTag(payee);
 	const short = shortenAddress(address);
 	return { name: payee.name, detail: tag === undefined ? short : `${tag} · ${short}` };
 }
@@ -916,7 +877,7 @@ function payeeFact(
 	m: WalletFlowMessages,
 	identicon: (seed: string) => string
 ): FactRowModel {
-	const lines = payeeLines(payee, payee.address, m);
+	const lines = payeeLines(payee, payee.address);
 	return {
 		label,
 		value: lines?.name ?? shortenAddress(payee.address),
@@ -1019,7 +980,6 @@ export function liveSendForm(model: SendFormModel, inputs: SendLiveInputs): Send
 		address: send.recipient || undefined,
 		// send-20: only a whole address has a face — "0x123" is nobody yet.
 		identiconSvg: isHexAddress(send.recipient.trim()) ? identicon(send.recipient.trim()) : '',
-		pickLabel: m['send.recipientPickAria'],
 		scanLabel: m['send.scanAria'],
 		// The trust line the core resolved: that the address is a token's own
 		// contract (spec 096 F12), else a name when it knows one, and the
@@ -1079,7 +1039,11 @@ export function liveSendForm(model: SendFormModel, inputs: SendLiveInputs): Send
 		// is what the desktop's `send_form` has always done.
 		header: {
 			...model.header,
-			title: token ? fill(m['send.sendTitle'], { symbol: token.symbol }) : m['tokenDetail.send']
+			title: send.activating
+				? m['activation.send.title']
+				: token
+					? fill(m['send.sendTitle'], { symbol: token.symbol })
+					: m['tokenDetail.send']
 		},
 		token: token
 			? {
@@ -1132,7 +1096,6 @@ export function liveSendForm(model: SendFormModel, inputs: SendLiveInputs): Send
 						amountValue: amountToInput(draft.amount),
 						addressLabel: m['send.recipientLabel'],
 						addressPlaceholder: m['send.recipientPlaceholder'],
-						pickLabel: m['send.recipientPickAria'],
 						// The row's own scan door (issue 471): the code lands in THIS
 						// row, as the book's pick does.
 						scanLabel: m['send.scanAria'],
@@ -1162,7 +1125,6 @@ export function liveSendForm(model: SendFormModel, inputs: SendLiveInputs): Send
 		recipientActions: split
 			? [
 					{ id: 'add' as const, label: m['send.addRecipient'] },
-					{ id: 'contacts' as const, label: m['send.fromContacts'] },
 					{ id: 'import' as const, label: m['send.batchImport'] }
 				]
 			: undefined,
@@ -1242,7 +1204,32 @@ export function liveSendForm(model: SendFormModel, inputs: SendLiveInputs): Send
 		// the core says WHICH row and which field, so the sentence names it.
 		hint: split && !send.estimating_gas ? splitHint(issues, m) : undefined,
 		fillEmpty: split ? fillEmpty(send, issues, m, token?.symbol ?? '') : undefined,
-		cta: m['send.continueBtn']
+		...activationParts(send, m),
+		cta: send.gate?.retry ? m['common.tryAgain'] : m['send.continueBtn']
+	};
+}
+
+/**
+ * Spec 111: what the form says about the wallet's activation on Ethereum —
+ * the gate's refusal at the last Continue (the core names the reason and the
+ * way forward), and, on the form that IS the activation, its title and what
+ * it does. The words are the core's keys; nothing here decides.
+ */
+function activationParts(
+	send: SendView,
+	m: WalletFlowMessages
+): Pick<SendFormModel, 'gate' | 'activationNote'> {
+	const words = m as Readonly<Record<string, string | undefined>>;
+	const gate = send.gate
+		? {
+				reason: words[send.gate.reason_key] ?? send.gate.reason_key,
+				way: words[send.gate.way_forward_key] ?? send.gate.way_forward_key,
+				retry: send.gate.retry
+			}
+		: undefined;
+	return {
+		...(gate ? { gate } : {}),
+		...(send.activating ? { activationNote: m['activation.send.note'] } : {})
 	};
 }
 
@@ -1491,7 +1478,7 @@ function duplicateNote(send: SendView, id: string, m: WalletFlowMessages): strin
 function recipientNote(send: SendView, m: WalletFlowMessages): string | undefined {
 	// Who the core says it is, and whose word that is — never the resolver's
 	// own label ("passkey") printed raw.
-	const name = payeeName(singlePayee(send), m);
+	const name = payeeName(singlePayee(send));
 	if (name !== undefined) return name;
 	// The core's own verdict, in the corpus's words. A contract recipient has
 	// no send-screen sentence written for it yet (recorded); the first-time
@@ -1587,15 +1574,8 @@ function confirmHolds(
 					}
 				};
 			case 'generic':
-			case 'proposal_mailbox_down':
-			case 'proposal_offline':
-				// A proposal's own words replace these (`liveSendConfirm`).
+				// A test build's refusal has its own words (`withOwnFailures`).
 				return { error: { text: m['send.txErrorGeneric'], retry: m['send.txRetryBtn'] } };
-			case 'proposal_not_supported':
-				// A shell that cannot propose a multisig's transaction yet
-				// (`SendProposeFailure::NotSupported` — never this one, which can):
-				// said as that, and no retry that would meet the same answer.
-				return { error: { text: m['send.txErrorProposalNotSupported'] } };
 			case 'page_unanswered':
 			case 'page_mismatch':
 			case 'page_not_opened':
@@ -1682,39 +1662,87 @@ function confirmHolds(
 	return { ...note, held: words ?? m['componentsUi.signing.confirmBlock.previousPending'] };
 }
 
-/**
- * SD3 — the confirm screen. A multisig's is the same page with two words
- * changed: who must approve stands where the fee would, and the confirm
- * proposes (the member who executes pays the fee).
- */
+/** SD3 — the confirm screen. */
 export function liveSendConfirm(model: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
-	const drafted = inputs.draftedByAgent ? inputs.m['send.draftedByAgent'] : undefined;
-	const page = { ...liveSendConfirmPage(model, inputs), drafted };
+	return withOwnFailures(onSignThis(liveSendConfirmPage(model, inputs), inputs), inputs);
+}
+
+/**
+ * Spec 110 step 3: the confirm of an account that signs on SignThis. The
+ * screen already holds only what the person chose and what the wallet knows
+ * (the amount, the recipient, the network, the fee and its coin): it keeps
+ * all of it. Its button opens the signing page; the page's check, started
+ * when the screen opened, shuts it while it runs and stands in its place
+ * when it failed. A failed signature says which of the four it was.
+ */
+function onSignThis(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
+	const door = inputs.signthis;
+	if (door === undefined) return page;
 	const { send, m } = inputs;
-	if (!send.multisig || !inputs.multisig) return page;
-	const feeLabels = new Set([m['send.estFeeLabel'], m['send.feeTokenEstimate']]);
-	const approvals: FactRowModel = {
-		label: inputs.multisig.label,
-		value: multisigRule(inputs, send),
-		note: inputs.multisig.feeNote
-	};
-	// r4D-10: one cause, one message, one button — the proposal's own words,
-	// and the confirm itself proposes again (no second "Try again").
-	const words =
-		send.tx_error === 'proposal_mailbox_down'
-			? inputs.multisig.mailboxDown
-			: send.tx_error === 'proposal_offline'
-				? inputs.multisig.offline
-				: undefined;
-	const error = page.error
-		? { ...page.error, text: words ?? page.error.text, retry: undefined }
-		: undefined;
+	const w = (leaf: string) => m[`componentsUi.signing.signthis.${leaf}` as keyof typeof m];
+	const failure =
+		door.state !== 'failed'
+			? undefined
+			: door.failure === 'not_accepted'
+				? w('notAccepted')
+				: door.failure === 'slow'
+					? w('slow')
+					: door.failure === 'blocked'
+						? w('blocked')
+						: w('unreachable');
+	const outcome =
+		send.tx_error === 'page_refused'
+			? door.refusal === 'wrong_rp'
+				? w('wrongRp')
+				: w('refused')
+			: send.tx_error === 'page_mismatch'
+				? w('unverified')
+				: send.tx_error === 'page_not_opened'
+					? w('notOpened')
+					: send.tx_error === 'page_unanswered'
+						? w('closed')
+						: send.passkey_note === 'cancelled'
+							? w('declined')
+							: undefined;
 	return {
 		...page,
-		error,
-		facts: page.facts.map((fact) => (feeLabels.has(fact.label) ? approvals : fact)),
-		cta: inputs.multisig.confirm
+		cta: w('open'),
+		error: outcome !== undefined && page.error ? { ...page.error, text: outcome } : page.error,
+		signthis: {
+			state: door.state,
+			...(door.state === 'checking'
+				? { note: w('checking') }
+				: door.state === 'ready' && door.notice
+					? {
+							// The chosen extension could not be used: the web page opens. Said once.
+							note: w(door.notice === 'extension_gone' ? 'extensionGone' : 'extensionNotAccepted')
+						}
+					: {}),
+			...(failure !== undefined ? { failure, retry: w('retry') } : {})
+		}
 	};
+}
+
+/** The confirm's own failure words: a refused test-build write, an account not here. */
+function withOwnFailures(page: SendConfirmModel, inputs: SendLiveInputs): SendConfirmModel {
+	// §28 (r18-8): a submit this test build refused says why — never the
+	// network's or the relay's words.
+	if (inputs.productionWriteRefused === true && inputs.send.tx_error === 'generic' && page.error) {
+		page = {
+			...page,
+			error: {
+				...page.error,
+				text: inputs.m[PRODUCTION_WRITE_REFUSED_KEY] || PRODUCTION_WRITE_REFUSED_ENGLISH
+			}
+		};
+	}
+	if (inputs.accountNotHere === true && page.error) {
+		page = {
+			...page,
+			error: { ...page.error, text: inputs.m['componentsUi.signing.signthis.accountNotHere'] }
+		};
+	}
+	return page;
 }
 
 /** SD3 — the confirm screen: what is about to be signed. */
@@ -1742,6 +1770,8 @@ function liveSendConfirmPage(model: SendConfirmModel, inputs: SendLiveInputs): S
 	const failure = out ? null : sendFeeFailure(inputs);
 	const feeFailure = failure ? feeFailureWords(failure, formChainOf(send), m) : null;
 	const shownFee = out ? send.fee : (send.fee ?? inputs.fee.fee);
+	// A figure that failed is no estimate: its row keeps the quoted label.
+	const feeRow = confirmFeeRow(feeFailure !== null || shownFee?.quoted !== false);
 	const feeTap: FactRowModel['tap'] =
 		failure === null || failure.tap === 'nothing'
 			? undefined
@@ -1771,12 +1801,7 @@ function liveSendConfirmPage(model: SendConfirmModel, inputs: SendLiveInputs): S
 	const heroMark =
 		send.multi_select_mode || token == null
 			? undefined
-			: tokenMarkFor(
-					token.chain_id,
-					token.symbol,
-					token.token_address,
-					token.logo_urls ?? undefined
-				);
+			: tokenMarkFor(token.chain_id, token.symbol, token.token_address);
 
 	const facts: FactRowModel[] = [
 		{
@@ -1791,11 +1816,9 @@ function liveSendConfirmPage(model: SendConfirmModel, inputs: SendLiveInputs): S
 			lead: { kind: 'token', mark: chainMark(chainId) }
 		},
 		{
-			label:
-				!feeFailure && shownFee?.quoted === false
-					? m['send.feeTokenEstimate']
-					: m['send.estFeeLabel'],
-			value: feeFailure ? feeFailure.figure : feeText(shownFee, inputs),
+			// The row's label and the amount's lead are the core's (r12 S4).
+			label: m[feeRow.label_key as WalletFlowKey] ?? m['send.estFeeLabel'],
+			value: feeFailure ? feeFailure.figure : `${feeRow.amount_prefix}${feeText(shownFee, inputs)}`,
 			note: feeFailure?.reason ?? feeSigningNote(send, m),
 			tap: feeTap
 		}
@@ -1872,7 +1895,7 @@ function liveSendConfirmPage(model: SendConfirmModel, inputs: SendLiveInputs): S
 		const breakdown = send.recipients.map((draft, index) => {
 			// The core's name for row `index` (spec 097 F) — never instead of
 			// the address it pays.
-			const lines = payeeLines(send.payees[index], draft.address, m);
+			const lines = payeeLines(send.payees[index], draft.address);
 			// The form's repeat warning, said again on the page that signs
 			// (issue 203): two lines paying one payee are hardest to spot
 			// exactly where the avatars are identical and the sum looks right —
@@ -1918,9 +1941,16 @@ function liveSendConfirmPage(model: SendConfirmModel, inputs: SendLiveInputs): S
 		// The exact amount is what is signed; what is READ is the asset list's
 		// figure for it — never an 18-digit remainder of a fee to the wei. The
 		// coin is its own quieter piece, as on the form's hero (078 round 2).
+		// Spec 111 "Activate": the confirm says what this zero-value call is —
+		// the wallet set up on Ethereum, its passkeys' public keys recorded.
+		...(send.activating ? { header: { ...model.header, title: m['activation.send.title'] } } : {}),
 		amount: sentAmountText(send.confirm_amount),
 		amountUnit: token?.symbol || undefined,
-		subline: usd === null ? '' : `≈ ${moneyText(usd, currency)}`,
+		subline: send.activating
+			? m['activation.send.note']
+			: usd === null
+				? ''
+				: `≈ ${moneyText(usd, currency)}`,
 		maxNote: maxMovedNote(send, m),
 		// r4a-2: on the page that signs, a coin nobody vouches for shows its
 		// contract — and a lookalike says it is not the real one.
@@ -1968,7 +1998,7 @@ export function liveSendReceipt(model: SendReceiptModel, inputs: SendLiveInputs)
 	// Who was paid, as the confirm said it (vis-24): the core's name with its
 	// tag and the short address beside it, or the address alone.
 	const payee = singlePayee(send);
-	const named = payeeName(payee, m);
+	const named = payeeName(payee);
 	const short = shortenAddress(payee?.address ?? send.recipient);
 	const to = named === undefined ? short : `${named} (${short})`;
 	// Every coin the operation sent, as the core summed them (spec 097 F, S3).
@@ -2265,7 +2295,7 @@ function receiptParts(
 		return {
 			breakdownTitle: fill(m['componentsTx.receipt.assetsCount'], { n: coins.length }),
 			breakdown: coins.map((coin) => ({
-				lead: tokenMarkFor(chainId, coin.symbol, coin.token_address, coin.logo_urls),
+				lead: tokenMarkFor(chainId, coin.symbol, coin.token_address),
 				label: coin.symbol,
 				value: `${sentAmountText(coin.amount)} ${coin.symbol}`.trim()
 			}))

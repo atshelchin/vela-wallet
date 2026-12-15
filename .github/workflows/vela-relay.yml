@@ -1,0 +1,87 @@
+# Vela Relay (services/vela-relay): its own Cargo workspace, gated here.
+#
+# Ported from the relay's own repository (github.com/mondaylabsltd/vela-relay,
+# .github/workflows/ci.yml) when it moved into this one (spec 111 D12). Two
+# changes: everything runs in services/vela-relay, and the Clippy and test
+# steps take `--workspace --exclude vela-relay-cf` as the relay's README says
+# (without --workspace cargo builds only the root package, and the tests of
+# vela-relay-core never run), with the Worker shell checked for wasm instead.
+# Clippy is not -D warnings: the relay's code carries warnings it carried in
+# its own repository; tightening that is the relay's own change to make.
+#
+# VELA-RELAY-API-001 (spec 111 D16): the test step also holds the relay to its
+# interface specification, docs/spec/VELA-RELAY-API-001/openrpc.json
+# (src/app/rpc/conformance_tests.rs), so a change to the specification runs this
+# workflow too.
+#
+# Releases: vela-relay-release.yml (tags vela-relay-v*).
+name: Vela Relay
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - services/vela-relay/**
+      - docs/spec/VELA-RELAY-API-001/**
+      - .github/workflows/vela-relay.yml
+  pull_request:
+    paths:
+      - services/vela-relay/**
+      - docs/spec/VELA-RELAY-API-001/**
+      - .github/workflows/vela-relay.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vela-relay-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: services/vela-relay
+
+jobs:
+  quality:
+    name: Format, Clippy, Worker shell (wasm)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch head, 2026-11-12
+        with:
+          toolchain: 1.100.0
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: services/vela-relay
+      - run: cargo fmt --check
+      - run: cargo clippy --workspace --exclude vela-relay-cf --all-targets --locked
+      - name: The Cloudflare Worker shell builds for wasm
+        run: cargo check -p vela-relay-cf --target wasm32-unknown-unknown --locked
+
+  test:
+    name: Test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64
+            runner: ubuntu-24.04
+          - name: macOS Apple Silicon
+            runner: macos-15
+          - name: Windows x86_64
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch head, 2026-11-12
+        with:
+          toolchain: 1.100.0
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: services/vela-relay
+      - run: cargo test --workspace --exclude vela-relay-cf --locked

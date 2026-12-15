@@ -15,6 +15,8 @@ import {
 	NET_HINT_KEYS,
 	NET_RPC_FIELD_KEYS,
 	NET_STOP_KEYS,
+	DESCRIBE_ISSUE_KEYS,
+	DESCRIBE_NETWORK_KEYS,
 	VENUE_BLOCK_KEYS
 } from '#lib/settings/messages.ts';
 
@@ -85,6 +87,16 @@ export const WALLET_FLOW_KEYS = [
 	'receive.unconfirmed.checking',
 	'receive.refuted.title',
 	'receive.refuted.body',
+	// Spec 112 (K7): a network not in step with Ethereum's record of the keys.
+	'receive.notInStep.title',
+	'receive.notInStep.body',
+	// Spec 111 B14: Receive before the wallet is saved to Ethereum — Ethereum
+	// only (the owner's words, `pre_activation`'s keys), the other networks'
+	// "opens once saved to Ethereum", and the storage line. The gate's "can't
+	// confirm" (an unconfirmed activation) is listed with the gate.
+	'receive.beforeActivation.notActive',
+	'receive.beforeActivation.othersLocked',
+	'activation.storageAtRisk',
 	'home.toastReceived',
 	// 087 F13: a receive row's button that shows its network's code.
 	'componentsUi.funding.showQr',
@@ -204,7 +216,6 @@ export const WALLET_FLOW_KEYS = [
 	'addToken.netSearchPlaceholder',
 	'addToken.netPickerEmpty',
 	'addToken.netPickerSearchPlaceholder',
-	'addToken.labelChainId',
 	'addToken.labelNativeToken',
 	'addToken.compatible',
 	'addToken.notCompatible',
@@ -225,6 +236,11 @@ export const WALLET_FLOW_KEYS = [
 	// contracts ↗" under every one of them, as text that went nowhere.
 	...NET_HINT_KEYS,
 	...NET_STOP_KEYS,
+	// Spec 111 B3: the describe-a-network form under the native tab's search.
+	...Object.values(DESCRIBE_NETWORK_KEYS),
+	...DESCRIBE_ISSUE_KEYS,
+	'settingsModals.addNetwork.unableToVerify',
+	'addToken.errorNotCompatible',
 	'settingsModals.addNetwork.openChainSetupTool',
 	// The RPC field under the wizard's result and "Re-check with this RPC" —
 	// drawn when the core gives the field (`NetWizardView.rpc_field`), labelled
@@ -269,13 +285,14 @@ export const WALLET_FLOW_KEYS = [
 	'send.sendTitle',
 	'send.maxBtn',
 	// r4a-2: a token nobody vouches for shows its contract; a lookalike of
-	// the native coin or a vouched token says it is not the real one — the
-	// multisig's words, one set for every surface that names a token.
-	'home.multisig.token.unverified',
-	'home.multisig.token.lookalike',
-	'home.multisig.token.contract',
-	'home.multisig.proposal.copy',
-	'home.multisig.proposal.explorer',
+	// the native coin or a vouched token says it is not the real one — one set
+	// of words (`tokenDetail.*` in the corpus) for every surface
+	// that names a token.
+	'tokenDetail.unverified',
+	'tokenDetail.lookalike',
+	'tokenDetail.tokenContract',
+	'tokenDetail.copy',
+	'tokenDetail.explorer',
 	'send.balanceLabel',
 	'send.recipientLabel',
 	'send.recipientN',
@@ -286,10 +303,8 @@ export const WALLET_FLOW_KEYS = [
 	// line somebody forgot to draw.
 	'send.recipientPlaceholder',
 	'send.addRecipient',
-	'send.fromContacts',
 	'send.batchImport',
 	'send.removeRecipient',
-	'send.recipientPickAria',
 	// The trust line the `send` core resolves for a recipient (spec 026).
 	'componentsUi.signing.firstTimeTag',
 	// Spec 096 F12: the recipient is a token's own contract (`send` core).
@@ -322,6 +337,10 @@ export const WALLET_FLOW_KEYS = [
 	// receipt's title over its sentence, with Try again — never "Failed".
 	'componentsTx.receipt.statusNotSent',
 	'componentsTx.receipt.notSentBody',
+	// §28 (r18-8): a submit this test build's guard refused, said as that
+	// (`SendLiveInputs.productionWriteRefused`) — the onboarding path's
+	// sentence.
+	'common.testBuild.productionWriteRefused',
 	// send-11: a passkey prompt that signed nothing, said calmly.
 	'componentsUi.signing.passkeyClosed',
 	'componentsUi.signing.passkeyTimedOut',
@@ -340,14 +359,33 @@ export const WALLET_FLOW_KEYS = [
 	'send.submitSlow',
 	'send.txErrorChainBusy',
 	'send.txErrorChainUnreachable',
-	// A multisig proposal a shell cannot make yet, said as that.
-	'send.txErrorProposalNotSupported',
 	// Round 7: the account's trusted signing page did not sign — not
 	// answering, an answer that is not this send's, its refusal, its check.
 	'componentsUi.signing.trustedSignerUnanswered',
 	'componentsUi.signing.trustedSignerMismatch',
 	'componentsUi.signing.trustedSignerRefused',
 	'componentsUi.signing.integrity.couldNotCheck',
+	// Spec 110 step 3: the send's confirm for an account that signs on
+	// SignThis — its button, the page's check in its place, the wait, and the
+	// four outcomes kept apart.
+	'componentsUi.signing.signthis.open',
+	'componentsUi.signing.signthis.checking',
+	'componentsUi.signing.signthis.waiting',
+	'componentsUi.signing.signthis.unreachable',
+	'componentsUi.signing.signthis.notAccepted',
+	'componentsUi.signing.signthis.slow',
+	'componentsUi.signing.signthis.blocked',
+	'componentsUi.signing.signthis.retry',
+	'componentsUi.signing.signthis.declined',
+	'componentsUi.signing.signthis.refused',
+	'componentsUi.signing.signthis.unverified',
+	'componentsUi.signing.signthis.notOpened',
+	'componentsUi.signing.signthis.closed',
+	'componentsUi.signing.signthis.wrongRp',
+	'componentsUi.signing.signthis.extensionGone',
+	'componentsUi.signing.signthis.extensionNotAccepted',
+	// Spec 110 D1: no readable record of the account here — nothing was signed.
+	'componentsUi.signing.signthis.accountNotHere',
 	'send.maxMoved',
 	// §34: the press froze the fee and the amount (`SendView.fee_signing_key`);
 	// a quote that moved before the signature stopped it (`SendView.fee_moved`).
@@ -399,7 +437,6 @@ export const WALLET_FLOW_KEYS = [
 	// person's choice (issue 686): that a faster speed is free here, so this
 	// send takes it; and that there is only one speed to have.
 	'send.feeSpeedFree',
-	'send.draftedByAgent',
 	'send.feeSpeedSingle',
 	'send.gasTier.fast',
 	'send.gasTier.standard',
@@ -413,13 +450,6 @@ export const WALLET_FLOW_KEYS = [
 	// corpus key, already translated in all 15 locales, so no path is invented
 	// for a caption; `gwei` and `wei` are proper nouns and are not translated.
 	'send.gasPriceLabel',
-
-	// send · contact picker
-	'send.pickContactTitle',
-	'send.pickContactSearch',
-	'contacts.sectionGroups',
-	'contacts.title',
-	'contacts.groupMembers',
 
 	// send · batch import
 	'send.batchTitle',
@@ -454,9 +484,9 @@ export const WALLET_FLOW_KEYS = [
 	'send.batchTemplateSaved',
 	'send.batchImportFailedTitle',
 	'send.batchImportFailedBody',
-	// 087: a file in a legacy code page is refused with how to save it — the
-	// contacts import's own sentence.
-	'contacts.importFailEncoding',
+	// 087: a file in a legacy code page is refused with how to save it (the
+	// corpus files this sentence under `contacts`).
+	'send.batchImportFailedEncoding',
 	// The sentences those issues did NOT find waiting (new with them): what the
 	// first choice on the importer is, what token mode does with the sheet's
 	// figures, what importing does to the people already on the form and how to
@@ -517,7 +547,6 @@ export const WALLET_FLOW_KEYS = [
 	'send.toLabel',
 	// Spec 097 F: a name from the public wallet registry is tagged as such
 	// beside the address it claims, never drawn as if it were the person's own.
-	'send.velaUser',
 	'send.estFeeLabel',
 	'send.confirmSendBtn',
 	'send.confirmTotalLine',
@@ -547,7 +576,20 @@ export const WALLET_FLOW_KEYS = [
 	'componentsTx.receipt.userOpHash',
 	// vis-16: a hash's copy button said "Copy address".
 	'componentsTx.receipt.copyHash',
-	'componentsTx.receipt.statusFailed'
+	'componentsTx.receipt.statusFailed',
+
+	// ------------------------------------------------- activation (spec 111)
+	// The gate's refusal in Send (`SendView.gate`, keys the core names) and
+	// the form that IS the activation (`SendView.activating`).
+	'activation.gate.notActiveReason',
+	'activation.gate.notActiveWay',
+	'activation.gate.unknownReason',
+	'activation.gate.unknownWay',
+	'activation.gate.deploymentPendingReason',
+	'activation.gate.deploymentPendingWay',
+	'activation.send.title',
+	'activation.send.note',
+	'common.tryAgain'
 ] as const;
 
 export type WalletFlowKey = (typeof WALLET_FLOW_KEYS)[number];

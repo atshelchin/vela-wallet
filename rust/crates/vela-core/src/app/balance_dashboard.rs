@@ -31,8 +31,8 @@
 //!   TTL check itself runs in the shell executor, which owns the clock)
 //! - `src/services/wallet-api.ts:55-220` — fetch semantics (execution stays in
 //!   the shell; the *write gate* and the merge/sort/filter decisions are here)
-//! - `src/services/wallet-api.ts:289-427` — native-coin pricing: deepest-pool
-//!   selection and the DEX↔Chainlink sanity band, as pure functions
+//! - Prices: Chainlink feeds on Ethereum only (`super::price_feeds`, spec 111
+//!   B5). The DEX quote ladder and its sanity band are gone.
 //! - `src/hooks/use-balance-privacy.ts` — the hand-the-phone-over privacy
 //!   model, hydrate race included
 //! - `src/services/rpc-pool.ts:156-185` — consumed classification: the shell
@@ -55,8 +55,6 @@
 //! - `parseFloat`'s `Infinity`-literal form parses as 0 here (a balance string
 //!   is never that word; a numeric-prefix scan covers everything
 //!   `formatRawBalance` can emit).
-//! - A malformed DEX quote amount is skipped (cannot price), where the TS
-//!   decode layer could not produce one at all.
 //! - Per-account switcher refresh results arriving after an account switch are
 //!   dropped by the attempt tag (TS would still apply them to the — by then
 //!   closed — modal's rows; dropping is the safe side of the same behavior).
@@ -110,17 +108,6 @@ pub const MAX_PARTIAL_RETRIES: u32 = 3;
 pub const PARTIAL_RETRY_DELAYS_MS: [u32; 3] = [1_500, 4_000, 8_000];
 /// The `?? 8000` past the end of the table (`useHomeController.ts:357`).
 pub const FALLBACK_RETRY_DELAY_MS: u32 = 8_000;
-/// Aggregate poll cadence — the SHELL owns this timer and feeds
-/// [`Event::RefreshRequested`] (`useHomeController.ts:46`).
-pub const AUTO_REFRESH_MS: f64 = 600_000.0;
-/// Activity-tab live poll cadence — also shell-owned (`useHomeController.ts:47`).
-pub const LIVE_POLL_MS: f64 = 10_000.0;
-/// Persisted per-account total TTL (`balance-cache.ts:11`). The shell executor
-/// applies it on read (it owns the clock); the core owns the WRITE gate.
-pub const BALANCE_CACHE_TTL_MS: f64 = 24.0 * 60.0 * 60.0 * 1000.0;
-/// Quote-token decimals fallback when the `decimals()` read failed
-/// (`wallet-api.ts:360, 379`).
-pub const DEFAULT_QUOTE_DECIMALS: u32 = 6;
 
 /// How long one chain's balance read may take before the round gives up on it
 /// (spec 092). That chain is a failed chain for the round — it joins the
@@ -243,11 +230,9 @@ pub fn token_balance_double(balance: &str) -> f64 {
 }
 
 /// Chains whose native asset is itself an ERC-20 (spec 038, the founder's
-/// Celo report): the chain data names that contract as the "wrapped" native,
-/// but nothing is wrapped — `balanceOf` there and the native balance are ONE
-/// balance, and a shell that lists both counts the holding twice (CELO 6.96 +
-/// WCELO 6.96). Every shell's balance walk asks here before adding the
-/// wrapped slot; the address still serves the native price quote.
+/// Celo report): `balanceOf` there and the native balance are ONE balance,
+/// and a walk that lists both counts the holding twice (CELO 6.96 + WCELO
+/// 6.96). [`read_plan`] leaves out a person's token at that address.
 #[must_use]
 pub fn native_token_as_erc20(chain_id: u32) -> Option<&'static str> {
     match chain_id {
@@ -259,7 +244,7 @@ pub fn native_token_as_erc20(chain_id: u32) -> Option<&'static str> {
     }
 }
 
-/// Whether the chain's "wrapped" native at `address` is the native itself.
+/// Whether the contract at `address` is the chain's native coin itself.
 #[must_use]
 pub fn wrapped_native_is_the_native(chain_id: u32, address: &str) -> bool {
     native_token_as_erc20(chain_id).is_some_and(|known| known.eq_ignore_ascii_case(address))
@@ -276,16 +261,6 @@ pub fn wrapped_native_is_the_native(chain_id: u32, address: &str) -> bool {
 #[must_use]
 pub fn chain_has_native_coin(chain_id: u32) -> bool {
     !super::fee_policy::is_tempo_chain(chain_id)
-}
-
-/// One of a chain's curated stablecoins, as the chain data lists it
-/// (`stables[]`: `symbol`, `contract`; its `type` only orders the quote
-/// preference and is not read here).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct StableRef {
-    pub symbol: String,
-    pub contract: String,
 }
 
 /// One token the person added on this chain (their saved list, this chain's
@@ -305,15 +280,12 @@ pub struct TokenRef {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum ReadKind {
-    /// The chain's own coin: `eth_getBalance`, priced as the native.
+    /// The chain's own coin: `eth_getBalance`.
     Native,
-    /// A registry stablecoin: `balanceOf` + `decimals()`, worth
-    /// [`ReadSlot::peg_usd`].
+    /// A built-in stablecoin ([`super::token_registry`]): `balanceOf`, its
+    /// registry decimals.
     Stable,
-    /// The wrapped native coin: `balanceOf` + `decimals()`, priced as the
-    /// native.
-    Wrapped,
-    /// The person's own token: `balanceOf`, its saved decimals, priced by DEX.
+    /// The person's own token: `balanceOf`, its saved decimals.
     Custom,
 }
 
@@ -324,23 +296,22 @@ pub struct ReadSlot {
     pub kind: ReadKind,
     /// The token contract; `None` for the native coin.
     pub contract: Option<String>,
-    /// The registry's or the person's symbol. Empty for [`ReadKind::Native`]
-    /// and [`ReadKind::Wrapped`]: the shell names the chain's coin from its
-    /// own chain data (the wallet's spelling wins — "xDAI"; the wrapped one is
-    /// "W" + it).
+    /// The registry's or the person's symbol. Empty for [`ReadKind::Native`]:
+    /// the shell names the chain's coin (the wallet's spelling wins — "xDAI").
     pub symbol: String,
     /// The person's saved name for a custom token (or one that overrode a
     /// registry entry); the symbol for a registry stablecoin; empty for the
-    /// native and wrapped coins, which the shell names.
+    /// native coin, which the shell names.
     #[serde(default)]
     pub name: String,
-    /// `Some`: known — no `decimals()` read. `None`: read it on chain
-    /// (stablecoins, the wrapped coin); the native coin takes the chain data's
-    /// native decimals.
+    /// `Some`: known — no `decimals()` read (a registry stablecoin's, a
+    /// person's saved ones). `None`: the native coin, 18.
     pub known_decimals: Option<u8>,
-    /// `Some(1.0)` for a registry stablecoin: membership in the curated list
-    /// is the price, the same ≈$1 every client already used.
-    pub peg_usd: Option<f64>,
+    /// The Chainlink feed that prices the slot ([`super::price_feeds`], by
+    /// its `asset`): the chain's coin's, a built-in stablecoin's. `None` is
+    /// "price unavailable" — a coin with no feed, a person's own token (spec
+    /// 111 B5: prices come only from Chainlink).
+    pub price_feed: Option<String>,
 }
 
 /// Which balances one chain's read covers, in order (RE9, G24 — the iPhone
@@ -348,24 +319,22 @@ pub struct ReadSlot {
 /// from its total):
 ///
 /// 1. the native coin, unless the chain has none ([`chain_has_native_coin`]);
-/// 2. the registry stablecoins (`peg_usd = 1.0`, decimals read on chain);
-/// 3. the wrapped native, unless it IS the native ([`wrapped_native_is_the_native`]);
-/// 4. the person's custom tokens.
+/// 2. the chain's built-in stablecoins ([`super::token_registry`], spec 111
+///    B4 — no chain document lists them any more), with their decimals;
+/// 3. the person's custom tokens.
 ///
 /// A contract appears once, compared in lower case: the first slot keeps its
-/// place and its kind (a registry stablecoin stays priced at its peg), and a
-/// custom entry for the same contract lends it its metadata — the person's
-/// symbol, name and saved decimals. A custom entry for the contract that IS
+/// place, its kind and its feed (a built-in stablecoin stays priced by its
+/// feed), and a custom entry for the same contract lends it its metadata —
+/// the person's symbol, name and saved decimals. A custom entry for the contract that IS
 /// the native coin (Celo's GoldToken) is left out: the native slot already
 /// reads that balance, and reading it twice counts it twice. Blank contracts
 /// are skipped.
 #[must_use]
-pub fn read_plan(
-    chain_id: u32,
-    stables: &[StableRef],
-    wrapped_native: Option<&str>,
-    custom: &[TokenRef],
-) -> Vec<ReadSlot> {
+pub fn read_plan(chain_id: u32, custom: &[TokenRef]) -> Vec<ReadSlot> {
+    let feed = |token: Option<&str>| {
+        super::price_feeds::token_feed(chain_id, token).map(|feed| feed.asset.to_owned())
+    };
     let mut plan = Vec::new();
     if chain_has_native_coin(chain_id) {
         plan.push(ReadSlot {
@@ -374,35 +343,19 @@ pub fn read_plan(
             symbol: String::new(),
             name: String::new(),
             known_decimals: None,
-            peg_usd: None,
+            price_feed: feed(None),
         });
     }
-    for stable in stables {
+    for (contract, token) in super::token_registry::registry_contracts_on(chain_id) {
         push_new(
             &mut plan,
             ReadSlot {
                 kind: ReadKind::Stable,
-                contract: Some(stable.contract.trim().to_owned()),
-                symbol: stable.symbol.clone(),
-                name: stable.symbol.clone(),
-                known_decimals: None,
-                peg_usd: Some(1.0),
-            },
-        );
-    }
-    if let Some(wrapped) = wrapped_native
-        .map(str::trim)
-        .filter(|wrapped| !wrapped_native_is_the_native(chain_id, wrapped))
-    {
-        push_new(
-            &mut plan,
-            ReadSlot {
-                kind: ReadKind::Wrapped,
-                contract: Some(wrapped.to_owned()),
-                symbol: String::new(),
-                name: String::new(),
-                known_decimals: None,
-                peg_usd: None,
+                contract: Some(contract.to_owned()),
+                symbol: token.symbol.to_owned(),
+                name: token.symbol.to_owned(),
+                known_decimals: u8::try_from(token.decimals).ok(),
+                price_feed: feed(Some(contract)),
             },
         );
     }
@@ -417,7 +370,7 @@ pub fn read_plan(
             symbol: token.symbol.clone(),
             name: token.name.clone(),
             known_decimals: Some(token.decimals),
-            peg_usd: None,
+            price_feed: None,
         };
         match plan
             .iter_mut()
@@ -465,205 +418,6 @@ fn has_unpriced(tokens: &[BalanceToken]) -> bool {
     tokens
         .iter()
         .any(|t| token_balance_double(&t.balance) > 0.0 && t.price_usd.is_none())
-}
-
-// ---------------------------------------------------------------------------
-// Native-coin pricing — `wallet-api.ts:289-427`, previously untested money
-// display rules, ported as pure functions the shell executor prices with
-// ---------------------------------------------------------------------------
-
-/// One stable's DEX quotes for 1 native coin (`nativeQuoteGroups`,
-/// `wallet-api.ts:304-312`). Each stable is its OWN group so its own decimals
-/// normalize the amount — USDC (6) and DAI (18) must never be compared under
-/// one shared scale.
-#[derive(Clone, Debug, PartialEq)]
-pub struct NativeQuoteGroup {
-    /// Successful quote outputs in THIS stable's base units, decimal strings
-    /// (the shell decodes the multicall; failed calls are simply absent).
-    pub amounts_out: Vec<String>,
-    /// This stable's `decimals()` read; `None` = the read failed → default 6
-    /// (`wallet-api.ts:379`).
-    pub quote_decimals: Option<u32>,
-}
-
-/// `extractBestPrice` (`wallet-api.ts:580-598`): the deepest-pool price within
-/// ONE quote token. For a fixed input, a more-liquid pool returns more output
-/// (less slippage), so the max is the least-distorted price — this dodges a
-/// broken/near-empty pool quoting a garbage low value. Zero outputs are
-/// skipped (`amountOut > 0n`).
-pub fn best_group_price(group: &NativeQuoteGroup) -> Option<f64> {
-    let decimals = group.quote_decimals.unwrap_or(DEFAULT_QUOTE_DECIMALS);
-    let scale = 10f64.powi(i32::try_from(decimals).unwrap_or(i32::MAX));
-    let mut best: Option<f64> = None;
-    for amount in &group.amounts_out {
-        // `Number(bigint)` rounds to the nearest f64; `str::parse` on the same
-        // decimal digits rounds identically. Malformed input cannot price.
-        let Ok(value) = amount.trim().parse::<f64>() else {
-            continue;
-        };
-        if value <= 0.0 || !value.is_finite() {
-            continue;
-        }
-        let price = value / scale;
-        if best.is_none_or(|b| price > b) {
-            best = Some(price);
-        }
-    }
-    best
-}
-
-/// The cross-stable max (`wallet-api.ts:374-381`) — the X Layer WOKB case:
-/// one stable's pool can be near-empty and quote OKB at ~$5 while another
-/// holds the liquid pool (~$81); taking the first would lock in the junk.
-pub fn best_native_dex_price(groups: &[NativeQuoteGroup]) -> Option<f64> {
-    let mut best: Option<f64> = None;
-    for group in groups {
-        if let Some(price) = best_group_price(group) {
-            if best.is_none_or(|b| price > b) {
-                best = Some(price);
-            }
-        }
-    }
-    best
-}
-
-/// `firstGroupedQuotePrice` (`wallet-api.ts:648-662`): the first usable price
-/// across quote groups, each scaled by ITS OWN quote token's decimals.
-///
-/// The CUSTOM-token counterpart of [`best_native_dex_price`], and deliberately
-/// a different rule. The native path takes the maximum because every group
-/// prices the same coin and the deepest pool is the least distorted. A custom
-/// token's groups are tried in a stated ORDER — the preferred stablecoin first
-/// (`pickQuoteToken`), then the rest in chain order — so the first pool that
-/// answers is the one the caller asked for, and taking a maximum would silently
-/// promote whichever stable happened to quote highest.
-///
-/// The rule this replaced took the first surviving quote out of a FLAT list
-/// that mixed quote tokens and divided it by ONE token's `decimals()`. On any
-/// chain whose stablecoin list holds both a 6-decimal (USDC/USDT) and an
-/// 18-decimal (DAI/WXDAI) entry, a custom token with no USDC pool but a live
-/// DAI pool was priced 10^12 times too high — and that number is what the
-/// portfolio total, the sort order and the ingest valuation all consume.
-///
-/// `quote_decimals: None` falls back to [`DEFAULT_QUOTE_DECIMALS`] — the SAME
-/// group's fallback, never a neighbour's real value. A zero amount does not
-/// price: a zero-output quote is a dead pool, not a free token.
-#[must_use]
-pub fn first_grouped_quote_price(groups: &[NativeQuoteGroup]) -> Option<f64> {
-    for group in groups {
-        let decimals = group.quote_decimals.unwrap_or(DEFAULT_QUOTE_DECIMALS);
-        let scale = 10f64.powi(i32::try_from(decimals).unwrap_or(i32::MAX));
-        for amount in &group.amounts_out {
-            // The TS calls `BigInt(raw)`, which THROWS on a malformed string
-            // and would abort the whole lookup. Nothing malformed can reach it
-            // there (the decoder only emits digits), so skipping is the same
-            // behaviour on every input that actually occurs — and a safer one
-            // on the input that does not.
-            let Ok(value) = amount.trim().parse::<f64>() else {
-                continue;
-            };
-            if value > 0.0 && value.is_finite() {
-                return Some(value / scale);
-            }
-        }
-    }
-    None
-}
-
-/// The USD price of a native gas coin that is a dollar stablecoin *by
-/// construction* — a chain where no DEX pool and no Chainlink feed can price
-/// the coin, because the coin is the dollar.
-///
-/// This rule used to be a `symbol == "USD"` literal written four times over:
-/// `price-service.ts:116` (web), `Prices.swift:136` (iOS),
-/// `ChainlinkPrices.kt:87` (Android) and `executor/chainlink.rs:144`
-/// (desktop). Tempo needed one symbol and the four copies agreed by luck;
-/// Arc needs a second (`USDC`, spec 060), and four hand-maintained copies of
-/// a PRICE is how a wallet starts quoting two different numbers for the same
-/// coin. So the table moved here, next to the ladder that consumes it.
-///
-/// `None` means "not pegged" and the caller falls through to the existing
-/// Chainlink/DEX ladder unchanged — this function only ever *adds* a price
-/// where there was none.
-///
-/// Why a peg and not a feed: a pegged coin's price is a protocol fact, not a
-/// market observation. It is also what makes the universal $0.01 fee floor
-/// apply — `fee_policy::calculate_in_band_fee_amount` charges "$0.01 worth of
-/// the native coin" only when the coin HAS a price, and degrades to a blind
-/// 0.001-coin floor when it does not. On Arc that degraded floor would be a
-/// tenth of a cent; with the peg, Arc gets exactly the floor Gnosis and
-/// Ethereum get.
-pub fn pegged_native_usd(symbol: &str) -> Option<f64> {
-    match symbol.trim().to_ascii_uppercase().as_str() {
-        // Tempo: gas is paid in USD stablecoins and the chain has no coin of
-        // its own; the wallet names that "USD" (`CHAINS`, `chains.ts`).
-        "USD" => Some(1.0),
-        // Arc (5042): the native coin IS USDC.
-        "USDC" => Some(1.0),
-        // Stable (988): the native coin IS USDT0, Tether's omnichain USDT.
-        "USDT0" => Some(1.0),
-        _ => None,
-    }
-}
-
-/// Where the chosen native price came from — mirrors `nativePriceSource`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NativePriceSource {
-    Dex,
-    /// The DEX price failed the sanity band → Chainlink wins.
-    ChainlinkSanity,
-    ChainlinkLocal,
-    ChainlinkEth,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct NativePrice {
-    pub price: f64,
-    pub source: NativePriceSource,
-}
-
-/// The source ladder + sanity band (`wallet-api.ts:396-417`): DEX preferred,
-/// but a DEX price deviating beyond ratio (0.5, 2.0) against the best
-/// Chainlink read means low liquidity → prefer Chainlink. `chainlink_local`
-/// carries the `Number.isFinite(usd) && usd > 0` decode gate
-/// (`wallet-api.ts:388-390`) with it; the Ethereum-mainnet fallback is
-/// deliberately ungated, verbatim.
-pub fn choose_native_price(
-    dex: Option<f64>,
-    chainlink_local: Option<f64>,
-    chainlink_eth: Option<f64>,
-) -> Option<NativePrice> {
-    let chainlink_local = chainlink_local.filter(|p| p.is_finite() && *p > 0.0);
-    let chainlink_best = chainlink_local.or(chainlink_eth);
-    if let (Some(dex_price), Some(cl_price)) = (dex, chainlink_best) {
-        let ratio = dex_price / cl_price;
-        if ratio > 0.5 && ratio < 2.0 {
-            return Some(NativePrice {
-                price: dex_price,
-                source: NativePriceSource::Dex,
-            });
-        }
-        return Some(NativePrice {
-            price: cl_price,
-            source: NativePriceSource::ChainlinkSanity,
-        });
-    }
-    if let Some(dex_price) = dex {
-        return Some(NativePrice {
-            price: dex_price,
-            source: NativePriceSource::Dex,
-        });
-    }
-    if let Some(price) = chainlink_local {
-        return Some(NativePrice {
-            price,
-            source: NativePriceSource::ChainlinkLocal,
-        });
-    }
-    chainlink_eth.map(|price| NativePrice {
-        price,
-        source: NativePriceSource::ChainlinkEth,
-    })
 }
 
 // ---------------------------------------------------------------------------
@@ -720,9 +474,9 @@ pub enum BalanceOperation {
         /// Real-device pass 2 (D3): the account-and-space generation this
         /// fetch reads for. Every [`Event::ChainAssetsArrived`] snapshot of
         /// THIS fetch echoes it, with this fetch's own `address` — never the
-        /// account in front when the snapshot lands (iOS labelled a member's
-        /// in-flight snapshots with the multisig switched to, and the home
-        /// drew the member's $2.4M under the multisig).
+        /// account in front when the snapshot lands (iOS labelled one
+        /// account's in-flight snapshots with the account switched to, and
+        /// the home drew the first account's money under the second).
         generation: u32,
     },
     /// One account's assets for a switcher row (`fetchTokens(acc.address)`,
@@ -958,7 +712,7 @@ pub enum Event {
     /// read — so the mainnet space never says it cannot reach a testnet.
     SpaceChanged,
     /// r10-1: the networks this account lives on though it may hold nothing
-    /// there — a multisig's networks, the networks its history used. With
+    /// there — the networks its history used. With
     /// the networks it holds something on, they are the networks the hero's
     /// "Updated …" speaks for ([`stamp_moves`]). Said any time, for any
     /// address; the last word for an address stands.
@@ -1921,9 +1675,9 @@ fn chain_assets_arrived(
 ) -> Command<BalanceEffect, Event> {
     // D3: a snapshot paints only the fetch it came from — this account, in
     // this space, since the last switch. The address alone was a shell's
-    // word: iOS labelled a member's in-flight snapshots with the multisig
-    // switched to, and the member's money was drawn (and kept) as the
-    // multisig's. The generation is the core's own, echoed from its
+    // word: iOS labelled one account's in-flight snapshots with the account
+    // switched to, and the first account's money was drawn (and kept) as
+    // the second's. The generation is the core's own, echoed from its
     // `FetchTokens`: a shell cannot label an older fetch as this one.
     if !same_account(model.address.as_deref(), address) || generation != generation_of(model) {
         return Command::done(); // stale stream for a previous account or space (⑤)
@@ -2584,13 +2338,13 @@ fn network_rank(chain_id: u32) -> u64 {
 }
 
 /// r11: the networks whose failure is said for the account shown — its
-/// [`home_chains`] when it was said to live somewhere (`lives_on`, a
-/// multisig), else `None`: every network.
+/// [`home_chains`] when it was said to live somewhere (`lives_on`), else
+/// `None`: every network.
 fn said_home(model: &Model) -> Option<BTreeSet<u32>> {
     // A shell says `lives_on []` for a plain account too: that names no home,
     // and a Vela account can be paid on any network — every failed network is
-    // still said (never a confident zero, T152). Only a non-empty word (a
-    // multisig's networks) narrows what is said.
+    // still said (never a confident zero, T152). Only a non-empty word
+    // narrows what is said.
     model.address.as_deref().and_then(|address| {
         model
             .lives_on
@@ -2631,7 +2385,7 @@ fn unread_said(model: &Model) -> bool {
 }
 
 /// r11: [`coverage_partial`] as the home SAYS it ("Some balances are still
-/// updating") — a network a multisig does not live on that did not answer
+/// updating") — a network the account does not live on that did not answer
 /// leaves its figure whole. The floor and the retries keep the full rule.
 fn coverage_partial_said(model: &Model) -> bool {
     let home = said_home(model);
@@ -2648,10 +2402,9 @@ fn coverage_partial_said(model: &Model) -> bool {
 /// order.
 ///
 /// r11 (desktop S4): an account said to live on some networks
-/// ([`Event::LivesOn`] — a multisig's) is named unreachable only on the
-/// networks it lives on or held something on ([`home_chains`]): "Can't
-/// reach OP Sepolia" said nothing about a multisig used only on Arc
-/// Testnet. An account nothing was said of (a Vela account, which can be
+/// ([`Event::LivesOn`]) is named unreachable only on the networks it lives
+/// on or held something on ([`home_chains`]): "Can't reach OP Sepolia" said
+/// nothing about an account used only on Arc Testnet. An account nothing was said of (a Vela account, which can be
 /// paid on any network) keeps every failed network.
 fn unreachable_networks(model: &Model) -> Vec<UnreachableNetwork> {
     let home = said_home(model);

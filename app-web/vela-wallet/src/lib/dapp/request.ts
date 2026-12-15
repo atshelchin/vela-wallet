@@ -22,7 +22,6 @@ import { decidePopupRequest } from './core/dperm-popup';
 import { planPopupConnect } from './core/dperm-connect';
 import { dpermRejectMessage, toWireGrant } from './core/dperm-types';
 import { getGrant, setGrant } from './grants';
-import { answerRequest, type ExtensionRequest } from './transport';
 import { AskerGoneError } from '#lib/signing/core/sign-types.ts';
 import type { PopupVerdict } from './core/dperm-types';
 
@@ -41,18 +40,21 @@ export interface WalletFacts {
 	addresses: string[] | null;
 }
 
-/**
- * What a request has to say for the core to rule on it — the extension's
- * `ExtensionRequest` and Vela Connect's (spec 109) both do.
- */
-type RequestCore = 'rid' | 'id' | 'method' | 'params' | 'origin';
-export type DappRequestIn = Pick<ExtensionRequest, RequestCore> &
-	Partial<Omit<ExtensionRequest, RequestCore>>;
+/** What a request has to say for the core to rule on it (Vela Connect, spec 109). */
+export interface DappRequestIn {
+	/** The window's own id for this request. */
+	rid: string;
+	/** The id the PAGE used, echoed back so the page can correlate. */
+	id: string;
+	method: string;
+	params: unknown[];
+	/** The browser's fact about who asked — never the page's claim. */
+	origin: string;
+}
 
 /**
- * Where an answer goes: the extension's worker (`answerRequest`, the default)
- * or, for Vela Connect, the page that opened the window. `true` when the page
- * took it.
+ * Where an answer goes: the page that opened Vela Connect's window. `true`
+ * when the page took it.
  */
 export type Answerer = (
 	rid: string,
@@ -89,7 +91,7 @@ export type RequestStage =
 export async function evaluate(
 	request: DappRequestIn,
 	wallet: WalletFacts,
-	answer: Answerer = answerRequest
+	answer: Answerer
 ): Promise<RequestStage> {
 	await loadCore();
 	const grant = await getGrant(request.origin);
@@ -147,8 +149,8 @@ export async function approve(
 	// Spec 082 RB5: is the page still there? Asked before the grant is
 	// written — a connection granted to a page that already left is a grant
 	// nobody asked for. Absent → always yes (a caller with no asker to lose).
-	claim?: () => Promise<boolean>,
-	answer: Answerer = answerRequest
+	claim: (() => Promise<boolean>) | undefined,
+	answer: Answerer
 ): Promise<void> {
 	if (claim && !(await claim())) throw new AskerGoneError('approve');
 	await loadCore();

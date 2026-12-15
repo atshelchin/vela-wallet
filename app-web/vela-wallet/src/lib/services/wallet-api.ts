@@ -1,17 +1,20 @@
 // Ported from src/services/wallet-api.ts @ c13e89d4 (spec 025). Import seams
-// only; the multicall/price pipeline is verbatim.
+// only; the multicall pipeline is verbatim, the pricing is spec 111's.
 /**
  * On-chain asset query engine.
  *
  * Direct on-chain queries using Multicall3. Each network is queried with a
- * single eth_call containing batched balance + DEX price queries.
+ * single eth_call containing every balance its read plan names.
  *
  * Architecture:
- *   1. Discover tokens per chain (native + stablecoins + wrapped native + custom ERC-20s)
+ *   1. What to read per chain is the core's read plan (native coin, the
+ *      built-in stablecoins, the person's tokens), each slot naming the
+ *      Chainlink feed that prices it, or none
  *   2. Query balances via Multicall3 (one RPC call per network)
- *   3. Query prices via DEX swap quotes in the same Multicall3 batch
- *   4. Fall back to Chainlink feeds on Ethereum mainnet for missing prices
- *   5. Filter to non-zero balances, sort by USD value
+ *   3. Price each slot from its feed's round on Ethereum mainnet, as the core
+ *      judges it (`chainlink-feeds.ts`) — no feed, or a stale round, is
+ *      "price unavailable", never a number (spec 111 B5)
+ *   4. Filter to non-zero balances, sort by USD value
  */
 
 import type { APIToken, CustomToken } from './tokens-model';
@@ -22,21 +25,7 @@ import { loadCustomTokens } from './records';
 import { poolRpcCall, getFailedRpcChains, PoolFailedError } from './rpc-pool';
 import { priceShouldNull } from './fault-injection';
 import { balanceChainReadDeadlineMs, balanceReadPlan } from '#lib/core/kernels.ts';
-import { readChainTokens, pickQuoteToken, type ChainTokenData } from './chain-tokens';
-// The platform seam for the native-coin price rules (spec 017 wave C): web
-// resolves to `native-price.web.ts` and the CORE decides; iOS/Android resolve
-// to `native-price.ts`, the TypeScript twin, because Hermes has no wasm.
-import {
-	bestNativeDexPrice,
-	chooseNativePrice,
-	peggedNativeUsd,
-	type NativeQuoteGroup
-} from './native-price';
-import {
-	fetchChainlinkPrices,
-	lastKnownChainlinkPrices,
-	resolveChainlinkPrice
-} from './price-service';
+import { feedPriceUsd, lastKnownRounds, readFeedRounds, type FeedRounds } from './chainlink-feeds';
 import {
 	MULTICALL3,
 	encAggregate3,
@@ -44,33 +33,11 @@ import {
 	encBalanceOf,
 	encDecimals,
 	encGetEthBalance,
-	encQuoteV3,
-	encGetAmountsOut,
-	encLatestRound,
-	decChainlinkUsd,
 	decU256,
 	decU8,
-	decAmountsOut,
 	type Call3,
 	type McResult
 } from './abi';
-
-// ---------------------------------------------------------------------------
-// Per-chain Chainlink native/USD feed addresses.
-// Queried directly on each chain as part of the multicall — no extra RPC call.
-// All feeds use 8 decimals (answer / 1e8 = USD price).
-// ---------------------------------------------------------------------------
-
-const NATIVE_CHAINLINK_FEEDS: Record<number, string> = {
-	1: '0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419', // ETH/USD on Ethereum
-	56: '0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE', // BNB/USD on BSC
-	// 137: Polygon — no working Chainlink feed (MATIC→POL migration), DEX covers it
-	42161: '0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612', // ETH/USD on Arbitrum
-	10: '0x13e3Ee699D1909E989722E753853AE30b17e08c5', // ETH/USD on Optimism
-	8453: '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70', // ETH/USD on Base
-	43114: '0x0A77230d17318075983913bC2145DB16C7366156', // AVAX/USD on Avalanche
-	100: '0x678df3415fc31947dA4324eC63212874be5a82f8' // DAI/USD on Gnosis
-};
 
 // ---------------------------------------------------------------------------
 // Named holdings rule.
@@ -80,18 +47,6 @@ const NATIVE_CHAINLINK_FEEDS: Record<number, string> = {
 // `token_balance_double(...) > 0.0` merge filter) — the core re-applies it on
 // web, and Hermes has no wasm so this file stays native's only
 // implementation.
-//
-// The native-COIN pricing rules used to sit here too. They now live behind the
-// `@/services/native-price` seam: on web that resolves to `native-price.web.ts`
-// and the RULES are executed by the core (`best_group_price`,
-// `best_native_dex_price`, `choose_native_price`, which were dead code on every
-// platform until spec 017 wave C); on iOS/Android it resolves to
-// `native-price.ts`, the TypeScript twin. `src/__tests__/services/
-// native-price-parity.test.ts` drives the real core and the twin over the same
-// scenarios, which is what turns a one-sided edit red — and
-// `src/__tests__/services/core-table-parity.test.ts` reads the band constants
-// straight out of the Rust source. (An earlier version of this comment named
-// `balance-core-parity.test.ts`, which has never existed in this repo.)
 // ---------------------------------------------------------------------------
 
 /**
@@ -119,21 +74,6 @@ class ChainUnreachableError extends Error {
 		super(`chain ${chainId} did not answer`, options);
 		this.name = 'ChainUnreachableError';
 		this.chainId = chainId;
-	}
-}
-
-/**
- * A chain that was not read because its TOKEN LIST could not be loaded — the
- * registry document that names its stablecoins — and it has no coin of its
- * own to read without one (Tempo). Nothing was asked of its RPC, so the RPC
- * was never the problem (PR 3 note 4): the round reports it in
- * `registry_chain_ids` beside the failed chains, the core says it as "can't
- * load Tempo's token list", and its row is never offered an RPC fix.
- */
-class TokenListUnreadError extends ChainUnreachableError {
-	constructor(chainId: number, options?: ErrorOptions) {
-		super(chainId, options);
-		this.name = 'TokenListUnreadError';
 	}
 }
 
@@ -177,21 +117,6 @@ export function carryOverUnansweredChains(
 	const carried = previous.filter((t) => !answeredChainIds.has(tokenChainId(t)));
 	return carried.length === 0 ? [...fresh] : [...fresh, ...carried];
 }
-
-/**
- * Quote-token decimals when the `decimals()` read failed — USDC's 6.
- *
- * Shell-side default for the CUSTOM-token price paths below, which the core
- * has no rule for. The native-coin path does not use it: it forwards
- * `quoteDecimals: null` and the core applies its own `DEFAULT_QUOTE_DECIMALS`
- * (pinned to this value by `core-table-parity.test.ts`).
- */
-export const DEFAULT_QUOTE_DECIMALS = 6;
-
-// Re-exported so existing importers (and the drift gate) keep one name for the
-// native-price vocabulary. On web these ARE the core's answers.
-export { bestNativeDexPrice, chooseNativePrice, peggedNativeUsd } from './native-price';
-export type { NativePrice, NativePriceSource, NativeQuoteGroup } from './native-price';
 
 // ---------------------------------------------------------------------------
 // Cache (same interface as before)
@@ -242,7 +167,8 @@ export type FetchTokensOptions = {
 	 * read — and, second, the subset whose read never left the app
 	 * (`readFailedInsideApp`, PR 2 note 11): never "can't reach" those — and,
 	 * third, the subset that was not read because its token list could not be
-	 * loaded (`TokenListUnreadError`, PR 3 note 4): never an RPC fix for those.
+	 * loaded (PR 3 note 4) — always empty since the lists are built in (spec
+	 * 111 B4); the balance machine still names the slot.
 	 */
 	onFailedChains?: (chainIds: number[], internalIds: number[], registryIds: number[]) => void;
 	/**
@@ -408,9 +334,9 @@ export function getCachedHeldTokens(address: string | undefined, chainId: number
  * in that feed. The core then fell back to a blind flat 0.001 of the coin for
  * its "$0.01 worth" minimum: on XLayer's OKB (~$120) that is $0.12, twelve
  * times the cent, on every send. This wallet knew the price the whole time —
- * it is what the fee line renders "≈$0.12" from, derived on-chain by
- * `native-price.ts` (DEX quotes + Chainlink, with the sanity rungs) and stored
- * on the native row of the balances feed. `fee-executor.ts` hands it to the
+ * it is what the fee line renders "≈$0.12" from, read from the coin's
+ * Chainlink feed on Ethereum (spec 111 B5) and stored on the native row of
+ * the balances feed. `fee-executor.ts` hands it to the
  * core, which uses it for that MINIMUM ONLY.
  *
  * Deliberately the same source the send screen already trusts (the second rung
@@ -420,13 +346,9 @@ export function getCachedHeldTokens(address: string | undefined, chainId: number
  * WHAT THIS DOES NOT COVER, said plainly so nobody reads more into it. Two
  * things must both hold for an answer: the balances cache is warm for this
  * account (so the wallet's own screens, which fetch it — not the dApp request
- * window, which loads fresh and never does), and `queryChainAssets` could price
- * the coin at all, which needs this chain's registry document to supply a
- * wrapped native and a DEX (`chain-tokens.ts`) or the symbol to hit an Ethereum
- * Chainlink feed. A chain nobody's registry describes still answers `null`, and
- * the core still falls back to its blind floor there. So this fixes the
- * measured case — a chain the WALLET can price and the relay cannot — not
- * every network a user could conceivably add.
+ * window, which loads fresh and never does), and the coin has a Chainlink feed
+ * whose round is fresh. A coin without one (a network someone added, OKB,
+ * MNT…) answers `null`, and the core falls back to its blind floor there.
  */
 export function getCachedNativePriceUsd(
 	address: string | undefined,
@@ -442,13 +364,6 @@ export function getCachedNativePriceUsd(
 	return price !== null && price > 0 ? price : null;
 }
 
-// A `fetchExchangeRate` helper used to live here, hard-wired to the site's
-// `/api/exchange-rate`. It had no caller: fiat conversion goes through
-// `fiat-fx.ts`, which reads the user-configurable `fiatRatesURL` endpoint
-// instead. Removed by spec 081 (FR-015) together with the `APIError` class that
-// was its last user. The site route itself is kept — it is the deployment smoke
-// test (`docs/project-takeover/05-deployment-runbook.md`).
-
 // ---------------------------------------------------------------------------
 // Core: orchestrate all chains
 // ---------------------------------------------------------------------------
@@ -457,34 +372,35 @@ type ChainOutcome = { answered: boolean; tokens: APIToken[] };
 
 /**
  * How long a round waits for Ethereum's Chainlink read before pricing with the
- * last prices it knew (perf-5). A chain that needs one waits at most this
+ * last rounds it knew (perf-5). A chain that needs one waits at most this
  * long after its own answer — never for Ethereum's whole failover.
  */
 export const CHAINLINK_PRICE_CAP_MS = 2_500;
 
 /**
  * `live`, or — once {@link CHAINLINK_PRICE_CAP_MS} has passed, or the read
- * failed — the last prices this device read (`lastKnownChainlinkPrices`:
- * memory, then storage). The live read is not abandoned: it lands in the
- * price cache, and the next round prices with it.
+ * came back empty — the last rounds this device read (`lastKnownRounds`:
+ * memory, then storage). Rounds, not prices: each is judged by the core when
+ * it prices, so a kept round past its heartbeat prices nothing. The live read
+ * is not abandoned: it lands in the kept rounds, and the next round uses it.
  */
-export function cappedChainlinkPrices(
-	live: Promise<Record<string, number>>,
+export function cappedFeedRounds(
+	live: Promise<FeedRounds>,
 	capMs = CHAINLINK_PRICE_CAP_MS
-): Promise<Record<string, number>> {
+): Promise<FeedRounds> {
 	return new Promise((resolve) => {
 		let done = false;
-		const settle = (prices: Record<string, number>) => {
+		const settle = (rounds: FeedRounds) => {
 			if (done) return;
 			done = true;
 			clearTimeout(timer);
-			resolve(prices);
+			resolve(rounds);
 		};
 		const fallback = () => {
-			void lastKnownChainlinkPrices().then(settle, () => settle({}));
+			void lastKnownRounds().then(settle, () => settle({}));
 		};
 		const timer = setTimeout(fallback, capMs);
-		live.then((prices) => (Object.keys(prices).length > 0 ? settle(prices) : fallback()), fallback);
+		live.then((rounds) => (Object.keys(rounds).length > 0 ? settle(rounds) : fallback()), fallback);
 	});
 }
 
@@ -495,7 +411,7 @@ async function fetchAllChainTokens(
 	onFailedChains?: (chainIds: number[], internalIds: number[], registryIds: number[]) => void,
 	includeZeroBalance?: boolean
 ): Promise<APIToken[]> {
-	// Phase 1: the person's tokens (local). The Ethereum Chainlink prices are
+	// Phase 1: the person's tokens (local). The Ethereum Chainlink rounds are
 	// NOT waited for here (perf-5): every chain's read used to start only once
 	// Ethereum had answered, so one slow Ethereum node held the whole home at
 	// "Checking…" for 42 s, and with Ethereum unreachable nothing was read at
@@ -505,10 +421,10 @@ async function fetchAllChainTokens(
 	// Spec 105: nothing in the testnet space is priced, so nothing reads
 	// Ethereum's price feeds there (r4D-18: a mainnet node, and its chain
 	// document, on every testnet-space load).
-	const clPrices =
+	const rounds =
 		networkSpace.current === 'testnet'
-			? Promise.resolve<Record<string, number>>({})
-			: cappedChainlinkPrices(fetchChainlinkPrices());
+			? Promise.resolve<FeedRounds>({})
+			: cappedFeedRounds(readFeedRounds());
 
 	// Phase 2: query each chain in parallel, streaming results as each chain finishes
 	const networks = spaceNetworksSync();
@@ -516,8 +432,6 @@ async function fetchAllChainTokens(
 	const answered = new Set<number>();
 	/** Chains whose read failed inside the app this round (PR 2 note 11). */
 	const insideApp = new Set<number>();
-	/** Chains not read for want of their token list this round (PR 3 note 4). */
-	const tokenListUnread = new Set<number>();
 	const carryable = new Set(previous.map(tokenChainId));
 
 	const sortAndFilter = () =>
@@ -537,12 +451,11 @@ async function fetchAllChainTokens(
 				address,
 				net.chainId,
 				customTokens.filter((ct) => ct.chainId === net.chainId),
-				clPrices
+				rounds
 			).then(
 				(tokens) => ({ answered: true, tokens }),
 				(error: unknown) => {
 					if (readFailedInsideApp(error)) insideApp.add(net.chainId);
-					if (error instanceof TokenListUnreadError) tokenListUnread.add(net.chainId);
 					return { answered: false, tokens: [] };
 				}
 			);
@@ -580,11 +493,9 @@ async function fetchAllChainTokens(
 	// …and which of them never left the app: a subset, as the core's
 	// `internal_chain_ids` is of `failed_chain_ids`.
 	const internal = failed.filter((id) => insideApp.has(id) && !answered.has(id));
-	// …and which were never asked at all, because the list of what to ask for
-	// could not be loaded: a subset too (`registry_chain_ids`). The RPC of such
-	// a chain is fine, so the core gives its row no "Fix" and its own sentence.
-	const registry = failed.filter((id) => tokenListUnread.has(id) && !answered.has(id));
-	if (failed.length > 0) onFailedChains?.(failed, internal, registry);
+	// No chain goes unasked for want of its token list any more: the lists are
+	// built in (spec 111 B4), so `registry_chain_ids` is always empty.
+	if (failed.length > 0) onFailedChains?.(failed, internal, []);
 
 	return sortAndFilter();
 }
@@ -593,15 +504,13 @@ async function fetchAllChainTokens(
 // Per-chain: build multicall, execute, decode
 // ---------------------------------------------------------------------------
 
-/** Category for internal token tracking. */
-type TokenCategory = 'native' | 'stable' | 'wrapped' | 'custom';
-
 interface TokenSlot {
 	symbol: string;
 	name: string;
 	contract: string | null; // null = native token
-	category: TokenCategory;
 	knownDecimals: number | null;
+	/** The Chainlink feed that prices it (the read plan's), or none. */
+	priceFeed: string | null;
 }
 
 async function queryChainAssets(
@@ -609,39 +518,28 @@ async function queryChainAssets(
 	chainId: number,
 	customTokens: CustomToken[],
 	/**
-	 * The Ethereum Chainlink prices — a promise, awaited only once this chain
+	 * The Ethereum Chainlink rounds — a promise, awaited only once this chain
 	 * has answered (perf-5): the chain's own read never waits on Ethereum's.
 	 */
-	chainlinkPricesP: Promise<Record<string, number>>
+	roundsP: Promise<FeedRounds>
 ): Promise<APIToken[]> {
-	// 1. Discover tokens on this chain
-	const registry = await readChainTokens(chainId);
-	const chainData = registry.kind === 'doc' ? registry.data : null;
-	const nativeCurrency = chainData?.nativeCurrency ?? {
-		name: nativeSymbol(chainId),
-		symbol: nativeSymbol(chainId),
-		decimals: 18
-	};
-	const stables = chainData?.stables ?? [];
-	const wrappedNative = chainData?.wrappedNativeToken ?? null;
-	const dex = chainData?.dex ?? null;
+	// The native coin as the wallet names it; 18 decimals on every network it
+	// ships and every one a person can add (EIP-3085 says so).
+	const coin = nativeSymbol(chainId);
 
-	// 2. Build token slots and multicall batch
 	const slots: TokenSlot[] = [];
 	const calls: Call3[] = [];
 	const balIdx: number[] = []; // calls index for each slot's balance
 	const decIdx: (number | null)[] = []; // calls index for each slot's decimals
 
-	// Which balances this chain's read covers, and in what order, is the
-	// CORE's (spec 082 RE9, `balance_dashboard::read_plan`): the native coin
-	// (unless the chain has none), the registry stablecoins, the wrapped
-	// native (unless it IS the native — Celo's GoldToken, counted twice before
-	// spec 038), then the person's tokens; a contract once, a custom entry
-	// lending a registry slot its saved metadata. This only builds the calls.
+	// Which balances this chain's read covers, in what order, and which feed
+	// prices each is the CORE's (spec 082 RE9, spec 111 B4/B5,
+	// `balance_dashboard::read_plan`): the native coin (unless the chain has
+	// none), the built-in stablecoins, then the person's tokens; a contract
+	// once, a custom entry lending a built-in slot its saved metadata. This
+	// only builds the calls.
 	const plan = balanceReadPlan(
 		chainId,
-		stables.map((s) => ({ symbol: s.symbol, contract: s.contract })),
-		wrappedNative,
 		customTokens.map((ct) => ({
 			contract: ct.contractAddress,
 			symbol: ct.symbol,
@@ -649,131 +547,30 @@ async function queryChainAssets(
 			decimals: ct.decimals
 		}))
 	);
-	// PR 2 polish: a chain with no native coin (Tempo) is read from its
-	// registry document alone — its stablecoins are what it holds. When that
-	// document could not be read (offline, timed out, 5xx — not a 404, which
-	// is the server saying there is none), there is nothing to read the chain
-	// FOR: it did not answer, like a chain whose node is down — its last
-	// holdings carried, and it is in the round's failed chains — never
-	// "answered, holds nothing" ($0.00). A chain with a coin of its own still
-	// reads that coin (the native-only degrade, as before).
-	//
-	// PR 3 note 4: and it is said as what it is. The chain's RPC was never
-	// asked, so this is the token list's failure, not the network's — its own
-	// error, which the round reports apart (`registry_chain_ids`).
-	if (registry.kind === 'unread' && !plan.some((slot) => slot.kind === 'native')) {
-		throw new TokenListUnreadError(chainId, { cause: registry.cause });
-	}
 	for (const slot of plan) {
-		switch (slot.kind) {
-			case 'native':
-				addSlot(
-					'native',
-					nativeCurrency.symbol,
-					nativeCurrency.name,
-					null,
-					nativeCurrency.decimals
-				);
-				balIdx.push(calls.length);
-				calls.push(mc(MULTICALL3, encGetEthBalance(address)));
-				decIdx.push(null);
-				break;
-			case 'wrapped':
-				// The shell names the chain's coin ("W" + its own spelling).
-				addSlot(
-					'wrapped',
-					'W' + nativeCurrency.symbol,
-					'Wrapped ' + nativeCurrency.name,
-					slot.contract,
-					slot.known_decimals
-				);
-				pushTokenCalls(slot.contract!, slot.known_decimals);
-				break;
-			case 'stable':
-			case 'custom':
-				addSlot(slot.kind, slot.symbol, slot.name, slot.contract, slot.known_decimals);
-				pushTokenCalls(slot.contract!, slot.known_decimals);
-				break;
+		if (slot.kind === 'native') {
+			slots.push({
+				symbol: coin,
+				name: coin,
+				contract: null,
+				knownDecimals: 18,
+				priceFeed: slot.price_feed
+			});
+			balIdx.push(calls.length);
+			calls.push(mc(MULTICALL3, encGetEthBalance(address)));
+			decIdx.push(null);
+		} else {
+			slots.push({
+				symbol: slot.symbol,
+				name: slot.name || slot.symbol,
+				contract: slot.contract,
+				knownDecimals: slot.known_decimals,
+				priceFeed: slot.price_feed
+			});
+			pushTokenCalls(slot.contract!, slot.known_decimals);
 		}
 	}
 
-	// --- DEX price queries ---
-	// The preferred quote token — it only orders the custom-token price attempts
-	// now. It is deliberately NOT a source of decimals for anyone else's quote:
-	// every quote is scaled by the decimals of the stable it was quoted against.
-	const quoteToken = pickQuoteToken(stables);
-
-	// Native price: quote 1 wrappedNative against EVERY stable and keep the DEEPEST pool's
-	// result (see extractBestPrice), not the first that happens to return. One stable's pool can
-	// be broken/near-empty and quote a wildly-off price (e.g. X Layer's WOKB/USDC quotes OKB at
-	// ~$5) while another stable holds the liquid pool (WOKB/USD₮0 ≈ $81); taking the first would
-	// lock in the junk. Each stable is its OWN group so its own decimals normalize the amount
-	// (USDC=6 vs DAI=18 must never be compared under one shared scale).
-	const nativeQuoteGroups: { idxs: number[]; decCallIdx: number | null }[] = [];
-	if (wrappedNative && dex) {
-		const amountIn = 10n ** BigInt(nativeCurrency.decimals);
-		for (let si = 0; si < stables.length; si++) {
-			const idxs: number[] = [];
-			addDexPriceCalls(dex, wrappedNative, stables[si].contract, amountIn, idxs);
-			if (idxs.length > 0) nativeQuoteGroups.push({ idxs, decCallIdx: decIdx[1 + si] }); // +1: native is slot 0
-		}
-	}
-
-	// Custom ERC-20 prices:
-	//   Path A: token → ANY stablecoin (USDC, USDC.e, USDT, etc.)
-	//   Path B: token → wrappedNative (WETH/WMATIC) — then multiply by nativePriceUsd
-	//
-	// Path A is grouped PER STABLE, exactly like the native path above, because
-	// the amount a quote returns is denominated in that stable's own base units.
-	// A flat list of quotes across USDC (6) and DAI (18) scaled by one shared
-	// `quoteDecimals` mis-prices by 10^12 the moment the first surviving quote is
-	// not the token whose decimals were read — see `firstGroupedQuotePrice`.
-	//
-	// The groups are ordered preferred-quote-token first (`pickQuoteToken`, the
-	// choice this code always declared but never actually honoured), then the
-	// remaining stables in chain order, so USDC's deeper pool wins a tie and a
-	// chain-specific bridge stable (USDC.e) still answers when it does not.
-	const customDirectGroups = new Map<number, { idxs: number[]; decCallIdx: number | null }[]>();
-	const customViaNativeIdxs = new Map<number, number[]>();
-	if (dex) {
-		// Stable indices in the order Path A should try them.
-		const preferredIdx = quoteToken ? stables.indexOf(quoteToken) : -1;
-		const stableOrder = stables.map((_, si) => si);
-		if (preferredIdx > 0) {
-			stableOrder.splice(preferredIdx, 1);
-			stableOrder.unshift(preferredIdx);
-		}
-		for (let i = 0; i < slots.length; i++) {
-			if (slots[i].category !== 'custom' || !slots[i].contract) continue;
-			const dec = slots[i].knownDecimals ?? 18;
-			const amountIn = 10n ** BigInt(dec);
-			// Path A: token → stablecoin (try ALL stablecoins — e.g. USDC.e has pools native USDC doesn't)
-			const directGroups: { idxs: number[]; decCallIdx: number | null }[] = [];
-			for (const si of stableOrder) {
-				const idxs: number[] = [];
-				addDexPriceCalls(dex, slots[i].contract!, stables[si].contract, amountIn, idxs);
-				// +1 because native is slot 0, so stable `si` is slot `1 + si`.
-				if (idxs.length > 0) directGroups.push({ idxs, decCallIdx: decIdx[1 + si] });
-			}
-			if (directGroups.length > 0) customDirectGroups.set(i, directGroups);
-			// Path B: token → wrappedNative (most tokens have WETH/WMATIC pools)
-			if (wrappedNative) {
-				const nativeIdxs: number[] = [];
-				addDexPriceCalls(dex, slots[i].contract!, wrappedNative, amountIn, nativeIdxs);
-				if (nativeIdxs.length > 0) customViaNativeIdxs.set(i, nativeIdxs);
-			}
-		}
-	}
-
-	// --- Per-chain Chainlink native/USD feed (queried in the same multicall) ---
-	let onChainChainlinkIdx: number | null = null;
-	const nativeFeed = NATIVE_CHAINLINK_FEEDS[chainId];
-	if (nativeFeed) {
-		onChainChainlinkIdx = calls.length;
-		calls.push(mc(nativeFeed, encLatestRound()));
-	}
-
-	// 3. Execute multicall
 	if (calls.length === 0) return [];
 
 	// Built before the read: a batch this code could not encode never left
@@ -794,64 +591,11 @@ async function queryChainAssets(
 		throw new ChainUnreachableError(chainId, { cause });
 	}
 
-	// 4. Resolve native price: DEX → on-chain Chainlink → Ethereum Chainlink
-	//
-	// Everything below the decode is the seam's — WHICH pool wins inside a
-	// stable, which stable wins across them, whether the DEX price survives the
-	// sanity band and which rung of the ladder answers. This function only
-	// decodes: raw `amountOut`s per group and this group's `decimals()` read, or
-	// `null` when that read failed so the seam applies its own default rather
-	// than a second copy of it here.
-	const dexDecoder = dex?.protocol === 'solidly' ? decAmountsOut : decU256;
-	const dexGroups: NativeQuoteGroup[] = nativeQuoteGroups.map((g) => {
-		const decR = g.decCallIdx != null ? results[g.decCallIdx] : null;
-		return {
-			amountsOut: decodeQuoteAmounts(results, g.idxs, dexDecoder),
-			quoteDecimals: decR?.success ? decU8(decR.data) : null
-		};
-	});
-	const dexPrice = bestNativeDexPrice(dexGroups);
+	// Prices: only a slot with a feed waits for Ethereum's rounds, and the core
+	// judges each round now — a stale one is "price unavailable".
+	const rounds: FeedRounds = slots.some((slot) => slot.priceFeed !== null) ? await roundsP : {};
+	const now = Date.now();
 
-	// Try on-chain Chainlink feed (queried in same multicall, zero extra cost)
-	let onChainClPrice: number | null = null;
-	if (onChainChainlinkIdx != null) {
-		const clr = results[onChainChainlinkIdx];
-		if (clr?.success && clr.data.length >= 66) {
-			const usd = decChainlinkUsd(clr.data);
-			if (Number.isFinite(usd) && usd > 0) onChainClPrice = usd;
-		}
-	}
-
-	// Try Ethereum mainnet Chainlink
-	// A coin that IS a dollar (Tempo's USD, Arc's USDC) is pegged by the core:
-	// there is no feed to read, because there is nothing to measure. The peg is
-	// also what earns such a chain the ordinary $0.01 fee floor, which is
-	// "$0.01 worth of the native coin" and needs a price to exist (spec 060).
-	const pegged = peggedNativeUsd(nativeCurrency.symbol);
-	const ethClPrice = pegged ?? resolveChainlinkPrice(nativeCurrency.symbol, await chainlinkPricesP);
-
-	// Pick best price: DEX preferred, but sanity-check against Chainlink.
-	// If DEX price deviates >50% from Chainlink, DEX likely has low liquidity → prefer Chainlink.
-	const { price: nativePriceUsd, source: nativePriceSource } = chooseNativePrice(
-		dexPrice,
-		onChainClPrice,
-		ethClPrice
-	);
-
-	// Log summary: which source was used + status of all sources
-	const dexOk = nativeQuoteGroups.reduce(
-		(n, g) => n + g.idxs.filter((i) => results[i]?.success).length,
-		0
-	);
-	const dexTotal = nativeQuoteGroups.reduce((n, g) => n + g.idxs.length, 0);
-	console.log(
-		`[Price] chain=${chainId} ${nativeCurrency.symbol} → $${nativePriceUsd?.toFixed(2) ?? '?'} via ${nativePriceSource}` +
-			` | DEX: ${dexPrice != null ? `$${dexPrice.toFixed(2)}` : `FAIL(${dexOk}/${dexTotal})`}` +
-			` | CL-local: ${onChainClPrice != null ? `$${onChainClPrice.toFixed(2)}` : 'n/a'}` +
-			` | CL-ETH: ${ethClPrice != null ? `$${ethClPrice.toFixed(2)}` : 'n/a'}`
-	);
-
-	// 6. Build APIToken array
 	const netId = networkId(chainId);
 	const netName = chainName(chainId);
 	const tokens: APIToken[] = [];
@@ -859,92 +603,15 @@ async function queryChainAssets(
 	for (let i = 0; i < slots.length; i++) {
 		const slot = slots[i];
 
-		// Balance
 		const balR = results[balIdx[i]];
 		const rawBal = balR?.success ? decU256(balR.data) : 0n;
 
-		// Decimals
 		let dec = slot.knownDecimals;
 		if (dec == null && decIdx[i] != null) {
 			const decR = results[decIdx[i]!];
 			dec = decR?.success ? decU8(decR.data) : 18;
 		}
 		dec = dec ?? 18;
-
-		// Price
-		let priceUsd: number | null = null;
-		switch (slot.category) {
-			case 'native':
-			case 'wrapped':
-				priceUsd = nativePriceUsd;
-				break;
-			case 'stable':
-				// ── This one is the SHELL's, on purpose (spec 017 no_core_owns_it) ──
-				//
-				// $1.00 here is not a missing factor defaulting to 1: `stable` is a
-				// MEMBERSHIP verdict — the token came from this chain's curated
-				// stablecoin list (`chain-tokens.ts`) — and ≈$1 is the definition of
-				// that membership. The same approximation is already core-owned on the
-				// two paths that matter for records and signing (`activity_feed.rs::
-				// is_stable` / `tx_usd_value`, `clear_signing.rs::STABLE_SYMBOLS`), and
-				// `core-table-parity.test.ts` gates the table both platforms read.
-				//
-				// A de-peg GATE was considered and rejected. The only independent
-				// measurement available here is the same DEX quote whose near-empty
-				// pools `chooseNativePrice` already has to defend against; nulling a
-				// stablecoin's price on its say-so would silently drop that holding out
-				// of the user's total with no explanation and no way to proceed — the
-				// exact failure mode a gate is supposed to prevent, inverted. A wrong
-				// de-peg verdict costs more than the approximation it replaces.
-				//
-				// The one thing this value must never do is enter a conversion,
-				// signing or persistence path that has its own owner. It does not: it
-				// reaches display (`tokenUsdValue`) and, for tokens the user holds, the
-				// ingest valuation in `activity.ts` — which is documented there and
-				// re-derived on read by the core.
-				priceUsd = 1.0;
-				break;
-			case 'custom': {
-				// Path A: direct token → stablecoin, each group scaled by ITS OWN
-				// quote token's decimals (see `customDirectGroups`).
-				const directGroups = customDirectGroups.get(i) ?? [];
-				priceUsd = firstGroupedQuotePrice(
-					directGroups.map((g) => ({
-						amountsOut: decodeQuoteAmounts(results, g.idxs, dexDecoder),
-						quoteDecimals:
-							g.decCallIdx != null && results[g.decCallIdx]?.success
-								? decU8(results[g.decCallIdx]!.data)
-								: null
-					}))
-				);
-				let erc20Source = priceUsd != null ? 'direct' : '';
-				// Path B: token → wrappedNative, then multiply by native USD price.
-				// One quote token (the wrapped native), so one scale — and wrapped
-				// native mirrors the coin's decimals by construction.
-				if (priceUsd == null && nativePriceUsd != null) {
-					const viaNativeIdxs = customViaNativeIdxs.get(i);
-					const priceInNative = extractPrice(
-						results,
-						viaNativeIdxs ?? [],
-						nativeCurrency.decimals,
-						dexDecoder
-					);
-					if (priceInNative != null) {
-						priceUsd = priceInNative * nativePriceUsd;
-						erc20Source = 'viaNative';
-					}
-				}
-				const directIdxs = directGroups.flatMap((g) => g.idxs);
-				const dOk = directIdxs.filter((j) => results[j]?.success).length;
-				const dTot = directIdxs.length;
-				const nOk = (customViaNativeIdxs.get(i) ?? []).filter((j) => results[j]?.success).length;
-				const nTot = customViaNativeIdxs.get(i)?.length ?? 0;
-				console.log(
-					`[Price] chain=${chainId} ERC20 ${slot.symbol} → $${priceUsd?.toFixed(4) ?? '?'} via ${erc20Source || 'FAIL'} | direct(${dOk}/${dTot}) viaNative(${nOk}/${nTot})`
-				);
-				break;
-			}
-		}
 
 		tokens.push({
 			network: netId,
@@ -955,7 +622,7 @@ async function queryChainAssets(
 			logo: null,
 			name: slot.name,
 			tokenAddress: slot.contract,
-			priceUsd,
+			priceUsd: feedPriceUsd(slot.priceFeed, rounds, now),
 			spam: false
 		});
 	}
@@ -968,8 +635,6 @@ async function queryChainAssets(
 
 	return tokens;
 
-	// --- Local helpers ---
-
 	/** A token's `balanceOf`, and its `decimals()` only when the plan does not know them. */
 	function pushTokenCalls(contract: string, knownDecimals: number | null) {
 		balIdx.push(calls.length);
@@ -981,41 +646,6 @@ async function queryChainAssets(
 			decIdx.push(null);
 		}
 	}
-
-	function addSlot(
-		category: TokenCategory,
-		symbol: string,
-		name: string,
-		contract: string | null,
-		knownDecimals: number | null
-	) {
-		slots.push({ symbol, name, contract, category, knownDecimals });
-	}
-
-	function addDexPriceCalls(
-		dexInfo: NonNullable<ChainTokenData['dex']>,
-		tokenIn: string,
-		tokenOut: string,
-		amountIn: bigint,
-		outIdxs: number[]
-	) {
-		const { protocol, contracts } = dexInfo;
-
-		if (protocol === 'uniswap-v3' && contracts.quoterV2) {
-			// Try common fee tiers: 500 (0.05%), 3000 (0.3%), 2500 (0.25% — PancakeSwap V3), 10000 (1% — exotic pairs)
-			for (const fee of [500, 3000, 2500, 10000]) {
-				outIdxs.push(calls.length);
-				calls.push(mc(contracts.quoterV2, encQuoteV3(tokenIn, tokenOut, amountIn, fee)));
-			}
-		} else if (protocol === 'solidly' && contracts.router) {
-			// Aerodrome/Velodrome V2: getAmountsOut with Route struct, try both volatile and stable
-			for (const stable of [false, true]) {
-				outIdxs.push(calls.length);
-				calls.push(mc(contracts.router, encGetAmountsOut(amountIn, tokenIn, tokenOut, stable)));
-			}
-		}
-		// liquidity-book & curve: rely on Chainlink fallback
-	}
 }
 
 // ---------------------------------------------------------------------------
@@ -1024,88 +654,6 @@ async function queryChainAssets(
 
 function mc(target: string, callData: string): Call3 {
 	return { target, allowFailure: true, callData };
-}
-
-// ---------------------------------------------------------------------------
-// Price extraction
-// ---------------------------------------------------------------------------
-
-/**
- * First usable USD price across quote groups, each scaled by ITS OWN quote
- * token's decimals.
- *
- * The rule this replaces took the first surviving quote out of a flat list that
- * mixed quote tokens and divided it by ONE token's `decimals()`. On any chain
- * whose stablecoin list holds both a 6-decimal (USDC/USDT) and an 18-decimal
- * (DAI/WXDAI) entry, a custom token with no USDC pool but a live DAI pool was
- * priced 10^12 times too high, and that number is what the portfolio total, the
- * sort order and the ingest valuation in `activity.ts` all consume.
- *
- * `quoteDecimals: null` means that group's `decimals()` read failed; it falls
- * back to {@link DEFAULT_QUOTE_DECIMALS} — the SAME group's fallback, never a
- * neighbour's real value. Groups are tried in order and a zero amount does not
- * price (a zero-output quote is a dead pool, not a free token).
- */
-export function firstGroupedQuotePrice(
-	groups: { amountsOut: string[]; quoteDecimals: number | null }[]
-): number | null {
-	for (const group of groups) {
-		const dec = group.quoteDecimals ?? DEFAULT_QUOTE_DECIMALS;
-		for (const raw of group.amountsOut) {
-			const amountOut = BigInt(raw);
-			if (amountOut > 0n) return Number(amountOut) / 10 ** dec;
-		}
-	}
-	return null;
-}
-
-/** Extract a USD price from DEX quote results. Takes the first successful quote. Callers must
- *  pass only quotes that share `quoteDecimals` — today that is the token→wrappedNative path,
- *  which has exactly one quote token. Mixed quote tokens go through
- *  {@link firstGroupedQuotePrice} instead. */
-function extractPrice(
-	results: McResult[],
-	callIdxs: number[],
-	quoteDecimals: number,
-	decoder: (hex: string) => bigint = decU256
-): number | null {
-	for (const idx of callIdxs) {
-		const r = results[idx];
-		if (r?.success && r.data.length >= 66) {
-			// 0x + 64 hex chars minimum for uint256
-			const amountOut = decoder(r.data);
-			if (amountOut > 0n) {
-				return Number(amountOut) / 10 ** quoteDecimals;
-			}
-		}
-	}
-	return null;
-}
-
-/** Best (deepest-pool) USD price among DEX quotes that share ONE `quoteDecimals`. For a fixed
- *  input amount, a more-liquid Uniswap-V3 pool returns more output (less slippage), so the max
- *  output is the least-distorted price — this dodges a broken/near-empty pool that would quote
- *  a garbage low value. Only safe within a single quote token (same decimals); callers group
- *  per token and compare the per-token results afterward. */
-/**
- * The successful quote outputs of one group, in that stable's base units.
- *
- * Decode only — no comparison, no scaling, no "which pool is best". A failed
- * or too-short result is simply absent (there is no amount to report), and a
- * zero amount is reported as `"0"` because deciding that a zero quote cannot
- * price is the core's rule, not this function's.
- */
-function decodeQuoteAmounts(
-	results: McResult[],
-	callIdxs: number[],
-	decoder: (hex: string) => bigint = decU256
-): string[] {
-	const amounts: string[] = [];
-	for (const idx of callIdxs) {
-		const r = results[idx];
-		if (r?.success && r.data.length >= 66) amounts.push(decoder(r.data).toString());
-	}
-	return amounts;
 }
 
 // ---------------------------------------------------------------------------

@@ -146,7 +146,7 @@ fn a_non_positive_answer_is_not_a_rate() {
 // The first-launch seed
 // ---------------------------------------------------------------------------
 
-/// FR-006 — the happy seed: region VND, rate resolves, choice persisted.
+/// FR-006 — the happy seed: region KRW, rate resolves, choice persisted.
 #[test]
 fn seed_persists_only_after_a_real_rate() {
     let mut sut = Sut::new();
@@ -155,29 +155,29 @@ fn seed_persists_only_after_a_real_rate() {
     let ops = sut.resolve(stored(None));
     assert_eq!(ops, vec![Op::ReadDeviceCurrency]);
 
-    let ops = sut.resolve(device(Some("VND")));
+    let ops = sut.resolve(device(Some("KRW")));
     assert_eq!(
         ops,
         vec![Op::ResolveRate {
-            code: "VND".to_owned()
+            code: "KRW".to_owned()
         }]
     );
 
     // Rate resolved — but storage is re-read before persisting (the user may
     // have picked something during the fetch).
-    let ops = sut.resolve(rate("VND", Some(26_000.0)));
+    let ops = sut.resolve(rate("KRW", Some(1_400.0)));
     assert_eq!(ops, vec![Op::ReadStoredCode]);
 
     let ops = sut.resolve(stored(None));
     assert_eq!(
         ops,
         vec![Op::WriteStoredCode {
-            code: "VND".to_owned()
+            code: "KRW".to_owned()
         }],
         "the seed persists exactly once, after the rate"
     );
     let view = sut.view();
-    assert_eq!((view.code.as_str(), view.rate), ("VND", Some(26_000.0)));
+    assert_eq!((view.code.as_str(), view.rate), ("KRW", Some(1_400.0)));
 }
 
 /// FR-006/FR-007 — unpriceable is NOT rate 1: no rate, no seed, key stays
@@ -187,9 +187,9 @@ fn unpriceable_seed_stays_usd_and_persists_nothing() {
     let mut sut = Sut::new();
     sut.dispatch(Event::Refresh);
     sut.resolve(stored(None));
-    sut.resolve(device(Some("VND")));
+    sut.resolve(device(Some("KRW")));
 
-    let ops = sut.resolve(rate("VND", None));
+    let ops = sut.resolve(rate("KRW", None));
     assert!(ops.is_empty(), "no write, no further ops");
     let view = sut.view();
     assert_eq!((view.code.as_str(), view.rate), ("USD", Some(1.0)));
@@ -217,15 +217,15 @@ fn non_candidate_regions_commit_usd() {
 }
 
 /// FR-006 — the race the re-read exists for: the user picked EUR while the
-/// seed's VND rate was still in flight. Their choice wins; VND is never
+/// seed's KRW rate was still in flight. Their choice wins; KRW is never
 /// persisted.
 #[test]
 fn user_choice_made_during_seed_fetch_wins() {
     let mut sut = Sut::new();
     sut.dispatch(Event::Refresh);
     sut.resolve(stored(None));
-    sut.resolve(device(Some("VND")));
-    sut.resolve(rate("VND", Some(26_000.0)));
+    sut.resolve(device(Some("KRW")));
+    sut.resolve(rate("KRW", Some(1_400.0)));
 
     // The re-read finds EUR — persisted by the Settings screen meanwhile.
     let ops = sut.resolve(stored(Some("EUR")));
@@ -293,18 +293,18 @@ fn stale_seed_rate_after_user_choice_is_dropped() {
     let mut sut = Sut::new();
     sut.dispatch(Event::Refresh);
     sut.resolve(stored(None));
-    sut.resolve(device(Some("VND"))); // seed's ResolveRate now outstanding
+    sut.resolve(device(Some("KRW"))); // seed's ResolveRate now outstanding
 
-    // The user picks EUR while VND's rate is still in flight.
+    // The user picks EUR while KRW's rate is still in flight.
     sut.dispatch(Event::UserChose {
         code: "EUR".to_owned(),
     });
 
     // The seed's answer limps home late — resolve the OLDEST outstanding op
-    // (the VND rate request issued before the pick).
-    let ops = sut.resolve(rate("VND", Some(26_000.0)));
+    // (the KRW rate request issued before the pick).
+    let ops = sut.resolve(rate("KRW", Some(1_400.0)));
     assert!(ops.is_empty(), "the stale seed result must be inert");
-    assert_ne!(sut.view().code, "VND");
+    assert_ne!(sut.view().code, "KRW");
 }
 
 /// While the pick's rate is in flight the PREVIOUS pair keeps rendering — no
@@ -338,15 +338,15 @@ fn refresh_coalesces_while_in_flight() {
     let mut sut = Sut::new();
     sut.dispatch(Event::Refresh);
     sut.resolve(stored(None));
-    sut.resolve(device(Some("VND"))); // ResolveRate in flight
+    sut.resolve(device(Some("KRW"))); // ResolveRate in flight
 
     let ops = sut.dispatch(Event::Refresh);
     assert!(ops.is_empty(), "no second pipeline while one is running");
 
     // The seed still concludes.
-    sut.resolve(rate("VND", Some(26_000.0)));
+    sut.resolve(rate("KRW", Some(1_400.0)));
     sut.resolve(stored(None));
-    assert_eq!(sut.view().code, "VND");
+    assert_eq!(sut.view().code, "KRW");
 }
 
 /// A later focus re-reads the preference — a currency changed in Settings on
@@ -386,11 +386,11 @@ fn every_launch_ends_in_a_committed_currency() {
     // figure then formats as dollars, honestly labelled.
     let mut sut = Sut::new();
     sut.dispatch(Event::Refresh);
-    sut.resolve(stored(Some("VND")));
-    sut.resolve(rate("VND", None));
+    sut.resolve(stored(Some("KRW")));
+    sut.resolve(rate("KRW", None));
     let view = sut.view();
     assert!(view.committed);
-    assert_eq!((view.code.as_str(), view.rate), ("VND", None));
+    assert_eq!((view.code.as_str(), view.rate), ("KRW", None));
 
     // No choice, a region with nothing to seed: dollars.
     let mut sut = Sut::new();
@@ -411,22 +411,52 @@ fn every_launch_ends_in_a_committed_currency() {
     assert_eq!(view.code, "USD");
 }
 
-/// The rule names its surfaces once, here: a shell's list of the places it
-/// draws fiat is held to this one, so none is skipped again.
+/// Spec 111 B5: the display currencies are exactly the ones there is a
+/// Chainlink fiat feed for. A stored pick from before (TWD) reads as USD —
+/// nothing asks for a rate no feed can give, and the stored word is left as it
+/// is; a region outside them seeds nothing; a pick outside them changes
+/// nothing; USD is 1 without asking.
 #[test]
-fn the_withhold_rule_lists_every_fiat_surface_once() {
-    use vela_core::app::display_currency::FIAT_SURFACES;
-    let unique: std::collections::BTreeSet<&str> = FIAT_SURFACES.into_iter().collect();
-    assert_eq!(unique.len(), FIAT_SURFACES.len(), "a surface twice");
-    for surface in [
-        "send_form",
-        "signing_sheet",
-        "balance_detail",
-        "token_detail",
-    ] {
-        assert!(
-            unique.contains(surface),
-            "{surface}: the surfaces the first pass of the rule missed"
-        );
-    }
+fn only_a_currency_with_a_feed_is_ever_priced() {
+    let mut sut = Sut::new();
+    sut.dispatch(Event::Refresh);
+    let ops = sut.resolve(stored(Some("TWD")));
+    assert!(ops.is_empty(), "no rate asked for TWD: {ops:?}");
+    let view = sut.view();
+    assert!(view.committed);
+    assert_eq!((view.code.as_str(), view.rate), ("USD", Some(1.0)));
+
+    let mut sut = Sut::new();
+    sut.dispatch(Event::Refresh);
+    sut.resolve(stored(None));
+    let ops = sut.resolve(device(Some("TWD")));
+    assert!(ops.is_empty(), "no seed without a feed: {ops:?}");
+    assert_eq!(sut.view().code, "USD");
+
+    let ops = sut.dispatch(Event::UserChose {
+        code: "TWD".to_owned(),
+    });
+    assert!(ops.is_empty(), "not a currency the wallet offers: {ops:?}");
+    assert_eq!(sut.view().code, "USD");
+
+    sut.dispatch(Event::UserChose {
+        code: "EUR".to_owned(),
+    });
+    sut.resolve_matching(
+        |op| matches!(op, Op::ResolveRate { .. }),
+        rate("EUR", Some(0.92)),
+    );
+    assert_eq!(sut.view().code, "EUR");
+    let ops = sut.dispatch(Event::UserChose {
+        code: "USD".to_owned(),
+    });
+    assert_eq!(
+        ops,
+        vec![Op::WriteStoredCode {
+            code: "USD".to_owned()
+        }],
+        "USD is 1: nothing to price"
+    );
+    let view = sut.view();
+    assert_eq!((view.code.as_str(), view.rate), ("USD", Some(1.0)));
 }

@@ -271,7 +271,6 @@ export function toFeedRecord(tx: LocalTransaction): FeedTxRecord | null {
 		value: asValue(tx.value),
 		symbol: asString(tx.symbol),
 		decimals: asCount(tx.decimals),
-		logo_urls: Array.isArray(tx.logoUrls) ? tx.logoUrls.map(asString) : null,
 		chain_id: asCount(tx.chainId),
 		timestamp,
 		// The grouping key the core cannot compute — the device timezone is ours.

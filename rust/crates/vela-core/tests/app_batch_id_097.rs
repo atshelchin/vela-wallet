@@ -8,9 +8,9 @@
 //! - the signing machine answers a batch with its id — its user operation's
 //!   hash — the moment the relay accepts it, and with that id however a
 //!   later wait ends (never the tx it landed in);
-//! - the browser machine knows a batch it answered by the method, and reads
-//!   its status on the chain it went to: 200 with the receipt once landed,
-//!   100 while pending, 400 when the relay refused it.
+//! - its status, read by that id on the chain it went to, is 200 with the
+//!   receipt once landed, 100 while pending, 400 when the relay refused it
+//!   (`dapp_rpc::calls_status`, the rule the extension answers with).
 //!
 //! Driven with the pass's real batch (`req-pcs-usdc-bnb.json`, chain 56) and
 //! the real receipt it landed in (`receipt-pcs-usdc-bnb.json`).
@@ -31,10 +31,6 @@ mod support;
 
 use serde_json::{json, Value};
 use support::DomainDriver;
-use vela_core::app::dapp_browser::{
-    DappBrowser, DbrOperation, DbrShellResult, DbrStoredSite, Event as DbrEvent,
-};
-use vela_core::app::dapp_permissions::DpermGrant;
 use vela_core::app::dapp_rpc;
 use vela_core::app::sign_request::{
     ending_of, Event, SignAccountRef, SignApproveOpts, SignEnding, SignOperation as Op,
@@ -44,7 +40,7 @@ use vela_core::app::tx_tracker::TrackStatus;
 
 const ORIGIN: &str = "https://pancakeswap.finance";
 const SAFE: &str = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
-const TAB: &str = "tab-1";
+const TAB: &str = "transport-1";
 const NOW: f64 = 1_759_456_751_000.0;
 
 fn fixture(name: &str) -> Value {
@@ -98,7 +94,6 @@ fn user_op_receipt(receipt: &Value, op: &str) -> Value {
 }
 
 type Signer = DomainDriver<SignRequest>;
-type Browser = DomainDriver<DappBrowser>;
 
 /// The batch, approved, through the write-ahead: signed as `op`, its record
 /// on disk, cleared to POST — the in-app browsers' order (spec 082 RJ1).
@@ -159,6 +154,7 @@ fn batch_approved(id: &str, params_json: &str, opts: SignApproveOpts) -> Signer 
         now_ms: NOW,
         first_party: false,
     });
+    signer.active_on_ethereum();
     signer.dispatch(Event::ApproveTapped { opts });
     let ops = signer.resolve(Res::PreCheck { funding: None });
     assert!(
@@ -201,91 +197,6 @@ fn ok_id(id: &str) -> SignResponsePayload {
     SignResponsePayload::Ok {
         result: Some(json!({ "id": id })),
     }
-}
-
-/// The page that asked, connected on BNB Chain, with the batch forwarded to
-/// signing.
-fn browser_with_batch_forwarded() -> Browser {
-    let params: Value = serde_json::from_str(&batch_params()).expect("params");
-    browser_with_forwarded(ORIGIN, params)
-}
-
-fn browser_with_forwarded(origin: &str, params: Value) -> Browser {
-    let mut browser = Browser::new();
-    browser.dispatch(DbrEvent::Start);
-    browser.dispatch(DbrEvent::NetworksChanged {
-        chain_ids: vec![1, 56, 100],
-    });
-    browser.dispatch(DbrEvent::AccountsUpdated {
-        addresses: Some(vec![SAFE.to_owned()]),
-    });
-    browser.dispatch(DbrEvent::AccountSwitched {
-        address: SAFE.to_owned(),
-        now_ms: NOW,
-        space: false,
-    });
-    browser.resolve(DbrShellResult::SitesListed {
-        multisig_batches_json: None,
-        sites: vec![DbrStoredSite {
-            origin: origin.to_owned(),
-            grant: Some(DpermGrant {
-                origin: origin.to_owned(),
-                address: SAFE.to_owned(),
-                chain_id: 56,
-                granted_at_ms: NOW,
-            }),
-            chain_id: None,
-        }],
-    });
-    page_from(&mut browser, origin, json!({"t":"hello","doc":"d1"}));
-    let ops = ask_from(&mut browser, origin, "1", "wallet_sendCalls", params);
-    assert!(
-        ops.iter()
-            .any(|op| matches!(op, DbrOperation::ForwardToSigning { chain_id: 56, .. })),
-        "{ops:?}"
-    );
-    browser
-}
-
-fn page_from(browser: &mut Browser, origin: &str, message: Value) -> Vec<DbrOperation> {
-    browser.dispatch(DbrEvent::PageMessage {
-        tab: TAB.to_owned(),
-        frame_origin: origin.to_owned(),
-        is_main_frame: true,
-        message_json: message.to_string(),
-        now_ms: 0.0,
-    })
-}
-
-fn ask(browser: &mut Browser, id: &str, method: &str, params: Value) -> Vec<DbrOperation> {
-    ask_from(browser, ORIGIN, id, method, params)
-}
-
-fn ask_from(
-    browser: &mut Browser,
-    origin: &str,
-    id: &str,
-    method: &str,
-    params: Value,
-) -> Vec<DbrOperation> {
-    page_from(
-        browser,
-        origin,
-        json!({"t":"req","doc":"d1","id":id,"method":method,"params":params}),
-    )
-}
-
-fn only_answer(ops: &[DbrOperation]) -> Value {
-    let answers: Vec<Value> = ops
-        .iter()
-        .filter_map(|op| match op {
-            DbrOperation::Deliver { message_json, .. } => serde_json::from_str(message_json).ok(),
-            _ => None,
-        })
-        .filter(|message: &Value| message["dir"] == "res")
-        .collect();
-    assert_eq!(answers.len(), 1, "exactly one answer in {ops:?}");
-    answers.into_iter().next().expect("one")
 }
 
 /// The relay accepted the batch: the page is answered its id — the op hash —
@@ -408,6 +319,7 @@ fn a_transaction_still_waits_for_its_receipt() {
         now_ms: NOW,
         first_party: false,
     });
+    signer.active_on_ethereum();
     signer.dispatch(Event::ApproveTapped {
         opts: support::reviewed_opts(),
     });
@@ -435,11 +347,9 @@ fn a_transaction_still_waits_for_its_receipt() {
     assert_eq!(answers(&ops), vec![ok(&tx)]);
 }
 
-/// End to end: the id the signing machine answered is a batch the browser
-/// knows — by the method, with no shell naming the op (the desktop named
-/// none) — and its status reads 100 while it is on its way and 200 with the
-/// real receipt once it landed, on the chain it went to even after the site
-/// moved to another.
+/// End to end: the id the signing machine answered is the batch's id, and
+/// its status — read by that id, on the chain it went to — is 100 while it
+/// is on its way and 200 with the real receipt once it landed.
 #[test]
 fn the_answered_id_reads_200_with_its_receipt_after_landing() {
     let (receipt, op) = landed();
@@ -447,68 +357,29 @@ fn the_answered_id_reads_200_with_its_receipt_after_landing() {
     let answer = answers(&signer.dispatch(accepted("1", &op, false)))
         .pop()
         .expect("answered");
-
-    let mut browser = browser_with_batch_forwarded();
-    let ops = browser.dispatch(DbrEvent::SigningAnswered {
-        tab: TAB.to_owned(),
-        id: "1".to_owned(),
-        payload: answer,
-        user_op_hash: None,
-        now_ms: 0.0,
-    });
+    let SignResponsePayload::Ok {
+        result: Some(result),
+    } = answer
+    else {
+        panic!("answered with a result: {answer:?}");
+    };
     assert_eq!(
-        only_answer(&ops)["result"],
+        result,
         json!({ "id": op }),
         "the page has the id, in 2.0.0's shape"
     );
-
-    // The site moves to Gnosis; the batch is still read where it went.
-    browser.dispatch(DbrEvent::SiteChainPicked {
-        origin: ORIGIN.to_owned(),
-        chain_id: 100,
-    });
+    let id = dapp_rpc::calls_status_id(&json!([result])).expect("a batch id");
+    assert_eq!(id, op.to_ascii_lowercase());
 
     // On its way: 100.
-    let ops = ask(&mut browser, "2", "wallet_getCallsStatus", json!([op]));
-    assert!(
-        ops.iter().any(|o| matches!(o, DbrOperation::Read {
-            chain_id: 56, method, bundler: true, ..
-        } if method == "eth_getUserOperationReceipt")),
-        "read on BNB Chain, from the relay: {ops:?}"
-    );
-    browser.resolve_matching(
-        |o| matches!(o, DbrOperation::Read { id, .. } if id == "2"),
-        DbrShellResult::ReadAnswered {
-            body_json: Some(json!({"result": null}).to_string()),
-            failure: None,
-            now_ms: 0.0,
-        },
-    );
-    let ops = browser.resolve_matching(
-        |o| matches!(o, DbrOperation::Read { id, chain_id: 56, .. } if id == "2"),
-        DbrShellResult::ReadAnswered {
-            body_json: Some(json!({"result": {"status": "submitted"}}).to_string()),
-            failure: None,
-            now_ms: 0.0,
-        },
-    );
-    let pending = only_answer(&ops);
-    assert_eq!(pending["result"]["status"], 100);
-    assert_eq!(pending["result"]["chainId"], "0x38");
+    let pending = dapp_rpc::calls_status(&id, 56, None, Some(&json!({"status": "submitted"})));
+    assert_eq!(pending["status"], 100);
+    assert_eq!(pending["chainId"], "0x38");
 
     // Landed: 200, with the receipt the chain gave.
-    ask(&mut browser, "3", "wallet_getCallsStatus", json!([op]));
-    let ops = browser.resolve_matching(
-        |o| matches!(o, DbrOperation::Read { id, chain_id: 56, .. } if id == "3"),
-        DbrShellResult::ReadAnswered {
-            body_json: Some(json!({"result": user_op_receipt(&receipt, &op)}).to_string()),
-            failure: None,
-            now_ms: 0.0,
-        },
-    );
-    let status = only_answer(&ops)["result"].clone();
+    let status = dapp_rpc::calls_status(&id, 56, Some(&user_op_receipt(&receipt, &op)), None);
     assert_eq!(status["status"], 200, "{status}");
-    assert_eq!(status["id"], json!(op));
+    assert_eq!(status["id"], json!(id));
     assert_eq!(status["atomic"], true);
     assert_eq!(
         status["receipts"][0]["transactionHash"],
@@ -518,38 +389,9 @@ fn the_answered_id_reads_200_with_its_receipt_after_landing() {
     assert_eq!(status["receipts"][0]["status"], "0x1");
 }
 
-/// The pass's defect, at the browser: a batch answered with a hash the page
-/// can look up — and a TX hash, which is no batch id, stays unknown.
-#[test]
-fn only_the_batch_id_is_a_known_bundle() {
-    let (receipt, op) = landed();
-    let tx = receipt["transactionHash"].as_str().expect("tx").to_owned();
-    let mut browser = browser_with_batch_forwarded();
-    browser.dispatch(DbrEvent::SigningAnswered {
-        tab: TAB.to_owned(),
-        id: "1".to_owned(),
-        payload: ok(&op),
-        user_op_hash: None,
-        now_ms: 0.0,
-    });
-    let ops = ask(&mut browser, "2", "wallet_getCallsStatus", json!([tx]));
-    assert_eq!(
-        only_answer(&ops)["error"]["code"],
-        json!(dapp_rpc::UNKNOWN_BUNDLE_ID)
-    );
-    let ops = ask(&mut browser, "3", "wallet_getCallsStatus", json!([op]));
-    assert!(
-        ops.iter()
-            .any(|o| matches!(o, DbrOperation::Read { id, .. } if id == "3")),
-        "{ops:?}"
-    );
-}
-
 // ---------------------------------------------------------------------------
 // Spec 097 G — the answer's shape follows the request's declared version
 // ---------------------------------------------------------------------------
-
-const UNISWAP: &str = "https://app.uniswap.org";
 
 /// Uniswap's batch as it asked (`req-uni-usdt-batch-v2.json`): USDT approve
 /// → Permit2, Permit2 approve, the swap — an unbounded USDT approval the
@@ -701,11 +543,10 @@ fn a_batch_answered_after_its_record_takes_the_same_shape() {
     assert_eq!(answers(&ops), vec![ok_id(&op)]);
 }
 
-/// Uniswap, end to end through both machines: the page reads `.id` off the
-/// answer — as viem and Uniswap do — and `wallet_getCallsStatus(id)` reads
-/// 200 with the receipt the swap landed in. `[null]` (what Uniswap asked
-/// with) stays -32602; the whole answer handed back, `[{ id }]`, reads the
-/// same batch.
+/// Uniswap, end to end: the page reads `.id` off the answer — as viem and
+/// Uniswap do — and its status by that id reads 200 with the receipt the swap
+/// landed in. `[null]` (what Uniswap asked with) is no batch id (-32602); the
+/// whole answer handed back, `[{ id }]`, names the same batch.
 #[test]
 fn uniswap_reads_the_id_off_the_answer_and_its_status_is_200() {
     let (receipt, op) = landed_in("receipt-uni-usdt-batch.json");
@@ -714,51 +555,22 @@ fn uniswap_reads_the_id_off_the_answer_and_its_status_is_200() {
     let answer = answers(&signer.dispatch(accepted("1", &op, false)))
         .pop()
         .expect("answered");
-
-    let mut browser = browser_with_forwarded(UNISWAP, uniswap_params());
-    let ops = browser.dispatch(DbrEvent::SigningAnswered {
-        tab: TAB.to_owned(),
-        id: "1".to_owned(),
-        payload: answer,
-        user_op_hash: None,
-        now_ms: 0.0,
-    });
-    let id = only_answer(&ops)["result"]["id"].clone();
+    let SignResponsePayload::Ok {
+        result: Some(result),
+    } = answer
+    else {
+        panic!("answered with a result: {answer:?}");
+    };
+    let id = result["id"].clone();
     assert_eq!(id, json!(op), "the page reads `.id`");
 
-    // What Uniswap asked with when `.id` was undefined: refused, as before.
-    let ops = ask_from(
-        &mut browser,
-        UNISWAP,
-        "2",
-        "wallet_getCallsStatus",
-        json!([null]),
-    );
-    let refused = only_answer(&ops);
-    assert_eq!(refused["error"]["code"], -32602, "{refused}");
+    // What Uniswap asked with when `.id` was undefined: no batch id.
+    assert_eq!(dapp_rpc::calls_status_id(&json!([null])), None);
 
     // `wallet_getCallsStatus([id])`: 200 with the swap's receipt.
-    ask_from(
-        &mut browser,
-        UNISWAP,
-        "3",
-        "wallet_getCallsStatus",
-        json!([id]),
-    );
-    let ops = browser.resolve_matching(
-        |o| {
-            matches!(o, DbrOperation::Read { id, chain_id: 56, method, .. }
-            if id == "3" && method == "eth_getUserOperationReceipt")
-        },
-        DbrShellResult::ReadAnswered {
-            body_json: Some(json!({"result": user_op_receipt(&receipt, &op)}).to_string()),
-            failure: None,
-            now_ms: 0.0,
-        },
-    );
-    let status = only_answer(&ops)["result"].clone();
+    let asked = dapp_rpc::calls_status_id(&json!([id])).expect("a batch id");
+    let status = dapp_rpc::calls_status(&asked, 56, Some(&user_op_receipt(&receipt, &op)), None);
     assert_eq!(status["status"], 200, "{status}");
-    assert_eq!(status["id"], json!(op));
     assert_eq!(status["version"], "2.0.0");
     assert_eq!(
         status["receipts"][0]["transactionHash"],
@@ -766,16 +578,8 @@ fn uniswap_reads_the_id_off_the_answer_and_its_status_is_200() {
     );
 
     // The answer handed back whole is the same batch.
-    let ops = ask_from(
-        &mut browser,
-        UNISWAP,
-        "4",
-        "wallet_getCallsStatus",
-        json!([{ "id": id }]),
-    );
-    assert!(
-        ops.iter()
-            .any(|o| matches!(o, DbrOperation::Read { id, chain_id: 56, .. } if id == "4")),
-        "{ops:?}"
+    assert_eq!(
+        dapp_rpc::calls_status_id(&json!([{ "id": id }])),
+        Some(asked)
     );
 }

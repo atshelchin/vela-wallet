@@ -16,9 +16,9 @@ export const prerender = true;
  *     only when that locale genuinely has that page — `localizedPages()` reads
  *     the same translation record the router and the `hreflang` block read, so
  *     the three cannot disagree (FR-025).
- *  2. **Every entry carries its alternates.** Fifteen versions of one page
- *     without `xhtml:link` annotations are fifteen duplicate-content candidates;
- *     with them they are one page in fifteen languages.
+ *  2. **Every entry carries its alternates.** Two versions of one page
+ *     without `xhtml:link` annotations are duplicate-content candidates; with
+ *     them they are one page in two languages.
  */
 export const GET: RequestHandler = () => {
 	const { domain } = seoConfig;

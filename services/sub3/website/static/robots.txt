@@ -1,0 +1,6 @@
+# Everything on sub3.dev may be crawled, by search engines and AI agents alike. The sandbox (/sandbox) and the app
+# pages (sign-in, checkout, wallet bridge, dashboard) answer "noindex": they are tools, not pages to find.
+User-agent: *
+Disallow:
+
+Sitemap: https://sub3.dev/sitemap.xml

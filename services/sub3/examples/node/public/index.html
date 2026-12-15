@@ -1,0 +1,1278 @@
+<!doctype html>
+<html lang="en">
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width,initial-scale=1" />
+	<meta name="color-scheme" content="light dark" />
+	<title data-i18n="page.title">sub3 example</title>
+	<link rel="icon" href="logo.svg" type="image/svg+xml" />
+	<style>
+		/* Two voices on this page. `.stage` is the app as its user sees it; `.dev` is the commentary for the
+		   developer reading along. The accent colour belongs to the guide (the current step, "Next", links);
+		   the app's own buttons are plain ink. */
+		:root {
+			color-scheme: light dark;
+			--bg: #fbfbfa;
+			--surface: #fff;
+			--code: #f1f2f3;
+			--text: #17191d;
+			--muted: #5c636e;
+			--faint: #878d97;
+			--line: #e3e4e7;
+			--line-strong: #c9ccd1;
+			--accent: #1d5fd0;
+			--on-accent: #fff;
+			--bad: #b3261e;
+			--sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+			--mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+		}
+		@media (prefers-color-scheme: dark) {
+			:root {
+				--bg: #101113;
+				--surface: #18191c;
+				--code: #1d1e22;
+				--text: #ececee;
+				--muted: #a3a8b1;
+				--faint: #70757e;
+				--line: #2a2c31;
+				--line-strong: #3d4047;
+				--accent: #86aeff;
+				--on-accent: #0b1220;
+				--bad: #ff938a;
+			}
+		}
+		* {
+			box-sizing: border-box;
+		}
+		[hidden] {
+			display: none !important;
+		}
+		html {
+			-webkit-text-size-adjust: 100%;
+		}
+		body {
+			margin: 0;
+			font: 16px/1.6 var(--sans);
+			color: var(--text);
+			background: var(--bg);
+		}
+		.page {
+			max-width: 1040px;
+			margin: 0 auto;
+			padding: 0 24px;
+		}
+		h1,
+		h2,
+		h3,
+		p,
+		dl,
+		dd,
+		ol,
+		ul,
+		figure,
+		pre {
+			margin: 0;
+		}
+		ol,
+		ul {
+			padding: 0;
+			list-style: none;
+		}
+		a,
+		.link {
+			color: var(--accent);
+			text-decoration: underline;
+			text-decoration-thickness: 1px;
+			text-underline-offset: 3px;
+		}
+		a:hover,
+		.link:hover:not(:disabled) {
+			text-decoration-thickness: 2px;
+		}
+		:focus-visible {
+			outline: 2px solid var(--accent);
+			outline-offset: 2px;
+			border-radius: 4px;
+		}
+		code,
+		pre,
+		.mono {
+			font-family: var(--mono);
+			font-size: 0.875em;
+		}
+		.sr {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+			white-space: nowrap;
+		}
+
+		/* Buttons: the app's are ink, the guide's are the accent. */
+		button {
+			font: inherit;
+			color: inherit;
+			cursor: pointer;
+		}
+		button:disabled {
+			cursor: default;
+		}
+		.btn {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			text-decoration: none;
+			min-height: 40px;
+			padding: 7px 16px;
+			border: 1px solid var(--line-strong);
+			border-radius: 8px;
+			background: var(--surface);
+			font-size: 15px;
+			font-weight: 550;
+			white-space: nowrap;
+		}
+		.btn:hover:not(:disabled) {
+			border-color: var(--text);
+		}
+		.btn:disabled {
+			color: var(--faint);
+			border-color: var(--line);
+		}
+		.btn.primary {
+			background: var(--text);
+			border-color: var(--text);
+			color: var(--bg);
+		}
+		.btn.guide {
+			background: var(--accent);
+			border-color: var(--accent);
+			color: var(--on-accent);
+		}
+		.btn.primary:disabled,
+		.btn.guide:disabled {
+			opacity: 0.5;
+		}
+		.link {
+			padding: 0;
+			border: 0;
+			background: none;
+		}
+
+		/* Header */
+		.top {
+			display: flex;
+			align-items: center;
+			flex-wrap: wrap;
+			gap: 6px 20px;
+			min-height: 60px;
+			padding: 12px 0;
+			border-bottom: 1px solid var(--line);
+			font-size: 15px;
+		}
+		.brand {
+			display: flex;
+			align-items: center;
+			gap: 10px;
+			font-weight: 600;
+		}
+		.brand img {
+			border-radius: 5px;
+		}
+		/* Mainnet | Sandbox, when one deployment serves both (examples/cloudflare, SUB3_SANDBOX_PATH). */
+		.networks {
+			display: flex;
+			gap: 14px;
+			color: var(--muted);
+		}
+		.networks a {
+			color: var(--muted);
+			text-decoration: none;
+			padding: 4px 0;
+		}
+		.networks a:hover {
+			color: var(--text);
+		}
+		.networks a[aria-current] {
+			color: var(--text);
+			font-weight: 600;
+			box-shadow: 0 2px 0 var(--text);
+		}
+		.session {
+			margin-left: auto;
+			display: flex;
+			align-items: center;
+			gap: 14px;
+			color: var(--muted);
+		}
+
+		/* Before the first step */
+		.intro {
+			padding: 44px 0 4px;
+			max-width: 44rem;
+		}
+		h1 {
+			font-size: clamp(1.75rem, 1.3rem + 1.8vw, 2.25rem);
+			line-height: 1.12;
+			letter-spacing: -0.022em;
+			font-weight: 650;
+			text-wrap: balance;
+		}
+		.lead {
+			margin-top: 14px;
+			font-size: 1.125rem;
+			line-height: 1.55;
+			text-wrap: pretty;
+		}
+		.intro .aside {
+			margin-top: 10px;
+		}
+		.aside {
+			color: var(--muted);
+			font-size: 15px;
+			text-wrap: pretty;
+		}
+		.loading {
+			padding: 56px 0;
+			color: var(--muted);
+		}
+		main[data-state='loading'] > :not(.loading),
+		main:not([data-state='loading']) > .loading {
+			display: none;
+		}
+
+		/* The steps */
+		.steps {
+			margin-top: 32px;
+			border-bottom: 1px solid var(--line);
+		}
+		.step {
+			border-top: 1px solid var(--line);
+		}
+		.intro[hidden] + .steps {
+			margin-top: 12px;
+		}
+		.intro[hidden] + .steps > .step:first-child {
+			border-top: 0;
+		}
+		.step-heading {
+			font: inherit;
+		}
+		.step-heading:focus {
+			outline: none;
+		}
+		.step-head {
+			display: grid;
+			grid-template-columns: 44px minmax(0, 1fr) 16px;
+			align-items: baseline;
+			width: 100%;
+			padding: 17px 0;
+			border: 0;
+			background: none;
+			text-align: left;
+		}
+		button.step-head {
+			cursor: pointer;
+		}
+		.step-n {
+			font: 600 14px var(--mono);
+			color: var(--muted);
+		}
+		.step-text {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			gap: 0 16px;
+		}
+		.step-title {
+			font-size: 1.125rem;
+			font-weight: 600;
+			letter-spacing: -0.01em;
+		}
+		.step-summary {
+			color: var(--muted);
+			font-size: 15px;
+		}
+		.step.todo .step-title,
+		.step.done .step-title {
+			font-weight: 500;
+		}
+		.step.done .step-n {
+			color: var(--text);
+			font-size: 15px;
+		}
+		.step.todo .step-title,
+		.step.todo .step-n {
+			color: var(--faint);
+		}
+		.step.current .step-n {
+			color: var(--accent);
+		}
+		/* A finished step opens again to be read. */
+		.step.done .step-head::after {
+			content: '';
+			width: 7px;
+			height: 7px;
+			border: solid var(--faint);
+			border-width: 0 1.5px 1.5px 0;
+			transform: translateY(-3px) rotate(45deg);
+			justify-self: end;
+			margin-right: 4px;
+		}
+		.step.done.open .step-head::after {
+			transform: translateY(1px) rotate(-135deg);
+		}
+		.step.done .step-head:hover .step-title {
+			text-decoration: underline;
+			text-decoration-thickness: 1px;
+			text-underline-offset: 3px;
+		}
+		.step-body {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr);
+			gap: 28px;
+			padding: 6px 0 36px 44px;
+		}
+		.voice {
+			margin-bottom: 10px;
+			color: var(--muted);
+			font-size: 13.5px;
+			font-weight: 600;
+		}
+
+		/* The app, as its user sees it */
+		.stage {
+			padding: 22px 24px 24px;
+			border: 1px solid var(--line);
+			border-radius: 10px;
+			background: var(--surface);
+		}
+		.stage > * + * {
+			margin-top: 14px;
+		}
+		.stage h3 {
+			font-size: 1rem;
+			font-weight: 600;
+		}
+		.stage-head {
+			display: flex;
+			align-items: baseline;
+			justify-content: space-between;
+			gap: 16px;
+		}
+		.stage-head .link {
+			font-size: 15px;
+		}
+		.hint {
+			color: var(--muted);
+			font-size: 15px;
+		}
+		.error {
+			color: var(--bad);
+		}
+		.address {
+			overflow-wrap: anywhere;
+		}
+		.facts {
+			display: grid;
+			grid-template-columns: max-content minmax(0, 1fr);
+			gap: 8px 24px;
+		}
+		.facts dt {
+			color: var(--muted);
+		}
+		.facts .was {
+			color: var(--muted);
+		}
+		.items > li {
+			display: grid;
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: 2px 20px;
+			align-items: baseline;
+			padding: 14px 0;
+			border-top: 1px solid var(--line);
+		}
+		.items > li:first-child {
+			border-top: 0;
+			padding-top: 0;
+		}
+		.items > li:last-child {
+			padding-bottom: 0;
+		}
+		.items .price {
+			font-variant-numeric: tabular-nums;
+			white-space: nowrap;
+			text-align: right;
+		}
+		.items .price small {
+			color: var(--muted);
+			font-size: 15px;
+		}
+		.items .detail {
+			grid-column: 1;
+			color: var(--muted);
+			font-size: 15px;
+		}
+		.items .state {
+			grid-column: 1;
+			font-size: 15px;
+		}
+		.items .actions,
+		.topup {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 8px;
+		}
+		.items .actions {
+			grid-column: 2;
+			grid-row: 2 / span 2;
+			align-self: start;
+			justify-content: flex-end;
+			margin-top: 6px;
+		}
+		.all .items .detail,
+		.all .items .state,
+		.all .items .actions {
+			grid-column: 1 / -1;
+		}
+		.all .items .actions {
+			grid-row: auto;
+			justify-content: flex-start;
+			margin-top: 10px;
+		}
+		.try {
+			display: flex;
+			gap: 8px;
+		}
+		.try input {
+			flex: 1 1 auto;
+			min-width: 0;
+			min-height: 40px;
+			padding: 7px 12px;
+			border: 1px solid var(--line-strong);
+			border-radius: 8px;
+			background: var(--bg);
+			color: var(--text);
+			font: inherit;
+		}
+		#result {
+			display: block;
+			font: 1rem/1.5 var(--mono);
+			overflow-wrap: anywhere;
+		}
+		#result.error {
+			font-family: var(--sans);
+		}
+
+		/* The commentary for the developer */
+		.dev {
+			font-size: 15px;
+			line-height: 1.6;
+			text-wrap: pretty;
+		}
+		.dev > * + * {
+			margin-top: 12px;
+		}
+		.dev .voice {
+			margin-bottom: 10px;
+		}
+		.dev .voice + * {
+			margin-top: 0;
+		}
+		.call,
+		.answer,
+		.code pre {
+			display: block;
+			padding: 10px 12px;
+			border-radius: 6px;
+			background: var(--code);
+			font-size: 13px;
+			line-height: 1.55;
+		}
+		.call {
+			word-break: break-all;
+		}
+		.call span {
+			display: block;
+		}
+		.call .more {
+			padding-left: 4ch;
+		}
+		.lead-in {
+			font-weight: 600;
+		}
+		.lead-in + .call,
+		.lead-in + .answer,
+		.call + .call {
+			margin-top: 6px;
+		}
+		.answer,
+		.code pre {
+			overflow: auto;
+			tab-size: 2;
+		}
+		.answer {
+			max-height: 15.5em;
+		}
+		.option {
+			display: flex;
+			align-items: baseline;
+			gap: 8px;
+		}
+		.option input {
+			flex: none;
+			margin: 0;
+			accent-color: var(--accent);
+		}
+		.code summary {
+			width: fit-content;
+			color: var(--accent);
+			font-size: 15px;
+			cursor: pointer;
+		}
+		.code figure {
+			margin-top: 14px;
+		}
+		.code figcaption {
+			margin-bottom: 6px;
+			color: var(--muted);
+			font-size: 13.5px;
+		}
+		.step-foot {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 10px 20px;
+		}
+
+		/* After the last step, and the view with everything at once */
+		.next {
+			padding: 48px 0 0;
+			max-width: 44rem;
+		}
+		.next:focus {
+			outline: none;
+		}
+		.next h2,
+		.activity h2 {
+			font-size: 1.5rem;
+			line-height: 1.2;
+			letter-spacing: -0.015em;
+			font-weight: 650;
+		}
+		.todo-list {
+			margin-top: 28px;
+			display: grid;
+			gap: 24px;
+			counter-reset: todo;
+		}
+		.todo-list > li {
+			display: grid;
+			grid-template-columns: 44px minmax(0, 1fr);
+			counter-increment: todo;
+		}
+		.todo-list > li::before {
+			content: counter(todo);
+			font: 600 14px/1.9 var(--mono);
+			color: var(--muted);
+		}
+		.todo-list h3 {
+			font-size: 1.0625rem;
+			font-weight: 600;
+		}
+		.todo-list p {
+			margin-top: 4px;
+		}
+		.todo-list .act,
+		.todo-list .prompt {
+			margin-top: 10px;
+		}
+		.links {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 4px 24px;
+		}
+		.code > .aside {
+			margin-top: 14px;
+		}
+		.prompt {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			gap: 12px;
+			margin: 10px 0 8px;
+			padding: 8px 8px 8px 14px;
+			border-radius: 8px;
+			background: var(--code);
+		}
+		.prompt code {
+			flex: 1 1 14rem;
+			min-width: 0;
+			overflow-wrap: anywhere;
+		}
+		.next > .aside {
+			margin: 32px 0 0 44px;
+		}
+		.activity {
+			padding: 48px 0 0;
+		}
+		#log {
+			margin-top: 12px;
+			font-size: 15px;
+		}
+		#log li {
+			display: grid;
+			grid-template-columns: 5.5em minmax(0, 1fr);
+			gap: 0 16px;
+			padding: 10px 0;
+			border-top: 1px solid var(--line);
+		}
+		#log time {
+			color: var(--muted);
+			font-variant-numeric: tabular-nums;
+		}
+		#log li.error {
+			color: inherit;
+		}
+		#log li.error strong {
+			color: var(--bad);
+		}
+		footer {
+			margin-top: 64px;
+			padding: 20px 0 48px;
+			border-top: 1px solid var(--line);
+			color: var(--muted);
+			font-size: 15px;
+			display: flex;
+			flex-wrap: wrap;
+			gap: 6px 24px;
+		}
+		footer a {
+			color: inherit;
+		}
+		#notice:not(:empty) {
+			position: sticky;
+			bottom: 16px;
+			z-index: 1;
+			width: fit-content;
+			max-width: 100%;
+			margin: 24px auto 0;
+			padding: 10px 16px;
+			border: 1px solid var(--line-strong);
+			border-radius: 8px;
+			background: var(--surface);
+			box-shadow: 0 4px 16px rgb(0 0 0 / 0.08);
+			font-size: 15px;
+		}
+		#notice[data-kind='error'] {
+			border-color: var(--bad);
+		}
+
+		/* Everything at once: every section open, no numbers, no "Next". */
+		.all .step-head {
+			grid-template-columns: minmax(0, 1fr);
+			padding-top: 28px;
+		}
+		.all .step-n,
+		.all .step-foot,
+		.all .guide-only,
+		body:not(.all) .all-only {
+			display: none;
+		}
+		.all .step-body {
+			padding-left: 0;
+		}
+		.all .intro {
+			padding-top: 40px;
+		}
+
+		/* The language menu, and the offer of the reader's own language (i18n.js) */
+		.language {
+			margin-left: auto;
+		}
+		.language select {
+			font: inherit;
+			color: inherit;
+			padding: 2px 6px;
+			border: 1px solid var(--line-strong);
+			border-radius: 6px;
+			background: var(--surface);
+		}
+		.suggestion {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: center;
+			justify-content: center;
+			gap: 6px 14px;
+			padding: 8px 16px;
+			border-bottom: 1px solid var(--line);
+			background: var(--code);
+			font-size: 14px;
+		}
+		.suggestion a {
+			font-weight: 600;
+		}
+		.suggestion .link {
+			color: var(--muted);
+		}
+		/* Lines break between words in Japanese and Korean, not inside them. */
+		:lang(ja) :is(h1, h2, h3, .step-title, .btn) {
+			word-break: auto-phrase;
+		}
+		:lang(ko) body {
+			word-break: keep-all;
+			overflow-wrap: break-word;
+		}
+
+		@media (min-width: 900px) {
+			.step-body {
+				grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
+				column-gap: 48px;
+			}
+			.step-body > .code,
+			.step-body > .step-foot {
+				grid-column: 1 / -1;
+			}
+		}
+		@media (max-width: 640px) {
+			.page {
+				padding: 0 16px;
+			}
+			.intro {
+				padding-top: 36px;
+			}
+			.steps {
+				margin-top: 28px;
+			}
+			.step-head {
+				grid-template-columns: 30px minmax(0, 1fr) 16px;
+			}
+			.step-body {
+				padding-left: 0;
+			}
+			.stage {
+				padding: 18px 16px 20px;
+			}
+			.items .detail,
+			.items .state,
+			.items .actions {
+				grid-column: 1 / -1;
+			}
+			.items .actions {
+				grid-row: auto;
+				justify-content: flex-start;
+				margin-top: 10px;
+			}
+			.todo-list > li {
+				grid-template-columns: 30px minmax(0, 1fr);
+			}
+			.next > .aside {
+				margin-left: 0;
+			}
+		}
+	</style>
+
+	<p class="suggestion" id="suggestion" hidden></p>
+	<div class="page">
+		<header class="top">
+			<span class="brand"
+				><img src="logo.svg" alt="" width="22" height="22" /><span data-i18n="page.brand"
+					>sub3 example</span
+				></span
+			>
+			<nav
+				class="networks"
+				id="environment"
+				aria-label="Network"
+				data-i18n-label="page.networkLabel"
+			></nav>
+			<div class="session">
+				<span class="mono" id="who"></span>
+				<button class="link" id="signout" type="button" hidden data-i18n="page.signOut">
+					Sign out
+				</button>
+			</div>
+		</header>
+
+		<main id="main" data-state="loading">
+			<p class="loading" id="loading" data-i18n="page.loading">Loading…</p>
+
+			<section class="intro" id="intro">
+				<h1 data-i18n="intro.title">A small app that takes payments with sub3</h1>
+				<p class="lead" id="lead" data-i18n="intro.lead">
+					Use it as a customer would, and see the code behind each step.
+				</p>
+				<p class="aside guide-only">
+					<span id="needs"></span>
+					<button class="link to-all" type="button" data-i18n="intro.skipSteps">
+						Skip the steps
+					</button>
+				</p>
+				<p class="aside all-only">
+					<span data-i18n="intro.everything">Everything at once.</span>
+					<button class="link to-guide" type="button" data-i18n="intro.guidedTour">
+						Take the guided tour
+					</button>
+				</p>
+			</section>
+
+			<div class="steps" id="steps">
+				<section class="step current open" id="step-1" data-step="1">
+					<h2 class="step-heading" tabindex="-1">
+						<div class="step-head">
+							<span class="step-n" aria-hidden="true">1</span>
+							<span class="step-text">
+								<span class="sr"></span>
+								<span class="step-title" data-i18n="step1.title">Sign in with a wallet</span>
+								<span class="step-summary"></span>
+							</span>
+						</div>
+					</h2>
+					<div class="step-body" id="body-1">
+						<div class="app">
+							<p class="voice" data-i18n="step.userSees">Your user sees</p>
+							<div class="stage">
+								<p id="signed-out">
+									<button
+										class="btn primary"
+										id="signin"
+										type="button"
+										disabled
+										data-i18n="step1.button"
+									>
+										Sign in with a wallet
+									</button>
+								</p>
+								<p id="signed-in" hidden data-i18n="step1.signedInAs">
+									Signed in as <span class="mono address" id="address" data-slot="address"></span>
+								</p>
+							</div>
+						</div>
+						<div class="dev">
+							<p class="voice" data-i18n="step.codeDoes">Your code does</p>
+							<p data-i18n="step1.dev">
+								The user signs a message with their wallet. sub3 returns a JWT that your server
+								verifies: no passwords.
+							</p>
+							<p class="lead-in" data-i18n="step.opens">Opens</p>
+							<code class="call" id="call-login">GET /login?merchant=…</code>
+							<label class="option">
+								<input id="popup" type="checkbox" />
+								<span data-i18n="step1.popup">Open sub3 in a popup instead</span>
+							</label>
+						</div>
+						<details class="code">
+							<summary data-i18n="step.showCode">Show the code</summary>
+							<figure data-from="public/app.js">
+								<figcaption data-i18n="step.inBrowser">
+									In the browser, <code>public/app.js</code>
+								</figcaption>
+								<pre><code>async function signIn() {
+	const handle = config.product.split('/')[0];
+	await receive(await openSub3(`/login?merchant=${handle}`, options()));
+}</code></pre>
+							</figure>
+							<figure data-from="sub3.mjs">
+								<figcaption data-i18n="step1.serverCaption">
+									On the server, <code>sub3.mjs</code>: the token's subject is the user's address
+								</figcaption>
+								<pre><code>const { payload } = await jwtVerify(token, keys.get(config.api), {
+	algorithms: ['EdDSA'],
+	issuer: config.site,
+	audience: config.origin
+});
+if (!/^0x[0-9a-fA-F]{40}$/.test(payload.sub ?? '')) throw problem(401, 'Invalid session');
+return payload.sub.toLowerCase();</code></pre>
+							</figure>
+						</details>
+					</div>
+				</section>
+
+				<section class="step todo" id="step-2" data-step="2">
+					<h2 class="step-heading" tabindex="-1">
+						<div class="step-head">
+							<span class="step-n" aria-hidden="true">2</span>
+							<span class="step-text">
+								<span class="sr"></span>
+								<span class="step-title" data-i18n="step2.title"
+									>See what the app knows about you</span
+								>
+								<span class="step-summary"></span>
+							</span>
+						</div>
+					</h2>
+					<div class="step-body" id="body-2" hidden>
+						<div class="app">
+							<p class="voice" data-i18n="step.userSees">Your user sees</p>
+							<div class="stage">
+								<div class="stage-head">
+									<h3 data-i18n="step2.account">Your account</h3>
+									<button class="link" id="refresh" type="button" data-i18n="step2.refresh">
+										Refresh
+									</button>
+								</div>
+								<dl class="facts" id="account"></dl>
+								<p class="hint" id="account-note" hidden></p>
+							</div>
+						</div>
+						<div class="dev">
+							<p class="voice" data-i18n="step.codeDoes">Your code does</p>
+							<p data-i18n="step2.dev">
+								One question per user. Allowance and credits are this app's own numbers, not sub3's.
+							</p>
+							<p class="lead-in" data-i18n="step.serverAsks">Your server asks</p>
+							<code class="call" id="call-access">GET /v1/access?product=…&amp;user=…</code>
+							<p class="lead-in" data-i18n="step2.sub3Answers">sub3 answers</p>
+							<pre
+								class="answer"
+								id="raw"
+								tabindex="0"
+								role="group"
+								aria-label="sub3's answer to GET /v1/access"
+								data-i18n-label="step2.rawLabel"
+							></pre>
+						</div>
+						<details class="code">
+							<summary data-i18n="step.showCode">Show the code</summary>
+							<figure data-from="sub3.mjs">
+								<figcaption data-i18n="step2.accessCaption">
+									On the server, <code>sub3.mjs</code>: the one read, cached for 30 seconds
+								</figcaption>
+								<pre><code>const access = await sub3(config, '/v1/access', { product: config.product, user });</code></pre>
+							</figure>
+							<figure data-from="config.mjs">
+								<figcaption data-i18n="step2.rulesCaption">
+									<code>config.mjs</code>: this app's rules turn the answer into what the user may
+									do
+								</figcaption>
+								<pre><code>return {
+	paid: Boolean(member) || ownsLifetime, // the whole-site paywall: any active tier or any lifetime item
+	tier: member?.tier ?? null,
+	level: member?.level ?? 0,
+	end: member?.end ?? null,
+	cycle: cycle?.id ?? null, // allowance is granted once per cycle id; an upgrade starts a new one
+	allowance: cycle ? allowanceFor(member.level) : 0n,
+	premium: (member?.level ?? 0) &gt;= premiumLevel || ownsLifetime,
+	lifetime: access.lifetime
+};</code></pre>
+							</figure>
+						</details>
+						<div class="step-foot">
+							<button class="btn guide" id="to-buy" type="button" data-i18n="step2.next">
+								Next: buy something
+							</button>
+						</div>
+					</div>
+				</section>
+
+				<section class="step todo" id="step-3" data-step="3">
+					<h2 class="step-heading" tabindex="-1">
+						<div class="step-head">
+							<span class="step-n" aria-hidden="true">3</span>
+							<span class="step-text">
+								<span class="sr"></span>
+								<span class="step-title" data-i18n="step3.title"
+									>Buy something on sub3's checkout</span
+								>
+								<span class="step-summary"></span>
+							</span>
+						</div>
+					</h2>
+					<div class="step-body" id="body-3" hidden>
+						<div class="app">
+							<p class="voice" data-i18n="step.userSees">Your user sees</p>
+							<div class="stage">
+								<h3 data-i18n="step3.shopTitle">What you can buy</h3>
+								<p class="hint" id="items-note" hidden></p>
+								<ul class="items" id="items"></ul>
+								<p class="hint" id="upgrade-note" hidden data-i18n="step3.upgradeNote">
+									An upgrade starts now at full price; the rest of the old plan is lost.
+								</p>
+							</div>
+						</div>
+						<div class="dev">
+							<p class="voice" data-i18n="step.codeDoes">Your code does</p>
+							<p data-i18n="step3.dev">
+								Items and prices come from sub3. Each button is a link to its checkout, and the
+								money goes straight to the merchant.
+							</p>
+							<p class="lead-in" data-i18n="step.serverAsks">Your server asks</p>
+							<code class="call" id="call-products">GET /v1/products/…</code>
+							<div id="checkout-call">
+								<p class="lead-in" data-i18n="step3.firstButtonOpens">The first button opens</p>
+								<code class="call" id="call-checkout"></code>
+							</div>
+							<p id="funds"></p>
+						</div>
+						<details class="code">
+							<summary data-i18n="step.showCode">Show the code</summary>
+							<figure data-from="public/app.js">
+								<figcaption data-i18n="step.inBrowser">
+									In the browser, <code>public/app.js</code>
+								</figcaption>
+								<pre><code>// Buy from a click. The checkout page chooses purchase, renewal or upgrade from the chain.
+async function buy(item, units) {
+	const path = checkoutPath(config.product, item.key, { units, user: account.user });
+	await receive(await openSub3(path, options()));
+}</code></pre>
+							</figure>
+							<figure data-from="public/sub3.js">
+								<figcaption data-i18n="step3.helperCaption">
+									<code>public/sub3.js</code>, the helper to copy into your frontend
+								</figcaption>
+								<pre><code>export function checkoutPath(product, item, { units, user } = {}) {
+	const params = new URLSearchParams({ product, item });
+	if (units) params.set('units', String(units));
+	if (user) params.set('user', user); // who receives it; default is the paying wallet
+	return `/checkout?${params}`;
+}</code></pre>
+							</figure>
+						</details>
+						<div class="step-foot">
+							<button class="link" id="skip-buy" type="button" data-i18n="step3.skip">
+								Skip this step
+							</button>
+						</div>
+					</div>
+				</section>
+
+				<section class="step todo" id="step-4" data-step="4">
+					<h2 class="step-heading" tabindex="-1">
+						<div class="step-head">
+							<span class="step-n" aria-hidden="true">4</span>
+							<span class="step-text">
+								<span class="sr"></span>
+								<span class="step-title" data-i18n="step4.title"
+									>Come back and see what changed</span
+								>
+								<span class="step-summary"></span>
+							</span>
+						</div>
+					</h2>
+					<div class="step-body" id="body-4" hidden>
+						<div class="app">
+							<p class="voice" data-i18n="step.userSees">Your user sees</p>
+							<div class="stage">
+								<h3 id="change-title"></h3>
+								<dl class="facts" id="change"></dl>
+								<p class="hint" id="change-note" hidden></p>
+								<p id="recheck-row" hidden>
+									<button class="btn" id="recheck" type="button" data-i18n="step4.checkAgain">
+										Check again
+									</button>
+								</p>
+							</div>
+						</div>
+						<div class="dev">
+							<p class="voice" data-i18n="step.codeDoes">Your code does</p>
+							<p data-i18n="step4.dev">
+								The result in the URL is only a hint. Your server looks the order up and reads
+								access again: no webhooks.
+							</p>
+							<p class="lead-in" data-i18n="step.serverAsks">Your server asks</p>
+							<code class="call" id="call-order">GET /v1/orders/{payer}/{orderId}</code>
+							<code class="call" id="call-fresh">GET /v1/access?product=…&amp;user=…</code>
+						</div>
+						<details class="code">
+							<summary data-i18n="step.showCode">Show the code</summary>
+							<figure data-from="sub3.mjs">
+								<figcaption data-i18n="step4.caption">
+									On the server, <code>sub3.mjs</code>: pending until the payment is confirmed
+								</figcaption>
+								<pre><code>const order = await sub3(config, `/v1/orders/${payer}/${orderId}`).catch((error) =&gt; {
+	if (error.status === 404) return null; // not visible yet: retry, never ask the user to pay again
+	throw error;
+});
+if (order &amp;&amp; (order.user.toLowerCase() !== user || order.product !== config.product))
+	throw problem(403, 'This order is not for this product and account');
+if (order?.confirmed) await creditPack(config, db, user, order);
+await getAccess(config, user, { fresh: true });
+return { pending: !order?.confirmed };</code></pre>
+							</figure>
+							<p class="aside" data-i18n="step4.aside">
+								A result that never arrives is found later: <code>syncPacks</code> lists the user's
+								orders (<code>GET /v1/orders</code>) and credits each receipt once.
+							</p>
+						</details>
+						<div class="step-foot">
+							<button class="btn guide" id="to-use" type="button" data-i18n="step4.next">
+								Next: use it
+							</button>
+						</div>
+					</div>
+				</section>
+
+				<section class="step todo" id="step-5" data-step="5">
+					<h2 class="step-heading" tabindex="-1">
+						<div class="step-head">
+							<span class="step-n" aria-hidden="true">5</span>
+							<span class="step-text">
+								<span class="sr"></span>
+								<span class="step-title" data-i18n="step5.title">Use what you bought</span>
+								<span class="step-summary"></span>
+							</span>
+						</div>
+					</h2>
+					<div class="step-body" id="body-5" hidden>
+						<div class="app">
+							<p class="voice" data-i18n="step.userSees">Your user sees</p>
+							<div class="stage">
+								<h3 data-i18n="step5.feature">Uppercase a text</h3>
+								<p class="hint" id="can"></p>
+								<form class="try" id="feature">
+									<input
+										id="text"
+										type="text"
+										value="hello sub3"
+										maxlength="1000"
+										aria-label="Text"
+										data-i18n-label="step5.textLabel"
+									/>
+									<button class="btn primary" id="run" type="submit" data-i18n="step5.run">
+										Run
+									</button>
+								</form>
+								<label class="option">
+									<input id="premium" type="checkbox" />
+									<span data-i18n="step5.premium"
+										>Use the premium feature
+										<span class="hint" id="premium-rule" data-slot="rule"></span
+									></span>
+								</label>
+								<output id="result" for="text"></output>
+								<p class="hint" id="charged" hidden></p>
+								<div class="topup" id="topup" hidden></div>
+							</div>
+						</div>
+						<div class="dev">
+							<p class="voice" data-i18n="step.codeDoes">Your code does</p>
+							<p data-i18n="step5.dev">
+								Charged in this app's own ledger, in one transaction: allowance first, then credits.
+								sub3 is not called.
+							</p>
+							<p class="lead-in" data-i18n="step5.pageSends">Your page sends</p>
+							<code class="call" id="call-run">POST /api/run</code>
+							<label class="option all-only">
+								<input id="fail" type="checkbox" />
+								<span data-i18n="step5.fail">Make the next run fail</span>
+							</label>
+						</div>
+						<details class="code">
+							<summary data-i18n="step.showCode">Show the code</summary>
+							<figure data-from="app.mjs">
+								<figcaption data-i18n="step5.serverCaption">
+									On the server, <code>app.mjs</code>
+								</figcaption>
+								<pre><code>const op = await charge(config, db, user, activeItems, () =&gt;
+	reserve(db, user, id, input, actionCost, can.cycle, can.allowance)
+);</code></pre>
+							</figure>
+							<figure data-from="ledger.mjs">
+								<figcaption data-i18n="step5.ledgerCaption">
+									<code>ledger.mjs</code>, inside <code>reserve</code>: one database transaction
+								</figcaption>
+								<pre><code>const have = balances(db, user, cycle, allowance);
+const fromAllowance = cost &lt; BigInt(have.allowance) ? cost : BigInt(have.allowance);
+const fromCredits = cost - fromAllowance;
+if (fromCredits &gt; BigInt(have.credits))
+	throw problem(402, 'Not enough credits: buy a pack to continue');</code></pre>
+							</figure>
+							<p class="aside" data-i18n="step5.aside">
+								A retry with the same <code>Idempotency-Key</code> is not charged again, and a
+								failed run gives back what it took.
+							</p>
+						</details>
+						<div class="step-foot">
+							<button class="btn guide" id="finish" type="button" data-i18n="step5.finish">
+								Finish
+							</button>
+						</div>
+					</div>
+				</section>
+			</div>
+
+			<section class="activity all-only" id="activity">
+				<h2 data-i18n="activity.title">What just happened</h2>
+				<ol id="log"></ol>
+			</section>
+
+			<section class="next" id="next" tabindex="-1" hidden>
+				<h2 data-i18n="next.title">Add sub3 to your own app</h2>
+				<p class="lead" data-i18n="next.lead">
+					Two hosted pages and one API question. No SDK, no API key.
+				</p>
+				<ol class="todo-list">
+					<li>
+						<div>
+							<h3 data-i18n="next.create">Create your product</h3>
+							<p class="act">
+								<a
+									class="btn primary"
+									id="link-dashboard"
+									href="https://sub3.dev/sandbox/dashboard"
+									data-i18n="next.dashboard"
+									>Open the sandbox dashboard</a
+								>
+							</p>
+						</div>
+					</li>
+					<li>
+						<div>
+							<h3 data-i18n="next.agent">Give your coding agent one sentence</h3>
+							<p class="prompt">
+								<code id="prompt"
+									>Add sub3 to this app for my product &lt;handle/key&gt;, following
+									https://sub3.dev/llms.txt.</code
+								>
+								<button class="btn" id="copy" type="button" data-i18n="next.copy">Copy</button>
+							</p>
+						</div>
+					</li>
+					<li>
+						<div>
+							<h3 data-i18n="next.yourself">Or write it yourself</h3>
+							<p class="links">
+								<a id="link-docs" href="https://sub3.dev/docs" data-i18n="next.guide"
+									>Step-by-step guide</a
+								>
+								<a
+									id="link-source"
+									href="https://sub3.dev/examples/node/README.md"
+									data-i18n="next.source"
+									>Source of this demo</a
+								>
+							</p>
+						</div>
+					</li>
+				</ol>
+				<p class="aside links guide-only">
+					<button class="link to-all" type="button" data-i18n="next.showAll">
+						Show everything at once
+					</button>
+					<button class="link to-guide" type="button" data-i18n="next.startAgain">
+						Start again
+					</button>
+				</p>
+			</section>
+
+			<p id="notice" role="status"></p>
+		</main>
+
+		<noscript><p class="loading">This demo needs JavaScript.</p></noscript>
+
+		<footer>
+			<span data-i18n="footer.about">A demo of sub3.</span>
+			<a id="foot-source" href="https://sub3.dev/examples/node/README.md" data-i18n="footer.source"
+				>Source</a
+			>
+			<a id="foot-docs" href="https://sub3.dev/docs" data-i18n="footer.guide">Integration guide</a>
+			<a id="foot-llms" href="https://sub3.dev/llms.txt">llms.txt</a>
+			<label class="language">
+				<span class="sr" data-i18n="page.language">Language</span>
+				<select id="language">
+					<option lang="en">English</option>
+				</select>
+			</label>
+		</footer>
+	</div>
+	<script type="module" src="app.js"></script>
+</html>

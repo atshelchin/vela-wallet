@@ -2,7 +2,7 @@
  * The only place onboarding touches the outside world.
  *
  * Each `ShellOperation` the core declares maps to exactly one call — a passkey
- * ceremony, a storage read or write, a registry request, a timer, a prompt.
+ * ceremony, a storage read or write, a chain read, a timer, a prompt.
  * There is no branching on business meaning here: if this file ever grows an
  * `if` that decides what happens next, that decision belongs in the Rust
  * machine instead.
@@ -14,15 +14,18 @@
 
 import * as Passkey from './passkey';
 import { PasskeyError } from './passkey';
-import * as Registry from './registry';
-import { RegistryError } from './registry';
-import { isProductionWriteRefused } from '#lib/services/production-guard.ts';
 import * as Storage from './storage';
 import { StorageError } from './storage';
-import { publish } from './publish';
-import { trustedSignerRegistryRpId } from '#lib/core/kernels.ts';
-import { ceremonyOnPage, pageOf } from './page-ceremony';
-import { groupPublicKeyFromSeed, toHex } from './wasm-client';
+import { readChain } from './chain-read';
+import { signThisAccountAfterFlow, type SignThisChannel } from '#lib/core/kernels.ts';
+import {
+	ceremonyOnSignThis,
+	newCeremonyFlow,
+	type CeremonyFlow,
+	type PageCeremony
+} from './signthis-ceremony.svelte';
+import { markOffered } from '#lib/signing/signthis-offer.svelte.ts';
+import { ceremonyRouteHere } from '#lib/signing/signthis-route.ts';
 
 import type { Assertion as AssertionWire } from '../generated/Assertion';
 import type { CompletionMode } from '../generated/CompletionMode';
@@ -36,8 +39,11 @@ export type OnboardingEffect = { id: number; operation: ShellOperation };
 
 export type ExecutorDeps = {
 	/** Show a notice or ask a question. `confirmable` selects a two-button
-	 *  dialog whose answer is a business decision the core acts on. */
-	prompt(kind: PromptKind, confirmable: boolean): Promise<boolean>;
+	 *  dialog whose answer is a business decision the core acts on.
+	 *  `'alternative'`: the person chose the prompt's secondary action
+	 *  (`chain_unreachable` with `address_instead`: "Enter the address
+	 *  instead"). */
+	prompt(kind: PromptKind, confirmable: boolean): Promise<boolean | 'alternative'>;
 	/** Hand the wallet to the app and leave onboarding. */
 	complete(mode: CompletionMode): Promise<void>;
 };
@@ -49,6 +55,12 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 	 * no wallet until it has found one.
 	 */
 	let walletName = '';
+	/**
+	 * Spec 110 D16, B48: this machine is one flow (a create, a sign-in) — the
+	 * SignThis its person chose on its first card holds for every ceremony
+	 * after it, and for the account it saves.
+	 */
+	const flow: CeremonyFlow = newCeremonyFlow();
 	return async function execute(
 		effect: OnboardingEffect,
 		signal: AbortSignal
@@ -56,7 +68,7 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 		const operation = effect.operation;
 		// ob-7: the core abandoned this ceremony (Cancel, or Back over its
 		// prompt) — close the browser's prompt rather than leave it standing.
-		if (operation.type === 'register_passkey' || operation.type === 'sign_member_proof') {
+		if (operation.type === 'register_passkey' || operation.type === 'sign_proof') {
 			signal.addEventListener('abort', () => Passkey.cancelCeremony(), { once: true });
 		}
 		switch (operation.type) {
@@ -65,16 +77,16 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 
 			case 'register_passkey': {
 				walletName = operation.name;
-				// Spec 102 R3/R8: on the page the core names — a custom-domain
-				// wallet's, or every ceremony in the Safari package.
-				if (pageOf(operation)) {
-					const answer = await ceremonyOnPage(operation, { walletName, signal });
-					if (answer.type !== 'registered') throw new Error('the page did not make a key');
-					return {
-						type: 'passkey_registered',
-						registration: answer.registration,
-						now_iso: nowIso()
-					};
+				// Spec 110 step 3: a `getvela.app` key is made on SignThis.
+				if (onSignThis(operation, flow)) {
+					const made = await ceremonyOnSignThis(operation, {
+						walletName,
+						signal,
+						flow,
+						channel: () => signThisChannelFor(operation, flow)
+					});
+					if (made.type !== 'registered') throw new Error('SignThis did not make a key');
+					return { type: 'passkey_registered', registration: made.registration, now_iso: nowIso() };
 				}
 				// `operation.method` selects the ceremony: the person was asked
 				// where the key should live, so it is minted there (founder,
@@ -98,10 +110,10 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 			}
 
 			case 'sign_proof': {
-				if (pageOf(operation)) {
+				if (onSignThis(operation, flow)) {
 					return {
 						type: 'proof_signed',
-						assertion: await assertedOnPage(operation, walletName, signal),
+						assertion: await assertedOnSignThis(operation, walletName, signal, flow),
 						now_iso: nowIso()
 					};
 				}
@@ -117,75 +129,11 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				return { type: 'proof_signed', assertion: toAssertion(assertion), now_iso: nowIso() };
 			}
 
-			case 'generate_group_key': {
-				// The one-time software group key — the only randomness in the
-				// flow, and it stays in the shell. The core only echoes it into
-				// the final publish.
-				const seed = new Uint8Array(32);
-				crypto.getRandomValues(seed);
-				const seedHex = toHex(seed, false);
-				return {
-					type: 'group_key_generated',
-					seed_hex: seedHex,
-					group_public_key_hex: groupPublicKeyFromSeed(seedHex)
-				};
-			}
-
-			case 'sign_member_proof': {
-				// Creation-time membership confirmation: fetch the member-mode
-				// challenge (it binds only groupPublicKey + own attestation, so it
-				// exists before the rest of the set does), sign against exactly
-				// this credential, assemble the proof in the core. The publish
-				// later replays it without another prompt.
-				// Spec 102 R3: a proof is filed under the domain of the page it
-				// runs on (a key minted there belongs to that domain, and its
-				// authenticator signs that domain's hash), else the wallet's own.
-				const challenge = await Registry.memberChallenge({
-					rpId: trustedSignerRegistryRpId(operation.page ?? null) ?? Passkey.relyingPartyId(),
-					groupPublicKey: operation.group_public_key_hex,
-					publicKey: operation.public_key_hex,
-					attestation: operation.attestation_hex
-				});
-				const { buildMemberProof } = await import('./wasm-client');
-				// The page computes the challenge for the same inputs itself, and
-				// the core demands the two be EQUAL.
-				if (pageOf(operation)) {
-					const asserted = await assertedOnPage(operation, walletName, signal, {
-						memberChallengeHex: stripHex(challenge.challenge)
-					});
-					return {
-						type: 'member_proof_signed',
-						proof: buildMemberProof(
-							asserted.authenticator_data_hex,
-							asserted.client_data_json_hex,
-							asserted.signature_der_hex
-						)
-					};
-				}
-				const assertion = await Passkey.sign(
-					stripHex(challenge.challenge),
-					operation.credential_id,
-					operation.transports,
-					operation.method
-				);
-				return {
-					type: 'member_proof_signed',
-					proof: buildMemberProof(
-						assertion.authenticatorDataHex,
-						assertion.clientDataJSONHex,
-						assertion.signatureHex
-					)
-				};
-			}
-
-			case 'lookup_legacy_name':
-				return { type: 'legacy_name', name: await Registry.legacyName(operation.credential_id) };
-
 			case 'authenticate_passkey': {
-				if (pageOf(operation)) {
+				if (onSignThis(operation, flow)) {
 					return {
 						type: 'passkey_authenticated',
-						assertion: await assertedOnPage(operation, '', signal),
+						assertion: await assertedOnSignThis(operation, '', signal, flow),
 						now_iso: nowIso()
 					};
 				}
@@ -202,77 +150,41 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 				// read is kept, never a reason sign-in fails.
 				return { type: 'accounts_loaded', accounts: Storage.readStoredAccounts() };
 
-			case 'save_account':
-				Storage.saveAccount(operation.account);
+			case 'save_account': {
+				// Spec 110 D16, B48: the record as the core makes it for the SignThis
+				// this flow's person chose — one taken to the extension signs there
+				// (R1), and is already asked: the offer of D13 does not ask what was
+				// just chosen. A flow on the web page saves it as the machine made it.
+				const saved =
+					signThisAccountAfterFlow(operation.account, flow.channel ?? 'web') ?? operation.account;
+				Storage.saveAccount(saved);
+				if (
+					saved.signing_venue.type === 'signthis' &&
+					saved.signing_venue.channel === 'extension'
+				) {
+					markOffered(saved.address);
+				}
 				return { type: 'account_saved' };
-
-			case 'save_pending_upload':
-				Storage.savePendingUpload(operation.record);
-				return { type: 'pending_upload_saved' };
-
-			case 'remove_pending_upload':
-				Storage.removePendingUpload(operation.credential_id);
-				return { type: 'pending_upload_removed' };
-
-			case 'registry_publish': {
-				const taskId = await publish({
-					// One relying party for the whole unit (ruling, 2026-09-23): the
-					// domain of the page the core names (spec 102 R3, a custom-domain
-					// wallet's, or the official page in the Safari package — R8),
-					// else the wallet's own. A member that proves itself live does
-					// so on that page (`publish`, which knows which members sign live).
-					rpId: trustedSignerRegistryRpId(operation.page ?? null) ?? Passkey.relyingPartyId(),
-					page: operation.page ?? null,
-					method: operation.method,
-					metadataHex: operation.metadata_hex,
-					members: operation.members,
-					seedHex: operation.group_seed_hex,
-					groupPublicKeyHex: operation.group_public_key_hex,
-					answerWhenAccepted: operation.answer_when_accepted ?? false
-				});
-				// Issue 409: a one-key create is answered at the 202; its
-				// landing is the session's landing watch's to confirm.
-				return taskId === null
-					? { type: 'registry_published' }
-					: { type: 'registry_accepted', task_id: taskId };
 			}
 
-			case 'registry_query_by_public_key': {
-				const status = await Registry.queryByPublicKey(operation.public_key_hex);
+			case 'read_chain':
+				// Spec 111: the wallet's key set on Ethereum (or a legacy wallet's
+				// registry contract on Gnosis), read through the RPC pool.
 				return {
-					type: 'registry_key_status',
-					registered: status.registered,
-					unit_ids: status.unitIds,
-					// Who vouched for it, untouched: only Gnosis's "no record" may
-					// offer the rebuild (the core reads anything else as unverified).
-					verified_by: status.verifiedBy
+					type: 'chain_answered',
+					answer: await readChain(operation.chain_id, operation.read)
 				};
-			}
-
-			case 'registry_query_unit': {
-				const unit = await Registry.queryUnit(operation.unit_id);
-				return {
-					type: 'registry_unit',
-					metadata_hex: unit.metadataHex,
-					members: unit.members,
-					// §37: who vouched for the founding set, untouched — a multi-key
-					// group only the index vouched for signs in unconfirmed.
-					verified_by: unit.verifiedBy
-				};
-			}
-
-			case 'probe_index_health':
-				return { type: 'index_health', ok: await Registry.probeHealth() };
 
 			case 'wait':
 				await waitCancellably(operation.ms, signal);
 				return { type: 'waited' };
 
-			case 'prompt':
-				return {
-					type: 'prompt_answered',
-					accepted: await deps.prompt(operation.kind, operation.confirmable)
-				};
+			case 'prompt': {
+				const answer = await deps.prompt(operation.kind, operation.confirmable);
+				return answer === 'alternative'
+					? { type: 'prompt_alternative' }
+					: { type: 'prompt_answered', accepted: answer };
+			}
 
 			case 'complete_onboarding':
 				await deps.complete(operation.mode);
@@ -289,20 +201,61 @@ export function createOnboardingExecutor(deps: ExecutorDeps) {
 }
 
 /**
- * Spec 102 R3/R8: a ceremony the core sends to a page runs THERE, never on a
- * platform sheet — which would look under the wallet's own domain and find
- * nothing, or mint a key for the wrong one (in the Safari package, WebKit
- * refuses the extension's pages a `getvela.app` passkey outright). The page's
- * answer comes back as the core verified it, in the machine's own wire types.
+ * Spec 110 step 3, spec 111 B18: does this ceremony run on SignThis from
+ * here? The core's rule (`ceremonyRoute`): a `getvela.app` ceremony goes to
+ * SignThis; a development host's own passkeys stay in the wallet.
+ * The developer parallel space's fixture signer (`hasPasskeyOverride`) is
+ * not a passkey and stays as it is.
  */
-async function assertedOnPage(
-	operation: Parameters<typeof ceremonyOnPage>[0],
+export function onSignThis(operation: PageCeremony, flow?: CeremonyFlow): boolean {
+	return routeOf(operation, flow)?.type === 'signthis';
+}
+
+/**
+ * Spec 110 D16: which SignThis the core routes `operation` to for `flow` —
+ * the extension once its person chose it, else the web.
+ */
+function signThisChannelFor(operation: PageCeremony, flow: CeremonyFlow): SignThisChannel {
+	const route = routeOf(operation, flow);
+	return route?.type === 'signthis' ? route.channel : 'web';
+}
+
+/**
+ * The core's route for a ceremony here, by the SignThis its person chose
+ * (`flow`, spec 110 D16; the web while undecided); `null` in the parallel
+ * space (its fixture signer is no passkey).
+ */
+function routeOf(_operation: PageCeremony, flow?: CeremonyFlow) {
+	if (Passkey.hasPasskeyOverride()) return null;
+	// Spec 114: a new key's ceremony unless the person chose the legacy
+	// line (`getvela.app`, the extension only).
+	return ceremonyRouteHere(flow?.channel ?? 'web', flow?.rpId);
+}
+
+/**
+ * Whether ceremonies here run on SignThis — the same rule as
+ * {@link onSignThis}, for the words a screen says about a ceremony ("Confirm
+ * in the SignThis window", not "the system prompt").
+ */
+export function ceremoniesOnSignThis(): boolean {
+	if (Passkey.hasPasskeyOverride()) return false;
+	return ceremonyRouteHere('web').type === 'signthis';
+}
+
+/** A sign-in or a proof on SignThis, as the machine's `Assertion`. */
+async function assertedOnSignThis(
+	operation: PageCeremony,
 	walletName: string,
 	signal: AbortSignal,
-	extra: { memberChallengeHex?: string } = {}
+	flow: CeremonyFlow
 ): Promise<AssertionWire> {
-	const answer = await ceremonyOnPage(operation, { walletName, signal, ...extra });
-	if (answer.type !== 'asserted') throw new Error('the page did not sign');
+	const answer = await ceremonyOnSignThis(operation, {
+		walletName,
+		signal,
+		flow,
+		channel: () => signThisChannelFor(operation, flow)
+	});
+	if (answer.type !== 'asserted') throw new Error('SignThis did not sign');
 	return answer.assertion;
 }
 
@@ -325,31 +278,13 @@ export function operationFailure(effect: OnboardingEffect, error: unknown): Shel
 		case 'authenticate_passkey':
 			return passkeyFailure(error);
 
-		case 'sign_member_proof':
-			// Mixed: the ceremony and the challenge fetch can each fail, and the
-			// core branches differently on the two. Classify by what actually
-			// threw rather than by which operation it was.
-			return error instanceof RegistryError ? indexFailure(error) : passkeyFailure(error);
-
-		case 'generate_group_key':
 		case 'load_accounts':
 		case 'save_account':
-		case 'save_pending_upload':
-		case 'remove_pending_upload':
 			return { type: 'storage_failed', message: describe(error) };
 
-		case 'registry_publish':
-		case 'registry_query_by_public_key':
-		case 'registry_query_unit':
-			return indexFailure(error);
-
-		case 'lookup_legacy_name':
-			// Best-effort and read-only: a lost name degrades the label, never
-			// the flow.
-			return { type: 'legacy_name', name: null };
-
-		case 'probe_index_health':
-			return { type: 'index_health', ok: false };
+		case 'read_chain':
+			// `readChain` never throws; a throw here reached no node.
+			return { type: 'chain_answered', answer: { type: 'unreachable' } };
 
 		case 'wait':
 			return { type: 'waited' };
@@ -384,18 +319,6 @@ function passkeyFailure(error: unknown): ShellResult {
 		};
 	}
 	return { type: 'passkey_failed', kind: 'other', message: describe(error) };
-}
-
-function indexFailure(error: unknown): ShellResult {
-	// `network` is the one bit of classification only a shell can supply: a
-	// request that never arrived is not the same as one the server refused.
-	const network = error instanceof RegistryError ? error.network : true;
-	// r18-8 (§28, §32): this test build refused the write before it left —
-	// its own kind, never the network's or the index's.
-	if ((error instanceof RegistryError && error.refused) || isProductionWriteRefused(error)) {
-		return { type: 'index_failed', message: describe(error), network: false, refused: true };
-	}
-	return { type: 'index_failed', message: describe(error), network };
 }
 
 /**
@@ -446,16 +369,12 @@ function waitCancellably(ms: number, signal: AbortSignal): Promise<void> {
 	});
 }
 
-function stripHex(value: string): string {
-	return value.startsWith('0x') ? value.slice(2) : value;
-}
-
 function nowIso(): string {
 	return new Date().toISOString();
 }
 
 function describe(error: unknown): string {
-	if (error instanceof StorageError || error instanceof RegistryError) return error.message;
+	if (error instanceof StorageError) return error.message;
 	if (error instanceof Error) return error.message;
 	return String(error);
 }

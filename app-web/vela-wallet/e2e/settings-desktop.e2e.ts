@@ -3,8 +3,7 @@
  *
  * The phone layout was the one the settings suites spoke to, and the wide one
  * shipped with data-loss bugs nobody exercised: a storage row's Clear removed
- * the whole address book on one click, and its erase was drawn and did
- * nothing. (Its RPC providers panel lost saved keys too; the page itself is
+ * the whole address book on one click. (Its RPC providers panel lost saved keys too; the page itself is
  * gone since 2026-10-29 — saved keys become per-network RPCs, below.)
  *
  * Asserted the honest way — through the stores, and across a reload.
@@ -33,8 +32,7 @@ async function openPanel(page: Page, label: string): Promise<void> {
 
 /**
  * One record of the IndexedDB KV, opened the way `services/storage.ts` opens
- * it — and closed once read: the erase deletes this database, and a
- * connection left open holds that delete back.
+ * it — and closed once read, as every reader must be.
  */
 function kvGet(page: Page, key: string): Promise<string | null> {
 	return page.evaluate(
@@ -112,54 +110,33 @@ test('saved RPC provider keys become the networks’ own RPCs, once (2026-10-29)
 	expect(configs.find((c) => c.chainId === 8453)?.rpcURL).toBe(
 		'https://base-mainnet.g.alchemy.com/v2/fake-e2e-key'
 	);
-	// And the page that held them is gone from the column.
+	// And the page that held them is gone from the column (its title left the
+	// corpus with it, spec 111).
 	await expect(
-		page.locator('nav.settings-nav').getByRole('button', {
-			name: en('settings.advanced.rpcProvidersTitle')
-		})
+		page.locator('nav.settings-nav').getByRole('button', { name: 'RPC Providers' })
 	).toHaveCount(0);
 });
 
 test('a storage row asks first, names itself, and clears only on confirm', async ({ page }) => {
 	await openSettings(page);
-	const book = JSON.stringify([
-		{ address: '0x0000000000000000000000000000000000000001', name: 'A' }
-	]);
-	await kvPut(page, 'vela.contacts', book);
+	const history = JSON.stringify([]);
+	await kvPut(page, 'vela.transactionHistory', history);
 	await openPanel(page, en('settings.storage.title'));
 
-	const row = page.locator('li', { hasText: en('settings.storage.itemContacts') });
-	const question = page.getByRole('dialog', { name: en('settings.storage.itemContacts') });
+	const row = page.locator('li', { hasText: en('settings.storage.itemTransactions') });
+	const question = page.getByRole('dialog', { name: en('settings.storage.itemTransactions') });
 
 	// Cancelled: nothing goes.
 	await row.getByRole('button').click();
 	await expect(question).toBeVisible();
 	await question.getByRole('button', { name: en('common.cancel') }).click();
 	await expect(question).toBeHidden();
-	expect(await kvGet(page, 'vela.contacts')).toBe(book);
+	expect(await kvGet(page, 'vela.transactionHistory')).toBe(history);
 
-	// Confirmed: the address book goes, and only it.
+	// Confirmed: the history goes, and only it.
 	await row.getByRole('button').click();
 	await question.getByRole('button', { name: en('settings.storage.clear') }).click();
 	await expect(question).toBeHidden();
-	await expect.poll(() => kvGet(page, 'vela.contacts')).toBeNull();
+	await expect.poll(() => kvGet(page, 'vela.transactionHistory')).toBeNull();
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
-});
-
-test('erase asks the phone’s question, and a confirm leaves nothing behind', async ({ page }) => {
-	await openSettings(page);
-	await page.evaluate(() => localStorage.setItem('vela.somethingNobodyHasWrittenYet', 'x'));
-	await kvPut(page, 'vela.contacts', '[]');
-
-	await page.getByRole('button', { name: en('settings.eraseDevice.title') }).click();
-	const question = page.getByRole('dialog', { name: en('settings.eraseDevice.title') });
-	await expect(question).toContainText(en('settings.eraseDevice.desc'));
-	await question.getByRole('button', { name: en('settings.eraseDevice.confirm') }).click();
-
-	// First run: the guard sends a browser with no wallet back to Welcome.
-	await page.waitForURL(/\/en$/, { timeout: 20_000 });
-	expect(await kvGet(page, 'vela.contacts')).toBeNull();
-	expect(
-		await page.evaluate(() => localStorage.getItem('vela.somethingNobodyHasWrittenYet'))
-	).toBeNull();
 });

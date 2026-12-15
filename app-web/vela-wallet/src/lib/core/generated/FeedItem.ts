@@ -48,7 +48,7 @@ symbol: string, decimals: number | null,
 usd_value: number, 
 /**
  * `usd_value` is a figure the wallet knows: a price stored with the
- * record, or a stablecoin's face value (spec 097 N7). `false` when no
+ * record (spec 097 N7; no stablecoin peg since spec 111). `false` when no
  * price is known — the shell draws NO fiat figure then, never
  * "≈ $0.00": unknown is not zero.
  */
@@ -111,8 +111,7 @@ subtitle: Array<FeedLine>,
 figure_maskable: boolean, 
 /**
  * A transfer's token contract (round 5), as its record stored it
- * ([`FeedTxRecord::token`]): a received or sent token's — a multisig's
- * executed transfers too — so the shell draws the core's provenance
+ * ([`FeedTxRecord::token`]): a received or sent token's — so the shell draws the core's provenance
  * note (`token_provenance`: unverified, or not the real one) beside the
  * symbol. `None` for the chain's coin, a dApp row, a signature, a
  * folded batch (its lines carry their own) and an older record.

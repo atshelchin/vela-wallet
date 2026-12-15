@@ -116,7 +116,7 @@ export class FeeSpeedSession {
 		this.#dispatch({ type: 'toggle' });
 	}
 
-	/** One-shot: never reaches the stored preference. */
+	/** This operation's tier. Remembering it is `SpeedControl.pick`'s (spec 111 B17). */
 	pick(tier: FeeTier): void {
 		this.#dispatch({ type: 'pick', tier });
 	}

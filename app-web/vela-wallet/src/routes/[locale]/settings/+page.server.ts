@@ -10,7 +10,6 @@
  */
 import { error } from '@sveltejs/kit';
 import {
-	resolveMultisigMessages,
 	resolveSettingsMessages,
 	resolveSigningMessages,
 	resolveWalletMessages
@@ -18,7 +17,6 @@ import {
 import { SUPPORTED_LOCALES, toLocale } from '#lib/i18n/locales.ts';
 import { buildDesktopState, buildMobileState } from '#lib/settings/fixtures.ts';
 import { EMPTY_ACCOUNT } from '#lib/settings/identity.ts';
-import { webNavItems } from '#lib/wallet/destinations.ts';
 import { buildDesktopState as buildWalletDesktopState } from '#lib/wallet/fixtures.ts';
 import { identiconSvgFor } from '#lib/wallet/identicon.server.ts';
 import { EMPTY_HEADER } from '#lib/wallet/identity.ts';
@@ -43,8 +41,7 @@ export const load: PageServerLoad = ({ params }) => {
 		// The network list is the wallet's filter (spec 028 Phase 9, RULING 2);
 		// on this route there is nothing for it to filter.
 		networks: [],
-		// Three rows, not the board's four: the web has no 探索 (spec 022).
-		nav: webNavItems(wallet.sidebar.nav).map((item) => ({
+		nav: wallet.sidebar.nav.map((item) => ({
 			...item,
 			selected: item.id === 'settings'
 		}))
@@ -54,7 +51,6 @@ export const load: PageServerLoad = ({ params }) => {
 		// NOT `messages`: the layout already publishes the Welcome copy under
 		// that name, and a page-level key of the same name would shadow it.
 		settingsMessages: messages,
-		multisigMessages: resolveMultisigMessages(locale),
 		home: { ...home, account: { ...home.account, ...EMPTY_ACCOUNT } },
 		desktop: {
 			...desktop,

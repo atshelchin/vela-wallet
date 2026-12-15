@@ -1,5 +1,5 @@
 /**
- * r4a-17: an idle home — a Vela account's and a multisig's — sees a native
+ * r4a-17: an idle home — a fresh account's and one already holding — sees a native
  * deposit on Arc Testnet within its cadence, without a reload. The real
  * incoming check (`syncReceivedTransfers` → the native watch, on the networks
  * the core names) on the core's idle pace (30 s, `incoming_scan.rs`
@@ -18,7 +18,8 @@ const ARC = 5042002;
 /** The testnet space, Arc past the first six and not one the person added. */
 const SPACE = [11155111, 84532, 421614, 11155420, 80002, 97, 43113, ARC];
 const VELA = '0xae0f5d3a95dfa811ea6cea8c77bc6bb6618eb59a';
-const MULTISIG = '0x710311c8d71cc405c5b7782be1367eafa3d78937';
+/** An account already holding on Arc. */
+const HOLDER = '0x710311c8d71cc405c5b7782be1367eafa3d78937';
 const HALF = 5n * 10n ** 17n;
 
 const chain = vi.hoisted(() => ({
@@ -105,7 +106,7 @@ afterEach(() => vi.useRealTimers());
 describe('an idle home sees a deposit on Arc without a reload (r4a-17)', () => {
 	for (const [who, address, holds] of [
 		['a Vela account holding nothing yet', VELA, false],
-		['a multisig already holding on Arc', MULTISIG, true]
+		['an account already holding on Arc', HOLDER, true]
 	] as const) {
 		it(`${who}: within the idle cadence`, async () => {
 			if (holds) {
@@ -136,18 +137,18 @@ describe('an idle home sees a deposit on Arc without a reload (r4a-17)', () => {
 	});
 
 	it("a re-read that doesn't reach Arc is asked again, and the deposit shows", async () => {
-		chain.holdsOnArc.add(MULTISIG);
+		chain.holdsOnArc.add(HOLDER);
 		let busy = true;
 		rereadReachesArc = () => !busy;
-		const { stop } = home(MULTISIG);
+		const { stop } = home(HOLDER);
 		await vi.advanceTimersByTimeAsync(IDLE_MS);
-		chain.balance.set(`${MULTISIG}:${ARC}`, HALF);
+		chain.balance.set(`${HOLDER}:${ARC}`, HALF);
 		await vi.advanceTimersByTimeAsync(IDLE_MS);
 		expect(rereads).toBe(1);
-		expect(shown.get(MULTISIG)).toBe(0n); // Arc was busy
+		expect(shown.get(HOLDER)).toBe(0n); // Arc was busy
 		busy = false;
 		await vi.advanceTimersByTimeAsync(2 * IDLE_MS);
-		expect(shown.get(MULTISIG)).toBe(HALF);
+		expect(shown.get(HOLDER)).toBe(HALF);
 		stop();
 	});
 });

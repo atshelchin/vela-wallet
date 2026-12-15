@@ -3,7 +3,7 @@
 	 * The tinted explanation box (spec 023).
 	 *
 	 * Eight mocks use it — the sign-out warning, the chain-ID mismatch, the
-	 * "contracts are not deployed" hint, the erase-device losses, the RPC-down
+	 * "contracts are not deployed" hint, the RPC-down
 	 * warning and its restored confirmation, the relayer disclaimer and the
 	 * index-unreachable notice. One shape, four tones; `success` swaps the
 	 * triangle for a check because a green triangle reads as an alarm.

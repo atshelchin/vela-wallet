@@ -33,7 +33,8 @@ describe('every docs file has frontmatter a YAML parser can read', () => {
 	const files = markdownFiles(DOCS);
 
 	it('found the docs', () => {
-		expect(files.length).toBeGreaterThan(100);
+		// English and Simplified Chinese (spec 111 D7): one tree each.
+		expect(files.length).toBeGreaterThan(25);
 	});
 
 	for (const file of files) {

@@ -114,7 +114,7 @@ describe('the parsed table', () => {
 				ok: true,
 				name: 'Alice',
 				// A name never stands in for the address it pays — both are shown.
-				address: '0xababab…ababab',
+				address: '0xABaBaB…aBABaB',
 				addressFull: ADDRESS,
 				identiconSvg: '<svg/>',
 				amount: '690.13 USDT',

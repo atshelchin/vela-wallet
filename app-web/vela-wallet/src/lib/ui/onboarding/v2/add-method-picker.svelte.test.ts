@@ -58,7 +58,7 @@ function drawn(options: { allowed?: KeyMethod[]; chooser?: 'create' | 'sign_in' 
 /**
  * Issue 475: every row's caption is ONE line. Three rows that each wrap to
  * two read as six lines of caption and stop lining up; the corpus was
- * shortened so none has to. Measured here in all fifteen languages, in the
+ * shortened so none has to. Measured here in both languages (en, zh — spec 111 D7), in the
  * width a 390 px phone leaves the list (its two 24 px gutters off), for both
  * choosers — so a translation that grows past the line fails here, not on
  * somebody's phone.
@@ -83,8 +83,8 @@ describe('every caption fits one line on a 390 px phone (issue 475)', () => {
 		([path, catalog]) => [/\/([^/]+)\.json$/.exec(path)![1], catalog] as const
 	);
 
-	it('covers all fifteen languages', () => {
-		expect(locales).toHaveLength(15);
+	it('covers both shipped languages', () => {
+		expect(locales.map(([locale]) => locale).sort()).toEqual(['en', 'zh']);
 	});
 
 	for (const chooser of ['create', 'sign_in'] as const) {
@@ -132,17 +132,9 @@ describe('the key-place chooser', () => {
 		expect(signing.trustedSignerTitle).toBeUndefined();
 	});
 
-	it('offers no "Use a trusted signing page" — not to create, not to sign in (P2b-W3)', () => {
-		// The apps' entry, in the corpus's words (read here, never drawn: the
-		// onboarding surfaces' literal scan must not count it as requested).
-		const entry = ['onboarding.create.signingPageTitle', 'onboarding.create.signingPageBody'].map(
-			(key) => strings(key)
-		);
+	it('offers the three places and no fourth — not to create, not to sign in', () => {
 		for (const chooser of ['create', 'sign_in'] as const) {
-			const view = drawn({ chooser });
-			expect(view.buttons, chooser).toHaveLength(3);
-			const text = `${view.names.join(' ')} ${view.captions.join(' ')}`;
-			for (const words of entry) expect(text, chooser).not.toContain(words);
+			expect(drawn({ chooser }).buttons, chooser).toHaveLength(3);
 		}
 	});
 

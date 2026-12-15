@@ -9,25 +9,13 @@
 //!  settle_on_close()  ─► 4900 unknown-pending, never 4001
 //! ```
 //!
-//! **The in-app browser consent flow is NOT here any more.** Spec 070 moved
-//! every in-app browser — Android, iOS, desktop and web — onto
-//! [`super::dapp_browser`], which owns tabs, documents, navigation, the consent
-//! sheet, the page events and the forwarding of provider traffic to signing.
-//! T063 then deleted this machine's copy of it: `ProviderRequest`,
-//! `ConsentApproved`, `ConsentRejected`, `NavigationStarted`, `BrowserClosed`,
-//! the consent queue, the parked requests, the in-flight grant reads and the
-//! connected chip are gone, with the operations only they could author
-//! (`ReadGrant`, `SettleForwarded`, `EmitEvent`, `ForwardToSigning`). Nobody
-//! should re-add them: two decision paths for one set of rules is exactly the
-//! drift spec 070 existed to end.
-//!
-//! What is left is the part no browser owns:
+//! The in-app browsers' consent flow (spec 070) went with the browsers
+//! themselves (spec 111 B7). What is left is the part no browser
+//! owns:
 //!
 //! - **the grant store's vocabulary** — [`DpermGrant`] (the `vela.perm.<origin>`
 //!   value), the store writes ([`DpermOperation::WriteGrant`],
-//!   [`DpermOperation::RemoveGrant`]) and the two pure rules that read it,
-//!   [`resolve_granted`] and [`should_drop_grant`], which `dapp_browser` and the
-//!   shells import from here so the rules exist once, and the extension's
+//!   [`DpermOperation::RemoveGrant`]) and the extension's
 //!   [`granted_to_signed_in`] (a grant is answered only for the signed-in
 //!   account, spec 086, issue 315);
 //! - **the web request window's entries** — a one-shot window with no tab, no
@@ -38,10 +26,8 @@
 //!   [`settle_on_close`] for the code a still-pending request is settled with;
 //! - **the origin-security helpers** — [`is_insecure_public_origin`] with its
 //!   fully-anchored IP exemptions, [`is_secure_context`] (spec 088),
-//!   [`offers_wallet`] (who is offered the wallet at all, debug mode included,
-//!   spec 091) with [`private_host_js`], its host rule written as JavaScript,
-//!   and [`origin_of`]. All are imported by `dapp_browser` / `dapp_rpc`; none
-//!   is re-implemented there.
+//!   [`offers_wallet`] (which http addresses a dApp may hand the wallet as an
+//!   RPC, debug mode included, spec 091) and [`origin_of`].
 //!
 //! Ported line by line from:
 //!
@@ -142,8 +128,8 @@ pub enum DpermRejectReason {
     BrowserClosed,
     /// A signature asked for by a PUBLIC plain-http origin
     /// ([`is_insecure_public_origin`]), where anyone on the path can rewrite
-    /// the page that asks. The in-app browsers' sign gate (`dapp_browser`)
-    /// refused it from the start; the request window did not (spec 089).
+    /// the page that asks. The in-app browsers' sign gate refused it from the
+    /// start; the request window did not (spec 089).
     InsecureOrigin,
 }
 
@@ -226,8 +212,7 @@ pub struct DpermPopupView {
     pub granted: Vec<String>,
     /// With [`DpermPopupOutcome::Consent`]: the account a Connect would share
     /// — the one signed in, which `PopupApproved` pins the grant to — for the
-    /// consent card to name before anyone presses it (spec 096 F11), as every
-    /// in-app browser's consent names `DbrConsentView::address`. `None`
+    /// consent card to name before anyone presses it (spec 096 F11). `None`
     /// otherwise, or when nobody is signed in.
     #[serde(default)]
     pub consent_address: Option<String>,
@@ -566,8 +551,8 @@ impl PopupFacts<'_> {
 
 /// The origin rule of the window's question (spec 089): a signing method
 /// asked for by a public plain-http origin is refused, before the grant is
-/// looked at — the order `dapp_browser`'s sign gate keeps. Connecting is not
-/// refused here, as it is not in an in-app browser.
+/// looked at — the order the in-app browsers' sign gate kept. Connecting is
+/// not refused here.
 #[must_use]
 pub fn popup_origin_refusal(method: &str, origin: Option<&str>) -> Option<DpermRejectReason> {
     let origin = origin?;
@@ -707,40 +692,6 @@ pub fn dapp_spelling(address: &str) -> String {
 // Pure policy — grant resolution (`dapp-permissions.ts:53-78`)
 // ---------------------------------------------------------------------------
 
-/// The accounts to expose to an origin given the wallet's current addresses.
-///
-/// - No grant → `[]` (a disconnected wallet; `eth_accounts` never prompts).
-/// - Grant + address still present → `[address]`.
-/// - Grant + address gone → `[]`.
-/// - Grant + UNKNOWN current addresses (cold load, `None`/empty) →
-///   `[address]`: trust the grant, do NOT log the user out on a transient
-///   empty read (the load-bearing rule, ported verbatim; invariant ②).
-///
-/// Address comparison is ASCII-case-insensitive, exactly what the TS
-/// `toLowerCase()` on hex addresses does.
-pub fn resolve_granted(
-    grant: Option<&DpermGrant>,
-    current_addresses: Option<&[String]>,
-) -> Vec<String> {
-    let Some(grant) = grant else {
-        return Vec::new();
-    };
-    let Some(addresses) = current_addresses else {
-        return vec![grant.address.clone()];
-    };
-    if addresses.is_empty() {
-        return vec![grant.address.clone()];
-    }
-    if addresses
-        .iter()
-        .any(|a| a.eq_ignore_ascii_case(&grant.address))
-    {
-        vec![grant.address.clone()]
-    } else {
-        Vec::new()
-    }
-}
-
 /// The accounts the EXTENSION may tell an origin: its grant, while — and only
 /// while — the grant's account is the one signed in (spec 086, issue 315).
 ///
@@ -753,22 +704,17 @@ pub fn resolve_granted(
 /// - Grant for ANY other account → `[]`, even one the device still holds. The
 ///   site is asked again, and the person connects the account they are in.
 ///
-/// Why the extension asks this and not [`resolve_granted`]: an in-app browser
-/// re-pins every grant to the active account inside its own machine, on every
-/// change and on its first load (`dapp_browser::reconcile_grants`), so for it
-/// "held" and "signed in" coincide. The extension's two answerers — the
+/// Why "signed in" and not "held": the extension's two answerers — the
 /// service worker and the request surface — read grants another document
 /// wrote, and that document's re-pin is a moment that can be missed (a sign-in
 /// in a fresh document, a side panel open across a switch). A grant answered
 /// for any HELD account then handed a site the previous account (issue 315). Asking
 /// "is this the signed-in account?" holds whatever was missed.
 ///
-/// There is no cold read here: the worker reads a snapshot the wallet keeps
-/// in persistent storage (absent = nobody is signed in, `ext_cache`'s own
-/// RemoveSnapshot on logout), and the surface asks once its session has
-/// settled. The service worker's twin (`resolveGrantedAccounts` in
-/// `extension/lib/protocol.js`) is pinned to this function by
-/// `instant.test.ts`.
+/// There is no cold read here: Vela Connect reads a snapshot the wallet
+/// keeps in persistent storage (absent = nobody is signed in, `ext_cache`'s
+/// own RemoveSnapshot on logout), and the surface asks once its session has
+/// settled.
 pub fn granted_to_signed_in(grant: Option<&DpermGrant>, signed_in: Option<&str>) -> Vec<String> {
     match (grant, signed_in) {
         (Some(grant), Some(active))
@@ -958,9 +904,9 @@ pub fn is_secure_context(origin: &str) -> bool {
     }
 }
 
-/// Whether a page at `origin` is offered the wallet (spec 091) — the ONE
-/// answer the in-app browsers' page gate ([`super::dapp_browser`]) and the
-/// script they inject ([`super::dapp_rpc::provider_script`]) both follow.
+/// Whether an address at `origin` is one the wallet deals with (spec 091) —
+/// the rule an RPC a dApp hands the wallet is held to
+/// ([`super::dapp_rpc::usable_rpc_url`]).
 ///
 /// - Always: a secure context ([`is_secure_context`]).
 /// - With debug mode on (Settings → About in a developer build only,
@@ -990,9 +936,8 @@ fn is_loopback_host(host: &str) -> bool {
         || dotted_quad(&h).is_some_and(|[a, ..]| a == 127)
 }
 
-// The private-network rule as data (spec 091): [`is_loopback_or_private_host`]
-// reads these tables, and [`private_host_js`] writes them into the injected
-// script, so the page gate and the script decide from the same numbers.
+// The private-network rule as data (spec 091), read by
+// [`is_loopback_or_private_host`].
 
 /// Hosts named exactly (lower-case, brackets stripped).
 const PRIVATE_NAMES: [&str; 2] = ["localhost", "::1"];
@@ -1066,45 +1011,6 @@ fn dotted_quad(h: &str) -> Option<[u16; 4]> {
     }
     parts.next().is_none().then_some(octets)
 }
-
-/// [`is_loopback_or_private_host`] as a JavaScript function expression of one
-/// argument, a `location.hostname` (spec 091). It is written out of the same
-/// tables, so the script [`super::dapp_rpc::provider_script`] injects in
-/// debug mode and the page gate cannot disagree about a host; the web suite
-/// runs it against this rule on a table of hosts (`core-table.test.ts`).
-pub fn private_host_js() -> String {
-    PRIVATE_HOST_JS
-        .replace("__NAMES__", &serde_json::json!(PRIVATE_NAMES).to_string())
-        .replace(
-            "__SUFFIXES__",
-            &serde_json::json!(PRIVATE_SUFFIXES).to_string(),
-        )
-        .replace(
-            "__V6__",
-            &serde_json::json!(PRIVATE_V6_FIRST_GROUP).to_string(),
-        )
-        .replace("__V4__", &serde_json::json!(PRIVATE_V4).to_string())
-}
-
-/// What [`private_host_js`] writes, step for step the Rust above; the
-/// `__TABLE__` markers are the tables.
-const PRIVATE_HOST_JS: &str = r#"function (host) {
-		let h = String(host).toLowerCase();
-		if (h.startsWith('[')) h = h.slice(1);
-		if (h.endsWith(']')) h = h.slice(0, -1);
-		if (__NAMES__.includes(h) || __SUFFIXES__.some((s) => h.endsWith(s))) return true;
-		const v6 = /^([0-9a-f]{4}):/.exec(h);
-		if (v6) {
-			const group = parseInt(v6[1], 16);
-			return __V6__.some(([from, to]) => group >= from && group <= to);
-		}
-		const parts = h.split('.');
-		if (parts.length !== 4) return false;
-		if (!parts.every((p) => /^[0-9]{1,3}$/.test(p) && Number(p) <= 255)) return false;
-		const a = Number(parts[0]);
-		const b = Number(parts[1]);
-		return __V4__.some(([first, from, to]) => a === first && b >= from && b <= to);
-	}"#;
 
 // ---------------------------------------------------------------------------
 // Pure policy — URL → origin (`browser.tsx:66-73` `originOf`)

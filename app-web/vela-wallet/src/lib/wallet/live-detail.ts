@@ -41,7 +41,6 @@ import { formatDate, formatTime } from '#lib/services/locale-format.ts';
 import { chainName, explorerTxURL, nativeSymbol } from '#lib/services/networks.ts';
 import { provenanceNote } from '#lib/services/token-provenance.ts';
 import type { LocalTransaction } from '#lib/services/transactions-model.ts';
-import { transactionOfRow } from '#lib/multisig/core/row-id.ts';
 import { MASK } from './fixtures';
 import { shortenAddress } from './identity';
 import {
@@ -202,7 +201,7 @@ function chainFact(chainId: number, m: WalletFlowMessages): FactRowModel {
  */
 function sweptCoinMark(chainId: number, transfer: FeedBatchTransfer): TokenMarkModel {
 	const own = transfer.symbol.toUpperCase() === nativeSymbol(chainId).toUpperCase();
-	return tokenMarkFor(chainId, transfer.symbol, own ? null : '', transfer.logo_urls ?? []);
+	return tokenMarkFor(chainId, transfer.symbol, own ? null : '');
 }
 
 /** When it happened, in the home's day words and the person's time preset. */
@@ -472,14 +471,6 @@ function dappTxDetail(item: FeedItem, dapp: FeedDapp, ctx: TxDetailContext): TxD
 	};
 }
 
-/** A multisig transaction's executed row (or a batch of them, folded). */
-function multisigRecord(item: FeedItem): boolean {
-	return (
-		transactionOfRow(item.id) !== null ||
-		(item.batch?.ids ?? []).some((id) => transactionOfRow(id) !== null)
-	);
-}
-
 /** One feed item as the A2 / DA2 detail. */
 export function liveTxDetail(item: FeedItem, ctx: TxDetailContext): TxDetailModel {
 	// Spec 093: a dApp's transaction or signature is described by the core.
@@ -519,13 +510,13 @@ export function liveTxDetail(item: FeedItem, ctx: TxDetailContext): TxDetailMode
 	const token = item.batch === null ? (item.token ?? null) : null;
 	const note = token
 		? provenanceNote(item.chain_id, token, item.symbol, {
-				unverified: m['home.multisig.token.unverified'],
-				lookalike: m['home.multisig.token.lookalike']
+				unverified: m['tokenDetail.unverified'],
+				lookalike: m['tokenDetail.lookalike']
 			})
 		: null;
 	if (note) {
 		facts.push({
-			label: m['home.multisig.token.contract'],
+			label: m['tokenDetail.tokenContract'],
 			value: note.short,
 			mono: true,
 			detail: note.text,
@@ -621,9 +612,7 @@ export function liveTxDetail(item: FeedItem, ctx: TxDetailContext): TxDetailMode
 		// The transaction hash is the only honest target (spec 082 RJ16: the
 		// core never names an op hash as one); without it no control is drawn.
 		explorerUrl: item.tx_hash === null ? undefined : explorerTxURL(item.chain_id, item.tx_hash),
-		// r4D-17: a multisig's execution happened on chain for every member —
-		// it is no local record to delete (the multisig's sheet draws it).
-		...(multisigRecord(item) ? {} : { deleteLabel: m['history.deleteRecord'] }),
+		deleteLabel: m['history.deleteRecord'],
 		// RJ18: on a pending record the delete is quiet — the record is the
 		// trace that stops the same payment being sent twice. One nothing
 		// settles (087 F04) may have been sent too.

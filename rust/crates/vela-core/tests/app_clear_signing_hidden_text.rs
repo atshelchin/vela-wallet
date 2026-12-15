@@ -10,8 +10,8 @@ use serde_json::json;
 use support::DomainDriver;
 use vela_core::app::approval_guard::ApprovalGuard;
 use vela_core::app::clear_signing::{
-    ClearLocale, ClearMessageLine, ClearShellResult as Res, ClearSignMethod, ClearSigning,
-    ClearSurface, ClearTextRun, Event, MESSAGE_BLANK_FOLD,
+    ClearLocale, ClearMessageLine, ClearSignMethod, ClearSigning, ClearSurface, ClearTextRun,
+    Event, MESSAGE_BLANK_FOLD,
 };
 use vela_core::app::sign_confirm::{confirm_state, ConfirmBlock, ConfirmInput, MESSAGE_UNREAD_KEY};
 use vela_core::app::sign_request::SignRequest;
@@ -164,7 +164,6 @@ fn message_input(clear_surface: ClearSurface, unread: bool) -> ConfirmInput {
         speed_tier: None,
         message_unread: unread,
         sim: None,
-        refuse_blind: false,
     }
 }
 
@@ -212,7 +211,6 @@ fn a_shell_that_does_not_observe_holds_nothing() {
         None,
         false,
         None,
-        false,
     )
     .expect("reads");
     assert!(json.contains("\"enabled\":true"), "{json}");
@@ -259,76 +257,6 @@ fn an_ordinary_message_raises_no_flag() {
     assert!(!message.has_invisible_chars);
     assert!(!view.has_invisible_chars);
     assert_eq!(view.surface, ClearSurface::MessageSign);
-}
-
-/// A typed-data field a descriptor decodes is drawn display-safe, and the
-/// sheet's flag is up; the payload the signer hashes is not the view's.
-#[test]
-fn a_decoded_typed_data_string_is_display_safe_and_flagged() {
-    let encode_type = "Note(address to,string memo)";
-    let type_hash = {
-        let hash = vela_core::primitives::keccak256(encode_type.as_bytes());
-        hash.iter().map(|b| format!("{b:02x}")).collect::<String>()
-    };
-    let contract = "0x1234567890abcdef1234567890abcdef12345678";
-    let mut root = serde_json::Map::new();
-    root.insert(
-        type_hash,
-        json!({
-            "display": { "formats": {
-                encode_type: {
-                    "intent": "Leave a note",
-                    "fields": [
-                        { "path": "memo", "label": "Memo", "format": "raw" },
-                    ],
-                },
-            } },
-        }),
-    );
-    let typed = json!({
-        "types": {
-            "EIP712Domain": [
-                { "name": "name", "type": "string" },
-                { "name": "chainId", "type": "uint256" },
-                { "name": "verifyingContract", "type": "address" },
-            ],
-            "Note": [
-                { "name": "to", "type": "address" },
-                { "name": "memo", "type": "string" },
-            ],
-        },
-        "primaryType": "Note",
-        "domain": { "name": "Notes", "chainId": 1, "verifyingContract": contract },
-        "message": { "to": contract, "memo": "pay Bob \u{202E}gpj.exe" },
-    })
-    .to_string();
-
-    let mut sut = Sut::new();
-    sut.dispatch(Event::ResolveTypedData {
-        typed_data_json: typed,
-        chain_id: 1,
-        locale: ClearLocale::default(),
-        from: None,
-    });
-    sut.resolve(Res::Clock {
-        now_ms: 1_754_700_000_000.0,
-    });
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/eip712/eip155-1/{contract}.json"),
-        json: Some(serde_json::Value::Object(root).to_string()),
-    });
-    let view = sut.view();
-    assert_eq!(view.surface, ClearSurface::ClearSign);
-    let memo = view
-        .result
-        .as_ref()
-        .and_then(|r| r.fields.iter().find(|f| f.label == "Memo"))
-        .expect("memo field");
-    assert_eq!(memo.value, "pay Bob ⟨U+202E⟩gpj.exe");
-    assert!(view.has_invisible_chars);
-    // The blind projection, held for every typed request, says it too.
-    let blind = view.blind_typed.expect("projected");
-    assert!(blind.has_invisible_chars);
 }
 
 /// The blind rows are display-safe, and the flag reads the WHOLE payload —

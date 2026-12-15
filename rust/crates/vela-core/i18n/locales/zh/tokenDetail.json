@@ -8,6 +8,11 @@
     "labelPrice": "价格",
     "priceValue": "1 {{symbol}} = {{value}}",
     "labelTransactions": "交易记录",
-    "viewOnExplorer": "在浏览器中查看"
+    "viewOnExplorer": "在浏览器中查看",
+    "unverified": "未验证的代币",
+    "lookalike": "不是真正的 {{symbol}}——另一个合约用了这个名字",
+    "tokenContract": "代币合约",
+    "copy": "复制",
+    "explorer": "在区块浏览器中查看"
   }
 }

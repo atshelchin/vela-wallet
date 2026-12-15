@@ -2,11 +2,8 @@
 //! security key" and the line under each — decided once here for every
 //! shell's create chooser and sign-in chooser (087 F01, F02).
 //!
-//! Three rows and no fourth (spec 102): the Trusted Signer is where a person
-//! reviews and signs, not a place a key lives, so its words moved to the venue
-//! rows ([`venue_words`]) — "Review and sign in Vela", "Review and sign on a
-//! trusted signing page", and the choosers' "Use a trusted signing page" (D6:
-//! Vela's official page, or one the person deployed).
+//! Three rows and no fourth (spec 102): where a person confirms is not a
+//! place a key lives ([`crate::signing_venue`]).
 //!
 //! Two lines depend on where the row is drawn (083 W16, which fixed them on the
 //! desktop alone):
@@ -112,8 +109,11 @@ impl MethodWords {
 }
 
 /// "Scan a code" — the phone row's line wherever the phone creates nothing:
-/// the sign-in chooser, and the line under a phone's QR in a sign-in.
-pub const SCAN_LINE_KEY: &str = "explore.scan";
+/// the sign-in chooser, and the line under a phone's QR in a sign-in. Beside
+/// `methodHybridBody`, the create chooser's line for the same row (spec 111:
+/// it was `explore.scan`, the dapp browser's word, and moved here word for
+/// word when that namespace went).
+pub const SCAN_LINE_KEY: &str = "onboarding.create.methodHybridSignInBody";
 
 impl KeyMethod {
     /// This method's row, as `chooser` draws it on a device unlocked by
@@ -162,70 +162,6 @@ pub fn method_words(method: &str, chooser: &str, unlock: &str) -> Option<MethodW
 #[must_use]
 pub fn method_words_json(method: &str, chooser: &str, unlock: &str) -> Option<String> {
     let words = method_words(method, chooser, unlock)?;
-    serde_json::to_string(&serde_json::json!({
-        "title_key": words.title_key,
-        "line_key": words.line_key(),
-        "line_name": words.line_name(),
-    }))
-    .ok()
-}
-
-/// A venue row: the two venues of "Where you review and sign", and the
-/// choosers' advanced entry that creates or signs into a wallet on a trusted
-/// signing page — Vela's official one, or one the person deployed (spec 102,
-/// D6).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub enum VenueRow {
-    /// Vela's own signing sheet.
-    InVela,
-    /// A trusted signing page.
-    Page,
-    /// The create / sign-in choosers' "Use a trusted signing page" — its list
-    /// is Vela's official signing page and the self-hosted ones; a wallet made
-    /// on a self-hosted page keeps its keys on that page's domain.
-    /// [`venue_words`] also reads it as `own_page`, its name before D6.
-    SigningPage,
-}
-
-/// A venue row's two lines, as corpus keys.
-#[must_use]
-pub const fn venue_row_words(row: VenueRow) -> MethodWords {
-    let (title_key, line) = match row {
-        VenueRow::InVela => ("settings.venue.inVela", "settings.venue.inVelaBody"),
-        VenueRow::Page => ("settings.venue.page", "settings.venue.pageBody"),
-        VenueRow::SigningPage => (
-            "onboarding.create.signingPageTitle",
-            "onboarding.create.signingPageBody",
-        ),
-    };
-    MethodWords {
-        title_key,
-        line: MethodLine::Key(line),
-    }
-}
-
-/// [`venue_row_words`] over a wire name (`"in_vela"`, `"page"`,
-/// `"signing_page"`, or `"own_page"` as before D6); `None` for one this core
-/// does not know.
-#[must_use]
-pub fn venue_words(row: &str) -> Option<MethodWords> {
-    // D6 renamed the chooser's entry; a shell built before still asks for it
-    // by its old name.
-    let row = if row == "own_page" {
-        "signing_page"
-    } else {
-        row
-    };
-    let row: VenueRow = serde_json::from_value(serde_json::Value::String(row.to_owned())).ok()?;
-    Some(venue_row_words(row))
-}
-
-/// [`venue_words`] as the same flat JSON [`method_words_json`] answers.
-#[must_use]
-pub fn venue_words_json(row: &str) -> Option<String> {
-    let words = venue_words(row)?;
     serde_json::to_string(&serde_json::json!({
         "title_key": words.title_key,
         "line_key": words.line_key(),
@@ -298,7 +234,7 @@ mod tests {
         }
     }
 
-    /// Every key a row can name is a string in all 15 languages, so no
+    /// Every key a row can name is a string in every shipped language, so no
     /// shell ever draws a bare key.
     #[test]
     fn every_key_is_in_every_language() {
@@ -312,13 +248,6 @@ mod tests {
                         keys.push(key);
                     }
                 }
-            }
-        }
-        for row in [VenueRow::InVela, VenueRow::Page, VenueRow::SigningPage] {
-            let words = venue_row_words(row);
-            keys.push(words.title_key);
-            if let MethodLine::Key(key) = words.line {
-                keys.push(key);
             }
         }
         keys.sort_unstable();
@@ -357,7 +286,11 @@ mod tests {
             }
             checked += 1;
         }
-        assert_eq!(checked, 15, "every language checked");
+        assert_eq!(
+            checked,
+            crate::i18n::SUPPORTED.len(),
+            "every language checked"
+        );
     }
 
     /// Spec 102: three places and no fourth. The Trusted Signer's wire name
@@ -383,28 +316,6 @@ mod tests {
                     .title_key
             );
         }
-    }
-
-    #[test]
-    fn the_venue_rows_have_their_own_words() {
-        assert_eq!(
-            venue_words("in_vela").map(|w| w.title_key),
-            Some("settings.venue.inVela")
-        );
-        assert_eq!(
-            venue_words("page").map(|w| w.line),
-            Some(MethodLine::Key("settings.venue.pageBody"))
-        );
-        assert_eq!(
-            venue_words_json("signing_page").as_deref(),
-            Some(
-                r#"{"line_key":"onboarding.create.signingPageBody","line_name":null,"title_key":"onboarding.create.signingPageTitle"}"#
-            )
-        );
-        // D6 renamed the row; a shell still asking by its old name gets the
-        // same words.
-        assert_eq!(venue_words("own_page"), venue_words("signing_page"));
-        assert_eq!(venue_words("trusted_signer"), None);
     }
 
     #[test]

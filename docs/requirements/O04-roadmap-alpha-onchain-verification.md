@@ -1,12 +1,14 @@
 # O04 · Roadmap, Alpha Status & Public On-Chain Verification
 
+> **Spec 111 (2026-12-06) (D3, D6):** nothing new is written to the Gnosis registry, so a counter read from it counts only wallets created before spec 111. A new wallet's record is its own Safe deployment on Ethereum (its activation). FR-3 below is history.
+
 | | |
 |---|---|
 | **Epic** | O — Ops, Testing, Store & Meta |
 | **Status** | ✅ Shipped |
 | **Owner** | Shelchin |
 | **Depends on** | A02 |
-| **Related** | B08, A01, N01 |
+| **Related** | A01, N01 |
 
 ## 1. Summary
 
@@ -31,8 +33,8 @@ that the project is built in the open by a solo founder (clue 93).
 
 - **FR-1** — Publish a roadmap (shipped / in-progress / next / exploring) as "directions, not deadlines."
 - **FR-2** — Show alpha status openly ("alpha · v0.1"); no fear banners (A02).
-- **FR-3** — Display a **live on-chain "wallets created" counter** read from the Passkey Index on Gnosis (`0xdd93420B…E9c3`) via an auto-failover public-RPC pool (F03/B08).
-- **FR-4** — Link to the open-source repo (`github.com/mondaylabsltd/vela-wallet`) and the on-chain data so claims are checkable.
+- **FR-3** — Display a **live on-chain "wallets created" counter** read from the Passkey Index on Gnosis (`0xdd93420B…E9c3`) via an auto-failover public-RPC pool (F03; the index, former B08, is gone).
+- **FR-4** — Link to the open-source repo (`github.com/atshelchin/vela-wallet`) and the on-chain data so claims are checkable.
 - **FR-5** — Keep roadmap items mapped to forward-requirements in the PRD set (see this index's roadmap section).
 
 ## 5. Non-functional requirements
@@ -52,7 +54,7 @@ Roadmap lives at `getvela.app/roadmap`; About (N01) carries status + verificatio
 
 ## 8. Out of scope / non-goals
 
-- The Passkey Index upload mechanics — **B08**; brand phrasing rules — **A02**.
+- Brand phrasing rules — **A02**. (The Passkey Index upload, former B08, was removed in spec 111.)
 
 ## 9. Dependencies, risks & open questions
 

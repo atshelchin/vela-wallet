@@ -1,5 +1,7 @@
 # 107 — The agent in Explore, and gates that see every screen
 
+> **Superseded** by spec 111 D17 (2026-12-15): the wallet has no ClientMCP / AI-agent channel any more; an agent uses Vela through the whitepaper's A.13. Kept as history.
+
 **Status:** approved by the owner (2026-10-27, "开始吧"). Phases 1–3, E8 and E9 built on all four shells (2026-10-27), automated suites green; phase 4 (backup, payment request, remove token) and phase 5 (devices) to do.
 
 ## The problem

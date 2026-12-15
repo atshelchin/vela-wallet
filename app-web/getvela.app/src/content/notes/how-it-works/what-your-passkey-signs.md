@@ -19,7 +19,6 @@ sources:
   - rust/crates/vela-core/src/webauthn.rs#L243-L251
   - rust/crates/vela-core/src/sign_message.rs#L20-L50
   - rust/crates/vela-core/src/safe.rs#L25-L26
-  - app-desktop/vela-wallet/src/executor/user_op.rs#L983-L1005
   - specs/080-site-content-accuracy/claim-ledger.md#L18
   - specs/080-site-content-accuracy/claim-ledger.md#L38-L39
   - https://github.com/safe-global/safe-modules/blob/4337/v0.3.0/modules/4337/contracts/Safe4337Module.sol

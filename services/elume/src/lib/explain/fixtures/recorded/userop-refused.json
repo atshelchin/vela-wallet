@@ -1,0 +1,659 @@
+{
+	"kind": "Classified",
+	"value": {
+		"method": "eth_sendUserOperation",
+		"kind": "ERC-4337 user operation",
+		"scope": "This is a classification, not a safety check. It identifies what kind of signature is requested, what the request literally contains, where called code's sources and ABI come from, what the call's arguments are under that ABI, how an ERC-7730 descriptor describes the request where the registry has one, and what running it on current state changes where it can be simulated. A simulation shows that state at that block, not the chain the request will meet, so an empty risk list does not mean the request is safe.",
+		"gist": {
+			"items": [
+				{
+					"kind": { "kind": "Send" },
+					"asset": {
+						"symbol": "USDC",
+						"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+						"native": false,
+						"token_id": null,
+						"symbol_is_claim": true,
+						"identity": {
+							"name": "FiatTokenProxy",
+							"kind": { "kind": "ContractName" },
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+							}
+						}
+					},
+					"amount": {
+						"text": "221.820394",
+						"unlimited": false,
+						"at_most": false,
+						"at_least": false,
+						"raw": false,
+						"increase": false,
+						"value": "221.820394",
+						"simulated": false
+					},
+					"party": {
+						"address": "0x0000000000000000000000000000000000000Bad",
+						"role": { "kind": "Recipient" },
+						"name": null,
+						"identity": null
+					},
+					"until": null,
+					"usable_until": null,
+					"counter": null,
+					"counter_source": null,
+					"counter_min": null,
+					"counter_quoted": null,
+					"notes": [
+						{
+							"section": { "kind": "ContractRisks" },
+							"title": "Upgradeable proxy",
+							"within": "Smart account (sender) › call 1: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1"
+						}
+					],
+					"count": 1,
+					"members": [],
+					"account": null,
+					"via": null,
+					"basis": { "kind": "Claim", "source": "the token's own event" },
+					"source": { "section": { "kind": "SimulationObserved" }, "title": "USDC", "within": null }
+				}
+			],
+			"gaps": [
+				{
+					"title": "Validation",
+					"detail": "does not pass here: the EntryPoint refuses it: AA24 signature error. The account's call below runs without it, as an approximation (a validation can fail here for want of what the bundler supplies: a paymaster, funds, an aggregator)",
+					"basis": {
+						"kind": "Inconclusive",
+						"reason": "the EntryPoint refuses it: AA24 signature error"
+					}
+				}
+			],
+			"pending": [],
+			"refining": []
+		},
+		"facts": [
+			{
+				"label": "Method",
+				"value": "eth_sendUserOperation",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Submitted as",
+				"value": "eth_sendUserOperation (bundler RPC)",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Sender (smart account)",
+				"value": "0x2cd1b102ee02b1e4ca466738edc80b210daccec2",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Nonce",
+				"value": "0x250405ac9bda6ece6a158aeacdfd13701845a385d82b0000000000000000",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "EntryPoint",
+				"value": "0x0000000071727de22e5e9d8baf0edac6f37da032",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Chain ID",
+				"value": "not set",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Deploys the account first",
+				"value": "no",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Paymaster",
+				"value": "not set",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Calldata",
+				"value": "228 bytes",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			},
+			{
+				"label": "Function selector",
+				"value": "0xe9ae5c53",
+				"basis": { "kind": "Verified", "how": "read from the request" }
+			}
+		],
+		"risks": [],
+		"effects": [
+			{
+				"title": "Sends tokens",
+				"detail": "In inner call 1 (execute(bytes32,bytes)), : Sends 221820394 raw units of the token at 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 to 0x0000000000000000000000000000000000000bad. The function is identified by its 4-byte selector as transfer(address,uint256); another function could share it, and its contract's code decides what it does.",
+				"basis": { "kind": "Inference" }
+			}
+		],
+		"inferences": [
+			{
+				"title": "EntryPoint v0.7",
+				"detail": "The address matches a canonical EntryPoint deployment. That the contract at this address on this chain is that deployment has not been verified.",
+				"basis": { "kind": "Inference" }
+			},
+			{
+				"title": "The account's own call is interpreted by its code",
+				"detail": "callData is interpreted by the smart account's code, which varies by account implementation; it is rendered below only if the ERC-7730 registry describes that account.",
+				"basis": { "kind": "Inference" }
+			}
+		],
+		"contracts": [
+			{
+				"title": "Smart account (sender): 0x2cd1b102ee02b1e4ca466738edc80b210daccec2 on chain 1",
+				"status": { "kind": "Done" },
+				"facts": [
+					{
+						"label": "Selector",
+						"value": "0xe9ae5c53",
+						"basis": { "kind": "Verified", "how": "read from the request" }
+					},
+					{
+						"label": "Delegation (EIP-7702)",
+						"value": "the account runs the code of 0xd6cedde84be40893d153be9d467cd6ad37875b28: 24469 bytes, as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)",
+						"basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" }
+					},
+					{
+						"label": "Source channels",
+						"value": "Sourcify: says verified (match) · Blockscout: not asked",
+						"basis": { "kind": "Claim", "source": "each channel's own answer" }
+					},
+					{
+						"label": "Sources",
+						"value": "src/Kernel.sol:Kernel on Sourcify, Solidity, compiler 0.8.28+commit.7893614a",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					},
+					{
+						"label": "ABI",
+						"value": "as Sourcify serves it, not reproduced (32 functions)",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					}
+				],
+				"risks": [],
+				"inferences": [
+					{
+						"title": "Checked through the delegate",
+						"detail": "The sources and ABI below are the delegate's. The account can change its delegation later; this describes it as it is now.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Not compiled locally",
+						"detail": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (match) and ABI are taken on its word, not reproduced here.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Not a recognized proxy",
+						"detail": "The code can delegate calls, but none of the standard proxy layouts matched (EIP-1167, EIP-7511, EIP-1967, EIP-1967 beacon, EIP-1822, ZeppelinOS, EIP-2535, Safe, EIP-897). A custom proxy, or code that delegates to libraries, looks like this; following every delegate call needs a simulation, which elume does not run yet.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Called function, per Sourcify's ABI",
+						"detail": "execute(bytes32,bytes), from the contract's ABI. The signature does hash to 0xe9ae5c53, but the ABI it comes from is a claim.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Arguments, per Sourcify's ABI",
+						"detail": "Decoded here with the ABI the channel serves, which was not reproduced here: the parameter types and names are its claim.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "What the call forwards, by its signature",
+						"detail": "ERC-7579 / ERC-7821 execute: calls by execution mode. This rests on the contract doing what its signature says: its code decides what really runs.",
+						"basis": { "kind": "Inference" }
+					}
+				],
+				"call": {
+					"signature": "execute(bytes32,bytes)",
+					"standing": { "kind": "Channel" },
+					"rows": [
+						{
+							"depth": 0,
+							"name": "execMode",
+							"ty": "bytes32",
+							"value": "0x0000000000000000000000000000000000000000000000000000000000000000",
+							"note": null
+						},
+						{
+							"depth": 0,
+							"name": "executionCalldata",
+							"ty": "bytes",
+							"value": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb480000000000000000000000000000000000000000000000000000000000000000a9059cbb0000000000000000000000000000000000000000000000000000000000000bad000000000000000000000000000000000000000000000000000000000d38b5ea",
+							"note": "120 bytes"
+						}
+					],
+					"nested": {
+						"schema": "ERC-7579 / ERC-7821 execute: calls by execution mode",
+						"items": [
+							{
+								"label": "Call 1",
+								"summary": "call to 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48 · value 0 wei · calls 0xa9059cbb; see the section “Smart account (sender) › call 1”",
+								"rows": [],
+								"notes": []
+							}
+						]
+					}
+				},
+				"card": {
+					"address": "0x2Cd1b102Ee02b1e4cA466738EDc80B210DaCCec2",
+					"name": {
+						"name": "Kernel",
+						"kind": { "kind": "ContractName" },
+						"basis": {
+							"kind": "Claim",
+							"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+						}
+					},
+					"is_contract": true,
+					"code_basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" },
+					"source": { "kind": "ChannelSays", "channel": "Sourcify" },
+					"source_basis": { "kind": "Claim", "source": "Sourcify" },
+					"proxy": null,
+					"delegatecall": true,
+					"profile": null
+				}
+			},
+			{
+				"title": "Smart account (sender) › call 1: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+				"status": { "kind": "Done" },
+				"facts": [
+					{
+						"label": "Selector",
+						"value": "0xa9059cbb",
+						"basis": { "kind": "Verified", "how": "read from the request" }
+					},
+					{
+						"label": "Bytecode",
+						"value": "2186 bytes, as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)",
+						"basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" }
+					},
+					{
+						"label": "Source channels",
+						"value": "Sourcify: says verified (match) · Blockscout: not asked",
+						"basis": { "kind": "Claim", "source": "each channel's own answer" }
+					},
+					{
+						"label": "Sources",
+						"value": "FiatTokenProxy.sol:FiatTokenProxy on Sourcify, Solidity, compiler 0.4.24+commit.e67f0147",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					},
+					{
+						"label": "ABI",
+						"value": "as Sourcify serves it, not reproduced (5 functions)",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					},
+					{
+						"label": "Proxy",
+						"value": "ZeppelinOS proxy: runs the code of 0x43506849d7c04f9138d1a2050bbf3a0c054402dd",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "storage slot org.zeppelinos.proxy.implementation (0x7050c9e0…), as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)"
+						}
+					},
+					{
+						"label": "Proxy read from",
+						"value": "storage slot org.zeppelinos.proxy.implementation (0x7050c9e0…), as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "storage slot org.zeppelinos.proxy.implementation (0x7050c9e0…), as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)"
+						}
+					},
+					{
+						"label": "Sourcify's proxy detection",
+						"value": "agrees (ZeppelinOSProxy)",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					},
+					{
+						"label": "Implementation · Bytecode",
+						"value": "23464 bytes, as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)",
+						"basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" }
+					},
+					{
+						"label": "Implementation · Source channels",
+						"value": "Sourcify: says verified (match) · Blockscout: not asked",
+						"basis": { "kind": "Claim", "source": "each channel's own answer" }
+					},
+					{
+						"label": "Implementation · Sources",
+						"value": "/Users/aloysius.chan/Repositories/circlefin/stablecoin-evm-private-eurc-mainnet-eth/contracts/v2/FiatTokenV2_2.sol:FiatTokenV2_2 on Sourcify, Solidity, compiler 0.6.12+commit.27d51765",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					},
+					{
+						"label": "Implementation · ABI",
+						"value": "as Sourcify serves it, not reproduced (55 functions)",
+						"basis": { "kind": "Claim", "source": "Sourcify" }
+					}
+				],
+				"risks": [
+					{
+						"title": "Upgradeable proxy",
+						"detail": "The code that runs is stored in the proxy, so whoever controls it can switch it to other code at any time. What follows describes it as it is now.",
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "storage slot org.zeppelinos.proxy.implementation (0x7050c9e0…), as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)"
+						}
+					}
+				],
+				"inferences": [
+					{
+						"title": "Not compiled locally",
+						"detail": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (match) and ABI are taken on its word, not reproduced here.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Implementation: Not compiled locally",
+						"detail": "Elume is set to trust the channel's verification instead of compiling: Sourcify's verification (match) and ABI are taken on its word, not reproduced here.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Called function, per Sourcify's ABI",
+						"detail": "transfer(address,uint256), from the implementation's ABI. The signature does hash to 0xa9059cbb, but the ABI it comes from is a claim.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Arguments, per Sourcify's ABI",
+						"detail": "Decoded here with the ABI the channel serves, which was not reproduced here: the parameter types and names are its claim.",
+						"basis": { "kind": "Inference" }
+					}
+				],
+				"call": {
+					"signature": "transfer(address,uint256)",
+					"standing": { "kind": "Channel" },
+					"rows": [
+						{
+							"depth": 0,
+							"name": "to",
+							"ty": "address",
+							"value": "0x0000000000000000000000000000000000000Bad",
+							"note": null
+						},
+						{ "depth": 0, "name": "value", "ty": "uint256", "value": "221820394", "note": null }
+					],
+					"nested": null
+				},
+				"card": {
+					"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"name": {
+						"name": "FiatTokenProxy",
+						"kind": { "kind": "ContractName" },
+						"basis": {
+							"kind": "Claim",
+							"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+						}
+					},
+					"is_contract": true,
+					"code_basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" },
+					"source": { "kind": "ChannelSays", "channel": "Sourcify" },
+					"source_basis": { "kind": "Claim", "source": "Sourcify" },
+					"proxy": {
+						"implementation": "0x43506849D7C04F9138D1A2050bbF3A0c054402dd",
+						"implementation_name": {
+							"name": "FiatTokenV2_2",
+							"kind": { "kind": "ContractName" },
+							"basis": {
+								"kind": "Claim",
+								"source": "Sourcify: the contract name in the sources it serves, not reproduced here"
+							}
+						},
+						"implementation_source": { "kind": "ChannelSays", "channel": "Sourcify" },
+						"upgradeable": true,
+						"upgradable_by": null,
+						"basis": {
+							"kind": "Rpc",
+							"rpc": "storage slot org.zeppelinos.proxy.implementation (0x7050c9e0…), as returned by public RPC (ethereum-rpc.publicnode.com) (not proven)"
+						}
+					},
+					"delegatecall": true,
+					"profile": {
+						"status": {
+							"kind": "Answered",
+							"url": "https://eth.blockscout.com/api/v2/addresses/0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+						},
+						"is_contract": true,
+						"creator": "0x95Ba4cF87D6723ad9C0Db21737D862bE80e93911",
+						"creation_tx": "0xe7e0fe390354509cd08c9a0168536938600ddc552b3f7cb96030ebef62e75895",
+						"created_block": null,
+						"created_at": null,
+						"transactions": null,
+						"basis": {
+							"kind": "Claim",
+							"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+						}
+					}
+				}
+			}
+		],
+		"readable": [
+			{
+				"title": "User operation call data: 0x2cd1b102ee02b1e4ca466738edc80b210daccec2 on chain 1",
+				"status": { "kind": "Done" },
+				"display": null,
+				"facts": [
+					{
+						"label": "ERC-7730 descriptor",
+						"value": "none found: No descriptor found for chain 1 and address 0x2cd1b102ee02b1e4ca466738edc80b210daccec2",
+						"basis": { "kind": "Claim", "source": "the official ERC-7730 registry" }
+					}
+				],
+				"risks": [],
+				"inferences": []
+			},
+			{
+				"title": "Smart account (sender) › call 1: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+				"status": { "kind": "Done" },
+				"display": {
+					"intent": "Send",
+					"standing": { "kind": "Template" },
+					"rows": [
+						{
+							"depth": 0,
+							"heading": false,
+							"label": "Amount",
+							"value": "221.820394 USDC",
+							"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+							"warning": null
+						},
+						{
+							"depth": 0,
+							"heading": false,
+							"label": "To",
+							"value": "0x0000000000000000000000000000000000000Bad",
+							"address": null,
+							"warning": "Address name could not be resolved"
+						}
+					]
+				},
+				"facts": [
+					{
+						"label": "Coverage",
+						"value": "every argument of the call is shown or marked hidden by the descriptor",
+						"basis": {
+							"kind": "Verified",
+							"how": "cross-checked here against a strict decoding of the request"
+						}
+					}
+				],
+				"risks": [],
+				"inferences": [
+					{
+						"title": "Rendered with elume's ERC-20 template",
+						"detail": "The registry has no descriptor for this contract, but the function selector is an ERC-20 one, so the arguments are shown as an ERC-20 call. A selector is only 4 bytes: whether this contract behaves like a standard token is not confirmed.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "What the template says this does",
+						"detail": "\"Send\", with the fields below: the arguments decoded as the ERC-20 function the selector names. The contract's code decides what the call really does.",
+						"basis": { "kind": "Inference" }
+					},
+					{
+						"title": "Names shown for addresses",
+						"detail": "Token names and symbols come from the tokens' own contracts, and ENS names from reverse records checked forward: a contract can call itself anything. The address is shown next to each name.",
+						"basis": { "kind": "Inference" }
+					}
+				]
+			}
+		],
+		"simulation": {
+			"status": { "kind": "Done" },
+			"skipped": null,
+			"facts": [
+				{
+					"label": "State read at",
+					"value": "just before transaction 0x9df7ac477966607d6e870dbcb8f02a828e7cabb8dac1a3aaccfb794f6bcf7fb0, number 138 in block 26432656; block 26432655's state (hash 0x0492ed1a88cd6b7ce5a6e2f6f4e6b65b54eb33f3cd303040e0084b4a21bb5515), as returned by public RPC (ethereum-rpc.publicnode.com) (not proven); every read is pinned to that hash",
+					"basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" }
+				},
+				{
+					"label": "Earlier in the block",
+					"value": "what the 137 transactions before it changed (278 accounts, 428 storage slots), laid over that state: from the node's own trace of block 26432656 (debug_traceBlockByHash, prestateTracer), each transaction's starting state checked against what the ones before it left; not run here",
+					"basis": {
+						"kind": "Rpc",
+						"rpc": "public RPC (ethereum-rpc.publicnode.com), its trace of block 26432656"
+					}
+				},
+				{
+					"label": "Run in",
+					"value": "block 26432656, with its own header (time, gas limit, fee recipient), after 7 rounds of reads (14 state items)",
+					"basis": { "kind": "Rpc", "rpc": "public RPC (ethereum-rpc.publicnode.com)" }
+				},
+				{
+					"label": "Gas used (simulated)",
+					"value": "67505",
+					"basis": {
+						"kind": "Simulated",
+						"on": "receipt-style gas used, refunds applied, on the state just before transaction 0x9df7ac477966607d6e870dbcb8f02a828e7cabb8dac1a3aaccfb794f6bcf7fb0 in block 26432656: block 26432655's state (0x0492ed1a88cd6b7ce5a6e2f6f4e6b65b54eb33f3cd303040e0084b4a21bb5515) as public RPC (ethereum-rpc.publicnode.com) returned it, with what the 137 transactions before it changed, from the node's trace of the block"
+					}
+				},
+				{
+					"label": "Validation",
+					"value": "does not pass here: the EntryPoint refuses it: AA24 signature error. The account's call below runs without it, as an approximation (a validation can fail here for want of what the bundler supplies: a paymaster, funds, an aggregator)",
+					"basis": {
+						"kind": "Inconclusive",
+						"reason": "the EntryPoint refuses it: AA24 signature error"
+					}
+				},
+				{
+					"label": "Outcome",
+					"value": "succeeds",
+					"basis": {
+						"kind": "Simulated",
+						"on": "this call's result, approximated: the account's validation was not run, on the state just before transaction 0x9df7ac477966607d6e870dbcb8f02a828e7cabb8dac1a3aaccfb794f6bcf7fb0 in block 26432656: block 26432655's state (0x0492ed1a88cd6b7ce5a6e2f6f4e6b65b54eb33f3cd303040e0084b4a21bb5515) as public RPC (ethereum-rpc.publicnode.com) returned it, with what the 137 transactions before it changed, from the node's trace of the block"
+					}
+				}
+			],
+			"observed": [
+				{
+					"account": "0x2Cd1b102Ee02b1e4cA466738EDc80B210DaCCec2",
+					"signer": true,
+					"asset": "USDC",
+					"change": "-221.820394",
+					"token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"basis": {
+						"kind": "Simulated",
+						"on": "the token's balanceOf, before and after, on the state just before transaction 0x9df7ac477966607d6e870dbcb8f02a828e7cabb8dac1a3aaccfb794f6bcf7fb0 in block 26432656: block 26432655's state (0x0492ed1a88cd6b7ce5a6e2f6f4e6b65b54eb33f3cd303040e0084b4a21bb5515) as public RPC (ethereum-rpc.publicnode.com) returned it, with what the 137 transactions before it changed, from the node's trace of the block"
+					}
+				},
+				{
+					"account": "0x0000000000000000000000000000000000000Bad",
+					"signer": false,
+					"asset": "USDC",
+					"change": "+221.820394",
+					"token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"basis": {
+						"kind": "Simulated",
+						"on": "the token's balanceOf, before and after, on the state just before transaction 0x9df7ac477966607d6e870dbcb8f02a828e7cabb8dac1a3aaccfb794f6bcf7fb0 in block 26432656: block 26432655's state (0x0492ed1a88cd6b7ce5a6e2f6f4e6b65b54eb33f3cd303040e0084b4a21bb5515) as public RPC (ethereum-rpc.publicnode.com) returned it, with what the 137 transactions before it changed, from the node's trace of the block"
+					}
+				}
+			],
+			"movements": [
+				{
+					"event": "Transfer",
+					"token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"asset": "USDC",
+					"from": "0x2Cd1b102Ee02b1e4cA466738EDc80B210DaCCec2",
+					"to": "0x0000000000000000000000000000000000000Bad",
+					"amount": "221.820394",
+					"involves_signer": true,
+					"basis": { "kind": "Claim", "source": "the token's own event" }
+				}
+			],
+			"created": [],
+			"storage": [],
+			"risks": [],
+			"heuristics": [
+				{
+					"title": "Assets leave your account and nothing comes back",
+					"detail": "In the observed state your account only loses assets (gas aside). That is what a payment or a gift looks like, and also what a drainer looks like: check where they go.",
+					"basis": {
+						"kind": "Simulated",
+						"on": "your observed balance changes, on the state just before transaction 0x9df7ac477966607d6e870dbcb8f02a828e7cabb8dac1a3aaccfb794f6bcf7fb0 in block 26432656: block 26432655's state (0x0492ed1a88cd6b7ce5a6e2f6f4e6b65b54eb33f3cd303040e0084b4a21bb5515) as public RPC (ethereum-rpc.publicnode.com) returned it, with what the 137 transactions before it changed, from the node's trace of the block"
+					}
+				}
+			],
+			"unsupported": [
+				{
+					"title": "Fees, nonce and block",
+					"detail": "No gas fee is charged (GASPRICE and BASEFEE read 0), so the real request also pays for gas; the sender's account nonce is not checked; the block's time, coinbase and randomness are its own header's. Rules: Osaka.",
+					"basis": { "kind": "Inconclusive", "reason": "not modelled by this simulation" }
+				},
+				{
+					"title": "User operation execution context",
+					"detail": "The account is called by the EntryPoint (msg.sender, as for a real operation), but tx.origin is the EntryPoint here rather than the bundler, and callGasLimit is not applied.",
+					"basis": { "kind": "Inconclusive", "reason": "not modelled by this simulation" }
+				},
+				{
+					"title": "Refused by the EntryPoint, then run without it",
+					"detail": "The EntryPoint refused this operation (see Validation): sent as it is, it would not execute, unless what failed here is something only a bundler supplies. What is shown is the account's call run directly, without validateUserOp, prefund or paymaster: what the call would do if it were executed, not what sending this operation does.",
+					"basis": { "kind": "Inconclusive", "reason": "not modelled by this simulation" }
+				},
+				{
+					"title": "A failing operation is still included",
+					"detail": "When the account's call reverts, the EntryPoint still includes the operation and the account (or its paymaster) still pays its fees; only the call's effects are undone.",
+					"basis": { "kind": "Inconclusive", "reason": "not modelled by this simulation" }
+				}
+			],
+			"inferences": [
+				{
+					"title": "What a simulation cannot promise",
+					"detail": "The chain can change before the request is included (balances, prices, allowances, other transactions first), so the outcome can differ even where every number above is exact for the state it was run on.",
+					"basis": { "kind": "Inference" }
+				},
+				{
+					"title": "Events are the tokens' own account",
+					"detail": "Token events are what the token contracts chose to emit, and balanceOf, symbol() and decimals() are their own code too: a contract can emit or answer anything. Native-coin changes come from the simulated state itself.",
+					"basis": { "kind": "Inference" }
+				}
+			]
+		},
+		"signature": null,
+		"accounts": [
+			{
+				"address": "0x0000000000000000000000000000000000000Bad",
+				"is_contract": null,
+				"code_basis": null,
+				"identity": null,
+				"profile": {
+					"status": {
+						"kind": "Answered",
+						"url": "https://eth.blockscout.com/api/v2/addresses/0x0000000000000000000000000000000000000Bad"
+					},
+					"is_contract": false,
+					"creator": null,
+					"creation_tx": null,
+					"created_block": null,
+					"created_at": null,
+					"transactions": null,
+					"basis": {
+						"kind": "Claim",
+						"source": "Blockscout's answer for the address (https://eth.blockscout.com)"
+					}
+				}
+			}
+		]
+	}
+}

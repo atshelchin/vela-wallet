@@ -1,12 +1,12 @@
 ---
 title: 'Hiding your balance'
-description: "Tap the total on the wallet's home screen to hide your balances. Vela remembers this on the device until you tap again or erase the device."
+description: "Tap the total on the wallet's home screen to hide your balances. Vela remembers this on the device until you tap again."
 facts:
   - 'Where | Tap the total on the home screen'
   - 'Remembered | On this device, for every wallet'
-  - 'Reset by | Erase This Device'
-checked: '2026-10-09'
-commit: '8e70878dd'
+  - 'Reset by | Tapping the total again'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - rust/crates/vela-core/src/app/balance_dashboard.rs#L800-L807
   - rust/crates/vela-core/src/app/balance_dashboard.rs#L969-L984
@@ -18,12 +18,9 @@ sources:
   - app-web/vela-wallet/src/lib/wallet/core/balance-types.ts#L26
   - app-web/vela-wallet/src/lib/wallet/ui/BalanceDisplay.svelte#L19-L41
   - app-web/vela-wallet/src/lib/wallet/live.ts#L516-L563
-  - app-ios/VelaWallet/VelaWallet/Features/Wallet/WalletLive.swift#L486-L491
-  - app-android/vela-wallet/app/src/main/java/app/getvela/wallet/feature/wallet/WalletLive.kt#L189-L226
-  - app-android/vela-wallet/app/src/main/java/app/getvela/wallet/feature/wallet/WalletLive.kt#L498-L520
   - rust/crates/vela-core/i18n/locales/en.json#L161-L164
 related:
-  - settings/sign-out-remove-or-erase
+  - settings/sign-out-remove-or-clear
   - settings/display-currency
 draft: true
 ---
@@ -36,7 +33,7 @@ to every wallet on that device.
 
 ## What it hides
 
-In the web wallet, the extension, the desktop app and the iPhone app, hiding covers:
+In the web wallet, hiding covers:
 
 - the total on the home screen
 - each asset's balance and value
@@ -46,12 +43,11 @@ In the web wallet, the extension, the desktop app and the iPhone app, hiding cov
 One figure stays visible. An approval that lets a dApp spend an unlimited amount of a token still
 reads "Unlimited" in your activity, because it's a standing risk rather than part of your balance.
 
-The Android app currently hides only the total. Asset values and activity amounts stay visible there.
-
 ## What resets it
 
 "Clear all caches" leaves it as it is, because it's a preference, not a cache. Signing out doesn't
-change it either. "Erase This Device" resets it, along with every other preference.
+change it either. Clearing the browser's data for this site resets it, along with every other
+preference.
 
-Hiding only changes what the app shows. Anyone who knows your address can still read its balances on
+Hiding only changes what the wallet shows. Anyone who knows your address can still read its balances on
 a block explorer.

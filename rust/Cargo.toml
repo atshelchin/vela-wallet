@@ -2,33 +2,7 @@
 resolver = "2"
 members = [
   "crates/vela-core",
-  "crates/vela-core-uniffi",
   "crates/vela-core-wasm",
-  # Debug Android only: the parallel space's fixed keyset (spec 043, D2).
-  "crates/vela-dev-fixtures-uniffi",
-  # Build-time only: the uniffi generator, so that no SHIPPED crate enables
-  # `uniffi/cli` (spec 081 FR-014). Excluded from `default-members` because
-  # cargo unifies features across one invocation: a bare `cargo build` here
-  # would otherwise fold `cli` — and `uniffi_bindgen` — back into the library
-  # that goes to the App Store.
-  "crates/vela-uniffi-bindgen",
-  # The AI agent's shared core (spec 104 phase 7) and ClientMCP's Rust client,
-  # vendored (see its manifest).
-  "crates/vela-agent",
-  "vendor/clientmcp-client",
-]
-# PeerConnect's protocol crate, vendored (see its manifest): the multisig's
-# outside-owner rooms on the phones (vela-core-uniffi `peer_bridge.rs`). It is
-# a path dependency, NOT a member: its upstream tests need dev-dependencies the
-# copy leaves out, and its source stays byte for byte upstream's — so the
-# workspace's test, clippy and fmt gates don't run over it. It is tested in
-# the PeerConnect repository and through the desktop's and Android's rooms.
-exclude = ["vendor/peerconnect"]
-default-members = [
-  "crates/vela-core",
-  "crates/vela-core-uniffi",
-  "crates/vela-core-wasm",
-  "crates/vela-dev-fixtures-uniffi",
 ]
 
 [workspace.package]
@@ -37,7 +11,6 @@ edition = "2021"
 rust-version = "1.85"
 
 # Single source of truth for versions — pins per specs/001-rust-core-bindings/research.md.
-# NEVER bump uniffi alone: Kotlin/Swift/wasm bindings must regenerate together (checksum coupling).
 [workspace.dependencies]
 vela-core = { path = "crates/vela-core" }
 
@@ -45,23 +18,8 @@ alloy-primitives = { version = "1.6.1", default-features = false, features = ["s
 alloy-dyn-abi = { version = "1.6.1", default-features = false, features = ["std", "eip712"] }
 alloy-json-abi = { version = "1.6.1", default-features = false, features = ["std"] }
 sha2 = "0.11.0"
-sha1 = { version = "0.11.0", default-features = false }
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "alloc"] }
 ecdsa = { version = "0.17.0", default-features = false, features = ["der", "alloc"] }
-# secp256k1 recovery for an external (EOA) owner's Safe approval, as `ecrecover`.
-k256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "alloc"] }
-# CTAP2's PIN/UV auth protocols (spec 019, research.md D4). Same RustCrypto
-# generation as the sha2 the core already uses (0.11 / crypto-common 0.2) —
-# mixing generations would pull a second copy of every trait crate.
-hkdf = { version = "0.13.0", default-features = false }
-hmac = { version = "0.13.0", default-features = false }
-aes = { version = "0.9.1", default-features = false }
-# AES-256-GCM for the caBLE v2 / hybrid Noise channel (spec 019 T174,
-# `Noise_KNpsk0_P256_AESGCM_SHA256`). Same RustCrypto generation as `aes` 0.9
-# (cipher 0.5 / crypto-common 0.2) so no second trait tree is pulled. Only the
-# hybrid "sign in with your phone" path needs it; hashing/PIN-UV do not.
-aes-gcm = { version = "0.11.1", default-features = false, features = ["aes", "alloc"] }
-cbc = { version = "0.2.0", default-features = false, features = ["block-padding", "alloc"] }
 ciborium = { version = "0.2.2", default-features = false }
 ciborium-io = { version = "0.2.2", default-features = false }
 coset = { version = "0.4.2", default-features = false }
@@ -75,28 +33,21 @@ miniz_oxide = { version = "0.8", default-features = false, features = ["with-all
 # its tie-break rule — are part of the algorithm. std's formatter disagrees with V8
 # on ties: specs/003-rust-identicon/research.md D2.
 ryu-js = "1.0.3"
-# The one QR encoder every platform draws with (`vela_core::qr`): web through
-# the wasm crate, the phones through uniffi, the desktop directly.
+# The one QR encoder (`vela_core::qr`), reached by the web through the wasm
+# crate.
 qrcode = { version = "0.14", default-features = false }
-# Identicon rasterization for the platforms without an SVG renderer (spec 015,
-# research.md D1). Behind vela-core's default-OFF `identicon-raster` feature:
-# only the uniffi shell (Android/iOS) and app-desktop enable it — NEVER the wasm
-# build (web inlines the SVG string; the 1 MB gate would also reject it).
-# default-features = false drops text/font machinery the identicon never uses.
-resvg = { version = "0.45", default-features = false }
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 # Portable business state machines (spec 011-crux-onboarding-state). Behind
-# vela-core's default-OFF `crux` feature: the uniffi bindings never compile it,
-# so the iOS static library and the Android .so are byte-identical without it.
+# vela-core's default-OFF `crux` feature: a consumer that runs no machine does
+# not compile it.
 crux_core = "0.20"
 # TypeScript mirrors of the Core<->Shell wire types, generated behind the
 # `bindings` feature. Never a runtime dependency.
 ts-rs = { version = "12.0.1", features = ["serde-compat"] }
 
-uniffi = "0.32.0"
 wasm-bindgen = "0.2.126"
 tsify = { version = "0.5.6", default-features = false, features = ["js"] }
 serde-wasm-bindgen = "0.6.5"
@@ -108,14 +59,3 @@ hex-literal = "1"
 lto = true
 opt-level = "z"
 codegen-units = 1
-
-# CI's iOS simulator tests only (ci.yml `ios`, via VELA_IOS_SIM_ONLY=1 in
-# rust/scripts/build-ios-xcframework.sh). The same code, built for build time:
-# `release`'s whole-program LTO, single codegen unit and size optimisation made
-# this the longest step of the slowest CI job. Never used for anything shipped —
-# ios-package.yml and every release build keep `release`.
-[profile.ci-ios]
-inherits = "release"
-lto = false
-codegen-units = 16
-opt-level = 1

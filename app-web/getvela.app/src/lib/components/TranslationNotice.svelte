@@ -8,7 +8,7 @@
 	 * The one string on the site that cannot itself fall back: it is shown to a
 	 * reader who asked for their language and is about to get English, so if it
 	 * appeared in English it would be telling them nothing they could read. That
-	 * is why `notice.*` is required complete in all fifteen locales
+	 * is why `notice.*` is required complete in every locale
 	 * (contracts/translation-store.md), and why this component reads it directly
 	 * rather than through any page namespace.
 	 *

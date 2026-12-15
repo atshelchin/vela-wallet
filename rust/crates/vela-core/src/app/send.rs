@@ -64,6 +64,7 @@ use crux_core::macros::effect;
 use crux_core::{render::render, render::RenderOperation, App, Command};
 use serde::{Deserialize, Serialize};
 
+use super::activation::{self, Activation, ActivationBasis, GateView};
 use super::fee_policy::{
     encode_erc20_transfer, fee_in_units_of, from_base_units, is_tempo_chain, max_native_sendable,
     parse_amount_units, reserve_fee_token, reserve_native_gas, same_balance_fee_limit,
@@ -74,7 +75,6 @@ use super::fee_policy::{
 use super::manage_tokens::{native_alias_places, native_alias_token, rescale_units, same_balance};
 use super::money::{js_parse_float, Denom, DenominatedAmount, TokenPrice};
 use super::network_space::{self, NetworkSpace};
-use super::tx_tracker::{TrackEntryView, TrackOutcome, TrackStatus};
 use crate::signed_review::{ReviewedFee, ReviewedTransfer, SignedReview};
 
 #[cfg(feature = "bindings")]
@@ -405,7 +405,6 @@ pub struct SendToken {
     /// `None` = the chain's native coin.
     pub token_address: Option<String>,
     pub price_usd: Option<f64>,
-    pub logo_urls: Vec<String>,
     pub spam: bool,
 }
 
@@ -462,31 +461,6 @@ pub struct SendAccountRef {
     pub id: String,
     pub address: String,
     pub name: Option<String>,
-    /// A multisig account (docs/multisig-vault-design.md): its send is a
-    /// proposal its members approve. It has no passkey and pays no fee of its
-    /// own — the member who executes pays it — so there is nothing to quote,
-    /// no reserve held back from a Max, and the confirm proposes instead of
-    /// signing an operation. `None`: a Vela account, as always.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "bindings", ts(optional))]
-    pub multisig: Option<SendMultisigRef>,
-}
-
-/// A multisig's rule, as its send draws it ("2 of 3 approve").
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct SendMultisigRef {
-    pub threshold: u32,
-    pub owners: u32,
-}
-
-/// What a multisig's confirm made: the proposal, in the mailbox, with the
-/// first approval. The shell hands over to the transaction's own sheet.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct SendProposed {
-    pub chain_id: u32,
-    pub safe_tx_hash: String,
 }
 
 /// Route params (`useLocalSearchParams`), pre-split by the shell.
@@ -504,6 +478,13 @@ pub struct SendOpenParams {
     pub locked: bool,
     /// Comma-joined `tokenId()`s → multiSelect hand-off.
     pub preselected_multi: Option<String>,
+    /// Spec 111 "Activate": open as the wallet's Ethereum activation — the
+    /// zero-value call to the account itself on chain 1
+    /// ([`activation::activation_call`]), quoted, previewed, signed and
+    /// submitted like any send. Every other field is ignored: the core locks
+    /// the form to that one call. Absent: an ordinary send.
+    #[serde(default)]
+    pub activate: bool,
 }
 
 /// Display-currency context (`useDisplayCurrency`): the USD→fiat rate and the
@@ -684,37 +665,6 @@ pub struct SendRelayUnreachable {
     pub operator_served: bool,
 }
 
-/// What "Report this" files about a relay stop on a network Vela ships
-/// (issue 466): built here once, so every shell files the same words under
-/// the same dedup key through the in-app reporter it already has (preview,
-/// consent, send, the prefilled form as the fallback).
-///
-/// English on purpose: it is read on the tracker by whoever runs the relay,
-/// not by the person — data, not corpus. It names the relay treasury's full
-/// address and figures. Those are the OPERATOR's, and public (the relay
-/// serves them at `/v1/treasury/<chain>`), never the person's: which is why
-/// they ride in `what`, which the reporter files as written, and never in
-/// the device facts it scrubs of addresses.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct SendRelayReport {
-    /// What happened. The first line is the issue's title, at most 80
-    /// characters ("Relayer out of gas on Unichain (130)"); the facts follow
-    /// after a blank line.
-    pub what: String,
-    /// How the person got there, numbered as the bug form asks.
-    pub steps: String,
-    /// The bug form's area option, verbatim: `"Send"`.
-    pub area: String,
-    /// The dedup key — `relay-gas-<chain>` or `relay-unreachable-<chain>`: one
-    /// open issue per outage per chain, however many people report it and
-    /// whatever the balance reads meanwhile.
-    pub fingerprint: String,
-}
-
-/// [`SendRelayReport::area`]: the bug form's "Send" option.
-pub const RELAY_REPORT_AREA: &str = "Send";
-
 /// The coin the form's fee row names ([`SendView::fee_coin`]): what the shell
 /// hands its token mark — the core's `remote_mark::token_mark` — to draw.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -776,33 +726,28 @@ pub enum SendLockError {
     Token,
 }
 
-/// Recipient identity (passkey index → ENS), best-effort display data.
+/// Recipient identity (own accounts → ENS), best-effort display data.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct SendRecipientIdentity {
     pub name: Option<String>,
     /// Where the name came from, as the shell's resolver labels it: `self`
-    /// (one of the person's own accounts), `passkey` (the public wallet
-    /// registry), or a name service's label (`ENS`, `.bnb`, `Basename`…).
+    /// (one of the person's own accounts) or a name service's label (`ENS`,
+    /// `.bnb`, `Basename`…). Spec 111: the public wallet registry (`passkey`)
+    /// names nobody any more.
     pub source: Option<String>,
 }
 
-/// Whose word a payee's name is (spec 097 F, S2).
-///
-/// The public wallet registry is a name anyone can register for their own
-/// address: "Wallet", "Binance", the name of the friend someone is about to
-/// pay. On the page that signs, such a name is a claim about the address,
-/// never the address itself, and never the person's own name for them.
+/// Whose word a payee's name is (spec 097 F, S2). On the page that signs, a
+/// name service's name is a claim about the address, never the address itself,
+/// and never the person's own name for them.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum SendNameSource {
-    /// The person's own word: one of their own accounts, a contact they
-    /// named, a name column in a list they imported. Drawn with no tag.
+    /// The person's own word: one of their own accounts, or a name column
+    /// in a list they imported. Drawn with no tag.
     Own,
-    /// The public wallet registry (the passkey index). Drawn with
-    /// `send.velaUser` beside it.
-    Registry,
     /// A name service whose name resolves forward to this address
     /// (`name_verify`). `label` is the service's own name ("ENS", ".bnb"),
     /// drawn as it is.
@@ -847,13 +792,13 @@ pub struct SendRecipientRisk {
     #[serde(default)]
     pub history_unread: bool,
     /// The person's own name for the address, told by the shell with the
-    /// check (r4a-18): one of their accounts on this device, a member of the
-    /// multisig sending, or a contact they named. A split row with no name
+    /// check (r4a-18): one of their accounts on this device. A split row
+    /// with no name
     /// of its own is named by it, as the person's own word.
     #[serde(default)]
     pub known_name: Option<String>,
-    /// The address is one of the person's own accounts on this device, or a
-    /// member of the multisig sending (r4a-18): never a stranger, so never
+    /// The address is one of the person's own accounts on this device
+    /// (r4a-18): never a stranger, so never
     /// told as a first transfer, whatever the history says.
     #[serde(default)]
     pub own: bool,
@@ -896,7 +841,6 @@ pub struct SendTxRecord {
     pub value: String,
     pub symbol: String,
     pub decimals: u32,
-    pub logo_urls: Vec<String>,
     pub chain_id: u32,
     /// Epoch seconds (`Math.floor(Date.now() / 1000)` — derived from the
     /// submit result's `now_ms`; the core holds no clock).
@@ -1121,46 +1065,6 @@ pub enum SendReceiptOutcome {
     Acknowledged,
 }
 
-/// The receipt verdict a tracker entry stands for, or `None` while there is
-/// nothing new to say (spec 082 — the one mapping, where the desktop and the
-/// web each had their own). Only a definitive drop, rejection or never-sent
-/// may be `Failed`; a slow, unreachable or 24 h-old op sends nothing
-/// (invariant ⑤).
-pub fn receipt_outcome_of(entry: &TrackEntryView) -> Option<SendReceiptOutcome> {
-    match entry.status {
-        TrackStatus::Confirmed => entry
-            .tx_hash
-            .clone()
-            .filter(|hash| !hash.is_empty())
-            .map(|tx_hash| SendReceiptOutcome::Confirmed { tx_hash }),
-        TrackStatus::Dropped => Some(SendReceiptOutcome::Failed {
-            rejected: false,
-            not_sent: false,
-            refusal: None,
-        }),
-        TrackStatus::Rejected => Some(SendReceiptOutcome::Failed {
-            rejected: true,
-            not_sent: false,
-            refusal: entry.refusal,
-        }),
-        TrackStatus::NotSent => Some(SendReceiptOutcome::Failed {
-            rejected: false,
-            not_sent: true,
-            refusal: None,
-        }),
-        TrackStatus::FeeHeld => Some(SendReceiptOutcome::FeeHeld),
-        TrackStatus::RelayFunding => Some(SendReceiptOutcome::RelayFunding),
-        TrackStatus::Pending | TrackStatus::Unreachable | TrackStatus::AcceptedNotLanded => {
-            match entry.outcome {
-                TrackOutcome::Landing | TrackOutcome::StillConfirming => {
-                    Some(SendReceiptOutcome::Acknowledged)
-                }
-                TrackOutcome::MaybeSent | TrackOutcome::Unknown | TrackOutcome::Final => None,
-            }
-        }
-    }
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -1319,6 +1223,18 @@ pub enum SendOperation {
         account: String,
         chain_ids: Vec<u32>,
     },
+    /// Spec 111 (B8): is the account active on Ethereum? Asked on Continue,
+    /// before anything is quoted, for a send on any chain but Ethereum.
+    /// Answer [`SendShellResult::ActivationRead`]: `active` straight from the
+    /// account record when it is cached there, otherwise `eth_getCode(address)`
+    /// on chain 1 through the RPC pool, mapped with
+    /// `activation::activation_from_code` (`unknown` when no node answered),
+    /// with the reading's basis — `deployment_pending` while the wallet's own
+    /// Save to Ethereum is on its way, so the refusal says so.
+    /// An `active` answer is the shell's to cache on the account record.
+    ReadActivation {
+        address: String,
+    },
     /// `findAccountByCredentialId(id)` → the stored public key.
     LoadAccountCredential {
         account_id: String,
@@ -1434,14 +1350,6 @@ pub enum SendOperation {
     },
     /// Leave the Send flow (`router.back()` from the first step / receipt).
     Close,
-    /// A multisig's confirm: propose these transfers, approved at once by one
-    /// of its members on this device (one passkey). What is proposed is the
-    /// review the person confirmed. Answered `Proposed` or `ProposeFailed`.
-    ProposeSafeTx {
-        chain_id: u32,
-        multisig: String,
-        transfers: Vec<crate::signed_review::ReviewedTransfer>,
-    },
 }
 
 /// What the shell observed.
@@ -1480,6 +1388,17 @@ pub enum SendShellResult {
     TreasuryProbed {
         probe: SendTreasuryProbe,
     },
+    /// The answer to [`SendOperation::ReadActivation`].
+    ActivationRead {
+        activation: Activation,
+        /// What the reading stood on (`activation_from_answers`), when the
+        /// shell has it. Only `deployment_pending` changes anything: the
+        /// refusal says the Save is still confirming, not that Ethereum
+        /// didn't answer.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "bindings", ts(optional))]
+        basis: Option<ActivationBasis>,
+    },
     /// `None` = the account record is missing its public key, or the read
     /// threw — both alert `send.alertAccountUnavailableBody` today.
     AccountCredential {
@@ -1500,18 +1419,6 @@ pub enum SendShellResult {
     },
     SubmitFailed {
         failure: SendSubmitFailure,
-    },
-    /// The proposal is in the mailbox, approved by this device's member.
-    Proposed {
-        safe_tx_hash: String,
-    },
-    /// Nothing was proposed: the passkey was dismissed (`cancelled`), or the
-    /// mailbox or the chain could not be reached — `reason` says which, when
-    /// the shell knows (round 4: one cause, one message).
-    ProposeFailed {
-        cancelled: bool,
-        #[serde(default)]
-        reason: Option<SendProposeFailure>,
     },
     PasskeyCancelAcknowledged,
     RecordsPersisted,
@@ -1646,25 +1553,9 @@ pub enum Event {
     RecipientsChanged {
         recipients: Vec<SendRecipientDraft>,
     },
-    /// `target` = the split row the picker fills; `None` = the single-mode
-    /// recipient field, or — in a split — the first row with no address,
-    /// else a new row.
-    OpenContactPicker {
-        target: Option<String>,
-    },
-    /// The picker closed without a pick. Its target goes with it, so it
-    /// never steers a later scan or pick.
-    CloseContactPicker,
-    /// The contact picker chose an address. It lands where
-    /// [`Event::OpenContactPicker`]'s `target` says; a shell never adds a
-    /// blank row of its own to aim a split's pick.
-    PickedAddress {
-        address: String,
-    },
     /// The scan icon beside a recipient (issue 471): every recipient row
     /// has its own, the single field's and each split row's. `target` = the
-    /// split row it sits on, exactly as [`Event::OpenContactPicker`]'s;
-    /// absent = the single-mode field (or, in a split, the first row with no
+    /// split row it sits on; absent = the single-mode field (or, in a split, the first row with no
     /// address, else a new row). Absent is what a shell from before issue 471
     /// sends, and what the home's scan sends.
     OpenScanner {
@@ -1918,11 +1809,6 @@ pub enum SendTxErrorKey {
     /// [`SendView::tx_venue_block`]'s reason (`VenueBlock::key()`, with its
     /// domains), not a generic failure.
     VenueBlocked,
-    /// A multisig's proposal: its waiting transactions could not be read, so
-    /// nothing was proposed (`home.multisig.proposal.mailboxDown`).
-    ProposalMailboxDown,
-    /// A multisig's proposal: this device is offline, nothing was proposed.
-    ProposalOffline,
     /// r5reg-3: the network's nodes are busy ("too many requests") and the
     /// reads before the passkey did not get through: nothing was signed or
     /// sent (`send.txErrorChainBusy`, with the network's name).
@@ -1944,41 +1830,12 @@ pub enum SendTxErrorKey {
     /// The page did not pass its check and was not opened
     /// (`componentsUi.signing.integrity.couldNotCheck`): nothing was signed.
     PageNotOpened,
-    /// A multisig's proposal on a shell that cannot make one yet
-    /// ([`SendProposeFailure::NotSupported`]): nothing was signed or
-    /// proposed — said as that (`send.txErrorProposalNotSupported`), never as
-    /// a mailbox that could not be read.
-    ProposalNotSupported,
 }
 
 /// The corpus key of [`SendTxErrorKey::Expired`]'s line (§35): "It expired
 /// before it was submitted — nothing was sent." The signing sheet and the
 /// tracker say the same sentence.
 pub const EXPIRED_KEY: &str = super::tx_tracker::REFUSED_EXPIRED_KEY;
-
-/// The corpus key of [`SendTxErrorKey::ProposalNotSupported`]'s line.
-pub const PROPOSAL_NOT_SUPPORTED_KEY: &str = "send.txErrorProposalNotSupported";
-
-/// Why a multisig's proposal was not made, as the shell knows it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub enum SendProposeFailure {
-    /// The mailbox (or the chain's members) could not be read.
-    MailboxDown,
-    /// The device is offline.
-    Offline,
-    /// r13-3: the multisig's network did not answer the reads the proposal
-    /// is built from (its members, its number) — said as the network's
-    /// ([`SendTxErrorKey::ChainUnreachable`], with its name), never as the
-    /// multisig service's waiting transactions.
-    ChainDown,
-    /// This shell cannot propose a multisig's transaction yet: nothing was
-    /// signed or proposed. Said as that, never as a mailbox that could not
-    /// be read — the honest answer for a shell whose `ProposeSafeTx` has no
-    /// executor.
-    NotSupported,
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -2009,7 +1866,6 @@ struct SendLine {
     token_address: Option<String>,
     decimals: u32,
     price_usd: f64,
-    logo_urls: Vec<String>,
 }
 
 /// What a generic-vs-funded failure falls back to once the treasury probe
@@ -2062,13 +1918,12 @@ pub const TREASURY_WATCH_MS: u32 = 10_000;
 enum Pipeline {
     #[default]
     Idle,
-    /// A multisig's confirm: the proposal is being signed and submitted.
-    Proposing {
-        id: u64,
-        gen: u64,
-    },
     /// `handleContinue`'s credential load (prefetch missed).
     ContinueCredential {
+        id: u64,
+    },
+    /// Spec 111 (B8): Continue's activation read, before the quote.
+    ActivationRead {
         id: u64,
     },
     /// The `Promise.all([estimate, treasury])` racing the 15s timer.
@@ -2223,8 +2078,15 @@ struct FeeCardCoin {
 
 #[derive(Default)]
 pub struct Model {
-    /// A multisig's confirm made this proposal.
-    proposed: Option<SendProposed>,
+    /// Spec 111: what Ethereum last said about this account. `Active` is
+    /// permanent; anything else is read again at the next Continue.
+    activation: Activation,
+    /// What that reading stood on, when the shell said
+    /// ([`SendShellResult::ActivationRead`]).
+    activation_basis: Option<ActivationBasis>,
+    /// Spec 111 (B8): the last Continue was refused by the activation gate on
+    /// this chain — the form says why and what to do ([`SendView::gate`]).
+    gate: Option<(u32, GateView)>,
     account: Option<SendAccountRef>,
     params: SendOpenParams,
     display: SendDisplayContext,
@@ -2288,7 +2150,6 @@ pub struct Model {
     multi_selected_ids: Vec<String>,
     multi_chain_id: Option<u32>,
     show_scanner: bool,
-    show_contact_picker: bool,
     show_batch_import: bool,
     /// The one estimate every surface prices against; exposed only while its
     /// own `chain_id` matches the selected token (`selectedFeeEstimate`,
@@ -2529,7 +2390,6 @@ pub struct SendReceiptTransfer {
     pub to_name: Option<String>,
     pub amount: String,
     pub symbol: String,
-    pub logo_urls: Vec<String>,
     pub usd_value: f64,
 }
 
@@ -2541,7 +2401,6 @@ pub struct SendReceiptCoin {
     /// Token units, as signed.
     pub amount: String,
     pub symbol: String,
-    pub logo_urls: Vec<String>,
     /// `None` for the native coin.
     pub token_address: Option<String>,
     pub usd_value: f64,
@@ -2820,9 +2679,9 @@ pub struct SendView {
     /// the rows already started (blank rows do not count — an import drops
     /// them). The shell opens the importer with this as ITS cap.
     pub split_import_room: u32,
-    /// The split row the open contact picker or scanner fills (its
-    /// `target`), `None` for the single field or a split's first free row.
-    /// Set only while one of them is open, and spent by the pick or scan.
+    /// The split row the open scanner fills (its `target`), `None` for the
+    /// single field or a split's first free row. Set only while the scanner
+    /// is open, and spent by the scan.
     pub picker_target: Option<String>,
     pub multi_select_mode: bool,
     pub multi_selected_ids: Vec<String>,
@@ -2835,7 +2694,6 @@ pub struct SendView {
     /// Reserved multiSelect amounts for the selected token's chain.
     pub multi_specs: Vec<SendMultiSpecView>,
     pub show_scanner: bool,
-    pub show_contact_picker: bool,
     pub show_batch_import: bool,
     pub estimating_gas: bool,
     pub fee_busy: bool,
@@ -2901,13 +2759,6 @@ pub struct SendView {
     /// review.
     #[serde(default)]
     pub review_digest: Option<String>,
-    /// A multisig's send: how many of its members must approve. Its confirm
-    /// says so where a fee would be, and proposes rather than sends.
-    #[serde(default)]
-    pub multisig: Option<SendMultisigRef>,
-    /// The proposal this send made, once it is in the mailbox.
-    #[serde(default)]
-    pub proposed: Option<SendProposed>,
     /// The account's previous transaction on this network is still going
     /// through, so the confirm is held (part of `can_confirm`): this one
     /// would take the same nonce. Drawn as its `key` under the confirm — the
@@ -2985,12 +2836,6 @@ pub struct SendView {
     pub treasury_bootstrap: Option<SendTreasuryStatus>,
     /// Spec 098 §2: the relay cannot serve this chain; the send stops here.
     pub relay_unreachable: Option<SendRelayUnreachable>,
-    /// What the stop's "Report this" files (issue 466). `Some` exactly while
-    /// a relay stop is up on a network Vela ships — the stops whose
-    /// `operator_served` is true; on a network the person added there is no
-    /// operator to tell. The shell snapshots it when the button is pressed:
-    /// the stop may close (funded) while the report is being read.
-    pub relay_report: Option<SendRelayReport>,
     pub recipient_identity: Option<SendRecipientIdentity>,
     /// Who the money goes to, as the form's recipient line and the confirm
     /// page name them (spec 097 F, S2): the address always, a name only
@@ -3013,6 +2858,18 @@ pub struct SendView {
     /// rows.
     pub recipient_is_token_contract: bool,
     pub sim_json: Option<String>,
+    /// Spec 111 (B8): the activation gate refused this chain at the last
+    /// Continue — the form draws the reason and the way forward
+    /// (`activation.gate.*`), and offers Continue again when `retry` (a read
+    /// that failed). `None`: nothing refused.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub gate: Option<GateView>,
+    /// Spec 111 "Activate": this form is the wallet's Ethereum activation —
+    /// the zero-value call to itself. The screens title it so and draw no
+    /// "your own address" warning; everything else is the ordinary send.
+    #[serde(default)]
+    pub activating: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -3083,10 +2940,9 @@ impl Send {
                     // amount lock below. A refusal here can never surprise
                     // anyone: the control that would send this event renders
                     // disabled, so nothing is typed to be swallowed. (The
-                    // contact picker and the scanner are NOT gated here for
-                    // the opposite reason — they are removed from the screen
-                    // rather than shown disabled, so a silent no-op on them
-                    // would be a dead button.)
+                    // scanner is NOT gated here for the opposite reason — it
+                    // is removed from the screen rather than shown disabled,
+                    // so a silent no-op on it would be a dead button.)
                     return Command::done();
                 }
                 // An address has no spaces in it: the ones a paste brings
@@ -3123,39 +2979,19 @@ impl Send {
             Event::SeedSplitRecipients { recipients } => seed_split(model, recipients),
             Event::AppendSplitRecipients { recipients } => append_split(model, recipients),
             Event::RecipientsChanged { recipients } => recipients_changed(model, recipients),
-            Event::OpenContactPicker { target } => {
-                model.picker_target = target;
-                model.show_contact_picker = true;
-                render()
-            }
-            Event::CloseContactPicker => {
-                model.show_contact_picker = false;
-                // A target lives exactly as long as what it was opened for.
-                // Left behind, it aimed the NEXT scan or pick at a row the
-                // person was no longer pointing at (issue 471).
-                if !model.show_scanner {
-                    model.picker_target = None;
-                }
-                render()
-            }
-            Event::PickedAddress { address } => apply_picked_address(model, address),
             Event::OpenScanner { target } => {
                 // A row's own scan icon names its row. A targetless scan
-                // clears whatever target is left — except when it comes from
-                // an open contact picker (a shell from before issue 471 still
-                // draws "Scan to fill the address" there), where the scan IS
-                // the picker's pick and fills the picker's row.
-                if target.is_some() || !model.show_contact_picker {
-                    model.picker_target = target;
-                }
+                // clears whatever target is left.
+                model.picker_target = target;
                 model.show_scanner = true;
                 render()
             }
             Event::CloseScanner => {
                 model.show_scanner = false;
-                if !model.show_contact_picker {
-                    model.picker_target = None;
-                }
+                // A target lives exactly as long as what it was opened for.
+                // Left behind, it aimed the NEXT scan at a row the person was
+                // no longer pointing at (issue 471).
+                model.picker_target = None;
                 render()
             }
             Event::ScanResolved { scan } => scan_resolved(model, scan),
@@ -3413,7 +3249,8 @@ impl Send {
             None => String::new(),
         };
 
-        let amount_resolves = js_parse_float(&token_amount) > 0.0;
+        // Spec 111: the activation's zero is the one zero that is a send.
+        let amount_resolves = js_parse_float(&token_amount) > 0.0 || activating(model);
         // The split's gate and its reasons are one computation — asked whenever
         // there IS a split, token or not. A split can exist before a token does
         // (the book hands recipients over while the token list is still out),
@@ -3569,7 +3406,6 @@ impl Send {
             multi_chain_id: model.multi_chain_id,
             multi_specs,
             show_scanner: model.show_scanner,
-            show_contact_picker: model.show_contact_picker,
             show_batch_import: model.show_batch_import,
             estimating_gas: model.estimating_gas,
             fee_busy: model.fee_busy,
@@ -3584,8 +3420,6 @@ impl Send {
             same_asset_fee_issue: issue,
             can_continue,
             can_confirm,
-            multisig: proposing(model),
-            proposed: model.proposed.clone(),
             review_digest: (stage == SendStage::Confirm)
                 .then(|| review_digest(model))
                 .flatten(),
@@ -3638,15 +3472,13 @@ impl Send {
                 sheet.operator_served = super::network_admin::is_builtin_chain(sheet.chain_id);
                 sheet
             }),
-            relay_report: relay_report(model),
             recipient_identity: model.recipient_identity.clone(),
             payees: payees(model),
             recipient_risk: model.recipient_risk.clone().map(|mut risk| {
                 // Money to one's own address is not a first transfer to a
                 // stranger, whatever the history says (the 102 device run
                 // drew 「第一次给这个地址转账」 over the person's own wallet) —
-                // nor to another of their accounts here, or a member of the
-                // multisig sending (r4a-18).
+                // nor to another of their accounts here (r4a-18).
                 if sends_to_self(model) || risk.own {
                     risk.first_time = None;
                 }
@@ -3654,12 +3486,14 @@ impl Send {
             }),
             recipient_is_token_contract: recipient_is_token_contract(model),
             sim_json: model.sim_json.clone(),
+            gate: gate_shown(model),
+            activating: activating(model),
         }
     }
 }
 
-/// [`SendView::payees`]. A split row's name is the person's own word (their
-/// contact's name, a list's name column); the single recipient's comes from
+/// [`SendView::payees`]. A split row's name is the person's own word (a
+/// list's name column); the single recipient's comes from
 /// the identity the shell resolved, and says where from.
 fn payees(model: &Model) -> Vec<SendPayee> {
     if model.split_mode {
@@ -3672,7 +3506,7 @@ fn payees(model: &Model) -> Vec<SendPayee> {
                 let checked = model.split_risks.iter().find(|risk| risk.address == low);
                 // The row's own name; else the person's own name for the
                 // address, told with its check (r4a-18: one of their
-                // accounts, a member, a contact) — never a bare address
+                // accounts) — never a bare address
                 // where the person has a name for it.
                 let name = row
                     .name
@@ -3718,13 +3552,13 @@ fn payees(model: &Model) -> Vec<SendPayee> {
 }
 
 /// The resolver's source label, read: `self` is one of the person's own
-/// accounts, `passkey` the public wallet registry, anything else a name
-/// service's label. Blank says nothing.
+/// accounts, anything else a name service's label. Blank says nothing, and
+/// neither does `passkey` — the public wallet registry names nobody since
+/// spec 111 (recipient naming is ENS and the person's own accounts).
 fn name_source_of(source: Option<&str>) -> Option<SendNameSource> {
     match source.map(str::trim)? {
-        "" => None,
+        "" | "passkey" => None,
         "self" => Some(SendNameSource::Own),
-        "passkey" => Some(SendNameSource::Registry),
         label => Some(SendNameSource::Service {
             label: label.to_owned(),
         }),
@@ -3842,12 +3676,6 @@ fn request_network(params: &SendOpenParams) -> Option<u32> {
         .and_then(parse_int_prefix)
 }
 
-/// The account in front is a multisig: its send proposes (see
-/// [`SendAccountRef::multisig`]).
-fn proposing(model: &Model) -> Option<SendMultisigRef> {
-    model.account.as_ref().and_then(|a| a.multisig)
-}
-
 fn open(
     model: &mut Model,
     account: Option<SendAccountRef>,
@@ -3870,6 +3698,12 @@ fn open(
         in_flight,
         ..Model::default()
     };
+    let params = match (&account, params.activate) {
+        (Some(account), true) => activation_params(&account.address),
+        // No account, no activation: there is nothing to activate.
+        (None, true) => SendOpenParams::default(),
+        (_, false) => params,
+    };
     model.account = account;
     model.display = display;
     model.step = if has_preselection(&params) {
@@ -3888,6 +3722,56 @@ fn open(
     model.params = params;
     model.loading = true;
     boot_fetch(model)
+}
+
+/// Spec 111 "Activate": the activation as a locked request — native ETH on
+/// chain 1, zero, to the account itself ([`activation::activation_call`]). The
+/// locked-request path resolves it like any payment link, so the quote, the
+/// preview, the passkey, the submit and the receipt are the ordinary send's.
+fn activation_params(address: &str) -> SendOpenParams {
+    let call = activation::activation_call(address);
+    SendOpenParams {
+        prefilled_recipient: Some(call.to),
+        prefilled_chain_id: Some(call.chain_id.to_string()),
+        prefilled_amount_base: Some(call.value_wei),
+        locked: true,
+        activate: true,
+        ..SendOpenParams::default()
+    }
+}
+
+/// This form is the activation, exactly: opened as one, and still the
+/// zero-value call to the account itself in Ethereum's own coin. Only then is
+/// a zero amount a send (every other zero is refused, as ever).
+fn activating(model: &Model) -> bool {
+    model.params.activate
+        && !model.split_mode
+        && !model.multi_select_mode
+        && model.selected_token.as_ref().is_some_and(|token| {
+            token.is_native()
+                && token.chain_id == activation::ACTIVATION_CHAIN_ID
+                && to_base_units(&model_token_amount(model, token), token.decimals) == Some(0)
+        })
+        && model.account.as_ref().is_some_and(|account| {
+            activation::is_activation_call(&account.address, model.recipient.trim(), "0", "0x")
+        })
+}
+
+/// The activation gate's refusal standing over this form's chain, if any.
+fn gate_shown(model: &Model) -> Option<GateView> {
+    let chain_id = model.selected_token.as_ref()?.chain_id;
+    match &model.gate {
+        Some((gated, view)) if *gated == chain_id => Some(view.clone()),
+        _ => None,
+    }
+}
+
+/// May a user operation on this form's chain be signed? The gate's own
+/// question, asked again at the confirm: a stale frame never signs past it.
+fn gate_allows(model: &Model) -> bool {
+    model.selected_token.as_ref().is_none_or(|token| {
+        activation::submit_gate(token.chain_id, model.activation, model.activation_basis).allowed()
+    })
 }
 
 fn boot_fetch(model: &mut Model) -> Cmd {
@@ -4103,7 +3987,7 @@ fn tokens_loaded(model: &mut Model, tokens: Option<Vec<SendToken>>, purpose: Tok
         return picker_without_a_token(model);
     }
 
-    // A recipient handed in without a token — a scanned address, a contact —
+    // A recipient handed in without a token — a scanned address —
     // lands on the picker with the recipient on it: the asset is the payer's
     // to choose (issue #312). The old quick-send took the balance's top token
     // for them, on whichever chain it lived.
@@ -4139,10 +4023,6 @@ fn picker_without_a_token(model: &mut Model) -> Cmd {
 /// The picker is open: read ahead the fees of the chains the person holds
 /// value on, highest first, so the quote a pick starts finds its reads done.
 fn prewarm_fees(model: &mut Model) -> Cmd {
-    // A multisig pays no fee: nothing to read ahead.
-    if proposing(model).is_some() {
-        return Command::done();
-    }
     let Some(account) = model.account.as_ref().map(|a| a.address.clone()) else {
         return Command::done();
     };
@@ -4260,7 +4140,6 @@ fn synth_native_token(model: &Model, chain_id: u32) -> SendToken {
         decimals: 18,
         token_address: None,
         price_usd: None,
-        logo_urls: Vec::new(),
         spam: false,
     }
 }
@@ -4315,7 +4194,6 @@ fn lock_meta_resolved(model: &mut Model, meta: Option<SendTokenMeta>) -> Cmd {
                         .unwrap_or(address),
                 ),
                 price_usd: None,
-                logo_urls: Vec::new(),
                 spam: false,
             };
             finish_lock_resolution(model, token)
@@ -4491,10 +4369,6 @@ fn confirm_multi_selection(model: &mut Model) -> Cmd {
 /// then a best-effort rough estimate so the detail list can show the native
 /// line net of its reserve before confirm.
 fn warm_estimate_start(model: &mut Model) -> Cmd {
-    // A multisig has no passkey to warm and no fee to quote.
-    if proposing(model).is_some() {
-        return render();
-    }
     let Some(account_id) = model.account.as_ref().map(|a| a.id.clone()) else {
         return render();
     };
@@ -4524,7 +4398,7 @@ fn view_amount_locked(model: &Model) -> bool {
 /// locked, so the rule sits with the machine that builds the call.
 ///
 /// The condition is `locked && prefilled_recipient`, NOT `prefilled_recipient`
-/// alone: an unlocked prefill (a contact tapped "Send") legitimately re-sets
+/// alone: an unlocked prefill (a scanned address) legitimately re-sets
 /// the recipient — `changeToken` dispatches `Back` (which clears it) and then
 /// `SetRecipient` to carry it across. Refusing that would leave the user on an
 /// uneditable EMPTY recipient field, which is precisely the kind of gate that
@@ -4762,7 +4636,9 @@ fn tap_max(model: &mut Model) -> Cmd {
     // works again once the check has answered.
     if matches!(
         model.pipeline,
-        Pipeline::ContinueCredential { .. } | Pipeline::PreCheck { .. }
+        Pipeline::ContinueCredential { .. }
+            | Pipeline::ActivationRead { .. }
+            | Pipeline::PreCheck { .. }
     ) {
         return Command::done();
     }
@@ -4794,11 +4670,6 @@ fn max_follow_up(model: &mut Model, token: &SendToken) -> Cmd {
     // §34: what a press froze is not re-derived under it.
     if press_frozen(model) {
         return Command::done();
-    }
-    // A multisig's Max is its whole balance: the executor pays the fee.
-    if proposing(model).is_some() {
-        set_max(model, full_balance(token));
-        return render();
     }
     // Only a quote for the fee coin chosen NOW (078 M-03): after a switch the
     // quote in hand priced the other coin, and its reserve is a figure about
@@ -4941,9 +4812,6 @@ fn form_estimate_key(model: &Model) -> Option<String> {
 /// Arm — or re-arm — the debounce, when the form is complete, nothing heavier
 /// is in flight, and the quote in hand (if any) is not already about this.
 fn schedule_form_estimate(model: &mut Model) -> Cmd {
-    if proposing(model).is_some() {
-        return Command::done();
-    }
     let Some(key) = form_estimate_key(model) else {
         return Command::done();
     };
@@ -5121,13 +4989,9 @@ fn hold_max_to_quote(model: &mut Model) -> bool {
     let Some(token) = model.selected_token.as_ref() else {
         return false;
     };
-    let exact = if proposing(model).is_some() {
-        full_balance(token)
-    } else {
-        match max_quote(model) {
-            Some(fee) => max_with_fee(token, fee),
-            None => return false,
-        }
+    let exact = match max_quote(model) {
+        Some(fee) => max_with_fee(token, fee),
+        None => return false,
     };
     // r21-2: the Max on the field is the shown cut of the exact amount.
     if *now == max_shown_exact(&exact) {
@@ -5353,7 +5217,6 @@ fn seed_split(model: &mut Model, rows: Vec<SendRecipientDraft>) -> Cmd {
     model.recipients = rows;
     model.split_mode = true;
     model.show_batch_import = false;
-    model.show_contact_picker = false;
     render()
 }
 
@@ -5415,7 +5278,7 @@ fn append_split(model: &mut Model, rows: Vec<SendRecipientDraft>) -> Cmd {
     };
     // Incoming ids are not trusted to be unique ACROSS imports: a shell that
     // numbers its rows `b0…bN` sends the same ids the second time, and an id
-    // is what the duplicate warning, the contact picker's target and the row
+    // is what the duplicate warning, the scanner's target and the row
     // issues all point at. Every appended row gets a fresh one.
     for mut row in rows {
         row.id = make_recipient_id(model);
@@ -5427,7 +5290,6 @@ fn append_split(model: &mut Model, rows: Vec<SendRecipientDraft>) -> Cmd {
     model.recipients = kept;
     model.split_mode = true;
     model.show_batch_import = false;
-    model.show_contact_picker = false;
     render()
 }
 
@@ -5452,20 +5314,15 @@ fn recipients_changed(model: &mut Model, rows: Vec<SendRecipientDraft>) -> Cmd {
     render()
 }
 
-/// A pick from the book lands in its row and closes the picker — the same
-/// way `seed_split` does for a whole group. Leaving the sheet up after the
-/// person chose would make the shell dispatch a second event to say what the
-/// first one already meant (spec 028 US5).
+/// A scanned address lands in its row.
 ///
-/// Which row, in a split: the one the picker was opened for; with no row
-/// named (a split's "from contacts" opens the picker for the split as a
-/// whole), the first row with no address yet, else a new row at the end. The
-/// single form's recipient is hidden while a split is up, and a pick that
+/// Which row, in a split: the one the scanner was opened for; with no row
+/// named, the first row with no address yet, else a new row at the end. The
+/// single form's recipient is hidden while a split is up, and an address that
 /// went there was a person the screen never showed and the send never paid.
 /// The split's cap holds: with every one of its rows taken, nothing is added.
-fn apply_picked_address(model: &mut Model, address: String) -> Cmd {
-    model.show_contact_picker = false;
-    // Spent here: a target aims one pick or one scan, never the next.
+fn apply_scanned_address(model: &mut Model, address: String) -> Cmd {
+    // Spent here: a target aims one scan, never the next.
     let target = model.picker_target.take();
     if !model.split_mode {
         return hand_in_recipient(model, address);
@@ -5523,14 +5380,8 @@ fn hand_in_recipient(model: &mut Model, address: String) -> Cmd {
 
 fn scan_resolved(model: &mut Model, scan: SendScan) -> Cmd {
     model.show_scanner = false;
-    // A scanner opened from the contact picker (a shell from before issue 471
-    // draws "Scan to fill the address" there): the scan IS the pick, and
-    // leaving the picker up put it back over the address it had just filled
-    // (issue #270). The split path below closes it through
-    // `apply_picked_address`; a re-lock reopens the flow either way.
-    model.show_contact_picker = false;
     // A scan in split mode — just the address, into the row whose scan icon
-    // opened it (`OpenScanner { target }`), else the row a pick would take;
+    // opened it (`OpenScanner { target }`), else the first free row;
     // a full-request re-lock would blow away the other recipients (invariant
     // ⑬). Nothing goes to the single recipient, which a split hides.
     if model.split_mode {
@@ -5538,7 +5389,7 @@ fn scan_resolved(model: &mut Model, scan: SendScan) -> Cmd {
             SendScan::Request { recipient, .. } => recipient,
             SendScan::Text { data } => data,
         };
-        return apply_picked_address(model, address);
+        return apply_scanned_address(model, address);
     }
     model.picker_target = None;
     match scan {
@@ -6096,6 +5947,10 @@ fn recipient_warning(model: &Model) -> Option<SendRecipientWarning> {
     if to.bytes().skip(2).all(|byte| byte == b'0') {
         return Some(SendRecipientWarning::ZeroAddress);
     }
+    // The activation is a call to the account itself, on purpose.
+    if activating(model) {
+        return None;
+    }
     sends_to_self(model).then_some(SendRecipientWarning::OwnAddress)
 }
 
@@ -6492,7 +6347,7 @@ fn handle_continue(model: &mut Model) -> Cmd {
             .as_ref()
             .map(|tk| js_parse_float(&model_token_amount(model, tk)));
         if let Some(n) = amount_num {
-            if n.is_nan() || n <= 0.0 {
+            if (n.is_nan() || n <= 0.0) && !activating(model) {
                 return alert(model, SendAlertKind::InvalidAmount);
             }
         }
@@ -6520,13 +6375,26 @@ fn handle_continue(model: &mut Model) -> Cmd {
         );
     }
 
-    // A multisig: no pre-check — no fee to quote, no relay float to read.
-    // The review's own probes (who the payee is, what it does) run as ever.
-    if proposing(model).is_some() {
-        model.step = SendStep::Confirm;
-        return Command::all([confirm_probes(model), render()]);
+    // Spec 111 (B8): off Ethereum, the account must be active there before
+    // anything is quoted. A refusal from an earlier Continue comes down: this
+    // press asks again (the retry of "can't confirm").
+    model.gate = None;
+    if let (Some(token), Some(account)) = (model.selected_token.as_ref(), model.account.as_ref()) {
+        if activation::needs_activation(token.chain_id) && !model.activation.is_active() {
+            let address = account.address.clone();
+            let id = next(model);
+            model.pipeline = Pipeline::ActivationRead { id };
+            return Command::all([
+                issue(id, SendOperation::ReadActivation { address }),
+                render(),
+            ]);
+        }
     }
+    continue_past_gate(model)
+}
 
+/// The rest of Continue, once the activation gate allows this chain.
+fn continue_past_gate(model: &mut Model) -> Cmd {
     let (Some(_), Some(_)) = (model.selected_token.as_ref(), model.account.as_ref()) else {
         // No token/account context: jump straight to confirm (the TS `else`).
         model.step = SendStep::Confirm;
@@ -6767,7 +6635,8 @@ fn slide_confirm_at(model: &mut Model, drawn: Option<FeeEstimate>) -> Cmd {
             || model
                 .selected_token
                 .as_ref()
-                .is_some_and(|token| !(js_parse_float(&model_token_amount(model, token)) > 0.0)));
+                .is_some_and(|token| !(js_parse_float(&model_token_amount(model, token)) > 0.0)))
+        && !activating(model);
     if unresolved {
         return edit_amount(model);
     }
@@ -6822,10 +6691,6 @@ fn slide_confirm_at(model: &mut Model, drawn: Option<FeeEstimate>) -> Cmd {
     model.refused = false;
     model.refusal = None;
 
-    if proposing(model).is_some() {
-        return propose_safe_tx(model, gen);
-    }
-
     match model.public_key_hex.clone() {
         Some(pk) => submit_treasury_recheck(model, gen, pk),
         None => {
@@ -6840,90 +6705,6 @@ fn slide_confirm_at(model: &mut Model, drawn: Option<FeeEstimate>) -> Cmd {
                 ),
                 render(),
             ])
-        }
-    }
-}
-
-/// A multisig's confirm: propose exactly the review the person confirmed.
-fn propose_safe_tx(model: &mut Model, gen: u64) -> Cmd {
-    let (Some(review), Some(account)) = (model.confirmed_review.clone(), model.account.clone())
-    else {
-        return submit_generic_error(model, gen);
-    };
-    let id = next(model);
-    model.pipeline = Pipeline::Proposing { id, gen };
-    // The approval is the one passkey prompt this confirm makes; the last
-    // attempt's reason goes with it.
-    model.tx = SendTxStatus::Signing;
-    model.tx_error = None;
-    Command::all([
-        issue(
-            id,
-            SendOperation::ProposeSafeTx {
-                chain_id: review.chain_id,
-                multisig: account.address,
-                transfers: review.transfers,
-            },
-        ),
-        render(),
-    ])
-}
-
-fn accept_proposed(
-    model: &mut Model,
-    id: u64,
-    outcome: Result<String, (bool, Option<SendProposeFailure>)>,
-) -> Cmd {
-    let Pipeline::Proposing { id: expect, gen } = model.pipeline else {
-        return Command::done();
-    };
-    if expect != id {
-        return Command::done();
-    }
-    model.pipeline = Pipeline::Idle;
-    model.lock.end(gen);
-    match outcome {
-        Ok(safe_tx_hash) => {
-            let chain_id = model
-                .confirmed_review
-                .as_ref()
-                .map(|r| r.chain_id)
-                .unwrap_or_default();
-            model.tx = SendTxStatus::Idle;
-            model.proposed = Some(SendProposed {
-                chain_id,
-                safe_tx_hash,
-            });
-            Command::all([
-                fire(
-                    model,
-                    SendOperation::Haptic {
-                        kind: SendHapticKind::Success,
-                    },
-                ),
-                render(),
-            ])
-        }
-        // Dismissed: the review, as the person left it.
-        Err((true, _)) => {
-            model.tx = SendTxStatus::Idle;
-            render()
-        }
-        Err((false, reason)) => {
-            model.tx = SendTxStatus::Error;
-            model.tx_error = Some(match reason {
-                Some(SendProposeFailure::MailboxDown) => SendTxErrorKey::ProposalMailboxDown,
-                Some(SendProposeFailure::Offline) => SendTxErrorKey::ProposalOffline,
-                Some(SendProposeFailure::ChainDown) => SendTxErrorKey::ChainUnreachable,
-                Some(SendProposeFailure::NotSupported) => SendTxErrorKey::ProposalNotSupported,
-                None => SendTxErrorKey::Generic,
-            });
-            fire(
-                model,
-                SendOperation::Haptic {
-                    kind: SendHapticKind::Error,
-                },
-            )
         }
     }
 }
@@ -7045,7 +6826,6 @@ fn submit_plan_at(model: &Model, fee: Option<FeeEstimate>) -> Option<SubmitPlan>
                         token_address: tk.token_address.clone(),
                         decimals: tk.decimals,
                         price_usd: tk.price_usd.unwrap_or(0.0),
-                        logo_urls: tk.logo_urls.clone(),
                     })
                 })
                 .collect();
@@ -7074,7 +6854,6 @@ fn submit_plan_at(model: &Model, fee: Option<FeeEstimate>) -> Option<SubmitPlan>
                     token_address: token.token_address.clone(),
                     decimals: token.decimals,
                     price_usd: token.price_usd.unwrap_or(0.0),
-                    logo_urls: token.logo_urls.clone(),
                 })
                 .collect();
             (calls, lines)
@@ -7109,7 +6888,6 @@ fn submit_plan_at(model: &Model, fee: Option<FeeEstimate>) -> Option<SubmitPlan>
                     token_address: token.token_address.clone(),
                     decimals: token.decimals,
                     price_usd: token.price_usd.unwrap_or(0.0),
-                    logo_urls: token.logo_urls.clone(),
                 };
                 Some((vec![call], vec![line]))
             })
@@ -7342,12 +7120,6 @@ fn cancel_signing(model: &mut Model) -> Cmd {
     ) {
         model.pipeline = Pipeline::Idle;
     }
-    // r4b-5: a multisig's proposal withdrawn before it was made — the shell
-    // stops it (no passkey after this, nothing proposed), and an answer that
-    // still comes back is ignored: nothing opens over what the person does.
-    if matches!(model.pipeline, Pipeline::Proposing { .. }) {
-        model.pipeline = Pipeline::Idle;
-    }
     if let Pipeline::Submitting { id, .. } = model.pipeline {
         model.withdrawn_submit = Some(id);
     }
@@ -7370,18 +7142,6 @@ fn retry_after_bootstrap(model: &mut Model) -> Cmd {
 fn handle_back(model: &mut Model) -> Cmd {
     match model.step {
         SendStep::Confirm => {
-            // r4b-5: a multisig's proposal being made is the person's to
-            // withdraw — leaving its confirm (‹, Escape) stops it: no passkey
-            // after this, nothing proposed, back to the form.
-            if matches!(model.pipeline, Pipeline::Proposing { .. }) {
-                let withdrawn = cancel_signing(model);
-                model.tx = SendTxStatus::Idle;
-                model.tx_hash = None;
-                model.tx_error = None;
-                leave_confirm(model);
-                model.step = SendStep::EnterDetails;
-                return Command::all([withdrawn, schedule_form_estimate(model), render()]);
-            }
             // Never go back while a transaction is in progress (invariant ③).
             if !matches!(
                 model.tx,
@@ -7402,7 +7162,7 @@ fn handle_back(model: &mut Model) -> Cmd {
                 model.step = SendStep::SelectToken;
                 return render();
             }
-            // A recipient HANDED IN — a scan, a contact, a payment request —
+            // A recipient HANDED IN — a scan, a payment request —
             // survives the trip back to the picker (owner, 2026-09-23): going
             // back is how a person changes the asset, and it used to throw
             // the scan away.
@@ -7456,7 +7216,9 @@ fn can_change_token(model: &Model) -> bool {
         && !model.estimating_gas
         && !matches!(
             model.pipeline,
-            Pipeline::ContinueCredential { .. } | Pipeline::PreCheck { .. }
+            Pipeline::ContinueCredential { .. }
+                | Pipeline::ActivationRead { .. }
+                | Pipeline::PreCheck { .. }
         )
 }
 
@@ -7623,11 +7385,8 @@ fn accept(model: &mut Model, id: u64, result: SendShellResult) -> Cmd {
             }
             network_added(model, outcome)
         }
+        R::ActivationRead { activation, basis } => accept_activation(model, id, activation, basis),
         R::AccountCredential { public_key_hex } => accept_credential(model, id, public_key_hex),
-        R::Proposed { safe_tx_hash } => accept_proposed(model, id, Ok(safe_tx_hash)),
-        R::ProposeFailed { cancelled, reason } => {
-            accept_proposed(model, id, Err((cancelled, reason)))
-        }
         R::FeeEstimated { outcome } => accept_fee(model, id, outcome),
         R::TreasuryProbed { probe } => accept_treasury(model, id, probe),
         R::TimerElapsed { .. } => accept_timer(model, id),
@@ -7786,6 +7545,35 @@ fn accept(model: &mut Model, id: u64, result: SendShellResult) -> Cmd {
         | R::AlertAcknowledged
         | R::HapticPlayed
         | R::Closed => Command::done(),
+    }
+}
+
+/// Spec 111 (B8): Continue's activation read answered.
+fn accept_activation(
+    model: &mut Model,
+    id: u64,
+    read: Activation,
+    basis: Option<ActivationBasis>,
+) -> Cmd {
+    if model.pipeline != (Pipeline::ActivationRead { id }) {
+        return Command::done();
+    }
+    model.pipeline = Pipeline::Idle;
+    // `Active` is for good; a later `Unknown` never takes it back.
+    let was_active = model.activation.is_active();
+    model.activation = activation::effective_activation(was_active, read);
+    if !was_active {
+        model.activation_basis = basis;
+    }
+    let Some(chain_id) = model.selected_token.as_ref().map(|token| token.chain_id) else {
+        return render();
+    };
+    match activation::gate_view(chain_id, model.activation, model.activation_basis) {
+        Some(view) => {
+            model.gate = Some((chain_id, view));
+            render()
+        }
+        None => continue_past_gate(model),
     }
 }
 
@@ -8209,79 +7997,6 @@ fn treasury_symbol(model: &Model, status: &SendTreasuryStatus) -> Option<String>
     }
 }
 
-/// [`SendView::relay_report`]: the report for the relay stop that is up, on
-/// a network Vela ships (the `operator_served` predicate), else `None`.
-fn relay_report(model: &Model) -> Option<SendRelayReport> {
-    // Where the stop met the person: the form's Continue, or the pre-sign
-    // recheck on the confirm page.
-    let pressed = if model.step == SendStep::Confirm {
-        "Confirm"
-    } else {
-        "Continue"
-    };
-    if let Some(status) = &model.treasury_bootstrap {
-        let chain = relay_report_chain(status.chain_id)?;
-        return Some(SendRelayReport {
-            what: format!(
-                "Relayer out of gas on {chain}\n\nTreasury: {}\n{}",
-                status.address,
-                treasury_figures(status, treasury_coin(model, status).as_ref()),
-            ),
-            steps: format!(
-                "1. Send on {chain}\n2. {pressed}: the relay's treasury check stopped \
-                 the send — its relayer is out of gas"
-            ),
-            area: RELAY_REPORT_AREA.to_owned(),
-            fingerprint: format!("relay-gas-{}", status.chain_id),
-        });
-    }
-    let sheet = model.relay_unreachable.as_ref()?;
-    let chain = relay_report_chain(sheet.chain_id)?;
-    Some(SendRelayReport {
-        what: format!(
-            "Relay can't reach {chain}\n\nThe relay's treasury check answered that it \
-             cannot serve this network: it has no RPC it can use for it."
-        ),
-        steps: format!(
-            "1. Send on {chain}\n2. {pressed}: the relay's treasury check stopped the \
-             send — it cannot serve this network"
-        ),
-        area: RELAY_REPORT_AREA.to_owned(),
-        fingerprint: format!("relay-unreachable-{}", sheet.chain_id),
-    })
-}
-
-/// "Has 0 ETH of its 0.0001 ETH floor (short 0.0001 ETH)." — in whole coin
-/// with its symbol, as the stop shows them. Figures that cannot be put in a
-/// coin are written as the relay's own base units, with their unit, rather
-/// than not at all.
-fn treasury_figures(status: &SendTreasuryStatus, coin: Option<&SendTreasuryCoin>) -> String {
-    if let Some((coin, symbol)) = coin.and_then(|coin| Some((coin, coin.symbol.as_deref()?))) {
-        return format!(
-            "Has {} {symbol} of its {} {symbol} floor (short {} {symbol}).",
-            coin.balance, coin.floor, coin.suggested
-        );
-    }
-    let unit = match status.asset {
-        SendTreasuryAsset::Native => "wei",
-        SendTreasuryAsset::PathUsd => "micro-pathUSD",
-    };
-    format!(
-        "Has {} {unit} of its {} {unit} floor.",
-        status.balance.trim(),
-        status.floor.trim()
-    )
-}
-
-/// "Unichain (130)": a network Vela ships, by its name and id — `None` for
-/// any other, which has no operator to report to.
-fn relay_report_chain(chain_id: u32) -> Option<String> {
-    if !super::network_admin::is_builtin_chain(chain_id) {
-        return None;
-    }
-    super::network_admin::builtin_display_name(chain_id).map(|name| format!("{name} ({chain_id})"))
-}
-
 /// Open the treasury sheet and start watching the relay (spec 098 §4).
 fn open_bootstrap(model: &mut Model, status: SendTreasuryStatus) -> Cmd {
     let chain_id = status.chain_id;
@@ -8302,16 +8017,8 @@ fn relay_stopped(model: &Model) -> bool {
 /// — the stop's own notice, the fee row re-quoting, the receipt or the error
 /// panel — so a refusal is never silent.
 fn confirm_gate_open(model: &Model) -> bool {
-    // A multisig's confirm waits on no fee, relay or previous operation of
-    // its own: the proposal takes the next free nonce.
-    // r4D-10: a proposal that did not go is proposed again by the confirm
-    // itself — one message, one button (no separate "Try again").
-    if proposing(model).is_some() {
-        return matches!(model.tx, SendTxStatus::Idle | SendTxStatus::Error)
-            && !model.lock.busy()
-            && !risk_pending(model);
-    }
-    model.tx == SendTxStatus::Idle
+    gate_allows(model)
+        && model.tx == SendTxStatus::Idle
         && !model.lock.busy()
         && model.tx_error.is_none()
         && !risk_pending(model)
@@ -8483,7 +8190,6 @@ fn tx_records(
                 value: ln.amount.clone(),
                 symbol: ln.symbol.clone(),
                 decimals: ln.decimals,
-                logo_urls: ln.logo_urls.clone(),
                 chain_id,
                 timestamp_s,
                 usd: (usd > 0.0).then(|| format!("${usd:.2}")),
@@ -9040,7 +8746,6 @@ fn receipt_view(model: &Model, stage: SendStage) -> Option<SendReceiptView> {
             to_name: ln.to_name.clone(),
             amount: ln.amount.clone(),
             symbol: ln.symbol.clone(),
-            logo_urls: ln.logo_urls.clone(),
             usd_value: parse_float_or_zero(&ln.amount) * ln.price_usd,
         })
         .collect();
@@ -9134,7 +8839,6 @@ fn receipt_coins(lines: &[SendLine]) -> Vec<SendReceiptCoin> {
                     .unwrap_or_default()
             },
             symbol: tally.first.symbol.clone(),
-            logo_urls: tally.first.logo_urls.clone(),
             token_address: tally.first.token_address.clone(),
             usd_value: tally.usd,
         })
@@ -9147,49 +8851,6 @@ impl super::SplitEffect for SendEffect {
         match self {
             SendEffect::Render(_) => None,
             SendEffect::Shell(request) => Some(request),
-        }
-    }
-}
-
-#[cfg(test)]
-mod relay_report_tests {
-    use super::{relay_report, Model, SendRelayUnreachable, SendTreasuryAsset, SendTreasuryStatus};
-    use crate::app::network_admin::BUILTIN_CHAINS;
-
-    /// Every network Vela ships gets a title the tracker can show whole.
-    #[test]
-    fn every_built_in_chain_s_title_fits_in_80_characters() {
-        for chain in BUILTIN_CHAINS {
-            let unreachable = Model {
-                relay_unreachable: Some(SendRelayUnreachable {
-                    chain_id: chain.chain_id,
-                    operator_served: false,
-                }),
-                ..Model::default()
-            };
-            let gas = Model {
-                treasury_bootstrap: Some(SendTreasuryStatus {
-                    chain_id: chain.chain_id,
-                    address: "0x3e59292e18417f814112f731e7163534c6d2fe3c".to_owned(),
-                    asset: SendTreasuryAsset::Native,
-                    balance: "0".to_owned(),
-                    floor: "100000000000000".to_owned(),
-                    bootstrap_needed: true,
-                    operator_served: false,
-                    coin: None,
-                }),
-                ..Model::default()
-            };
-            for model in [unreachable, gas] {
-                let Some(report) = relay_report(&model) else {
-                    unreachable!("{} ships, so its stop has a report", chain.display_name)
-                };
-                let title = report.what.lines().next().unwrap_or_default();
-                assert!(
-                    title.chars().count() <= 80 && title.contains(chain.display_name),
-                    "{title:?}"
-                );
-            }
         }
     }
 }

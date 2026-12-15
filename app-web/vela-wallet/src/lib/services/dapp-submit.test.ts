@@ -35,7 +35,7 @@ vi.mock('./safe-transaction', async (importOriginal) => ({
 }));
 vi.mock('./networks', async (importOriginal) => ({
 	...(await importOriginal<typeof import('./networks')>()),
-	getAllNetworksSync: () => [{ chainId: 100 }]
+	getAllNetworksSync: () => [{ chainId: 137 }]
 }));
 const passkey = vi.hoisted(() => ({ calls: 0 }));
 vi.mock('#lib/signing/sign-challenge.ts', () => ({
@@ -93,7 +93,7 @@ describe('one answer for an on-chain request (spec 082 RA2, RA8, RA9)', () => {
 	const LOCAL = '0x' + 'c1'.repeat(32);
 	const TX = '0x' + 'f6'.repeat(32);
 	/** R22: a review the core froze — present, so the request may be signed at all. */
-	const REVIEWED = '{"kind":"calls","chain_id":100,"account":"0x","calls":[],"fee":null}';
+	const REVIEWED = '{"kind":"calls","chain_id":137,"account":"0x","calls":[],"fee":null}';
 	const request = {
 		id: 'req-1',
 		method: 'eth_sendTransaction',
@@ -126,7 +126,7 @@ describe('one answer for an on-chain request (spec 082 RA2, RA8, RA9)', () => {
 		vi.mocked(sendNative).mockImplementation(async (...args: unknown[]) => {
 			const signFn = args[5] as SignFn;
 			await signFn(new Uint8Array(32));
-			await signFn.beforePost?.({ userOpHash: LOCAL, submitBlock: 7, chainId: 100 });
+			await signFn.beforePost?.({ userOpHash: LOCAL, submitBlock: 7, chainId: 137 });
 			post();
 			return {
 				userOpHash: LOCAL,
@@ -143,7 +143,7 @@ describe('one answer for an on-chain request (spec 082 RA2, RA8, RA9)', () => {
 			request,
 			{ id: ONE.id },
 			ONE.address,
-			100,
+			137,
 			undefined,
 			onSubmitted,
 			null,
@@ -196,7 +196,7 @@ describe('one answer for an on-chain request (spec 082 RA2, RA8, RA9)', () => {
 			'ceremony:started',
 			'ceremony:done',
 			// RJ2: the last claim carries the op hash and chain.
-			`claim:submit:${LOCAL}:100`,
+			`claim:submit:${LOCAL}:137`,
 			'post'
 		]);
 	});
@@ -224,7 +224,7 @@ describe('one answer for an on-chain request (spec 082 RA2, RA8, RA9)', () => {
 			'ceremony:started',
 			'ceremony:done',
 			`write-ahead:${LOCAL}:7`,
-			`claim:submit:${LOCAL}:100`,
+			`claim:submit:${LOCAL}:137`,
 			'post'
 		]);
 	});

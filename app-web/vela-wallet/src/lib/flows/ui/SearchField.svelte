@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
 	 * The filled search field (spec 021 component 4) — R1's network search,
-	 * T1's and SD1's token search, SD2e's contact search.
+	 * T1's and SD1's token search.
 	 *
 	 * Filtering is live and animation-free by design (SPEC 动效 · 收款):
 	 * rows leave as the query narrows, and a transition on a list that changes

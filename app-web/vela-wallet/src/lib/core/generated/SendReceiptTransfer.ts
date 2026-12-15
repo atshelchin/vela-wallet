@@ -3,4 +3,4 @@
 /**
  * One receipt line for batch sends (`ReceiptTransfer`).
  */
-export type SendReceiptTransfer = { to: string, to_name: string | null, amount: string, symbol: string, logo_urls: Array<string>, usd_value: number, };
+export type SendReceiptTransfer = { to: string, to_name: string | null, amount: string, symbol: string, usd_value: number, };

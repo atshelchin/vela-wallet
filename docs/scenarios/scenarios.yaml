@@ -1,0 +1,120 @@
+# The cross-surface scenarios: per surface, the automated tests that cover each
+# one — or `gap:` with what is missing — and the suites that replay the core's
+# shared vectors.
+#
+# Born as the multisig scenario map (native parity Phase 5, T1: one row per
+# scenario the Arc rounds walked by hand on every platform). Multisig went in
+# spec 111 (B1), the iOS and Android apps in D8 and the desktop app in D9, so
+# what is left are the scenarios that never depended on them, on what Vela
+# ships: the core, the web wallet and extension. (The trusted signing page,
+# sign.getvela.app, and its own suites went in spec 111 B18: Vela confirms in
+# SignThis, whose own repository carries its suites.)
+#
+# Gates (both run in CI; see docs/ci/test-loops.md):
+#   scripts/ci/check-scenarios.mjs     every file exists and names the test
+#                                      (ci.yml `app`, every PR); a `required`
+#                                      test carries no skip marker
+#   scripts/ci/assert-test-results.mjs the `required` tests of web-unit, and
+#                                      every web `vector_replays` suite,
+#                                      actually RAN in their ci.yml job — not
+#                                      skipped, not filtered away
+#
+# Entry fields:
+#   file   path from the repository root
+#   test   the identifier, verbatim: Rust `fn` name, vitest/Playwright title,
+#          (a check label for a sample suite)
+#   suite  (optional) the type a test is reported under, when it is not the
+#          first type declared above it
+#   ci     where it runs:
+#            required  ci.yml, every pull request
+#            main      ci.yml on push to main
+#            nightly   nightly.yml (non-blocking)
+#            opt-in    needs a harness or device CI does not provide; skips without it
+#            local     never in CI
+#   note   (optional) what it does or does not prove
+#
+# Platforms: core (rust/), web-unit (vitest), web-e2e (Playwright, incl.
+# e2e/onchain).
+
+version: 1
+
+scenarios:
+  - id: dead-rpc
+    title: A dead RPC / unreachable network is said as such, routed around, never blamed on the service
+    covers:
+      core:
+        - { file: rust/crates/vela-core/tests/app_rpc_pool.rs, test: banned_endpoint_is_never_selected, ci: required }
+        - { file: rust/crates/vela-core/tests/app_net_health.rs, test: misses_from_two_chains_go_offline_only_after_ten_quiet_seconds, ci: required }
+        - { file: rust/crates/vela-core/tests/app_balance_dashboard.rs, test: the_pool_unreached_vectors_hold, ci: required, note: 'r12-2/r12-3: the pool signal re-reads a lost network; a cache hit never clears one' }
+      web-unit:
+        - { file: app-web/vela-wallet/src/lib/wallet/core/rpc-pool-executor.test.ts, test: 'a thrown fetch is network; offline before the call is not_connected', ci: required }
+      web-e2e:
+        - { file: app-web/vela-wallet/e2e/pool-resilience.e2e.ts, test: 'a failing primary is routed around; its ban persists; no free retry after reload', ci: nightly }
+        - { file: app-web/vela-wallet/e2e/relay-faults.e2e.ts, test: 'an unreachable relay is quiet, not alarming — the record stays as it was', ci: nightly }
+        - { file: app-web/vela-wallet/e2e/home-unanswered.e2e.ts, test: 'r12-2: three networks that never answer are said — never a Live zero', ci: nightly }
+        - { file: app-web/vela-wallet/e2e/home-unanswered.e2e.ts, test: 'r12-3: a network that stops answering in a warm session is named without a reload', ci: nightly, note: 'nodes that hang, never a 500; red without pool_unreached' }
+
+  - id: space-switch
+    title: Switching space (parallel space) or account moves sites and drops stale answers
+    covers:
+      core:
+        - { file: rust/crates/vela-core/tests/app_balance_dashboard.rs, test: a_switch_of_space_starts_over_for_the_same_account, ci: required }
+        - { file: rust/crates/vela-core/tests/app_activity_feed.rs, test: switching_accounts_drops_in_flight_answers, ci: required }
+      web-unit:
+        - { file: app-web/vela-wallet/src/lib/dev/parallel-space.test.ts, test: 'swaps the wallet in, and gives the real one back untouched', ci: required }
+        - { file: app-web/vela-wallet/src/lib/dev/parallel-space.test.ts, test: 'come back byte for byte, whatever was connected inside', ci: required }
+      web-e2e:
+        - { file: app-web/vela-wallet/e2e/tx-detail-account-switch.e2e.ts, test: 'switching accounts under an open detail shows no drawn transaction', ci: nightly }
+        - { file: app-web/vela-wallet/e2e/parallel-entry.e2e.ts, test: 'the space survives a reload, and the multi-key golden Safe is one of its wallets', ci: nightly }
+
+  - id: adversarial-clear-signing
+    title: The adversarial clear-signing set — self-call/delegatecall/SafeTx takeover, Bybit slot-0 write, unlimited approval, provenance
+    covers:
+      core:
+        - { file: rust/crates/vela-core/tests/app_self_call_guard.rs, test: every_control_changing_selector_is_blocked_on_a_self_call, ci: required }
+        - { file: rust/crates/vela-core/tests/app_self_call_guard.rs, test: a_delegatecall_leg_is_blocked_whatever_it_targets, ci: required }
+        - { file: rust/crates/vela-core/tests/app_self_call_guard.rs, test: a_safe_tx_typed_data_request_is_blocked, ci: required }
+        - { file: rust/crates/vela-core/tests/app_approval_guard.rs, test: detects_unlimited_erc20_approve, ci: required }
+      web-unit:
+        - { file: app-web/vela-wallet/src/lib/services/approval-guard.test.ts, test: 'ERC-20 approve (unlimited)', ci: required }
+      web-e2e:
+        - { file: app-web/vela-wallet/e2e/signing-scenarios.e2e.ts, test: 'an unlimited approval is kept as asked and said in danger; a cap is one chip away', ci: nightly }
+
+  - id: send-then-activity
+    title: Send, then the transfer shows in Activity (pending → landed)
+    covers:
+      core:
+        - { file: rust/crates/vela-core/tests/app_activity_feed.rs, test: a_maybe_sent_op_under_its_local_hash_is_a_pending_row, ci: required }
+        - { file: rust/crates/vela-core/tests/app_tx_tracker.rs, test: a_landed_op_is_final, ci: required }
+      web-unit:
+        - { file: app-web/vela-wallet/src/lib/wallet/core/feed-executor.test.ts, test: 'a may-have-been-sent op is a Pending row under its local hash, one poke after the write', ci: required }
+      web-e2e:
+        - { file: app-web/vela-wallet/e2e/send-lands.e2e.ts, test: 'a send goes out and comes back confirmed, in the parallel space', ci: nightly }
+
+  - id: parent-safe-guard
+    title: "A site never makes the account act for another Safe it is an owner of — execTransaction (v = 1), approveHash, admin calls, MultiSend-nested, SafeTx / SafeMessage under its domain; isOwner read for an unknown Safe, unreadable refused (§31, disclosure 2026-09-29)"
+    covers:
+      core:
+        - { file: rust/crates/vela-core/tests/app_parent_safe_guard.rs, test: every_vector_case_is_the_cores_verdict, ci: required }
+        - { file: rust/crates/vela-core/tests/app_parent_safe_guard.rs, test: an_unreadable_owner_check_refuses_it_never_allows, ci: required }
+        - { file: rust/crates/vela-core/tests/app_parent_safe_guard.rs, test: a_rewrite_toward_an_unread_safe_is_refused_at_submit, ci: required }
+      web-unit:
+        - { file: app-web/vela-wallet/src/lib/signing/core/parent-safe-guard.test.ts, test: 'unreachable: refused `unchecked`, in the unchecked words', ci: required }
+      web-e2e: { gap: 'its tests were multisig''s (removed, spec 111)' }
+
+# The suites that replay the core's shared vectors
+# (rust/crates/vela-core/tests/vectors). Each must exist, and on the shell
+# with a machine-readable report (web) each must RUN in its required ci.yml
+# job with nothing skipped (assert-test-results.mjs). `suite` defaults to the
+# file's path under app-web/vela-wallet (vitest).
+vector_replays:
+  web:
+    - { file: app-web/vela-wallet/src/lib/launch/constants.test.ts }
+    - { file: app-web/vela-wallet/src/lib/launch/LaunchAnimation.svelte.test.ts, note: 'launch-timeline.vectors.json' }
+    - { file: app-web/vela-wallet/src/lib/connect/chains.test.ts, note: 'site-start-chain.json switches' }
+    - { file: app-web/vela-wallet/src/lib/wallet/live.test.ts }
+    - { file: app-web/vela-wallet/src/lib/flows/marks.test.ts }
+    - { file: app-web/vela-wallet/src/lib/flows/core/fee-plain-send-parity.test.ts }
+    - { file: app-web/vela-wallet/src/lib/services/wallet-keys.test.ts }
+    - { file: app-web/vela-wallet/src/lib/services/production-guard.test.ts, note: 'production-writes.json (§28)' }
+    - { file: app-web/vela-wallet/src/lib/signing/core/parent-safe-guard.test.ts, note: 'parent-safe-guard.json (§31)' }

@@ -22,7 +22,10 @@ let asked: Asked[] = [];
 
 beforeEach(() => {
 	asked = [];
-	const location = { protocol: 'https:', hostname: 'getvela.app' };
+	// A host whose passkeys are its own (a self-hosted copy): the wallet's own
+	// call. On getvela.app every ceremony goes to SignThis (spec 110 step 3),
+	// which carries the method as its `route.hints` — `signthis-ceremony.test.ts`.
+	const location = { protocol: 'https:', hostname: 'wallet.example.com' };
 	vi.stubGlobal('location', location);
 	vi.stubGlobal('window', { location, PublicKeyCredential: function () {} });
 	vi.stubGlobal('PublicKeyCredential', function () {});

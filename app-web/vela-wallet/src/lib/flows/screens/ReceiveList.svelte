@@ -10,10 +10,10 @@
 	import SearchField from '../ui/SearchField.svelte';
 	import NetworkRow from '../ui/NetworkRow.svelte';
 	import ReceiveHeld from '../ui/ReceiveHeld.svelte';
+	import ReceiveNotice from '../ui/ReceiveNotice.svelte';
 	import type { ReceiveListModel } from '../model';
 	import { fill } from '#lib/wallet/messages.ts';
 	import { copyText } from '#lib/services/clipboard.ts';
-	import { track } from '#lib/analytics/index.ts';
 
 	interface Props {
 		model: ReceiveListModel;
@@ -48,7 +48,6 @@
 		// drawn row (the gallery) has no whole address and copies nothing.
 		const address = model.rows[index]?.addressFull;
 		void copyText(address ?? '');
-		if (address !== undefined) track('receive_address_copied');
 		copiedIndex = index;
 		clearTimeout(copyTimer);
 		copyTimer = setTimeout(() => (copiedIndex = -1), 150);
@@ -65,6 +64,10 @@
 </div>
 
 {#snippet rows()}
+	{#if model.notice !== undefined}
+		<!-- Spec 111 B14: not active yet — Ethereum only, and why. -->
+		<ReceiveNotice notice={model.notice} />
+	{/if}
 	<p class="subtitle">{model.subtitle}</p>
 	<SearchField placeholder={model.searchPlaceholder} bind:value={query} />
 

@@ -71,7 +71,9 @@ test.describe('on the phone layout', () => {
 		await expect(coreSheet(page)).toBeVisible();
 		await expect(page.getByRole('dialog')).toHaveCount(1);
 
-		await coreSheet(page).getByRole('button', { name: 'Sign Out', exact: true }).click();
+		await coreSheet(page)
+			.getByRole('button', { name: /^Sign Out( Anyway)?$/ })
+			.click();
 
 		await expect(page).toHaveURL(/\/en\/?$/);
 		expect(await storedSession(page)).toEqual({ accounts: null, index: null });
@@ -103,7 +105,9 @@ test.describe('on the wide layout', () => {
 		await expect(coreSheet(page)).toBeVisible();
 		await expect(page.getByRole('dialog')).toHaveCount(1);
 
-		await coreSheet(page).getByRole('button', { name: 'Sign Out', exact: true }).click();
+		await coreSheet(page)
+			.getByRole('button', { name: /^Sign Out( Anyway)?$/ })
+			.click();
 
 		await expect(page).toHaveURL(/\/en\/?$/);
 		expect(await storedSession(page)).toEqual({ accounts: null, index: null });

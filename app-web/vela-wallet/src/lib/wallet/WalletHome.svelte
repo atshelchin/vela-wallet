@@ -19,9 +19,9 @@
 	interface Props {
 		model: WalletHomeModel;
 		/** Spec 022: the web app has no 探索 — see TabBar's `destinations`. */
-		destinations?: readonly ('wallet' | 'contacts' | 'explore' | 'settings')[];
+		destinations?: readonly ('wallet' | 'settings')[];
 		/** Tab selection. Absent in the gallery, where the bar is a picture. */
-		onselect?: (id: 'wallet' | 'contacts' | 'explore' | 'settings') => void;
+		onselect?: (id: 'wallet' | 'settings') => void;
 		/** The header's name button: the account switcher. Absent in the gallery. */
 		onaccounts?: () => void;
 		/**
@@ -44,8 +44,6 @@
 		onasset?: (row: AssetRowModel) => void;
 		/** A card at the top of the home, under the header (the app prompt). Live only. */
 		banner?: Snippet;
-		/** An activity group's own action (its note's Retry), by id. Live only. */
-		ongroupaction?: (id: string) => void;
 		/**
 		 * The home is narrowed to one network (the pill on Assets, History or
 		 * Send set it): said here, with the way back. The pill that said so
@@ -74,7 +72,6 @@
 		onstatus,
 		onbalancerefresh,
 		banner,
-		ongroupaction,
 		narrowed,
 		onshowall,
 		ongesture
@@ -141,8 +138,6 @@
 				icon={UTILITY_ICONS.inbox}
 				title={model.activitySection.empty.title}
 				caption={model.activitySection.empty.caption}
-				action={model.activitySection.empty.action}
-				onaction={ongroupaction}
 			/>
 		{:else}
 			{#if model.activitySection.note}
@@ -153,7 +148,7 @@
 			{/if}
 			{#each model.activityGroups as group (group.label)}
 				<p class="day">{group.label}</p>
-				<GroupNote {group} onaction={ongroupaction} />
+				<GroupNote {group} />
 				<ul>
 					{#each group.rows as row, i (i)}
 						<li>

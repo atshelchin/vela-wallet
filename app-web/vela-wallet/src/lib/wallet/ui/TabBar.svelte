@@ -7,12 +7,7 @@
 	interface Props {
 		tabs: TabsModel;
 		selected?: NavIconId;
-		/**
-		 * Which destinations this client actually has (spec 022 founder call).
-		 * The mocks — and every gallery board — draw all four; the WEB app
-		 * drops 探索, because a page inside a browser cannot host a browser,
-		 * and a tab that opens nothing is worse than a tab that is not there.
-		 */
+		/** Which destinations this client has (`WEB_DESTINATIONS`). */
 		destinations?: readonly NavIconId[];
 		onselect?: (id: NavIconId) => void;
 	}
@@ -20,7 +15,7 @@
 	let {
 		tabs,
 		selected = 'wallet',
-		destinations = ['wallet', 'contacts', 'explore', 'settings'],
+		destinations = ['wallet', 'settings'],
 		onselect
 	}: Props = $props();
 
@@ -37,7 +32,7 @@
 </script>
 
 <!--
-	Icons only (078 round 2, founder): 钱包 / 通讯录 / 设置 fit, but
+	Icons only (078 round 2, founder): 钱包 / 设置 fit, but
 	"Configuración", "Einstellungen" and "Impostazioni" were cut to "Configur…"
 	under a 97-pixel tab. The glyph carries the tab now, larger, and the word
 	is still the tab's NAME — the accessible one, with the selected state — so

@@ -45,19 +45,21 @@ describe('classification', () => {
 
 	test('each drawn row owns its keys', () => {
 		expect(itemOfKey('vela.transactionHistory')).toBe('transactions');
-		expect(itemOfKey('vela.contacts')).toBe('contacts');
-		expect(itemOfKey('vela.contactGroups')).toBe('contacts');
+		// The retired address book's keys belong to no row (spec 111): deleted on start.
+		expect(itemOfKey('vela.contacts')).toBeNull();
 		expect(itemOfKey('vela.customNetworks')).toBe('custom');
 		expect(itemOfKey('vela.customTokens')).toBe('custom');
 		expect(itemOfKey('vela.balanceCache')).toBe('balances');
-		expect(itemOfKey('vela.fiatRates.v1')).toBe('rates');
-		expect(itemOfKey('vela.fxRates.v1')).toBe('rates');
+		// The retired rate caches (spec 111 B5) belong to no row: deleted on start.
+		expect(itemOfKey('vela.fiatRates.v1')).toBeNull();
+		expect(itemOfKey('vela.fxRates.v1')).toBeNull();
 		expect(itemOfKey('vela.tokenMeta.1.0xabc')).toBe('scan');
 		expect(itemOfKey('recipient_id:0xabc')).toBe('scan');
-		// perf-8: the Keys block's last backup row is a cache, cleared with the rest.
-		expect(itemOfKey('vela.backupCheck')).toBe('scan');
+		// Spec 111: the registry backup's last check is retired — no row.
+		expect(itemOfKey('vela.backupCheck')).toBeNull();
 		expect(itemOfKey('vela.perm.https://app.example')).toBe('dapps');
-		expect(itemOfKey('vela.req.r1')).toBe('dapps');
+		// Spec 111 D15: the retired extension's request ledger — no row.
+		expect(itemOfKey('vela.req.r1')).toBeNull();
 		expect(itemOfKey('vela.ext.cache')).toBe('dapps');
 	});
 
@@ -78,14 +80,7 @@ describe('classification', () => {
 	});
 
 	test('the cache group is exactly what "clear all caches" sweeps', () => {
-		for (const key of [
-			'vela.balanceCache',
-			'vela.fiatRates.v1',
-			'vela.fxRates.v1',
-			'vela.fiatFeedAddrs.v1',
-			'vela.tokenMeta.137.0x1',
-			'vela.rpc.banned'
-		]) {
+		for (const key of ['vela.balanceCache', 'vela.tokenMeta.137.0x1', 'vela.rpc.banned']) {
 			expect(isCacheKey(key), key).toBe(true);
 		}
 		// `balanceHidden` is a preference: filed as a cache, "clear all caches"
@@ -106,17 +101,16 @@ describe('measure and clear', () => {
 	test('counts records, sites and bytes per row and group', async () => {
 		local.set('vela.accounts', JSON.stringify([{ id: 'a' }]));
 		local.set('vela.transactionHistory', JSON.stringify([{ id: 't1' }, { id: 't2' }]));
-		local.set('vela.contacts', JSON.stringify([{ address: '0x1' }]));
+		local.set('vela.customTokens', JSON.stringify([{ address: '0x1' }]));
 		local.set('vela.balanceCache', JSON.stringify({ '0x1': 12 }));
 		local.set('vela.perm.https://a.example', '{}');
 		local.set('vela.perm.https://b.example', '{}');
-		local.set('vela.req.r1', '{}');
 		local.set('unrelated.key', 'not ours');
 
 		const report = await measureDeviceStorage();
-		expect(report.keyCount).toBe(7);
+		expect(report.keyCount).toBe(6);
 		expect(report.items.transactions.count).toBe(2);
-		expect(report.items.contacts.count).toBe(1);
+		expect(report.items.custom.count).toBe(1);
 		expect(report.items.dapps.count).toBe(2);
 		expect(report.items.balances.count).toBe(1);
 		expect(report.groups.user).toBeGreaterThan(0);
@@ -131,16 +125,11 @@ describe('measure and clear', () => {
 		local.set('vela.accounts', '[1]');
 		local.set('vela.contacts', '[2]');
 		local.set('vela.balanceCache', '{}');
-		local.set('vela.fxRates.v1', '{}');
 		local.set('vela.tokenMeta.1.0x1', '{}');
 		local.set('vela.perm.https://a.example', '{}');
 
 		const removed = await clearAllCaches();
-		expect([...removed].sort()).toEqual([
-			'vela.balanceCache',
-			'vela.fxRates.v1',
-			'vela.tokenMeta.1.0x1'
-		]);
+		expect([...removed].sort()).toEqual(['vela.balanceCache', 'vela.tokenMeta.1.0x1']);
 		expect(local.get('vela.accounts')).toBe('[1]');
 		expect(local.get('vela.contacts')).toBe('[2]');
 		expect(local.get('vela.perm.https://a.example')).toBe('{}');
@@ -150,19 +139,21 @@ describe('measure and clear', () => {
 		local.set('vela.customTokens', '[1]');
 		local.set('vela.customNetworks', '[2]');
 		local.set('vela.rpcProviders', '{"alchemy":"k"}');
-		local.set('vela.serviceEndpoints', '{"ethereum_data":"https://data.example"}');
+		local.set('vela.serviceEndpoints', '{"bundlerServiceURL":"https://relay.example"}');
 		const removed = await clearStorageItem('custom');
 		expect([...removed].sort()).toEqual(['vela.customNetworks', 'vela.customTokens']);
 		expect(local.get('vela.rpcProviders')).toBe('{"alchemy":"k"}');
-		expect(local.get('vela.serviceEndpoints')).toBe('{"ethereum_data":"https://data.example"}');
+		expect(local.get('vela.serviceEndpoints')).toBe(
+			'{"bundlerServiceURL":"https://relay.example"}'
+		);
 	});
 
 	test('a row clears only its own keys', async () => {
 		local.set('vela.transactionHistory', '[1]');
-		local.set('vela.contacts', '[2]');
-		local.set('vela.contactGroups', '[3]');
-		const removed = await clearStorageItem('contacts');
-		expect([...removed].sort()).toEqual(['vela.contactGroups', 'vela.contacts']);
+		local.set('vela.customTokens', '[2]');
+		local.set('vela.customNetworks', '[3]');
+		const removed = await clearStorageItem('custom');
+		expect([...removed].sort()).toEqual(['vela.customNetworks', 'vela.customTokens']);
 		expect(local.get('vela.transactionHistory')).toBe('[1]');
 	});
 });

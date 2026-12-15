@@ -1,4 +1,4 @@
-> **History (2026-09-11).** This document described the text-scale architecture of the React Native / Expo app (its style system, `createStyles`, the level table), retired and deleted in spec 039. The living rule is the `--text-scale` token layer in `app-web/vela-wallet/src/lib/tokens/` and the level table in `src/app.html`; the desktop and native shells scale through their platform APIs. Kept as the record of the level names and ratios.
+> **History (2026-09-11).** This document described the text-scale architecture of the React Native / Expo app (its style system, `createStyles`, the level table), retired and deleted in spec 039. The living rule is the `--text-scale` token layer in `app-web/vela-wallet/src/lib/tokens/` and the level table in `src/app.html`; the iOS, Android and desktop apps were removed in spec 111 (D8, D9). Kept as the record of the level names and ratios.
 
 # Text Scale Architecture & Postmortem
 

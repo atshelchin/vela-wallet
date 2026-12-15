@@ -8,8 +8,8 @@
 //! where they live. The registry knows the rest — each member's attestation
 //! carries the authenticator model (AAGUID) and whether the credential is
 //! synced — and the registry's metadata carries the names as the owner wrote
-//! them. So the rows come from the CONTRACT, read directly (Gnosis, then the
-//! Ethereum backup; never our index server), and fall back to what the device
+//! them. So the rows come from the CONTRACT, read directly (Gnosis, read-only —
+//! spec 111 D6; never an index server), and fall back to what the device
 //! remembers when no chain answers. A fallback row says less; it never says
 //! something else.
 //!
@@ -26,14 +26,12 @@ use alloy_dyn_abi::DynSolValue;
 use alloy_primitives::U256;
 use serde::{Deserialize, Serialize};
 
-use crate::registry_backup::{
-    call_data, decode, is_address, names, public_key_bytes, returned, unit_from, MAX_UNITS,
-    REGISTRY, SIG_GET_UNIT, SIG_GROUPS_OF_KEY, UNIT_TUPLE,
+use crate::registry_chain::{
+    self, call_data, decode, is_address, names, public_key_bytes, returned, unit_from,
+    LookupAnswer, LookupOutcome, LookupRequest, MAX_UNITS, READ_CHAINS, REGISTRY, SIG_GET_UNIT,
+    SIG_GROUPS_OF_KEY, UNIT_TUPLE,
 };
-use crate::registry_chain::{self, READ_CHAINS};
-use crate::registry_lookup::{LookupAnswer, LookupOutcome, LookupRequest};
 use crate::registry_metadata::RegistryMetadata;
-use crate::signing_venue::KeyRoute;
 use crate::{passkey, primitives};
 
 /// One key as the device's account record holds it. Both spellings are read:
@@ -107,6 +105,12 @@ pub struct WalletKeyRow {
     /// only the device answered, or its attestation blob is unreadable — and a
     /// badge nobody can vouch for is not drawn (issue #207).
     pub synced: Option<bool>,
+    /// How the key survives a lost device ([`passkey::KeyBackup`]): the
+    /// row's backup badge, drawn from this and never from [`Self::synced`]
+    /// alone, which cannot tell a synced passkey from one recovered by its
+    /// provider's recovery phrase. `None` exactly when `synced` is.
+    #[serde(default)]
+    pub backup: Option<passkey::KeyBackup>,
     pub aaguid: String,
     /// "Apple Passwords", "1Password" … empty when the catalog cannot name it.
     pub provider_name: String,
@@ -204,6 +208,7 @@ fn device_rows(device: &[DeviceKey]) -> Vec<WalletKeyRow> {
             transports: key.transports.clone(),
             confirmed: true,
             synced: None,
+            backup: None,
             aaguid: String::new(),
             provider_name: String::new(),
             method: method_of("", &key.transports).to_owned(),
@@ -305,6 +310,7 @@ fn registry_rows(unit_body: &str, device: &[DeviceKey]) -> Option<Vec<WalletKeyR
             transports: transports.to_owned(),
             confirmed: true,
             synced,
+            backup: passkey::key_backup(attestation),
             provider_name: passkey::provider_name(&aaguid)
                 .unwrap_or_default()
                 .to_owned(),
@@ -322,23 +328,6 @@ fn registry_rows(unit_body: &str, device: &[DeviceKey]) -> Option<Vec<WalletKeyR
         });
     }
     Some(rows)
-}
-
-/// The next thing to do, given everything learned so far.
-///
-/// `device` is the account record's key list in founding order (a legacy
-/// single-key record is a list of one). `answers` is the whole transcript.
-/// `sign_in_credential` is the credential of the account's sign-in route
-/// (`app::Account::key_route`), empty when it has none; its row is the one
-/// marked [`WalletKeyRow::signs_here`].
-#[must_use]
-pub fn step(
-    address: &str,
-    device: &[DeviceKey],
-    answers: &[LookupAnswer],
-    sign_in_credential: &str,
-) -> KeysStep {
-    step_for_account(address, "", device, answers, sign_in_credential)
 }
 
 /// [`step`] for an account named `account_name` (r10 follow-up, the owner's
@@ -505,41 +494,6 @@ fn walk(address: &str, device: &[DeviceKey], answers: &[LookupAnswer]) -> KeysSt
 // "Sign with" — which key a ceremony is pinned to, and how it is reached
 // ---------------------------------------------------------------------------
 
-/// Every "Sign with" value: `auto` (do what the wallet always did) and the
-/// three places a passkey can be. Chosen when a wallet is created or signed
-/// into, never per signature (founder, 2026-09-26). Spec 102: there is no
-/// fourth — where a person reviews and signs is the account's venue
-/// ([`crate::signing_venue`]), not a way to reach a key.
-pub const SIGN_METHODS: [&str; 4] = ["auto", "platform", "hybrid", "security_key"];
-
-/// Where a signature goes for a given "Sign with" value, as a key route
-/// (R5). `None` for `auto` — and for anything this build does not know —
-/// which means "do what you always did".
-///
-/// Founder, 2026-09-26: signing no longer asks. An account signs with the key
-/// it was created or signed in with (`app::Account::key_route`); this answers
-/// only for records written before that existed.
-///
-/// A native ceremony is PINNED to one credential, so the choice also picks the
-/// key: the first founding key whose own stored transports describe that
-/// method. A wallet whose first key is an Apple passkey and whose third is a
-/// YubiKey, asked for "security key", must pin the YubiKey — pinning the first
-/// would ask a security key for a credential it does not hold. When no key
-/// says it is of that kind (a synced passkey approved from a phone is
-/// registered as `internal`), the first key is pinned and the method's own
-/// transports make it reachable.
-#[must_use]
-pub fn sign_route(device: &[DeviceKey], method: &str) -> Option<KeyRoute> {
-    let transports = transports_of_method(method)?;
-    let usable = |key: &&DeviceKey| !key.credential_id.is_empty();
-    let pinned = device
-        .iter()
-        .filter(usable)
-        .find(|key| method_of("", &key.transports) == method)
-        .or_else(|| device.iter().find(usable))?;
-    Some(KeyRoute::new(&pinned.credential_id, method, transports))
-}
-
 /// The transports a pinned request carries to reach a key over `method` — what
 /// makes the platform look in the right place. `None` for anything that is not
 /// a place a passkey is (`auto`, anything unknown).
@@ -564,14 +518,6 @@ pub fn joined_transports(first: &str, second: &str) -> String {
         }
     }
     joined.join(",")
-}
-
-/// The JSON door: `null` for `auto`, an unknown method, or a wallet with no
-/// usable credential.
-#[must_use]
-pub fn sign_route_json(device_keys_json: &str, method: &str) -> Option<String> {
-    let device: Vec<DeviceKey> = serde_json::from_str(device_keys_json).ok()?;
-    serde_json::to_string(&sign_route(&device, method)?).ok()
 }
 
 /// [`step_json`]'s `device_keys_json` in its fuller shape (r10 follow-up):
@@ -643,233 +589,6 @@ mod tests {
         }]
     }
 
-    /// Drive the walk against the recording, with some chains "down".
-    fn run(down: &[u32]) -> (KeysStep, Vec<u32>) {
-        run_as(down, "")
-    }
-
-    /// The same, for an account whose sign-in key is `sign_in_credential`.
-    fn run_as(down: &[u32], sign_in_credential: &str) -> (KeysStep, Vec<u32>) {
-        let fixture = recorded();
-        let mut answers = Vec::new();
-        let mut asked = Vec::new();
-        for _ in 0..32 {
-            match step(SAFE, &device(), &answers, sign_in_credential) {
-                KeysStep::Ask { requests } => {
-                    for request in requests {
-                        let LookupRequest::EthCall {
-                            id, chain_id, data, ..
-                        } = request
-                        else {
-                            unreachable!()
-                        };
-                        asked.push(chain_id);
-                        let body = (!down.contains(&chain_id))
-                            .then(|| fixture["answers"][chain_id.to_string()][&data].as_str())
-                            .flatten();
-                        answers.push(LookupAnswer {
-                            id,
-                            outcome: if body.is_some() {
-                                LookupOutcome::Ok
-                            } else {
-                                LookupOutcome::Failed
-                            },
-                            body: body.map(str::to_owned),
-                        });
-                    }
-                }
-                done => return (done, asked),
-            }
-        }
-        unreachable!("the walk never finished")
-    }
-
-    #[test]
-    fn the_golden_wallets_three_keys_come_from_gnosis_in_founding_order() {
-        let (done, asked) = run(&[]);
-        let KeysStep::Done {
-            source,
-            chain_id,
-            keys,
-        } = done
-        else {
-            unreachable!()
-        };
-        assert_eq!((source, chain_id), (KeysSource::Registry, Some(100)));
-        assert_eq!(keys.len(), 3);
-        assert_eq!(keys[0].public_key_hex, device()[0].public_key_hex);
-        assert!(keys.iter().all(|key| key.confirmed && key.synced.is_some()));
-        assert!(keys.iter().all(|key| key.public_key_hex.len() == 130));
-        // The person's own label outranks the registry's; where the device has
-        // none, the registry's metadata speaks.
-        assert_eq!(keys[0].name, "Parallel Multi");
-        assert!(keys.iter().all(|key| !key.name.is_empty()), "{keys:?}");
-        // The explorer's facts, for the details a row opens onto.
-        assert!(keys.iter().all(|key| !key.credential_id.is_empty()));
-        assert!(keys.iter().all(|key| key.attestation_hex.len() == 42));
-        assert!(keys.iter().all(|key| key.user_verified.is_some()));
-        assert!(asked.iter().all(|chain| *chain == 100));
-    }
-
-    #[test]
-    fn a_silent_gnosis_is_answered_by_the_ethereum_backup() {
-        let (done, _) = run(&[100]);
-        let KeysStep::Done {
-            source,
-            chain_id,
-            keys,
-        } = done
-        else {
-            unreachable!()
-        };
-        assert_eq!((source, chain_id), (KeysSource::Registry, Some(1)));
-        assert_eq!(keys.len(), 3);
-    }
-
-    #[test]
-    fn with_no_chain_the_device_says_what_it_knows_and_vouches_for_nothing() {
-        let (done, _) = run(&[100, 1]);
-        let KeysStep::Done {
-            source,
-            chain_id,
-            keys,
-        } = done
-        else {
-            unreachable!()
-        };
-        assert_eq!((source, chain_id), (KeysSource::Device, None));
-        assert_eq!(keys.len(), 1);
-        assert_eq!(keys[0].name, "Parallel Multi");
-        assert_eq!(keys[0].synced, None);
-        assert_eq!(keys[0].provider_name, "");
-    }
-
-    #[test]
-    fn a_registry_that_answers_with_nothing_is_not_an_unreachable_one() {
-        // The same key, asked about an address none of its units names.
-        let fixture = recorded();
-        let other = "0xD40086000000000000000000000000000000130b";
-        let mut answers = Vec::new();
-        let done = loop {
-            match step(other, &device(), &answers, "") {
-                KeysStep::Ask { requests } => {
-                    for request in requests {
-                        let LookupRequest::EthCall {
-                            id, chain_id, data, ..
-                        } = request
-                        else {
-                            unreachable!()
-                        };
-                        let body = fixture["answers"][chain_id.to_string()][&data].as_str();
-                        answers.push(LookupAnswer {
-                            id,
-                            outcome: if body.is_some() {
-                                LookupOutcome::Ok
-                            } else {
-                                LookupOutcome::Failed
-                            },
-                            body: body.map(str::to_owned),
-                        });
-                    }
-                }
-                done => break done,
-            }
-        };
-        let KeysStep::Done { source, keys, .. } = done else {
-            unreachable!()
-        };
-        assert_eq!(source, KeysSource::NotRegistered);
-        assert_eq!(keys.len(), 1);
-        assert_eq!(keys[0].synced, None);
-    }
-
-    #[test]
-    fn a_record_without_a_readable_key_asks_nobody() {
-        let none = step(SAFE, &[], &[], "");
-        assert!(
-            matches!(none, KeysStep::Done { source: KeysSource::Device, ref keys, .. } if keys.is_empty())
-        );
-        let junk = [DeviceKey {
-            public_key_hex: "zz".into(),
-            ..DeviceKey::default()
-        }];
-        assert!(matches!(
-            step(SAFE, &junk, &[], ""),
-            KeysStep::Done {
-                source: KeysSource::Device,
-                ..
-            }
-        ));
-    }
-
-    fn held(credential_id: &str, transports: &str) -> DeviceKey {
-        DeviceKey {
-            credential_id: credential_id.to_owned(),
-            transports: transports.to_owned(),
-            ..DeviceKey::default()
-        }
-    }
-
-    #[test]
-    fn sign_with_pins_the_key_of_the_chosen_kind() {
-        let keys = [
-            held("apple", "hybrid,internal"),
-            held("chrome", "internal"),
-            held("yubikey", "nfc,usb"),
-        ];
-        // The YubiKey, not the first key: a security key cannot answer for a
-        // credential it does not hold.
-        let route = sign_route(&keys, "security_key").unwrap_or_else(|| unreachable!());
-        assert_eq!(
-            (route.credential_id.as_str(), route.transports.as_str()),
-            ("yubikey", "usb,nfc,ble")
-        );
-        let route = sign_route(&keys, "platform").unwrap_or_else(|| unreachable!());
-        assert_eq!(route.credential_id, "apple");
-        // Nobody registered as hybrid-only: the first key, made reachable over a QR code.
-        let route = sign_route(&keys, "hybrid").unwrap_or_else(|| unreachable!());
-        assert_eq!(
-            (route.credential_id.as_str(), route.transports.as_str()),
-            ("apple", "hybrid,internal")
-        );
-    }
-
-    /// Spec 102: a key made on a signing page is still a key in one of the
-    /// three places. "Sign with" never answers with the page — the venue
-    /// decides that — and a page-made key is pinned like any other.
-    #[test]
-    fn there_is_no_page_route_any_more() {
-        let keys = [held("cs", "internal"), held("apple", "internal")];
-        assert_eq!(sign_route(&keys, "trusted_signer"), None);
-        assert!(!SIGN_METHODS.contains(&"trusted_signer"));
-        // A key record that still names its page reads, and routes by place.
-        let device: Vec<DeviceKey> = serde_json::from_str(
-            r#"[{"credential_id":"cs","transports":"usb,nfc","signer_origin":"https://me.example"}]"#,
-        )
-        .unwrap_or_default();
-        let route = sign_route(&device, "security_key").unwrap_or_else(|| unreachable!());
-        assert_eq!(
-            (route.method.as_str(), route.credential_id.as_str()),
-            ("security_key", "cs")
-        );
-        assert_eq!(route.hints, ["security-key"]);
-    }
-
-    #[test]
-    fn auto_and_the_unknown_change_nothing() {
-        let keys = [held("apple", "internal")];
-        assert_eq!(sign_route(&keys, "auto"), None);
-        assert_eq!(sign_route(&keys, "telepathy"), None);
-        // No credential to pin: nothing to route.
-        assert_eq!(sign_route(&[held("", "internal")], "platform"), None);
-        assert_eq!(sign_route_json("not json", "platform"), None);
-        assert!(sign_route_json(
-            r#"[{"credentialId":"aa","transports":"usb"}]"#,
-            "security_key"
-        )
-        .is_some_and(|json| json.contains(r#""credential_id":"aa""#)));
-    }
-
     /// A blob this build cannot read is not a "Cloud-synced" badge (issue #207).
     ///
     /// The GATE — "does this wallet need a second key?" — reads
@@ -908,6 +627,45 @@ mod tests {
         assert!(passkey::attestation_signals("0xdead").1);
     }
 
+    /// Spec 110 ("The other way to use AirKeys"): a key whose provider backs
+    /// keys up by a recovery phrase says so, not "Cloud-synced"; a key with
+    /// no BS bit is device-bound whoever made it.
+    #[test]
+    fn a_settings_row_says_how_its_key_is_backed_up() {
+        let public_key = recorded()["publicKey"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let row_of = |attestation: &str| {
+            let body = serde_json::json!({
+                "members": { "items": [{
+                    "publicKey": public_key,
+                    "authenticatorAttachment": "cross-platform",
+                    "transports": "",
+                    "attestation": attestation,
+                    "credentialId": "0xaabb",
+                }]}
+            })
+            .to_string();
+            registry_rows(&body, &[]).unwrap_or_else(|| unreachable!())[0].clone()
+        };
+        let airkeys = "64f0777af0b64091890cdfa2058e27b6";
+        let new = row_of(&format!("0x01{airkeys}5d0000"));
+        assert_eq!(new.provider_name, "AirKeys");
+        assert_eq!(new.synced, Some(true));
+        assert_eq!(new.backup, Some(passkey::KeyBackup::RecoveryPhrase));
+        let old = row_of(&format!("0x01{}450000", "00".repeat(16)));
+        assert_eq!(old.provider_name, "");
+        assert_eq!(old.backup, Some(passkey::KeyBackup::DeviceBound));
+        assert_eq!(old.method, "security_key");
+        let synced = row_of(&format!("0x01{}5d0000", "00".repeat(16)));
+        assert_eq!(synced.backup, Some(passkey::KeyBackup::Synced));
+        assert_eq!(row_of("").backup, None);
+        // The wire spelling the shells read.
+        let json = serde_json::to_value(&new).unwrap_or_default();
+        assert_eq!(json["backup"], "recovery_phrase");
+    }
+
     #[test]
     fn the_method_is_read_from_the_hints() {
         assert_eq!(method_of("platform", "internal"), "platform");
@@ -938,44 +696,6 @@ mod tests {
             !json.contains("trusted_signer") && !json.contains("signer_origin"),
             "{json}"
         );
-    }
-
-    fn marked(step: &KeysStep) -> Vec<bool> {
-        match step {
-            KeysStep::Done { keys, .. } => keys.iter().map(|row| row.signs_here).collect(),
-            KeysStep::Ask { .. } => Vec::new(),
-        }
-    }
-
-    /// Founder, 2026-09-26: the keys list shows which key this device signs
-    /// with. The registry's rows carry no credential the record would spell the
-    /// same way, so the row is found by public key — and exactly one is marked.
-    #[test]
-    fn the_sign_in_key_is_the_one_row_marked() {
-        let (from_registry, _) = run_as(&[], "golden-key-0");
-        let rows = marked(&from_registry);
-        assert!(rows.len() > 1, "the golden Safe has several keys: {rows:?}");
-        assert_eq!(rows.iter().filter(|m| **m).count(), 1);
-        let KeysStep::Done { keys, .. } = &from_registry else {
-            unreachable!()
-        };
-        let signing = keys.iter().find(|row| row.signs_here);
-        assert_eq!(
-            signing.map(|row| row.public_key_hex.clone()),
-            normal_key(&device()[0].public_key_hex)
-        );
-
-        // No chain answered: the device's own rows, the same key marked.
-        let (from_device, _) = run_as(&READ_CHAINS, "golden-key-0");
-        assert_eq!(marked(&from_device), [true]);
-    }
-
-    /// A record from before the sign-in key, or a credential the record does
-    /// not hold, marks nothing rather than guessing at the first key.
-    #[test]
-    fn no_sign_in_key_marks_no_row() {
-        assert!(marked(&run(&[]).0).iter().all(|m| !m));
-        assert!(marked(&run_as(&[], "not-ours").0).iter().all(|m| !m));
     }
 
     #[test]

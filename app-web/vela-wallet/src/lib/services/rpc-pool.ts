@@ -20,7 +20,6 @@ import {
 	rpcShouldFail,
 	rpcShouldRateLimit
 } from './fault-injection';
-import { recordNet } from './metrics';
 import { noteOwnNodes } from './own-node.svelte';
 import {
 	collectBundlerUrls,
@@ -61,6 +60,13 @@ export class PoolFailedError extends Error {
 	 * when no endpoint said anything of the kind.
 	 */
 	readonly relayRefusal: string | null;
+	/**
+	 * §28: a POST of the call was refused by this test build's guard before it
+	 * left (`production-guard.ts`) — the reason a submit says "this test build
+	 * won't write to the live service", never the network's. The call's
+	 * verdict is unchanged by it (the core was told `not_connected`).
+	 */
+	readonly productionWriteRefused: boolean;
 	constructor(
 		message: string,
 		facts: {
@@ -68,6 +74,7 @@ export class PoolFailedError extends Error {
 			rateLimited: boolean;
 			internal?: boolean;
 			relayRefusal?: string | null;
+			productionWriteRefused?: boolean;
 		}
 	) {
 		super(message);
@@ -76,6 +83,7 @@ export class PoolFailedError extends Error {
 		this.rateLimited = facts.rateLimited;
 		this.internal = facts.internal ?? false;
 		this.relayRefusal = facts.relayRefusal ?? null;
+		this.productionWriteRefused = facts.productionWriteRefused ?? false;
 	}
 }
 
@@ -211,6 +219,14 @@ export interface CorroboratedAnswer {
 	 * configuration, not a failure. Carried into the core's envelope.
 	 */
 	soleProvider: boolean;
+	/**
+	 * Spec 111: the endpoint that gave `body`, and the one that gave
+	 * `witnessBody` — so a rule that counts providers (the activation's,
+	 * `activationFromAnswers`) can count them itself rather than take the
+	 * pool's pairing on trust. Absent from a test's hand-made answer.
+	 */
+	url?: string;
+	witnessUrl?: string | null;
 }
 
 const payloads = new Map<
@@ -218,6 +234,8 @@ const payloads = new Map<
 	{ method: string; params: unknown[]; kind: RpcKind; corroborate?: boolean }
 >();
 const bodies = new Map<string, Map<string, RPCResponse>>();
+/** §28: calls a POST of which this test build's guard refused (`noteRefused`). */
+const refusedCalls = new Set<string>();
 const pendingCalls = new Map<string, PendingCall>();
 const pendingBases = new Map<string, (baseUrl: string) => void>();
 const pendingBestRpc = new Map<string, (url: string | null) => void>();
@@ -228,6 +246,7 @@ let sequence = 0;
 function forget(callId: string): void {
 	payloads.delete(callId);
 	bodies.delete(callId);
+	refusedCalls.delete(callId);
 	pendingCalls.delete(callId);
 }
 
@@ -264,14 +283,11 @@ function settle(callId: string, verdict: RpcCallVerdict): void {
 					.map((body) => body.error)
 					.find((error) => error != null)
 			: undefined;
+	const refused = refusedCalls.has(callId);
 	forget(callId);
 	if (!call) return;
 
-	const service = call.kind === 'bundler' ? 'bundler' : 'rpc';
 	if (verdict.type === 'failed') {
-		recordNet(service, 'final_failure', {
-			note: `all endpoints failed: ${call.method} chain ${call.chainId}`
-		});
 		call.reject(
 			new PoolFailedError(
 				call.kind === 'bundler'
@@ -280,7 +296,8 @@ function settle(callId: string, verdict: RpcCallVerdict): void {
 				{
 					maybeDelivered: verdict.maybe_delivered,
 					rateLimited: verdict.rate_limited,
-					relayRefusal: refusal ? JSON.stringify(refusal) : null
+					relayRefusal: refusal ? JSON.stringify(refusal) : null,
+					productionWriteRefused: refused
 				}
 			)
 		);
@@ -289,14 +306,10 @@ function settle(callId: string, verdict: RpcCallVerdict): void {
 
 	if (!held) {
 		// Unreachable by construction; fail rather than hang if it ever isn't.
-		recordNet(service, 'final_failure', {
-			note: `verdict without body: ${call.method} chain ${call.chainId}`
-		});
 		call.reject(new Error(`No response body for chain ${call.chainId}`));
 		return;
 	}
 
-	recordNet(service, 'success');
 	if (verdict.type === 'respond') deliveredMaybe.set(held, verdict.maybe_delivered);
 	if (call.corroborated) {
 		// R22: the witness's body is kept beside the first (`keepBody`, every
@@ -306,6 +319,8 @@ function settle(callId: string, verdict: RpcCallVerdict): void {
 		call.corroborated({
 			body: held,
 			witnessBody,
+			url: verdict.url,
+			witnessUrl: witnessBody === null ? null : witnessUrl,
 			ownNode: verdict.type === 'respond' && verdict.own_node === true,
 			soleProvider: verdict.type === 'respond' && verdict.sole_provider === true
 		});
@@ -326,7 +341,6 @@ function answerEarly(callId: string, url: string): void {
 	// R22: a corroborated read is settled by the core alone, with its witness.
 	if (call.corroborated || payloads.get(callId)?.corroborate === true) return;
 	pendingCalls.delete(callId);
-	recordNet('rpc', 'success');
 	// A hedged read changes nothing on any node (the core's `HEDGED_READS`).
 	deliveredMaybe.set(held, false);
 	call.resolve(held);
@@ -342,12 +356,12 @@ const registry: RpcPoolCallRegistry = {
 		bodies.set(callId, perUrl);
 	},
 	settle,
+	noteRefused: (callId) => {
+		// A late hedge of a call already concluded is not kept.
+		if (payloads.has(callId)) refusedCalls.add(callId);
+	},
 	noteEndpoints: (chainId, rpc, bundler) => {
 		seeds.set(chainId, { rpc, bundler });
-	},
-	noteBackoff: (callId) => {
-		const call = pendingCalls.get(callId);
-		if (call) recordNet(call.kind === 'bundler' ? 'bundler' : 'rpc', 'retry');
 	}
 };
 

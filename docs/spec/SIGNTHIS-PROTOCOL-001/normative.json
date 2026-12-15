@@ -1,0 +1,66 @@
+{
+	"$comment": "SIGNTHIS-PROTOCOL-001's record of its normative text (README.md \u00a78). Append-only: an edit of a listed file within protocol v1 (a clarification, an erratum) appends a revision with the new SHA-256 of every file and why; a published revision is never changed. scripts/spec/check-interface-specs.mjs fails when the files do not hash to the last revision. A change to what a v1 request or answer means is SIGNTHIS-PROTOCOL-002 instead.",
+	"spec": "SIGNTHIS-PROTOCOL-001",
+	"files": [
+		"services/signthis/SPEC.md",
+		"services/signthis/CHANNELS.md",
+		"services/signthis/DEPLOY.md"
+	],
+	"revisions": [
+		{
+			"date": "2026-12-14",
+			"kind": "published",
+			"note": "Protocol v1 published as SIGNTHIS-PROTOCOL-001 (spec 111 D16).",
+			"sha256": {
+				"services/signthis/SPEC.md": "60310fe81bc203bb515b075b01c8736f178de4cbbff883fa7787824b417c1bb6",
+				"services/signthis/CHANNELS.md": "597b88b5dc4ce954c4f23f7f46544a8773c1c603bd51c20b5988397639d9efb5",
+				"services/signthis/DEPLOY.md": "c2b1ae08fc9a3dcb5bd1cefcb1fde595cb8d5297b5b4b3f2522cef6834d2ba8c"
+			}
+		},
+		{
+			"date": "2026-12-14",
+			"kind": "clarification",
+			"note": "SPEC \u00a76: check 5 names the credential (an assertion's credentialId is one of the account's, and the signature verifies under that credential's key), and the list refers a requester of Vela accounts to SIGNTHIS-PROTOCOL-001 \u00a74.3, the one numbered list (amendment 1). No request or answer changes meaning.",
+			"sha256": {
+				"services/signthis/SPEC.md": "8073a0cdc9c5904f663e6fc51d4ad145148d4f4231a822d1b54b9ed0d63671eb",
+				"services/signthis/CHANNELS.md": "597b88b5dc4ce954c4f23f7f46544a8773c1c603bd51c20b5988397639d9efb5",
+				"services/signthis/DEPLOY.md": "c2b1ae08fc9a3dcb5bd1cefcb1fde595cb8d5297b5b4b3f2522cef6834d2ba8c"
+			}
+		},
+		{
+			"date": "2026-12-14",
+			"kind": "clarification",
+			"note": "SPEC \u00a76: the requester's checks are listed without numbers of their own and point to SIGNTHIS-PROTOCOL-001 \u00a74.3, rules 1 to 8, the one numbering; a failed check is named to the person by that number (amendment 2). No request or answer changes meaning. Not recorded here, as they are not normative: EXAMPLES.md is no longer marked draft, and its example 2 is the MultiSend form the Vela relay requires (VELA-RELAY-API-001 \u00a74.1).",
+			"sha256": {
+				"services/signthis/SPEC.md": "0b2d8a5b73aaff191ed2c2d441125e02ba8277c6e0e952e9a63567ff332c59b9",
+				"services/signthis/CHANNELS.md": "597b88b5dc4ce954c4f23f7f46544a8773c1c603bd51c20b5988397639d9efb5",
+				"services/signthis/DEPLOY.md": "c2b1ae08fc9a3dcb5bd1cefcb1fde595cb8d5297b5b4b3f2522cef6834d2ba8c"
+			}
+		},
+		{
+			"date": "2026-12-15",
+			"kind": "clarification",
+			"note": "Amendment 3 (Vela spec 114, owner decisions O2 and the extension). CHANNELS \u00a72.1: a postMessage requester that is not a site of the rpId is stated as a plain line (\"Request from <origin>.\"), not a caution; the other channels keep theirs. DEPLOY \u00a72 (with \u00a71.3, SPEC \u00a71 and \u00a76, CHANNELS \u00a75): the extension holds a list of rpIds (by default getvela.app and signthis.getvela.app), each with its own exact host permission; a request is signed for its rpId when that is in the list, for the first when it names none, and answered wrong_rp / rp_id_differs otherwise; native messaging's ready states the first. Erratum in DEPLOY \u00a72: a wildcard host permission covering the rpId (https://*.getvela.app/*) does count in Chromium 159; what Chrome accepts is stated exactly, and the page asks only for exact patterns. No request or answer changes meaning; nothing v1 accepted is refused (an extension of one rpId is a list of one).",
+			"sha256": {
+				"services/signthis/SPEC.md": "8bc9b530dbf21b40a7eb4a8ea67cd2010a058625f3f83b78fd3ada533e4ca6b8",
+				"services/signthis/CHANNELS.md": "2fd029371ad23454a7667724ce5db668287c501401f3bf34a48cd8cda74cb083",
+				"services/signthis/DEPLOY.md": "ec36ef5eecc2f98abb2937ca4843195cdb6dda61889b622fdb2033d01f9c49fb"
+			}
+		},
+		{
+			"date": "2026-12-15",
+			"kind": "kept",
+			"note": "SIGNTHIS-PROTOCOL-002 (published the same day) now holds services/signthis's SPEC.md, CHANNELS.md and DEPLOY.md. v1's text, as revision 4 records it, is kept byte for byte where `at` says, and stays valid for the releases that implement v1. Nothing in it changed: the hashes are revision 4's.",
+			"sha256": {
+				"services/signthis/SPEC.md": "8bc9b530dbf21b40a7eb4a8ea67cd2010a058625f3f83b78fd3ada533e4ca6b8",
+				"services/signthis/CHANNELS.md": "2fd029371ad23454a7667724ce5db668287c501401f3bf34a48cd8cda74cb083",
+				"services/signthis/DEPLOY.md": "ec36ef5eecc2f98abb2937ca4843195cdb6dda61889b622fdb2033d01f9c49fb"
+			},
+			"at": {
+				"services/signthis/SPEC.md": "docs/spec/SIGNTHIS-PROTOCOL-001/text/SPEC.md",
+				"services/signthis/CHANNELS.md": "docs/spec/SIGNTHIS-PROTOCOL-001/text/CHANNELS.md",
+				"services/signthis/DEPLOY.md": "docs/spec/SIGNTHIS-PROTOCOL-001/text/DEPLOY.md"
+			}
+		}
+	]
+}

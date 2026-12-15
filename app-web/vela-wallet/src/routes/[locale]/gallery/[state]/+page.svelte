@@ -5,13 +5,9 @@
 	import { toLocale } from '#lib/i18n/locales.ts';
 	import WalletDesktop from '#lib/wallet/WalletDesktop.svelte';
 	import WalletHome from '#lib/wallet/WalletHome.svelte';
-	import ContactsDesktop from '#lib/contacts/ContactsDesktop.svelte';
-	import ContactsHome from '#lib/contacts/ContactsHome.svelte';
 	import FlowsMobile from '#lib/flows/FlowsMobile.svelte';
 	import FlowsPanel from '#lib/flows/FlowsPanel.svelte';
 	import ScanSurface from '#lib/flows/ui/ScanSurface.svelte';
-	import ExploreDesktop from '#lib/explore/ExploreDesktop.svelte';
-	import ExploreHome from '#lib/explore/ExploreHome.svelte';
 	import SigningSheet from '#lib/signing/SigningSheet.svelte';
 	import SettingsDesktop from '#lib/settings/SettingsDesktop.svelte';
 	import SettingsHome from '#lib/settings/SettingsHome.svelte';
@@ -24,8 +20,6 @@
 	const stateId = $derived(page.params.state ?? '');
 	/** H1s reviews the full scroll content, so its frame grows with content. */
 	const expanded = $derived(stateId === 'h1s');
-	/** dc2n is pinned to a 1024 stage so the <1120 overlay mode is visible. */
-	const narrowStage = $derived(stateId === 'dc2n');
 	/** r4 is a render product, not a screen — it gets no phone frame. */
 	const bare = $derived(stateId === 'r4');
 
@@ -59,12 +53,6 @@
 	<div class="stage">
 		<div class="frame" class:expanded>
 			<WalletHome model={shown.model} />
-		</div>
-	</div>
-{:else if shown.kind === 'contacts-mobile'}
-	<div class="stage">
-		<div class="frame">
-			<ContactsHome model={shown.model} />
 		</div>
 	</div>
 {:else if shown.kind === 'settings-mobile'}
@@ -102,17 +90,6 @@
 			<div class="scan-modal"><ScanSurface model={shown.scan} variant="modal" /></div>
 		</div>
 	{/if}
-{:else if shown.kind === 'explore-mobile'}
-	<div class="stage">
-		<div class="frame">
-			<ExploreHome
-				model={shown.model}
-				copy={shown.copy}
-				signing={shown.signing}
-				scan={shown.scan}
-			/>
-		</div>
-	</div>
 {:else if shown.kind === 'signing'}
 	<!-- A CS state IS the sheet over the page that asked for it, so the mock is
 	     reproduced whole rather than as a floating panel. -->
@@ -121,23 +98,10 @@
 			{#if shown.settings}
 				<SettingsHome model={shown.settings} />
 			{:else}
-				<ExploreHome model={shown.model} copy={shown.copy} />
+				<WalletHome model={shown.model} />
 			{/if}
 			<SigningSheet model={shown.signing} />
 		</div>
-	</div>
-{:else if shown.kind === 'explore-desktop'}
-	<div class="desktop-stage">
-		<ExploreDesktop
-			model={shown.model}
-			copy={shown.copy}
-			sidebar={shown.sidebar}
-			signing={shown.signing}
-		/>
-	</div>
-{:else if shown.kind === 'contacts-desktop'}
-	<div class="desktop-stage" class:narrow={narrowStage}>
-		<ContactsDesktop model={shown.model} />
 	</div>
 {:else}
 	<div class="desktop-stage">
@@ -200,12 +164,5 @@
 		background: var(--color-bg-base);
 		box-shadow: var(--shadow-lg);
 		overflow: hidden;
-	}
-
-	/* 800 + 216 + 8 = 1024: the narrow stage that shows the overlay column. */
-	.desktop-stage.narrow {
-		min-width: 0;
-		width: calc(var(--layout-maxContentWidth) + var(--layout-contactsRailW) + var(--space-md));
-		border-inline-end: var(--border-hairline) solid var(--color-border-strong);
 	}
 </style>

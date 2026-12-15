@@ -45,6 +45,10 @@ vi.mock('./token-trust-resident', () => ({ notifyReceiptLogsConfirmed: vi.fn() }
 
 import { inFlightOps } from '#lib/core/kernels.ts';
 import {
+	_resetChainOneOperations,
+	chainOneOperationsOf
+} from '#lib/services/activation-receipts.ts';
+import {
 	dispatchTxTracker,
 	outcomeOf,
 	subscribeInFlightOps,
@@ -101,6 +105,38 @@ describe('what the send and signing machines are told is in flight', () => {
 			)
 		);
 		expect(heard.length).toBe(before);
+	});
+});
+
+describe("spec 111: an operation the relay took on Ethereum is the wallet's own Save on its way", () => {
+	it('noted at the hand-off on chain 1 — not elsewhere, and not while "may have been sent"', () => {
+		_resetChainOneOperations();
+		const lost = '0x' + 'a1'.repeat(32);
+		const taken = '0x' + 'a2'.repeat(32);
+		const base = '0x' + 'a3'.repeat(32);
+		const sign = '0x' + 'a4'.repeat(32);
+		// The reply was lost: not yet.
+		trackSubmitted(lost, ['send-3'], 1, undefined, true, 9, false, SENDER);
+		// The relay took it (a live submit, and the dApp hand-off's own event).
+		trackSubmitted(taken, ['send-4'], 1, undefined, false, 9, false, SENDER);
+		dispatchTxTracker({
+			type: 'submitted',
+			user_op_hash: sign,
+			record_ids: ['dapp-1'],
+			chain_id: 1,
+			maybe_sent: true,
+			submit_block: 9,
+			admitted: true,
+			sender: SENDER
+		});
+		// Another network is not a Save.
+		trackSubmitted(base, ['send-5'], 8453, undefined, false, 9, false, SENDER);
+		expect(chainOneOperationsOf(SENDER).map((op) => op.userOpHash)).toEqual([sign, taken]);
+		expect(chainOneOperationsOf(SENDER)[0].transactionHash).toBeNull();
+		// The lost reply's relay later says it took it: noted then.
+		trackSubmitted(lost, ['send-3'], 1, undefined, false, 9, true, SENDER);
+		expect(chainOneOperationsOf(SENDER)[0].userOpHash).toBe(lost);
+		_resetChainOneOperations();
 	});
 });
 

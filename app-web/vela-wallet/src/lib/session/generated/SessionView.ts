@@ -2,7 +2,7 @@
 import type { SessionAccountRow } from "./SessionAccountRow";
 import type { SessionRoute } from "./SessionRoute";
 import type { SessionSignOutView } from "./SessionSignOutView";
-import type { SessionUnsynced } from "./SessionUnsynced";
+import type { SessionUnrecoverable } from "./SessionUnrecoverable";
 
 export type SessionView = { 
 /**
@@ -27,9 +27,11 @@ sign_out: SessionSignOutView | null,
  */
 accounts_unreadable: boolean, 
 /**
- * ob-2: the wallets on this device whose registration has not finished —
- * no other device can find them yet. Named, so the screens that could
- * lose one (erasing this device) say WHICH; empty once every record has
- * landed. As of the landing watch's last read of the outbox.
+ * Spec 111: the multi-key wallets on this device not known to be active
+ * on Ethereum. Their address can be rebuilt from nothing but every one of
+ * their keys, which no chain holds yet — so no other device can add them
+ * until they are activated. Named, so the screens that could lose one
+ * (signing out) say WHICH: see
+ * [`SessionSignOutView::unrecoverable_warning`].
  */
-unsynced: Array<SessionUnsynced>, };
+unrecoverable: Array<SessionUnrecoverable>, };

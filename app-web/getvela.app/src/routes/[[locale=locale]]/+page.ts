@@ -2,7 +2,7 @@ import { PREFIXED_LOCALES } from '#lib/i18n/locales.ts';
 import type { EntryGenerator } from './$types';
 
 /**
- * Prerender entries for the landing page in all fifteen locales.
+ * Prerender entries for the landing page in both locales.
  *
  * `{}` — with no `locale` key — is English: `resolve_route` drops an optional
  * param that is absent, so the entry becomes `/` rather than `/undefined`

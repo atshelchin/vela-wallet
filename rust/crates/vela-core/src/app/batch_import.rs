@@ -82,14 +82,10 @@ use crux_core::{render::render, render::RenderOperation, App, Command};
 use serde::{Deserialize, Serialize};
 
 use super::fee_policy::{parse_amount_units, AmountIssue};
+use crate::primitives::is_address;
 
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
-
-/// One batch's recipient cap, matching `BATCH_MAX_RECIPIENTS`
-/// (`batch-send.ts:42`). Passed to `Open` by the shell so the policy stays
-/// with batch-send; exported here as the canonical value.
-pub const BATCH_MAX_RECIPIENTS: u32 = 60;
 
 /// How many refused lines the view carries (see [`BatchView::errors`]).
 pub const BATCH_MAX_ERROR_ROWS: usize = 100;
@@ -152,9 +148,8 @@ pub enum BatchFileContent {
     /// The picked file's bytes, undecoded. An `.xlsx`/`.xlsm` workbook (a ZIP)
     /// is read by [`crate::xlsx`] — one reading on every platform, where four
     /// readers used to give the same payroll four grids. Anything else is
-    /// text, decoded once as the contacts import does
-    /// (`contacts_io::decode_text`: UTF-8, or UTF-16 by its byte-order mark,
-    /// never a guess). The shells used to decode for themselves, and three did
+    /// text, decoded once by [`decode_text`] (UTF-8, or UTF-16 by its
+    /// byte-order mark, never a guess). The shells used to decode for themselves, and three did
     /// it leniently: a payroll CSV Excel saved in GBK turned every Chinese name
     /// into U+FFFD without a word (issue 333's twin, 087).
     Bytes { bytes: Vec<u8> },
@@ -171,7 +166,8 @@ pub enum BatchFileFailure {
     /// Text in an encoding this core does not read faithfully — not UTF-8,
     /// nor UTF-16 marked by its byte-order mark (a spreadsheet saved in a
     /// legacy code page). The sheet says how to save it
-    /// (`contacts.importFailEncoding`, the contacts import's own sentence).
+    /// (`send.batchImportFailedEncoding`, the sentence the address book's
+    /// import used to share with it as `contacts.importFailEncoding`).
     UnsupportedEncoding,
 }
 
@@ -303,10 +299,49 @@ pub struct BatchParseResult {
 
 const DELIMITERS: [char; 3] = [',', '\t', ';'];
 
-/// `^0x[0-9a-fA-F]{40}$` — `ADDRESS_RE` (`models/types.ts:383`).
-fn is_address(s: &str) -> bool {
-    let bytes = s.as_bytes();
-    bytes.len() == 42 && bytes.starts_with(b"0x") && bytes[2..].iter().all(u8::is_ascii_hexdigit)
+/// A picked text file's bytes as the text they hold, the same faithful
+/// characters for every shell (issue 333).
+///
+/// The shells used to decode for themselves, and three did it leniently: the
+/// web's `File.text()`, Android's `decodeToString()` and iOS's
+/// `String(decoding:as: UTF8.self)` all turn bytes that are not UTF-8 into
+/// U+FFFD without a word. A CSV that Excel saved on Chinese Windows is GBK, so
+/// every Chinese name in it came through as `jxjjx����` while the addresses,
+/// being ASCII, came through — nothing looked refused.
+///
+/// Read exactly:
+/// - UTF-8, with or without its byte-order mark (the mark is dropped);
+/// - UTF-16, little- or big-endian, when its byte-order mark says which
+///   (what Notepad and PowerShell call "Unicode").
+///
+/// Anything else is `None` ([`BatchFileFailure::UnsupportedEncoding`]), never
+/// guessed. A legacy code page does not say which one it is, and a guess is
+/// not safe: Shift_JIS (Japanese), EUC-KR (Korean) and Big5 (Traditional
+/// Chinese) bytes are well-formed GBK too, so "GBK when it decodes"
+/// would read 田中太郎 as 揷拞懢榊 with no error to notice. Saving the file
+/// as UTF-8 is one step, and the refusal says how.
+///
+/// A NUL is refused the same way: no name holds one, and it is what UTF-16
+/// without its mark, or a binary file, looks like as UTF-8.
+fn decode_text(bytes: &[u8]) -> Option<String> {
+    let text = match bytes {
+        [0xEF, 0xBB, 0xBF, rest @ ..] => std::str::from_utf8(rest).ok().map(str::to_owned),
+        [0xFF, 0xFE, rest @ ..] => utf16(rest, u16::from_le_bytes),
+        [0xFE, 0xFF, rest @ ..] => utf16(rest, u16::from_be_bytes),
+        _ => std::str::from_utf8(bytes).ok().map(str::to_owned),
+    };
+    text.filter(|text| !text.contains('\0'))
+}
+
+/// Strict UTF-16: a dangling byte or an unpaired surrogate refuses the file.
+fn utf16(bytes: &[u8], unit: fn([u8; 2]) -> u16) -> Option<String> {
+    if bytes.len() % 2 != 0 {
+        return None;
+    }
+    let units = bytes.chunks_exact(2).map(|pair| unit([pair[0], pair[1]]));
+    char::decode_utf16(units)
+        .collect::<Result<String, _>>()
+        .ok()
 }
 
 /// Pick the delimiter: prefer whichever splits the first line into a cell
@@ -1091,7 +1126,7 @@ pub enum Event {
     /// previous open is never reused (`BatchImportSheet.tsx:82-91`,
     /// inventory invariant ⑤). `currency_code` is the app's display
     /// currency, the default the amounts are read as; `max_recipients` is
-    /// [`BATCH_MAX_RECIPIENTS`] from batch-send.
+    /// batch-send's `BATCH_MAX_RECIPIENTS` (60).
     Open {
         token: BatchToken,
         currency_code: String,
@@ -1562,16 +1597,16 @@ fn accept(model: &mut Model, result: BatchShellResult) -> Command<BatchEffect, E
                     }
                 }
                 BatchFileContent::Bytes { bytes } => {
-                    match super::contacts_io::decode_text(&bytes) {
+                    match decode_text(&bytes) {
                         // Text files flow through the same pure parser as paste.
-                        Ok(text) => {
+                        Some(text) => {
                             model.raw_text = text;
                             model.file_parsed = None;
                         }
                         // Refused, never guessed: the picked file replaces what
                         // was there, so the sheet says why it holds nothing rather
                         // than showing the previous file's rows under this name.
-                        Err(_) => {
+                        None => {
                             model.raw_text.clear();
                             model.file_parsed = None;
                             model.file_failure = Some(BatchFileFailure::UnsupportedEncoding);

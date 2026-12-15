@@ -45,56 +45,6 @@ export interface IdenticonParams {
 }
 
 /**
- * Input for `encodeRegistryMetadata`; `version` is supplied by the core.
- */
-export interface RegistryMetadataInput {
-    address: string;
-    walletVersion: string;
-    keyNames: string[];
-    createdAtIso: string;
-}
-
-/**
- * Mirror of `registry_proof::GroupProof`.
- */
-export interface GroupProofJs {
-    groupPublicKeyHex: string;
-    proof: RegistryProofJs;
-}
-
-/**
- * Mirror of `registry_proof::RegistryProof` — the WebAuthn-shaped proof the
- * registry contract verifies.
- */
-export interface RegistryProofJs {
-    authenticatorData: string;
-    clientDataJSON: string;
-    challengeIndex: number;
-    typeIndex: number;
-    r: string;
-    s: string;
-}
-
-/**
- * One stable\'s DEX quotes for 1 native coin, as the shell decodes them out of
- * the multicall. Each stable is its own group because its own `decimals()`
- * normalizes the amount — USDC (6) and DAI (18) must never be compared under
- * one shared scale.
- */
-export interface NativeQuoteGroup {
-    /**
-     * Successful quote outputs in THIS stable\'s base units, as decimal
-     * strings (failed calls are simply absent).
-     */
-    amountsOut: string[];
-    /**
-     * This stable\'s `decimals()` read; `null` = the read failed, and the core
-     * applies its own `DEFAULT_QUOTE_DECIMALS`.
-     */
-    quoteDecimals: number | undefined;
-}
-
-/**
  * Per-call translation options, shaped so a TS caller writes the i18next object
  * literal verbatim — `{ count: 3, name: \'Alice\' }`. The reserved names are typed;
  * everything else falls into `vars` through `#[serde(flatten)]`.
@@ -155,28 +105,12 @@ export interface TOptions extends Map<string, VarValue> {
 }
 
 /**
- * The chosen price and the rung of the ladder it came from. `source` is the
- * `NativePriceSource` variant name; `\"none\"` when nothing could price.
- */
-export interface NativePriceChoice {
-    price: number | undefined;
-    source: string;
-}
-
-/**
  * The resolve state after a language change.
  */
 export interface LanguageState {
     language: string;
     resolvedLanguage: string | undefined;
     languages: string[];
-}
-
-/**
- * Wrapper so the group list crosses the boundary as one value.
- */
-export interface NativeQuoteGroups {
-    groups: NativeQuoteGroup[];
 }
 
 /**
@@ -308,49 +242,9 @@ export class BatchImportCore {
 }
 
 /**
- * r" Browser history policy.
- */
-export class BrowserHistoryCore {
-    free(): void;
-    [Symbol.dispose](): void;
-    dispatch(event_json: string): string;
-    constructor();
-    resolve_effect(effect_id: bigint, result_json: string): string;
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     */
-    skip_unchanged_views(include_volatile: boolean): void;
-    view(): string;
-}
-
-/**
  * r" Clear-signing resolution pipeline and message risk verdicts.
  */
 export class ClearSigningCore {
-    free(): void;
-    [Symbol.dispose](): void;
-    dispatch(event_json: string): string;
-    constructor();
-    resolve_effect(effect_id: bigint, result_json: string): string;
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     */
-    skip_unchanged_views(include_volatile: boolean): void;
-    view(): string;
-}
-
-/**
- * r" The address book: manual + history-derived merge, tombstones, groups.
- */
-export class ContactsCore {
     free(): void;
     [Symbol.dispose](): void;
     dispatch(event_json: string): string;
@@ -615,110 +509,6 @@ export class ManageTokensCore {
 }
 
 /**
- * r" The multisigs on this device: create, add, import, records, recheck.
- */
-export class MultisigAccountsCore {
-    free(): void;
-    [Symbol.dispose](): void;
-    dispatch(event_json: string): string;
-    constructor();
-    resolve_effect(effect_id: bigint, result_json: string): string;
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     */
-    skip_unchanged_views(include_volatile: boolean): void;
-    view(): string;
-}
-
-/**
- * r" Who the members are on each network, what a change would be, and
- * r" the waiting changes with their per-network progress.
- */
-export class MultisigMembersCore {
-    free(): void;
-    [Symbol.dispose](): void;
-    dispatch(event_json: string): string;
-    constructor();
-    resolve_effect(effect_id: bigint, result_json: string): string;
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     */
-    skip_unchanged_views(include_volatile: boolean): void;
-    view(): string;
-}
-
-/**
- * r" The connect page acting for an outside owner (§11.2, §11.3): the
- * r" approve-later link, verification, the gate, sign / approveHash /
- * r" execute / reject through the injected wallet, its outbox.
- */
-export class MultisigOutsidePageCore {
-    free(): void;
-    [Symbol.dispose](): void;
-    dispatch(event_json: string): string;
-    constructor();
-    resolve_effect(effect_id: bigint, result_json: string): string;
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     */
-    skip_unchanged_views(include_volatile: boolean): void;
-    view(): string;
-}
-
-/**
- * r" Vela's side of a live session with an outside owner's wallet.
- */
-export class MultisigOutsideSessionCore {
-    free(): void;
-    [Symbol.dispose](): void;
-    dispatch(event_json: string): string;
-    constructor();
-    resolve_effect(effect_id: bigint, result_json: string): string;
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     */
-    skip_unchanged_views(include_volatile: boolean): void;
-    view(): string;
-}
-
-/**
- * r" A multisig's transactions in flight: read, verify, propose, approve,
- * r" the signing gate, the outbox, execute and follow.
- */
-export class MultisigProposalsCore {
-    free(): void;
-    [Symbol.dispose](): void;
-    dispatch(event_json: string): string;
-    constructor();
-    resolve_effect(effect_id: bigint, result_json: string): string;
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     */
-    skip_unchanged_views(include_volatile: boolean): void;
-    view(): string;
-}
-
-/**
  * r" Network & endpoint configuration: add-network wizard, overrides,
  * r" service endpoints, provider keys.
  */
@@ -864,28 +654,6 @@ export class SignRequestCore {
 }
 
 /**
- * r" Settings → Signing pages (spec 102): the pages this device trusts to
- * r" show and sign requests, the official one always first, and the 071
- * r#" "Trusted Signer page" imported once."#
- */
-export class SigningPagesCore {
-    free(): void;
-    [Symbol.dispose](): void;
-    dispatch(event_json: string): string;
-    constructor();
-    resolve_effect(effect_id: bigint, result_json: string): string;
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     */
-    skip_unchanged_views(include_volatile: boolean): void;
-    view(): string;
-}
-
-/**
  * r" The token trust model: transfer allowlists, auto-add admission,
  * r" asymmetric simulation trust.
  */
@@ -933,10 +701,166 @@ export function abiEncodeBytes32(data: Uint8Array): Uint8Array;
 export function abiEncodeUint256(value_hex: string): Uint8Array;
 
 /**
+ * Spec 114 (C3): the stored account once its migration to keys of `rp_id`
+ * confirmed on Ethereum — `resulting_json` the plan's `resulting` set,
+ * `added_json` the `AccountKey[]` made for it (the first signs from now on).
+ * The founding set keeps its rpId. `undefined` for a record this build
+ * cannot read.
+ */
+export function accountAfterMigration(account_json: string, resulting_json: string, added_json: string, rp_id: string): string | undefined;
+
+/**
+ * Spec 114 (C2, C3): Ethereum's record (`AccountRecord`) with what this
+ * device knows — both sets' rpIds, and the stored founding set when the
+ * record could not read one and it makes the address. What a key change
+ * and a network plan are built from.
+ */
+export function accountAnnotateRecord(account_json: string, record_json: string): string | undefined;
+
+/**
+ * Spec 112: what a stored account says about its keys — `{threshold,
+ * signs_plainly, founding, current, deployment_block}`
+ * (`AccountKeysState`). `undefined` for a record this build cannot read.
+ */
+export function accountKeysState(account_json: string): string | undefined;
+
+/**
+ * **An account's record, read from Ethereum** (spec 112 K3, `vela_core::
+ * safe_config::record_step`): the next reads on chain 1 through the RPC
+ * pool (`eth_getCode`; together `getOwners()`, `getThreshold()`, three
+ * `getStorageAt` slots, `getModulesPaginated`, key 0's `getConfiguration`;
+ * each further owner's `getConfiguration()`; with `deployment_block`, an
+ * `eth_getLogs` of `SafeSetup` at that one block — `{type: "get_logs",
+ * address, topics, from_block, to_block}`, its answer's `body` the logs
+ * array as JSON text), or the verdict: `{type: "done", outcome}` with
+ * `outcome` one of `{type: "record", record: AccountRecord}`,
+ * `{type: "not_deployed"}`, `{type: "unreadable"}`, `{type: "refused",
+ * reason: "not_a_safe"|"not_vela_setup"|"founding_mismatch"}`.
+ * `answers_json` is the transcript (`LookupAnswer[]`; a node's JSON-RPC
+ * error is `outcome: "not_found"`, no answer `"failed"`).
+ */
+export function accountRecordStep(address: string, deployment_block: number | null | undefined, answers_json: string): string;
+
+/**
+ * Spec 114 (C2): the rpId a request to `signers_json` (an `OwnerSet`, from
+ * `accountSigners`) names for the stored account — its own, or the
+ * founding keys' on a network not updated since a migration.
+ */
+export function accountRpIdOfSigners(account_json: string, signers_json: string): string | undefined;
+
+/**
+ * Spec 112 (K6, K9): the `OwnerSet` that checks a signature by the stored
+ * account on a network read as `reading_json` (`NetworkReading`, from
+ * `networkOwnersStep`) — that network's owners resolved to the account's
+ * keys, or the founding set where it is not deployed. `undefined` when that
+ * cannot be said.
+ */
+export function accountSigners(account_json: string, reading_json: string): string | undefined;
+
+/**
+ * Spec 111: the stored account with its activation cached — `activated: true`
+ * when `activation` is `active`, unchanged otherwise. `undefined` for a
+ * record this build cannot read.
+ */
+export function accountWithActivation(account_json: string, activation: string): string | undefined;
+
+/**
+ * Spec 112 (B12): the stored account with the credential id of a key added
+ * on another device, learned from its first signature here.
+ */
+export function accountWithCredential(account_json: string, public_key_hex: string, credential_id: string): string | undefined;
+
+/**
+ * Spec 112: the stored account once a key change confirmed on Ethereum —
+ * `resulting_json` the plan's `resulting` set, `added_json` the
+ * `AccountKey` it added (empty: none).
+ */
+export function accountWithCurrent(account_json: string, resulting_json: string, added_json?: string | null): string | undefined;
+
+/**
+ * Spec 112: the stored account with the Ethereum block it was deployed in.
+ */
+export function accountWithDeploymentBlock(account_json: string, block: number): string | undefined;
+
+/**
  * §37: the stored account with `identity` (`confirmed` | `unconfirmed` |
  * `refuted`) — what a confirm step found — and nothing else changed.
  */
 export function accountWithIdentity(account_json: string, identity: string): string | undefined;
+
+/**
+ * Spec 112 (K3): the stored account as Ethereum's record (`AccountRecord`)
+ * has it — founding set, current set, and the current keys it lacked.
+ * `undefined` for a record this build cannot read or another address.
+ */
+export function accountWithRecord(account_json: string, record_json: string): string | undefined;
+
+/**
+ * The home card while the wallet is not active on Ethereum, or while its
+ * own Save is on its way (`{address, chain_id, coins, enabled, confirming,
+ * lapsed}`), `undefined` when there is none. `reading_json` is
+ * `activationFromAnswers`' answer; `fee_view_json` is the activation
+ * quote's `FeeView`, absent before one.
+ */
+export function activateCard(reading_json: string, address: string, fee_view_json?: string | null): string | undefined;
+
+/**
+ * The activation's one call: `{chain_id: 1, to, value_wei: "0", data: "0x"}`.
+ */
+export function activationCall(address: string): string;
+
+/**
+ * The activation from the shell's answer to the `eth_getCode(address)` read
+ * on chain 1, as the node gave it — a `ChainAnswer` as JSON (`{"type":"ok",
+ * "result"}` | `{"type":"error","message"}` | `{"type":"unreachable"}`):
+ * `"active"` | `"not_active"` | `"unknown"`. The core's rule
+ * (`activation::activation_from_answer`): a node's error, a non-hex result or
+ * an answer that does not parse is `unknown`, never `not_active` or `active`.
+ */
+export function activationFromAnswer(answer_json: string): string;
+
+/**
+ * THE activation rule (`activation::activation_from_answers`): every
+ * endpoint's answer to the `eth_getCode(address)` read on chain 1 with its
+ * host, and the wallet's own deploying operation read back through its own
+ * RPC pool — `{address, answers: [{host, answer: ChainAnswer}],
+ * own_node_only, deployments?: [{user_op_hash, logs, code: ChainAnswer,
+ * transaction, submitted_at_ms?}], now_ms?}` as JSON — answered
+ * `{activation, basis, deployment_lapsed}`. Active needs two independent
+ * providers (the same provider twice counts once), the deploying
+ * operation's `UserOperationEvent` (success = 1) and `AccountDeployed` with
+ * the SafeProxy's code (`own_deployment`), or the person's own node alone
+ * by their choice; code against no code is `unknown` (`basis:
+ * "disagreed"`), never a pick. The wallet's own deploying operation the pool
+ * shows no transaction for yet, submitted less than ten minutes ago, is
+ * `unknown` (`basis: "deployment_pending"`), never `not_active`. A bundler's
+ * receipt is not an input: it is the relay's word, and a `receipts` member
+ * is ignored.
+ */
+export function activationFromAnswers(answers_json: string): string;
+
+/**
+ * The activation from an `eth_getCode(address)` answer on chain 1
+ * (`undefined` when no RPC answered): `"active"` | `"not_active"` |
+ * `"unknown"`. An `active` one is cached on the account record.
+ */
+export function activationFromCode(code?: string | null): string;
+
+/**
+ * A refused submit as a screen draws it (`{refusal, reason_key,
+ * way_forward_key, retry}`), `undefined` when allowed. `basis` as
+ * [`activation_submit_gate`]'s.
+ */
+export function activationGateView(chain_id: number, activation: string, basis?: string | null): string | undefined;
+
+/**
+ * THE gate (spec 111 B8): `{"type":"allowed"}` |
+ * `{"type":"refused","refusal":"not_active"|"unknown"|"deployment_pending"}`
+ * for a user operation on `chainId` from a wallet whose activation is
+ * `activation`. `basis`: the reading's (`activationFromAnswers`), when held —
+ * `deployment_pending` says the wallet's own Save is on its way.
+ */
+export function activationSubmitGate(chain_id: number, activation: string, basis?: string | null): string;
 
 /**
  * What an entered address reads as — `"valid"`, `"malformed"` or
@@ -956,6 +880,14 @@ export function amountTextCaret(raw: string, clean: string, caret: number): numb
  * with no reading as one figure (spec 073; `l10n::amount_text`).
  */
 export function amountTextClean(raw: string, number: string, previous?: string | null, pasted?: boolean | null): string | undefined;
+
+/**
+ * Spec 112 (B18): does `assertion_json` (`{credential_id,
+ * signature_der_hex, authenticator_data_hex, client_data_json_hex}`) verify
+ * under `public_key_hex`, as Safe's verifier would accept it? The proof a
+ * new key gives on the Keys screen, as at creation.
+ */
+export function assertionSignedBy(assertion_json: string, public_key_hex: string): boolean;
 
 /**
  * R22 (review 1-5): a site's signature digest (before the `SafeMessage`
@@ -1003,39 +935,14 @@ export function balanceChainReadDeadlineMs(): number;
 
 /**
  * Which balances one chain's read covers, in order —
- * `balance_dashboard::read_plan` (RE9): the native coin, the registry
- * stablecoins, the wrapped native, the person's own tokens, each contract
- * once. `stables_json` is the chain data's `stables[]` (`[{symbol,
- * contract}]`), `custom_json` the person's tokens on this chain
- * (`[{contract, symbol, name?, decimals}]`); `""` is an empty list.
- * Answers a JSON array of `ReadSlot`
- * (`{kind, contract, symbol, name, known_decimals, peg_usd}`).
+ * `balance_dashboard::read_plan` (RE9): the native coin, the chain's
+ * built-in stablecoins (spec 111 B4), the person's own tokens, each contract
+ * once. `custom_json` is the person's tokens on this chain (`[{contract,
+ * symbol, name?, decimals}]`); `""` is an empty list. Answers a JSON array
+ * of `ReadSlot` (`{kind, contract, symbol, name, known_decimals,
+ * price_feed}`).
  */
-export function balanceReadPlan(chain_id: number, stables_json: string, wrapped_native: string | null | undefined, custom_json: string): string;
-
-/**
- * The deepest pool across ALL stable quotes — `best_native_dex_price`, which
- * folds `best_group_price` over each group.
- */
-export function bestNativeDexPrice(groups: NativeQuoteGroups): number | undefined;
-
-/**
- * A site's name and the line under it — `browser_load::site_label` (RE7):
- * `{"name","host_line"}`, `host_line` `null` when the name already is the
- * host, so it is said once.
- */
-export function browserSiteLabel(title: string, host: string): string;
-
-/**
- * Derive the one-time group key from a 32-byte seed and build its closing
- * proof over the group's content-hash challenge.
- */
-export function buildGroupProof(seed_hex: string, rp_id: string, challenge_hex: string): GroupProofJs;
-
-/**
- * Assemble a member passkey's proof from its real WebAuthn assertion.
- */
-export function buildMemberProof(authenticator_data_hex: string, client_data_json_hex: string, signature_der_hex: string): RegistryProofJs;
+export function balanceReadPlan(chain_id: number, custom_json: string): string;
 
 /**
  * A built-in network's name as the wallet writes it
@@ -1051,6 +958,14 @@ export function builtinNetworkDisplayName(chain_id: number): string | undefined;
 export function builtinNetworkIds(): Uint32Array;
 
 /**
+ * The core's built-in public RPCs of a network, in order — the RPC pool's
+ * `builtin` tier, below the curated `public` one (`app::chain_rpcs`, spec
+ * 111 B3: the chain index the shells fetched for this tier is gone). Empty
+ * for a network Vela does not ship.
+ */
+export function builtinRpcUrls(chain_id: number): string[];
+
+/**
  * Issue 212: may the relay's gas quote for one tier be held?
  */
 export function bundlerQuoteCacheable(max_fee_per_gas: string): boolean;
@@ -1058,24 +973,28 @@ export function bundlerQuoteCacheable(max_fee_per_gas: string): boolean;
 export function canonicalizeSignature(sig: string): string;
 
 /**
- * `{base}/chainlogos/eip155-{chainId}.png` on the person's chain-data
- * endpoint ("" = the built-in one); `undefined` for chain 0, which names no
- * network.
+ * Spec 111 B18 — where a key ceremony runs
+ * (`signing_venue::ceremony_route_for`) for a flow whose person chose
+ * `channel` (`'web'` | `'extension'`: SignThis's extension, by its line on
+ * the first card), for keys of `rp_id` (`undefined`: a new key's,
+ * `signthis.getvela.app`; a legacy `getvela.app` key's ceremony runs in the
+ * extension, spec 114 C4). A `SigningRoute`.
  */
-export function chainLogoUrl(ethereum_data_url: string, chain_id: number): string | undefined;
+export function ceremonyRoute(shell_rp_id: string, endpoints_raw: string | null | undefined, channel: string, rp_id?: string | null): string;
+
+/**
+ * A network's bundled logo, `logos/chains/eip155-{chainId}.png`
+ * (bundle-relative), or `undefined` for a network with none shipped.
+ */
+export function chainLogoAsset(chain_id: number): string | undefined;
 
 /**
  * A NETWORK drawn as itself, a `MarkView` (`remote_mark::chain_mark`): its
  * own logo, never a badge.
  */
-export function chainMark(ethereum_data_url: string, chain_id: number, native_symbol: string): any;
+export function chainMark(chain_id: number, native_symbol: string): any;
 
 export function checksumAddress(address_hex: string): string;
-
-/**
- * The source ladder and its sanity band — `choose_native_price`.
- */
-export function chooseNativePrice(dex?: number | null, chainlink_local?: number | null, chainlink_eth?: number | null): NativePriceChoice;
 
 /**
  * The relay's sentence as the core reads it — `user_op::classify_relay_rejection`
@@ -1084,32 +1003,6 @@ export function chooseNativePrice(dex?: number | null, chainlink_local?: number 
  * classifier: no shell keeps its own reading of the relay's words.
  */
 export function classifyRelayRejection(message: string): string;
-
-/**
- * A new installation ID from 16 random bytes.
- */
-export function clientmcpInstallationId(random: Uint8Array): string;
-
-/**
- * The site's answer: the bridge address and client token, or why not.
- */
-export function clientmcpLinkAccept(status: number, body: string): string;
-
-/**
- * Starts a sign-in: the pending sign-in to keep, with the page to open.
- * `random` is at least 64 bytes from `crypto.getRandomValues`.
- */
-export function clientmcpLinkBegin(site: string, redirect_uri: string, label: string, installation: string, random: Uint8Array, now_ms: number): string;
-
-/**
- * The one request that trades the code: `{url, body}`, POSTed as JSON.
- */
-export function clientmcpLinkExchange(pending_json: string, code: string): string;
-
-/**
- * The code in the address the browser came back to, if it is this sign-in's.
- */
-export function clientmcpLinkReturned(pending_json: string, url: string, now_ms: number): string;
 
 export function computeSafeAddress(x: Uint8Array, y: Uint8Array): SafeAddressInfo;
 
@@ -1133,6 +1026,12 @@ export function computeWebauthnSignerAddress(x: Uint8Array, y: Uint8Array): stri
  * R22: the accessible equivalent's window — a second activation within it confirms.
  */
 export function confirmAgainWindowMs(): number;
+
+/**
+ * r12 S4: the confirm's fee row (`fee_policy::confirm_fee_row_json`):
+ * `{quoted}` → `{label_key, amount_prefix}`.
+ */
+export function confirmFeeRow(args_json: string): string;
 
 export function create2Address(deployer_hex: string, salt: Uint8Array, init_code_hash: Uint8Array): string;
 
@@ -1168,27 +1067,12 @@ export function dappAddChainAsk(params_json: string, debug_mode: boolean): strin
 export function dappAddOutcomeError(outcome_json: string, chain_id: number): string;
 
 /**
- * Whether a page at `origin` is offered the wallet (spec 091) — the rule
- * the in-app browsers' gate follows, exported so the web suite can hold the
- * injected script's host test to it.
- */
-export function dappOffersWallet(origin: string, debug_mode: boolean): boolean;
-
-/**
  * What the address bar's mark says about the connection to a page at
  * `origin` (`dapp_permissions::origin_lock`): `secure` — https, the only
  * padlock; `local` — http on this device or the person's own network;
  * `insecure` — public http, the warning.
  */
 export function dappOriginLock(origin: string): string;
-
-/**
- * The document-start script an in-app browser injects, for `host`
- * (`"android"` / `"ios"` / `"desktop"`) and Settings' debug mode (spec 091)
- * — exported so the web suite can run the real bridge in a real browser,
- * and the debug script's host test against [`dapp_offers_wallet`].
- */
-export function dappProviderScript(host: string, debug_mode: boolean): string;
 
 /**
  * How long to wait for the receipt when the submit answered `elapsed_ms`
@@ -1243,33 +1127,24 @@ export function dappRpcCapabilities(params_json: string, granted_json: string, c
  */
 export function dappRpcClassify(method: string): string;
 
-/**
- * The calls a site's `eth_sendTransaction` or `wallet_sendCalls` asks a
- * multisig to make on `chain_id` (`dapp_rpc::multisig_calls`): answers
- * `{"result":[{to,value,data}]}` or `{"error":{"code","message"}}`.
- */
-export function dappRpcMultisigCalls(method: string, params_json: string, chain_id: number): string;
-
-/**
- * EIP-5792 `wallet_getCallsStatus` for a batch a MULTISIG answered with
- * (its id is the proposal's safeTxHash): `dapp_rpc::multisig_calls_status`
- * over the receipt of the transaction whose `ExecutionSuccess` names it
- * (JSON; `undefined`/`null`: none found) and whether the multisig's nonce is
- * past the proposal's — as JSON.
- */
-export function dappRpcMultisigCallsStatus(id: string, chain_id: number, execution_receipt_json: string | null | undefined, number_used: boolean): string;
-
-/**
- * EIP-5792 `wallet_sendCalls`'s answer for batch `id`, in the shape the
- * request (`params_json`) declared — `{ "id": … }` for 2.0.0, the bare id
- * for 1.0 or none (spec 097 G) — as JSON. The extension's worker mirrors it
- * for the answer it forms itself (a batch that may have been sent).
- */
-export function dappRpcSendCallsResult(params_json: string, id: string): string;
-
 export function decodeCalldata(sig: string, calldata: Uint8Array): AbiValue;
 
+/**
+ * Spec 112 (B13): the Ethereum block the account was deployed in, found by
+ * bisecting `eth_getCode` — the next read (`{type: "ask", requests}`, one
+ * `block_number` or `get_code_at`) or `{type: "done", block?}` (absent: not
+ * found — a read refused or unanswered).
+ */
+export function deploymentBlockStep(address: string, answers_json: string): string;
+
 export function derSignatureToRawLowS(der: Uint8Array): Uint8Array;
+
+/**
+ * A display currency's rate (US$1 in `code`) from its own feed's raw
+ * `latestRoundData()` answer; USD is 1. `undefined`: no feed, or a stale
+ * round.
+ */
+export function displayRateFromRoundData(code: string, result_hex: string, now: number): number | undefined;
 
 /**
  * How a request still pending when the request window goes away is settled,
@@ -1282,10 +1157,10 @@ export function derSignatureToRawLowS(der: Uint8Array): Uint8Array;
 export function dpermSettleOnClose(): string;
 
 /**
- * Encode the wallet's registry metadata blob to `0x`-hex, bounded to the
- * contract's 2048-byte cap.
+ * Spec 112: the gas-estimation dummy for m signatures — `input_json`
+ * `{signers: OwnerSet, rpId, clientDataFields, forOperation}`; `0x` hex.
  */
-export function encodeRegistryMetadata(input: RegistryMetadataInput): string;
+export function dummySignature(input_json: string): string;
 
 export function encodeSplitterDeployCall(treasury_hex: string): Uint8Array;
 
@@ -1338,7 +1213,7 @@ export function feeQuoteDeadlineMs(): number;
 /**
  * The wait in ms before automatic fee re-quote `attempt` (1-based) after
  * `failure` (see [`fee_failure_of`]), or `undefined` when no retry can fix
- * it (spec 079 FR-008) — the extension's signing sheet re-asks on the same
+ * it (spec 079 FR-008) — the signing sheet re-asks on the same
  * schedule as every other client: 3 s, 6 s, then every 8 s (spec 082 RJ12).
  */
 export function feeRequoteDelayMs(failure: string, attempt: number): number | undefined;
@@ -1397,12 +1272,6 @@ export function functionSelector(signature: string): Uint8Array;
 export function gasSignalsCacheable(eth_gas_price: string | null | undefined, block_answered: boolean, want_tip: boolean, priority_fee?: string | null): boolean;
 
 /**
- * The uncompressed public key of the one-time group key a 32-byte seed
- * derives — needed before requesting the group's challenge.
- */
-export function groupPublicKeyFromSeed(seed_hex: string): string;
-
-/**
  * The hand-off card's compact fee + speed row (spec 102, D4) as a
  * `HandoffFee` JSON, or `undefined` for no row. The web's screens keep their
  * own fee row above the hand-off card (D-18), so this is for the gallery's
@@ -1418,6 +1287,12 @@ export function hashTypedData(typed_data_json: string): Uint8Array;
 export function holdToConfirmMs(): number;
 
 /**
+ * What a shipped locale calls itself (`English`, `简体中文`) — a language
+ * picker's row; an unknown tag answers with the tag.
+ */
+export function i18nEndonym(tag: string): string;
+
+/**
  * Interpolate a template in isolation, without a key lookup.
  */
 export function i18nInterpolate(template: string, opts?: TOptions | null): string;
@@ -1429,6 +1304,27 @@ export function i18nPluralSuffixLegacy(count: number): string;
 export function i18nPluralSuffixes(locale: string): string[];
 
 export function i18nPluralSuffixesLegacy(): string[];
+
+/**
+ * Spec 111 B12: the shipped locale (`en` or `zh`) for any language tag —
+ * a browser's, a stored choice, a `lang=` parameter. Any Chinese tag,
+ * Traditional included (`zh-TW`, `zh-HK`, `zh-Hant`), is `zh`; everything
+ * else is `en`. A stored choice that needs rewriting is one where
+ * `i18nResolveLocale(stored) !== stored` (`prefsMigrations` does it).
+ */
+export function i18nResolveLocale(tag: string): string;
+
+/**
+ * The shipped locales, in picker order: `["en", "zh"]` (spec 111 D7).
+ */
+export function i18nSupportedLanguages(): string[];
+
+/**
+ * What "follow the browser" resolves to: the first of the preferred
+ * languages (`navigator.languages`, most preferred first) a shipped locale
+ * serves, else `en` — the same rule the phones apply (spec 095, B12).
+ */
+export function i18nSystemLanguage(preferred: string[]): string;
 
 export function i18nTextDirection(lng: string): string;
 
@@ -1489,38 +1385,12 @@ export function incomingScanPlan(facts_json: string): string;
 export function incomingScanWindows(ask_json: string): string;
 
 /**
- * `vela_advise`: the agent's opinion, sanitized and bound to a review digest.
+ * Spec 111 B10: the `initCode` (`0x` hex) of the account at `account` from
+ * its key set (`key_hexes_json`: `["04…", …]`, key 0 first). Spec 112: the
+ * founding set inside the keys (key 0, a subset of the rest, and its m) that
+ * makes `account` is what is deployed. Refused when none does.
  */
-export function intentAdvice(input_json: string): string;
-
-/**
- * How an opinion on the sheet stands now — its digest, and the fee it was
- * given for against the fee on screen.
- */
-export function intentAdviceStanding(input_json: string): string;
-
-/**
- * Why an agent may not read what `vela_review` (`operation` absent) or
- * `vela_wait` (`operation`) would answer: a reason's JSON, or `null`.
- */
-export function intentAgentReads(world_json: string, operation?: string | null): string;
-
-/**
- * `vela_state`: the wallet as an agent reads it.
- */
-export function intentAgentState(world_json: string, page: string, approvals_json: string, activity_json: string): string;
-
-/**
- * What an agent's request changes, for its approval: the network, URL or
- * record the action's name does not say (a JSON string, or `null`).
- */
-export function intentApprovalDetail(action_json: string): string;
-
-/**
- * What an agent's request changes, for its approval, with what the wallet
- * knows around it (`world_json`, as for `intentExamine`).
- */
-export function intentApprovalDetailIn(action_json: string, world_json: string): string;
+export function initCodeForAccount(account: string, key_hexes_json: string): string;
 
 /**
  * What was true when the call began.
@@ -1528,35 +1398,14 @@ export function intentApprovalDetailIn(action_json: string, world_json: string):
 export function intentBaseline(action_json: string, world_json: string): string;
 
 /**
- * Every action, with how much it matters and who may ask for it.
+ * Whether the action's input is well formed: `null`, or why it is refused.
  */
-export function intentCatalog(): string;
-
-/**
- * Whether `actor` may ask for the action, and whether its input is well formed.
- */
-export function intentCheck(actor: string, action_json: string, grants_json: string): string;
+export function intentCheck(action_json: string): string;
 
 /**
  * Does what the action names exist, and is it already so?
  */
 export function intentExamine(action_json: string, world_json: string): string;
-
-/**
- * Where a transfer stands now.
- */
-export function intentOperationProgress(progress_json: string, send_json: string, ceremony_json: string, tracker_json: string): string;
-
-/**
- * `vela_review`: what the person is being asked to sign.
- */
-export function intentReview(input_json: string): string;
-
-/**
- * Where the action's change is seen: the screen to open once an agent's
- * request is done (a screen's JSON, or `null`).
- */
-export function intentShows(action_json: string): string;
 
 /**
  * Has the change held? `{ verdict, baseline }`.
@@ -1576,6 +1425,14 @@ export function intentWorldNeeds(action_json: string): string;
 export function isLocalhostHttp(url: string): boolean;
 
 export function keccak256(data: Uint8Array): Uint8Array;
+
+/**
+ * Spec 112 (K4, K11): a key change on Ethereum — `input_json` `{record:
+ * AccountRecord | null, change: KeyChange}`; `{type: "plan", plan:
+ * KeyChangePlan}` | `{type: "refused", reason, reason_key}` | `{type:
+ * "error", message}`.
+ */
+export function keyChangeBuild(input_json: string): string;
 
 /**
  * A key-method row's words as JSON (`{title_key, line_key, line_name}`), or
@@ -1599,7 +1456,14 @@ export function launchAnimationDue(stored_last_played_ms: number | null | undefi
 export function launchAnimationStorageKey(): string;
 
 /**
- * How long a logo that did not load stays failed, ms — `undefined` for the
+ * Spec 112 (K2): the m-of-n account of `keys_json` (`["04…", …]`, key 0
+ * first) — `{address, saltNonce, setupData, initCode}`. m = 1 is every
+ * account made so far.
+ */
+export function mOfNAccount(keys_json: string, threshold: number): string;
+
+/**
+ * How long a remote image that did not load stays failed, ms — `undefined` for the
  * session (asking again will not help), a number for a miss that may heal
  * (RE10). The web's `<img onerror>` has no status: `markMissTtlMs("unknown")`.
  * See [`mark_miss_of`] for `kind` and `status`.
@@ -1639,43 +1503,30 @@ export function messageSignature(signature_hex: string, keys_json: string, accou
 export function minGasPriceWei(chain_id: number): string;
 
 /**
- * Where a multisig member's approval goes — `signingRoute` for
- * `vela_multisigApprove` (`trusted_signer::approval::approval_route`): `{type: 'in_vela'}`,
- * `{type: 'page', url}` or `{type: 'blocked', block}` — `null` for a record
- * this build cannot read. `account_json` is the member's record as stored;
- * `surface` as `signingRoute`'s (R8: on the Safari Web Extension an
- * approval is never answered `in_vela`).
- */
-export function multisigApprovalRoute(account_json: string, surface?: string | null): string | undefined;
-
-/**
- * **Multisig accounts** (`vela_core::multisig`): one door, `method` plus its
- * arguments as a JSON object, the answer as JSON — genesis, hashes, approvals,
- * the executor's calls and the review. The shell moves JSON; the rules are
- * the core's.
- */
-export function multisigCall(method: string, args_json: string): string;
-
-/**
- * **Multisig links** (`vela_core::multisig_link`): the proposal link
- * (`#ms=`), the invite (`#msa=`, networks, member names and kinds, the
- * checksum refusal), the connect page's link (`ms=`, `for=`, damaged),
- * row ids and units — `method` plus its arguments as JSON, as `multisigCall`.
- */
-export function multisigLinkCall(method: string, args_json: string): string;
-
-/**
  * Whether `chain_id` is a testnet (spec 105).
  */
 export function networkChainIsTestnet(chain_id: number, custom_json: string): boolean;
 
 /**
- * r13-1: where an account lives when none of its networks is in the space
- * in front (`network_space::lives_elsewhere`): `{chain_ids, here, other,
- * front}` → an `Elsewhere` (its other-space networks, that space, the
- * note's and the switch's keys), or `null`.
+ * The describe-a-network form's corpus keys: `{title_key, body_key,
+ * submit_key, labels: [{field, key}]}`.
  */
-export function networkLivesElsewhere(args_json: string): string;
+export function networkDescribeForm(): string;
+
+/**
+ * Spec 111 B3: what a described network still lacks, field by field, as
+ * JSON `[{field, key}]` (`network_admin::describe_issues`). Empty: the
+ * description may be sent.
+ */
+export function networkDescribeIssues(chain_id: string, name: string, native_symbol: string, rpc_url: string, explorer_url: string): string;
+
+/**
+ * Spec 112 (K6): what `chain_id` holds for the account — the next reads
+ * (`eth_getCode`, then `getOwners()` + `getThreshold()`) or `{type: "done",
+ * reading}`, `reading` one of `{type: "not_deployed"}`, `{type: "deployed",
+ * owners, threshold}`, `{type: "unreadable"}`, `{type: "not_a_safe"}`.
+ */
+export function networkOwnersStep(address: string, chain_id: number, answers_json: string): string;
 
 /**
  * The chain ids of `space`'s networks (spec 105), from `NetView.networks`
@@ -1694,6 +1545,21 @@ export function networkSpaceRead(stored?: string | null): string;
  * (`network_space::shows_fiat`) — the testnet space shows none anywhere.
  */
 export function networkSpaceShowsFiat(space: string): boolean;
+
+/**
+ * Spec 112 (K5–K7): per network, what following Ethereum takes —
+ * `input_json` `{record: AccountRecord | null, networks: [{chain_id,
+ * reading}]}`; `{type: "plans", plans: NetworkPlan[]}` | `{type:
+ * "refused", reason: "not_saved_on_ethereum"}` | `{type: "error", message}`.
+ */
+export function networkUpdatePlan(input_json: string): string;
+
+/**
+ * Spec 112 (K11): are `calls_json` (`SelfCall[]`, the batch before its fee
+ * leg) exactly a key change of `account`? The Keys screen's send path asks
+ * before submitting.
+ */
+export function ownKeyChange(account: string, calls_json: string): boolean;
 
 /**
  * `parent_safe_guard::check` over JSON: a `CheckInput` in, a
@@ -1787,15 +1653,16 @@ export function passkeyProviderName(aaguid: string): string;
 export function passkeySignTimeoutMs(): number;
 
 /**
- * The $1 peg for a native gas coin that IS a dollar stablecoin — Tempo's
- * `USD`, Arc's `USDC`. `None` means "not pegged": the caller falls through to
- * the Chainlink/DEX ladder unchanged.
- *
- * This exists so the rule is written once. It used to be a `symbol == "USD"`
- * literal in each of the four shells, which is four chances to disagree about
- * what a coin is worth.
+ * Spec 111 B14: what a wallet not known to be active may receive where, and
+ * the words for it (`{receive_chain_id, unconfirmed, card_body_key,
+ * receive_title_key, receive_line_key, others_key, storage_key}`),
+ * `undefined` once it is active. `basis` as [`activation_submit_gate`]'s —
+ * `deployment_pending` titles Receive "still confirming", not "can't
+ * confirm". `storageDurable`: the browser's answer to
+ * `navigator.storage.persist()` (`false`: refused or unavailable;
+ * `undefined`: not asked).
  */
-export function peggedNativeUsd(symbol: string): number | undefined;
+export function preActivation(activation: string, basis?: string | null, storage_durable?: boolean | null): string | undefined;
 
 /**
  * `{key: rawValue}` → `[{key, value | null}]`, the writes that bring an
@@ -1808,6 +1675,32 @@ export function prefsMigrations(entries_json: string): string;
  * numberFormat, dateFormat, timeFormat}`.
  */
 export function prefsRead(entries_json: string): string;
+
+/**
+ * The asset whose feed prices a holding (`app::price_feeds::token_feed`),
+ * or `undefined`: "price unavailable".
+ */
+export function priceFeedAsset(chain_id: number, token_address?: string | null): string | undefined;
+
+/**
+ * Every price feed, as JSON (`app::price_feeds::price_feeds_json`, spec 111
+ * B5): `{chain_id, future_skew_s, feeds: [{asset, pair, address, decimals,
+ * heartbeat_s, max_age_s, kind}], coin_aliases, display_currencies}`.
+ */
+export function priceFeeds(): string;
+
+/**
+ * The price a feed's round states, or `undefined` — never a stale or
+ * meaningless one (`app::price_feeds::price_from_round`). `answer`: the
+ * round's `int256` answer in decimal; `updatedAt` and `now`: epoch seconds.
+ */
+export function priceFromRound(answer: string, decimals: number, updated_at: number, now: number, heartbeat_s: number): number | undefined;
+
+/**
+ * [`price_from_round`] over `latestRoundData()`'s raw `0x` answer (five ABI
+ * words), decoded by the core.
+ */
+export function priceFromRoundData(result_hex: string, decimals: number, now: number, heartbeat_s: number): number | undefined;
 
 /**
  * `service_defaults::write_verdict` over JSON: a `{ testBuild,
@@ -1846,87 +1739,11 @@ export function receiveStanding(account_json: string): string | undefined;
 export function recoverPublicKeyFromAssertions(a_authenticator_data: Uint8Array, a_client_data_json: Uint8Array, a_signature_der: Uint8Array, b_authenticator_data: Uint8Array, b_client_data_json: Uint8Array, b_signature_der: Uint8Array): P256PublicKey | undefined;
 
 /**
- * R22: the person's stored "Refuse blind signing" (`vela.refuseBlindSigning`,
- * `on`/`off`) as a switch — off unless it is `on`.
- */
-export function refuseBlindSigning(raw?: string | null): boolean;
-
-/**
- * R22: the store key of "Refuse blind signing".
- */
-export function refuseBlindSigningKey(): string;
-
-/**
- * **Backing the founding record up to Ethereum — the next step of the walk**
- * (spec 062). Server-free: every request is an `eth_call` against the
- * registry contract, on Gnosis (where the record lives) or Ethereum (where
- * the backup goes). `answers_json` is the transcript (`LookupAnswer[]`, the
- * same shape `registryNameStep` uses); the return is a `BackupStep` as JSON —
- * requests to perform, or the verdict and, when the wallet is not backed up,
- * the one call that would do it. No passkey is involved at any point.
- * `target_chain` is Ethereum when absent; Base (8453) is the operator's
- * rehearsal deployment; anything else is refused.
- */
-export function registryBackupStep(address: string, founding_public_key_hex: string, answers_json: string, target_chain?: number | null): string;
-
-/**
- * **Signing in when the index is gone** (spec 062): the registry contract's
- * side of the index's two read questions, answered in the index's own JSON
- * shapes so a shell's existing parsing runs unchanged. `…Plan` = the chains to
- * try (in order) and the two `eth_call`s to make on one of them; the matching
- * function turns the two raw results into the body, or nothing when that
- * chain did not really answer (the shell then tries the next). Unit ids are
- * per deployment: ask about a key's units on the chain that listed them.
- */
-export function registryChainKeyPlan(public_key_hex: string): string | undefined;
-
-/**
- * See [`registry_chain_key_plan`].
- */
-export function registryChainKeyStatus(has_entry_hex: string, groups_hex: string): string | undefined;
-
-/**
- * See [`registry_chain_key_plan`].
- */
-export function registryChainUnit(unit_id: number, unit_hex: string, members_hex: string): string | undefined;
-
-/**
- * See [`registry_chain_key_plan`].
- */
-export function registryChainUnitPlan(unit_id: number): string | undefined;
-
-/**
- * **The registered name behind an address — the next step of the lookup.**
- *
- * The v2 passkey index cannot be asked about an address, so the name is
- * reached through the chain (`vela_core::registry_lookup`). `answers_json` is
- * the transcript so far (`LookupAnswer[]`); the return is a `LookupStep` as
- * JSON: requests to perform (an `eth_call`, a GET against the configured
- * index), or the verdict and how long it may be remembered. The shell owns
- * the transport; every rule is the core's.
- */
-export function registryNameStep(address: string, answers_json: string): string;
-
-/**
  * §37 (review 1-7): re-check an unconfirmed account on the chain alone —
  * `ask` with `eth_call`s to perform, or `done` with its `identity`. See
  * `vela_core::registry_resolve::confirm_step`.
  */
 export function registryResolveConfirmStep(public_key_hex: string, address: string, answers_json: string): string;
-
-/**
- * Sign-in's first question — which groups does this key belong to? — through
- * the three layers: the index, then the registry contract on Gnosis, then on
- * Ethereum. See `vela_core::registry_resolve`.
- */
-export function registryResolveKeyStep(public_key_hex: string, answers_json: string): string;
-
-/**
- * Sign-in's second question — who are this group's members? — with an index
- * answer PROVED against the chain (`contentHash`), not merely believed.
- * `source` is the token the key step returned.
- */
-export function registryResolveUnitStep(unit_id: number, source: string, answers_json: string): string;
 
 /**
  * `service_defaults::relying_party_id` over JSON (the native rule, for the
@@ -1944,19 +1761,21 @@ export function relyingPartyJson(ask_json: string): string;
 export function resolvedNameStep(chain_id: number, registry: string, name: string, answers_json: string): string;
 
 /**
- * How long an endpoint rests after `consecutive_failures` failures in a
- * row, ms: `30 s · 2^(n−1)`, capped at 300 s, `0` for none —
- * `rpc_pool::cooldown_ms`.
+ * The networks Vela stopped shipping (spec 111 D14,
+ * `retired_networks::retire`): the stored `vela.retiredNetworks` bytes
+ * (`""`: none) and what the shell gathered (`NetRetireInput` as JSON). A
+ * `NetRetirement` as JSON — when `write` is true, store its lists, then its
+ * `record`.
  */
-export function rpcCooldownMs(consecutive_failures: number): number;
+export function retiredNetworksSettle(stored: string, input_json: string): string;
 
 /**
  * R22: the one envelope a corroborated read hands the core — the first
  * node's JSON-RPC body (`undefined`: the pool gave up), the second,
  * independent node's (`undefined`: none answered) and whether the pool holds
  * the person's own node alone ("Only use my node"), and (§39, r22-2) whether the pool
- * holds no other provider to ask (`sole_provider` on the verdict). Pass it to `simOutcome`,
- * or as a multisig `rpc_corroborated` answer. See `vela_core::app::corroborate`.
+ * holds no other provider to ask (`sole_provider` on the verdict). Pass it to `simOutcome`.
+ * See `vela_core::app::corroborate`.
  */
 export function rpcCorroboratedEnvelope(primary_json: string | null | undefined, witness_json: string | null | undefined, own_node: boolean, sole_provider?: boolean | null): string;
 
@@ -1991,9 +1810,9 @@ export function rpcNodeStanding(view_json: string, chain_id: number): string;
 /**
  * "Only use my node" applied to a collected endpoint list —
  * `rpc_pool::own_only_pool`: `seeds_json` is `[{url, source}]`, the answer
- * `{"endpoints": [...], "own_only": bool}`. For the extension's chain
- * catalog, which is built before the wasm is up and is held to this by its
- * test; `""` for a list the core cannot read.
+ * `{"endpoints": [...], "own_only": bool}`. For the chain catalog Vela
+ * Connect reads, held to this by its test; `""` for a list the core cannot
+ * read.
  */
 export function rpcOwnOnlyPool(seeds_json: string, own_only: boolean): string;
 
@@ -2021,6 +1840,12 @@ export function serviceDefaults(): string;
 export function sha256(data: Uint8Array): Uint8Array;
 
 /**
+ * r11-6: an address in THE short form, on every surface
+ * (`primitives::short_address`: EIP-55, `0x` + 6, `…`, 6).
+ */
+export function shortAddress(address: string): string;
+
+/**
  * The device's shown Vela networks (owner decision 2026-10-29,
  * `shown_networks::settle`): the stored `vela.shownNetworks` bytes (`""`:
  * none) and the evidence the shell gathered (`NetUseEvidence` as JSON). A
@@ -2046,10 +1871,9 @@ export function signAnswered(payload_json: string): string | undefined;
  *
  * R22: `sim_json` is the sheet's own simulation verdict as held (`simOutcome`'s
  * record; `undefined` before it lands — a transaction without one is
- * unread), `refuse_blind` the person's "Refuse blind signing". The state
- * says the confirm's friction: `anyway`, `danger` and `hold_ms`.
+ * unread). The state says the confirm's friction: `anyway`, `danger` and `hold_ms`.
  */
-export function signConfirmState(sign_json: string, guard_json: string, clear_json: string, fee_json?: string | null, speed_tier?: string | null, message_unread?: boolean | null, sim_json?: string | null, refuse_blind?: boolean | null): string | undefined;
+export function signConfirmState(sign_json: string, guard_json: string, clear_json: string, fee_json?: string | null, speed_tier?: string | null, message_unread?: boolean | null, sim_json?: string | null): string | undefined;
 
 /**
  * The ending of a request whose answer to the page was `payload_json` (the
@@ -2088,18 +1912,170 @@ export function signErrorWords(kind: string, detail?: string | null): string | u
 export function signMessageHash(method: string, params_json: string): Uint8Array | undefined;
 
 /**
- * The page's "not confirmed yet" for an operation that may still land —
- * `sign_request::not_confirmed_detail` (083). The extension's worker, which
- * cannot run the core, mirrors it; `protocol.test.ts` pins the mirror here.
+ * SignThis's answer to a signature by a key the account holds
+ * (`signthis::answer::accept`, rules 1–5), as the shell's passkey assertion
+ * (`{credentialId, signatureHex, authenticatorDataHex, clientDataJSONHex}`,
+ * hex, the signature DER) — or an error whose message is the refusal's code
+ * (`not_this_request`, `unknown_version`, `wrong_origin`, `wrong_challenge`,
+ * `foreign_key`, `bad_signature`, `not_verified`, `declined`,
+ * `refused:<the page's code>`, `malformed`, …). Over exactly `digestHex`:
+ * the core's `accept_over` refuses `wrong_challenge` otherwise.
  */
-export function signNotConfirmedDetail(user_op_hash: string): string;
+export function signThisAccept(args_json: string): string;
 
 /**
- * A sign request older than this (ms) is never signed —
- * `sign_request::EXTENSION_REQUEST_TTL_MS`. The extension worker pins its
- * `REQUEST_TTL_MS` to it (RB2).
+ * SignThis's answer to creating a passkey (`signthis::answer::
+ * accept_create`, rules 1–5): `{credentialId, publicKeyHex,
+ * attestationObjectHex, clientDataJSONHex, transports, attachment}` — or an
+ * error as `signThisAccept`'s.
  */
-export function signRequestTtlMs(): number;
+export function signThisAcceptCreate(args_json: string): string;
+
+/**
+ * SignThis's answer to a sign-in or a proof (`signthis::answer::
+ * accept_discovery`, rules 1–4; rule 5 is the caller's once the key is
+ * known): `{credentialId, signatureHex, authenticatorDataHex,
+ * clientDataJSONHex, userHandleHex, attachment}` — or an error as
+ * `signThisAccept`'s.
+ */
+export function signThisAcceptDiscovery(args_json: string): string;
+
+/**
+ * Spec 110 D16, B48: the record a create or a sign-in saves when the person
+ * took that flow to `channel` (`'web'` | `'extension'`) —
+ * `app::account_after_signthis_flow_json`: the extension's venue for a
+ * `getvela.app` account taken there, else the record as the machine made it.
+ * `null` for a record or channel this build cannot read.
+ */
+export function signThisAccountAfterFlow(account_json: string, channel: string): string | undefined;
+
+/**
+ * The Lumen Code file for a kept request (`signthis::camera::request_file`):
+ * `{name, bytesHex}`, or an error `too_large` past 64 KiB (not shown).
+ */
+export function signThisCameraRequestFile(kept_json: string): string;
+
+/**
+ * The SignThis request for a key ceremony (`signthis::ceremony::request`):
+ * the challenge is the core's (a creation's and a sign-in's from the
+ * shell's clock and 8 random bytes), as
+ * `signThisSignatureRequest` answers. `malformed: …` for an operation that
+ * is not a ceremony.
+ */
+export function signThisCeremonyRequest(args_json: string, id_hex: string): string;
+
+/**
+ * Add `input`: `{ok: newStoredValue}` or `{error: 'invalid' | 'insecure' |
+ * 'duplicate' | 'full', key}` (`key`: the corpus key of the line to show).
+ */
+export function signThisEndpointAdd(raw: string | null | undefined, input: string): string;
+
+/**
+ * The core's ruling on a check: `url` is the address fetched, `observed` the
+ * SHA-256 hex of its body (`undefined`: nothing came back). `{state:
+ * 'verified', version, launch} | {state: 'unreachable'} | {state:
+ * 'not_release', observed} | {state: 'invalid'}` — only `verified` opens.
+ */
+export function signThisEndpointAdmit(url: string, observed?: string | null): string;
+
+/**
+ * The addresses a shell fetches, in order, to check `origin` before it opens
+ * it (the first that answers 200 is hashed).
+ */
+export function signThisEndpointCheckUrls(origin: string): string;
+
+/**
+ * Make `origin` the default: the new stored value.
+ */
+export function signThisEndpointDefault(raw: string | null | undefined, origin: string): string;
+
+/**
+ * Remove `origin` (never Vela's own): the new stored value.
+ */
+export function signThisEndpointRemove(raw: string | null | undefined, origin: string): string;
+
+/**
+ * The rows of Settings → Service endpoints → SignThis for an account whose
+ * passkeys are under `rp_id`: `[{origin, host, official, default,
+ * compatible, in_use}]`.
+ */
+export function signThisEndpointRows(raw: string | null | undefined, rp_id: string): string;
+
+/**
+ * The endpoints from their stored value (`undefined`: none): `{list,
+ * default}` — Vela's own first, the default one of the list.
+ */
+export function signThisEndpoints(raw?: string | null): string;
+
+/**
+ * The store key of the endpoints (`vela.signthis.endpoints`).
+ */
+export function signThisEndpointsKey(): string;
+
+/**
+ * The core's ruling on the extension's page (`handoff::admit_extension`,
+ * spec 110 S6): `observed` is the SHA-256 hex of what `extensionPage`
+ * served, `null` when nothing could be fetched. `{found: 'absent' |
+ * 'accepted' | 'not_accepted', version, launch}` — `launch` (the address
+ * to open) is `null` unless the bytes are a version this build accepts.
+ */
+export function signThisExtensionAdmit(observed?: string | null): string;
+
+/**
+ * The paste text for a kept request (`{kind, request}`, as the request
+ * exports return it): `-----BEGIN SIGNTHIS REQUEST-----`, its exact bytes in
+ * base64url lines of 64, `-----END SIGNTHIS REQUEST-----`. Accept its answer
+ * with `byHand: true`.
+ */
+export function signThisPasteRequestText(kept_json: string): string;
+
+/**
+ * The deployments this build accepts an answer from, as JSON: `{rpId,
+ * legacyRpId, webOrigin, launchVersion, webVersions,
+ * extensionId, extensionOrigin, extensionPage, extensionVersions,
+ * newChannelVersions, webHasPaste}`: `webHasPaste` — the page opened has a
+ * paste screen (spec 110 O5: true since `25768ce` was deployed and opened,
+ * 2026-12-03).
+ * A web endpoint's check is `signThisEndpointCheckUrls` /
+ * `signThisEndpointAdmit` (spec 111 B18).
+ */
+export function signThisPins(): string;
+
+/**
+ * One filmed file, judged (`signthis::camera::read_answer_file`): `{answer,
+ * id}`, or an error `not_the_answer` | `too_large` | `unreadable` — drop it
+ * and keep filming.
+ */
+export function signThisReadCameraAnswer(name: string, bytes: Uint8Array): string;
+
+/**
+ * A pasted text, read strictly (`signthis::paste::read_answer_text`):
+ * `{answer, id}` — the answer's JSON verbatim and the `id` it names
+ * (routing only) — or an error `not_an_answer` | `unreadable`.
+ */
+export function signThisReadPasteAnswer(text: string): string;
+
+/**
+ * The SignThis request for a transaction, a batch, the wallet's own send
+ * (`method: ""`), a site's message or typed data (`signthis::request`), with
+ * the request
+ * id `id_hex` (16 random bytes from the shell). `{kind, id, expect,
+ * requestHash, request}`, or an error `refused: …` | `unsupported: …` |
+ * `malformed: …` — or `mismatch: …` when `digestHex` is given and the
+ * request's `expect` is not it.
+ */
+export function signThisSignatureRequest(args_json: string, id_hex: string): string;
+
+/**
+ * Spec 112 (K8, K9): k of m collected — `request_json` a `SignatureRequest`
+ * (`{use: {type: "user_operation", valid_after, valid_until} | {type:
+ * "safe_message"}, challenge, signers: OwnerSet, assertions:
+ * CollectedAssertion[]}`); `{type: "progress", progress:
+ * SignatureProgress}` (`collected`, `threshold`, `signed_keys`,
+ * `missing_keys` — what the next SignThis request's `credentials` lists —,
+ * `signature` once k = m, `refused`) or `{type: "error", message}`.
+ */
+export function signatureProgress(request_json: string): string;
 
 /**
  * An amount already written in the person's marks, signed the one way
@@ -2109,85 +2085,30 @@ export function signRequestTtlMs(): number;
 export function signedAmountText(amount: string, outgoing?: boolean | null): string;
 
 /**
- * Does a check made at `checked_at_ms` still vouch for a page at `now_ms`
- * (spec 102: a day)?
- */
-export function signerCheckFresh(checked_at_ms: number, now_ms: number): boolean;
-
-/**
- * Is a background check of a page due (spec 102)? `checked_at_ms`: its last
- * admitting check (`undefined`: none); `last_attempt_ms`: when a check last
- * started. See `vela_core::trusted_signer::launch::refresh_due`.
- */
-export function signerCheckRefreshDue(checked_at_ms: number | null | undefined, last_attempt_ms: number | null | undefined, now_ms: number): boolean;
-
-/**
- * `{{time}}` in the integrity line's "… · checked {{time}}" (spec 102) — the
- * one rule every shell draws: the clock time in the person's format when the
- * check ran today, else the date and the time. `utc_offset_minutes` is
- * `-new Date().getTimezoneOffset()`; `date_format` / `time_format` the
- * person's presets as stored, `auto` resolved; `language` the page's.
- */
-export function signerIntegrityTime(checked_at_ms: number, now_ms: number, utc_offset_minutes: number, date_format: string, time_format: string, language: string): string;
-
-/**
- * The headers a signing page's check sends (spec 102), as a JSON
- * `[[name, value], …]` — a browser's navigation `Accept`.
- */
-export function signerPageCheckHeaders(): string;
-
-/**
- * The domain whose keys a page at `url` can use (spec 102): its host, or
- * `getvela.app` for every `*.getvela.app` page. Empty for something that is
- * not an address.
- */
-export function signingPageDomain(url: string): string;
-
-/**
  * How an account signs on this device (spec 102), as JSON — a
- * `SigningPlan`: `{domain, venue, blocked?, key?, key_label}`. `key` is the
+ * `SigningPlan`: `{domain, venue, key?, key_label}`. `key` is the
  * key route (`{credential_id, method, transports, hints}`), absent for a
  * record written before the account named its sign-in key, which signs as it
  * always did; `key_label` the name of that key as the person reads it
  * (`{name?, place_key}`). `null` for a record this build cannot read.
- * `account_json` is the stored account record. The web's plan is the apps'
- * (owner, 2026-10-30: the page is usable everywhere); where a signature goes
- * is `signingRoute`. See `vela_core::app::Account::signing_plan`.
+ * `account_json` is the stored account record; where a signature goes is
+ * `signingRoute`. See `vela_core::app::Account::signing_plan`.
  */
 export function signingPlan(account_json: string): string | undefined;
 
 /**
- * R7 — where a request of `method` by the stored account goes, on the web and
- * in the Chrome extension as in the apps (`signing_venue::signing_route`):
- * `{type: 'in_vela'}`, `{type: 'page', url}` or `{type: 'blocked', block}`.
- * `method` is the JSON-RPC method (`""` for the wallet's own send,
- * `vela_multisigExecute` for a multisig executor's operation,
- * `vela_multisigApprove` for a member's approval). `null` for a record this
- * build cannot read or a method no venue signs (`eth_sign`) — refuse it.
- *
- * `surface` (R8) is where this build runs: `"safari_extension"` for the
- * Safari Web Extension, whose pages cannot use a `getvela.app` passkey — there
- * nothing is answered `in_vela`, every kind goes to a page (the account's, or
- * the official one). Absent or anything else: the web wallet and the Chrome
- * extension, exactly as before.
+ * Spec 111 B18 — where a request of `method` by the stored account goes
+ * (`signing_venue::signing_route`): `{type: 'signthis', channel, endpoint?}`,
+ * `{type: 'blocked', block}`, or `{type: 'in_vela'}` on a development host
+ * (off Vela's hosts). The web wallet confirms only in SignThis; a legacy
+ * `getvela.app` key only in SignThis's extension (spec 114 C4). `method` is
+ * the JSON-RPC method (`""` for the wallet's own send). `rp_id`: the rpId
+ * of the keys asked when it is not the account's own (spec 114 C2, a
+ * network not yet updated since a migration — `accountRpIdOfSigners`).
+ * `null` for a record this build cannot read or a method nothing signs
+ * (`eth_sign`) — refuse it.
  */
-export function signingRoute(account_json: string, method: string, surface?: string | null): string | undefined;
-
-/**
- * R1: why `venue_json` cannot reach the keys of an account on `domain`, as a
- * JSON `VenueBlock` — or `null` when it can (or does not read as a venue,
- * which reaches nothing: the string `"invalid"`).
- */
-export function signingVenueBlock(domain: string, venue_json: string): string | undefined;
-
-/**
- * Every venue an account on `domain` could pick, as a JSON `VenueChoice[]` —
- * Vela's sheet, the official page, then the saved pages, each reachable or
- * blocked with its reason (spec 102 R1, R2). `active_json` is the account's
- * `signing_venue`; `saved_json` the `SigningPage[]` Settings keeps. `null`
- * when either does not read. The web's rows are the apps' (2026-10-30).
- */
-export function signingVenueChoices(domain: string, active_json: string, saved_json: string): string | undefined;
+export function signingRoute(account_json: string, method: string, shell_rp_id: string, endpoints_raw?: string | null, rp_id?: string | null): string | undefined;
 
 /**
  * What the pool's `eth_simulateV1` answer means for `user` (the signing
@@ -2202,10 +2123,17 @@ export function signingVenueChoices(domain: string, active_json: string, saved_j
 export function simOutcome(user: string, reply_json: string, value_wei?: string | null): string;
 
 /**
+ * A site's name and the line under it — `dapp_site::site_label` (RE7):
+ * `{"name","host_line"}`, `host_line` `null` when the name already is the
+ * host, so it is said once.
+ */
+export function siteLabel(title: string, host: string): string;
+
+/**
  * The chain a site with no chain of its own starts on (dapp-17):
  * `network_space::site_start_chain` — the space's chain ids in the list's
  * order, and the chain the person last put a site on there (`undefined`:
- * none). The extension worker's twin is pinned to this.
+ * none).
  */
 export function siteStartChain(space_chain_ids: Uint32Array, last_used?: number | null): number;
 
@@ -2213,7 +2141,7 @@ export function siteStartChain(space_chain_ids: Uint32Array, last_used?: number 
  * [`site_start_chain`] for an account (r9): `network_space::
  * site_start_chain_for` — after the network last used, the first of
  * `account_chains` (where the account holds something, or used) the space
- * offers. The extension worker's twin is pinned to this.
+ * offers.
  */
 export function siteStartChainFor(space_chain_ids: Uint32Array, last_used: number | null | undefined, account_chains: Uint32Array): number;
 
@@ -2225,12 +2153,15 @@ export function storageBytesDisplay(bytes: number): string;
 
 export function storageIsCacheKey(key: string): boolean;
 
-export function storageIsErasableKey(key: string): boolean;
-
 /**
  * Is this key the wallet's at all (counted in the storage total)?
  */
 export function storageIsOurs(key: string): boolean;
+
+/**
+ * A key of a feature the wallet no longer has (spec 111): delete it on sight.
+ */
+export function storageIsRetiredKey(key: string): boolean;
 
 /**
  * The row a key belongs to, or `undefined`.
@@ -2275,12 +2206,11 @@ export function toHex(data: Uint8Array, prefixed: boolean): string;
 export function toQuantity(value: string): string;
 
 /**
- * A COIN's mark, a `MarkView` (`remote_mark::token_mark`):
- * `ethereumDataUrl` is the person's chain-data endpoint ("" = the built-in
- * one), `tokenAddress` `undefined`/`null` for the chain's native coin, `named`
- * the logo URLs an index already gave (tried first).
+ * A COIN's mark, a `MarkView` (`remote_mark::token_mark`): `tokenAddress`
+ * `undefined`/`null` for the chain's native coin. Its logos are paths
+ * relative to the app bundle (`logos/…`), never URLs.
  */
-export function tokenMark(ethereum_data_url: string, chain_id: number, symbol: string, token_address: string | null | undefined, named: string[]): any;
+export function tokenMark(chain_id: number, symbol: string, token_address?: string | null): any;
 
 /**
  * Who vouches for a token's name on its chain (`app::token_provenance`):
@@ -2298,138 +2228,6 @@ export function tokenProvenance(chain_id: number, token: string, symbol: string,
  * `vela_core::app::rpc_pool::transport_outcome_of`.
  */
 export function transportOutcomeOf(failure: string): string;
-
-/**
- * The page's answer as the member's approval (`PasskeyApproval`, JSON), or
- * an error whose message is the refusal's code (`wrong_challenge`,
- * `foreign_key`, `bad_signature`, `not_verified`, `malformed`) — accepted
- * only as `trusted_signer::approval::accept` accepts it.
- */
-export function trustedSignerApprovalAccept(args_json: string): string;
-
-/**
- * The page's `{intent, context}` for a member's approval of a SafeTx
- * (`trusted_signer::approval::request`): the method, the raw SafeTx, the
- * core's safeTxHash, the member, its keys and route, the multisig's name.
- */
-export function trustedSignerApprovalRequest(args_json: string): string;
-
-/**
- * The key row of a ceremony's card, as JSON `KeyLabel`
- * (`{place_key, label_key}`): "New key on | This device" while a key is made,
- * "Confirm with | USB security key" when one signs in or proves — the page's
- * own row. `null` for an operation that is not a ceremony.
- */
-export function trustedSignerCeremonyKeyLabel(operation_json: string): string | undefined;
-
-/**
- * The page request for a key ceremony a machine sent to a page (spec 102 R3,
- * R8) — `RegisterPasskey`, `AuthenticatePasskey`, `SignProof` or
- * `SignMemberProof` as its wire JSON, handed over verbatim
- * (`trusted_signer::ceremony::request`): `{id, intent, context}`, the key's
- * place and hints riding along (R5). `deployment_json` is
- * `{chainId, contract}` for a member proof (the page computes the challenge
- * from it and reaches no network itself, 076), `null` otherwise. `null`
- * for an operation that is not a ceremony.
- */
-export function trustedSignerCeremonyRequest(operation_json: string, id: string, wallet_name: string, registry: string, deployment_json?: string | null): string | undefined;
-
-/**
- * The corpus key of the title a key ceremony on a self-hosted page is drawn
- * under while it waits (spec 102) — `componentsUi.signing.ceremonyCreate`,
- * `.ceremonySignIn` or `.ceremonyConfirm` — or `null` for an operation that is
- * not a ceremony. The web runs none; its gallery draws the apps' card.
- */
-export function trustedSignerCeremonyTitleKey(operation_json: string): string | undefined;
-
-/**
- * The page's answer to a ceremony, judged as the apps judge it
- * (`trusted_signer::ceremony::verify`): the ceremony asked for, from
- * `signer_origin` (the page the wallet opened — the origin the authenticator
- * signed), over a challenge the page was allowed to sign, and for a member
- * proof over `expected_member_challenge_hex` (the one the wallet fetched).
- * `{type: 'registered', registration}` or `{type: 'asserted', assertion}` —
- * the machines' own `Registration` / `Assertion` wire JSON — or an error
- * whose message is the refusal's code (`declined`, `refused`,
- * `wrong_challenge`, `foreign_key`, `not_verified`, `malformed`).
- */
-export function trustedSignerCeremonyVerify(operation_json: string, answer_json: string, signer_origin: string, expected_member_challenge_hex?: string | null): string;
-
-/**
- * R6's ruling for the web on the bytes `trustedSignerPageTarget`'s URL
- * served (`launch::admit`): `{line, launch, fromBytes, versionToTrust}` —
- * the integrity line (`IntegrityLine`), the address to open with the
- * request handed over by `postMessage` (`CheckedPage::post_launch`; `null`
- * unless the page was admitted and the check is fresh), the fragment to
- * open THE BYTES THAT WERE HASHED with instead (`CheckedPage::bytes_launch`,
- * §38: `null` unless `openerOrigin` — the wallet's own origin — may open
- * this version that way), and the version a self-hosted page asks to be
- * trusted. `observed` is the sha256 of the body (`null` when it could not
- * be fetched); `now_ms` the shell's clock.
- * The published page versions the web wallet may open from the bytes its
- * check hashed (`integrity::FROM_BYTES`, §38), as a JSON array of sha256
- * hex. The wallet's build reads it: a page opened from bytes is a `blob:`
- * document under the WALLET's Content-Security-Policy, so each of these
- * pages' own script hash must be in that policy (`vite.config.ts`) or the
- * page would open and run nothing.
- */
-export function trustedSignerFromBytes(): string;
-
-export function trustedSignerPageAdmit(base: string, index_json: string | null | undefined, trusted_json: string, observed: string | null | undefined, now_ms: number, lang: string, opener_origin?: string | null): string;
-
-/**
- * R6 for the web: which version of the page at `base` to check and open
- * (`launch::target`) — `{url, version, shortVersion}`, or an error naming
- * why there is none (`nothing_published` | `all_blocked`). `index_json` is
- * the body of the deployment's `index.json`, `null` when it could not be
- * read; `trusted_json` the versions the person trusted for this page.
- */
-export function trustedSignerPageTarget(base: string, index_json: string | null | undefined, trusted_json: string): string;
-
-/**
- * The relying party a key minted behind `signerOrigin` belongs to, or `null`
- * for a key this wallet's own authenticators made (spec 075).
- *
- * A key made on a Trusted Signer page is signed under THAT page's domain, so a
- * challenge fetched under the wallet's own would never match the answer —
- * 「可信签名器的回复与这笔请求不符」, which is how both phones found this.
- */
-export function trustedSignerRegistryRpId(signer_origin?: string | null): string | undefined;
-
-/**
- * The page's answer to a signature request, as the shell's passkey
- * assertion (`{credentialId, signatureHex, authenticatorDataHex,
- * clientDataJSONHex}`: hex, the signature DER as WebAuthn gives it) — or an
- * error whose message is the refusal's code (`wrong_challenge`,
- * `foreign_key`, `bad_signature`, `not_verified`, `refused`, `malformed`).
- * Accepted only as `trusted_signer::accept_signature` accepts it: over
- * exactly the bytes the core computes from the request (which must be the
- * bytes the shell signs, `digestHex`), by one of the account's keys,
- * user-verified, under the Safe verifier's client-data rules.
- */
-export function trustedSignerSignatureAccept(args_json: string): string;
-
-/**
- * The page's `{intent, context}` for a transaction, a batch, the wallet's own
- * send (`method: ""`) or a message (`trusted_signer::request`): the method and
- * params, the ASSEMBLED operation (the SafeOp hash covers that, not the
- * site's call) with its fee leg's index, the account, its key and where it
- * lives. An error for an operation that does not read.
- */
-export function trustedSignerSignatureRequest(args_json: string): string;
-
-/**
- * The ONE relying party a unit is filed under, or an error naming the parties
- * found when its members do not agree (ruling, 2026-09-23).
- *
- * The registry stores a single `rpId` per unit and every member proves under
- * its own, so a mixed set is refused here rather than written and never
- * provable.
- * `member_origins_json` is a JSON array of each member's signer origin, with
- * `null` for a key the wallet's own authenticators made — wasm-bindgen has no
- * `Vec<Option<String>>`, and the phones pass the same shape.
- */
-export function trustedSignerUnitRpId(member_origins_json: string, wallet_rp_id: string): string;
 
 /**
  * The ONE document a typed-data request is read as — what the sheet
@@ -2549,6 +2347,13 @@ export function userOpSubmitStep(reply_json: string, attempt: number, maybe_deli
 export function userOpValidityWindow(now_ms: number): Float64Array;
 
 /**
+ * Spec 112 (K10): `[validAfter, validUntil]` for an account of threshold
+ * `threshold` stamped at `now_ms`: m = 1 → now + 1800 s; m > 1 → now +
+ * `lifetime_secs` (default and at most 86,400).
+ */
+export function userOpValidityWindowFor(now_ms: number, threshold: number, lifetime_secs?: number | null): Float64Array;
+
+/**
  * How long the page waits for `ClearToPost` after `OpSigned` before it gives
  * up without POSTing (spec 082 RJ1), in ms.
  */
@@ -2567,14 +2372,6 @@ export function validateClientData(kind: string, client_data_json: Uint8Array, a
  * the core's whole. `null` for something that is not a `VenueBlock`.
  */
 export function venueBlockLine(block_json: string): string | undefined;
-
-/**
- * A venue row's words as JSON (`{title_key, line_key, line_name}`) —
- * `"in_vela"`, `"page"`, or `"signing_page"` (the choosers' "Use a trusted
- * signing page", D6; `"own_page"` still reads) — or `null` for a name the
- * core does not know. See `vela_core::app::method_words::venue_words`.
- */
-export function venueWords(row: string): string | undefined;
 
 /**
  * **Does this name actually belong to this address — the next step of the
@@ -2608,7 +2405,7 @@ export function walletKeysStep(address: string, device_keys_json: string, answer
  * (`service_defaults::web_relying_party_id`) — the rule `passkey.ts`
  * follows, replayed against the shared vector.
  */
-export function webRelyingPartyId(host: string, packaged_extension: boolean): string;
+export function webRelyingPartyId(host: string): string;
 
 export function webauthnSigningHash(authenticator_data: Uint8Array, client_data_json: Uint8Array): Uint8Array;
 
@@ -2620,9 +2417,7 @@ export interface InitOutput {
     readonly __wbg_approvalguardcore_free: (a: number, b: number) => void;
     readonly __wbg_balancedashboardcore_free: (a: number, b: number) => void;
     readonly __wbg_batchimportcore_free: (a: number, b: number) => void;
-    readonly __wbg_browserhistorycore_free: (a: number, b: number) => void;
     readonly __wbg_clearsigningcore_free: (a: number, b: number) => void;
-    readonly __wbg_contactscore_free: (a: number, b: number) => void;
     readonly __wbg_createwalletcore_free: (a: number, b: number) => void;
     readonly __wbg_dapppermissionscore_free: (a: number, b: number) => void;
     readonly __wbg_dappsessioncore_free: (a: number, b: number) => void;
@@ -2634,25 +2429,37 @@ export interface InitOutput {
     readonly __wbg_i18n_free: (a: number, b: number) => void;
     readonly __wbg_logincore_free: (a: number, b: number) => void;
     readonly __wbg_managetokenscore_free: (a: number, b: number) => void;
-    readonly __wbg_multisigaccountscore_free: (a: number, b: number) => void;
-    readonly __wbg_multisigmemberscore_free: (a: number, b: number) => void;
-    readonly __wbg_multisigoutsidepagecore_free: (a: number, b: number) => void;
-    readonly __wbg_multisigoutsidesessioncore_free: (a: number, b: number) => void;
-    readonly __wbg_multisigproposalscore_free: (a: number, b: number) => void;
     readonly __wbg_networkadmincore_free: (a: number, b: number) => void;
     readonly __wbg_paymentrequestcore_free: (a: number, b: number) => void;
     readonly __wbg_receivewatchcore_free: (a: number, b: number) => void;
     readonly __wbg_rpcpoolcore_free: (a: number, b: number) => void;
     readonly __wbg_sendcore_free: (a: number, b: number) => void;
     readonly __wbg_sessioncore_free: (a: number, b: number) => void;
-    readonly __wbg_signingpagescore_free: (a: number, b: number) => void;
     readonly __wbg_signrequestcore_free: (a: number, b: number) => void;
     readonly __wbg_tokentrustcore_free: (a: number, b: number) => void;
     readonly __wbg_txtrackercore_free: (a: number, b: number) => void;
     readonly abiEncodeAddress: (a: number, b: number) => [number, number, number, number];
     readonly abiEncodeBytes32: (a: number, b: number) => [number, number, number, number];
     readonly abiEncodeUint256: (a: number, b: number) => [number, number, number, number];
+    readonly accountAfterMigration: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly accountAnnotateRecord: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly accountKeysState: (a: number, b: number) => [number, number];
+    readonly accountRecordStep: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly accountRpIdOfSigners: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly accountSigners: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly accountWithActivation: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly accountWithCredential: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly accountWithCurrent: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly accountWithDeploymentBlock: (a: number, b: number, c: number) => [number, number];
     readonly accountWithIdentity: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly accountWithRecord: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly activateCard: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly activationCall: (a: number, b: number) => [number, number];
+    readonly activationFromAnswer: (a: number, b: number) => [number, number];
+    readonly activationFromAnswers: (a: number, b: number) => [number, number];
+    readonly activationFromCode: (a: number, b: number) => [number, number];
+    readonly activationGateView: (a: number, b: number, c: number, d: number, e: number) => [number, number];
+    readonly activationSubmitGate: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly activityfeedcore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly activityfeedcore_new: () => number;
     readonly activityfeedcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
@@ -2666,13 +2473,14 @@ export interface InitOutput {
     readonly approvalguardcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly approvalguardcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly approvalguardcore_view: (a: number) => [number, number, number, number];
+    readonly assertionSignedBy: (a: number, b: number, c: number, d: number) => number;
     readonly attestDappMessageHash: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly attestDappSafeOpHash: (a: number, b: number, c: number, d: number, e: bigint) => [number, number, number, number];
     readonly attestReviewedSafeOpHash: (a: number, b: number, c: number, d: number, e: bigint) => [number, number, number, number];
     readonly attestSafeMessageHash: (a: number, b: number, c: bigint, d: number, e: number) => [number, number, number, number];
     readonly attestSafeOpHash: (a: number, b: number, c: number, d: number, e: bigint) => [number, number, number, number];
     readonly balanceChainReadDeadlineMs: () => number;
-    readonly balanceReadPlan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number, number];
+    readonly balanceReadPlan: (a: number, b: number, c: number) => [number, number, number, number];
     readonly balancedashboardcore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly balancedashboardcore_new: () => number;
     readonly balancedashboardcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
@@ -2683,45 +2491,28 @@ export interface InitOutput {
     readonly batchimportcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly batchimportcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly batchimportcore_view: (a: number) => [number, number, number, number];
-    readonly bestNativeDexPrice: (a: any) => [number, number];
-    readonly browserSiteLabel: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly browserhistorycore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly browserhistorycore_new: () => number;
-    readonly browserhistorycore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
-    readonly browserhistorycore_skip_unchanged_views: (a: number, b: number) => void;
-    readonly browserhistorycore_view: (a: number) => [number, number, number, number];
-    readonly buildGroupProof: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
-    readonly buildMemberProof: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number];
     readonly builtinNetworkDisplayName: (a: number) => [number, number];
     readonly builtinNetworkIds: () => [number, number];
+    readonly builtinRpcUrls: (a: number) => [number, number];
     readonly bundlerQuoteCacheable: (a: number, b: number) => number;
     readonly canonicalizeSignature: (a: number, b: number) => [number, number, number, number];
-    readonly chainLogoUrl: (a: number, b: number, c: number) => [number, number];
-    readonly chainMark: (a: number, b: number, c: number, d: number, e: number) => any;
+    readonly ceremonyRoute: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
+    readonly chainLogoAsset: (a: number) => [number, number];
+    readonly chainMark: (a: number, b: number, c: number) => any;
     readonly checksumAddress: (a: number, b: number) => [number, number, number, number];
-    readonly chooseNativePrice: (a: number, b: number, c: number, d: number, e: number, f: number) => any;
     readonly classifyRelayRejection: (a: number, b: number) => [number, number];
     readonly clearsigningcore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly clearsigningcore_new: () => number;
     readonly clearsigningcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly clearsigningcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly clearsigningcore_view: (a: number) => [number, number, number, number];
-    readonly clientmcpInstallationId: (a: number, b: number) => [number, number];
-    readonly clientmcpLinkAccept: (a: number, b: number, c: number) => [number, number];
-    readonly clientmcpLinkBegin: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => [number, number];
-    readonly clientmcpLinkExchange: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly clientmcpLinkReturned: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly computeSafeAddress: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly computeSafeAddressMulti: (a: number, b: number) => [number, number, number];
     readonly computeSelector: (a: number, b: number) => [number, number, number, number];
     readonly computeSplitterAddress: (a: number, b: number) => [number, number, number, number];
     readonly computeWebauthnSignerAddress: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly confirmAgainWindowMs: () => number;
-    readonly contactscore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly contactscore_new: () => number;
-    readonly contactscore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
-    readonly contactscore_skip_unchanged_views: (a: number, b: number) => void;
-    readonly contactscore_view: (a: number) => [number, number, number, number];
+    readonly confirmFeeRow: (a: number, b: number) => [number, number];
     readonly create2Address: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly createwalletcore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly createwalletcore_new: () => number;
@@ -2732,9 +2523,7 @@ export interface InitOutput {
     readonly cutTokenAmount: (a: number, b: number) => [number, number];
     readonly dappAddChainAsk: (a: number, b: number, c: number) => [number, number];
     readonly dappAddOutcomeError: (a: number, b: number, c: number) => [number, number];
-    readonly dappOffersWallet: (a: number, b: number, c: number) => number;
     readonly dappOriginLock: (a: number, b: number) => [number, number];
-    readonly dappProviderScript: (a: number, b: number, c: number) => [number, number];
     readonly dappReceiptWaitMs: (a: number) => number;
     readonly dappRequestCalls: (a: number, b: number, c: number, d: number) => [number, number];
     readonly dappRequestDisplay: (a: number, b: number, c: number, d: number) => [number, number];
@@ -2742,9 +2531,6 @@ export interface InitOutput {
     readonly dappRpcCallsStatusId: (a: number, b: number) => [number, number];
     readonly dappRpcCapabilities: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly dappRpcClassify: (a: number, b: number) => [number, number];
-    readonly dappRpcMultisigCalls: (a: number, b: number, c: number, d: number, e: number) => [number, number];
-    readonly dappRpcMultisigCallsStatus: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
-    readonly dappRpcSendCallsResult: (a: number, b: number, c: number, d: number) => [number, number];
     readonly dapppermissionscore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly dapppermissionscore_new: () => number;
     readonly dapppermissionscore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
@@ -2756,14 +2542,16 @@ export interface InitOutput {
     readonly dappsessioncore_skip_unchanged_views: (a: number, b: number) => void;
     readonly dappsessioncore_view: (a: number) => [number, number, number, number];
     readonly decodeCalldata: (a: number, b: number, c: number, d: number) => [number, number, number];
+    readonly deploymentBlockStep: (a: number, b: number, c: number, d: number) => [number, number];
     readonly derSignatureToRawLowS: (a: number, b: number) => [number, number, number, number];
+    readonly displayRateFromRoundData: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly displaycurrencycore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly displaycurrencycore_new: () => number;
     readonly displaycurrencycore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly displaycurrencycore_skip_unchanged_views: (a: number, b: number) => void;
     readonly displaycurrencycore_view: (a: number) => [number, number, number, number];
     readonly dpermSettleOnClose: () => [number, number];
-    readonly encodeRegistryMetadata: (a: any) => [number, number, number, number];
+    readonly dummySignature: (a: number, b: number) => [number, number, number, number];
     readonly encodeSplitterDeployCall: (a: number, b: number) => [number, number, number, number];
     readonly encodeType: (a: number, b: number) => [number, number, number, number];
     readonly ensNamehash: (a: number, b: number) => [number, number];
@@ -2802,15 +2590,18 @@ export interface InitOutput {
     readonly fromHex: (a: number, b: number) => [number, number, number, number];
     readonly functionSelector: (a: number, b: number) => [number, number, number, number];
     readonly gasSignalsCacheable: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
-    readonly groupPublicKeyFromSeed: (a: number, b: number) => [number, number, number, number];
     readonly handoffFeeRow: (a: number, b: number, c: number, d: number) => [number, number];
     readonly hashTypedData: (a: number, b: number) => [number, number, number, number];
     readonly holdToConfirmMs: () => number;
+    readonly i18nEndonym: (a: number, b: number) => [number, number];
     readonly i18nInterpolate: (a: number, b: number, c: number) => [number, number, number, number];
     readonly i18nPluralSuffix: (a: number, b: number, c: number) => [number, number];
     readonly i18nPluralSuffixLegacy: (a: number) => [number, number];
     readonly i18nPluralSuffixes: (a: number, b: number) => [number, number];
     readonly i18nPluralSuffixesLegacy: () => [number, number];
+    readonly i18nResolveLocale: (a: number, b: number) => [number, number];
+    readonly i18nSupportedLanguages: () => [number, number];
+    readonly i18nSystemLanguage: (a: number, b: number) => [number, number];
     readonly i18nTextDirection: (a: number, b: number) => [number, number];
     readonly i18n_changeLanguage: (a: number, b: number, c: number) => any;
     readonly i18n_dir: (a: number) => [number, number];
@@ -2834,23 +2625,15 @@ export interface InitOutput {
     readonly incomingNextScanMs: (a: number, b: number) => number;
     readonly incomingScanPlan: (a: number, b: number) => [number, number];
     readonly incomingScanWindows: (a: number, b: number) => [number, number];
-    readonly intentAdvice: (a: number, b: number) => [number, number];
-    readonly intentAdviceStanding: (a: number, b: number) => [number, number];
-    readonly intentAgentReads: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly intentAgentState: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
-    readonly intentApprovalDetail: (a: number, b: number) => [number, number];
-    readonly intentApprovalDetailIn: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly initCodeForAccount: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly intentBaseline: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly intentCatalog: () => [number, number];
-    readonly intentCheck: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly intentCheck: (a: number, b: number) => [number, number];
     readonly intentExamine: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly intentOperationProgress: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
-    readonly intentReview: (a: number, b: number) => [number, number];
-    readonly intentShows: (a: number, b: number) => [number, number];
     readonly intentVerdict: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly intentWorldNeeds: (a: number, b: number) => [number, number];
     readonly isLocalhostHttp: (a: number, b: number) => number;
     readonly keccak256: (a: number, b: number) => [number, number];
+    readonly keyChangeBuild: (a: number, b: number) => [number, number];
     readonly keyMethodWords: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly landingPace: (a: number, b: number, c: number, d: number) => [number, number];
     readonly launchAnimationDue: (a: number, b: number, c: number, d: number) => number;
@@ -2860,6 +2643,7 @@ export interface InitOutput {
     readonly logincore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly logincore_skip_unchanged_views: (a: number, b: number) => void;
     readonly logincore_view: (a: number) => [number, number, number, number];
+    readonly mOfNAccount: (a: number, b: number, c: number) => [number, number, number, number];
     readonly managetokenscore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly managetokenscore_new: () => number;
     readonly managetokenscore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
@@ -2870,44 +2654,20 @@ export interface InitOutput {
     readonly matchSelector: (a: number, b: number, c: number, d: number) => [number, number, number];
     readonly messageSignature: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
     readonly minGasPriceWei: (a: number) => [number, number];
-    readonly multisigApprovalRoute: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly multisigCall: (a: number, b: number, c: number, d: number) => [number, number, number, number];
-    readonly multisigLinkCall: (a: number, b: number, c: number, d: number) => [number, number, number, number];
-    readonly multisigaccountscore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly multisigaccountscore_new: () => number;
-    readonly multisigaccountscore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
-    readonly multisigaccountscore_skip_unchanged_views: (a: number, b: number) => void;
-    readonly multisigaccountscore_view: (a: number) => [number, number, number, number];
-    readonly multisigmemberscore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly multisigmemberscore_new: () => number;
-    readonly multisigmemberscore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
-    readonly multisigmemberscore_skip_unchanged_views: (a: number, b: number) => void;
-    readonly multisigmemberscore_view: (a: number) => [number, number, number, number];
-    readonly multisigoutsidepagecore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly multisigoutsidepagecore_new: () => number;
-    readonly multisigoutsidepagecore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
-    readonly multisigoutsidepagecore_skip_unchanged_views: (a: number, b: number) => void;
-    readonly multisigoutsidepagecore_view: (a: number) => [number, number, number, number];
-    readonly multisigoutsidesessioncore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly multisigoutsidesessioncore_new: () => number;
-    readonly multisigoutsidesessioncore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
-    readonly multisigoutsidesessioncore_skip_unchanged_views: (a: number, b: number) => void;
-    readonly multisigoutsidesessioncore_view: (a: number) => [number, number, number, number];
-    readonly multisigproposalscore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly multisigproposalscore_new: () => number;
-    readonly multisigproposalscore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
-    readonly multisigproposalscore_skip_unchanged_views: (a: number, b: number) => void;
-    readonly multisigproposalscore_view: (a: number) => [number, number, number, number];
     readonly networkChainIsTestnet: (a: number, b: number, c: number) => number;
-    readonly networkLivesElsewhere: (a: number, b: number) => [number, number];
+    readonly networkDescribeForm: () => [number, number];
+    readonly networkDescribeIssues: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
+    readonly networkOwnersStep: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly networkSpaceChainIds: (a: number, b: number, c: number, d: number) => [number, number];
     readonly networkSpaceRead: (a: number, b: number) => [number, number];
     readonly networkSpaceShowsFiat: (a: number, b: number) => number;
+    readonly networkUpdatePlan: (a: number, b: number) => [number, number];
     readonly networkadmincore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly networkadmincore_new: () => number;
     readonly networkadmincore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly networkadmincore_skip_unchanged_views: (a: number, b: number) => void;
     readonly networkadmincore_view: (a: number) => [number, number, number, number];
+    readonly ownKeyChange: (a: number, b: number, c: number, d: number) => number;
     readonly parentSafeCheck: (a: number, b: number) => [number, number];
     readonly parsePublicKey: (a: number, b: number) => [number, number, number];
     readonly parseUserOpStatus: (a: number, b: number) => [number, number];
@@ -2925,9 +2685,13 @@ export interface InitOutput {
     readonly paymentrequestcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly paymentrequestcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly paymentrequestcore_view: (a: number) => [number, number, number, number];
-    readonly peggedNativeUsd: (a: number, b: number) => [number, number];
+    readonly preActivation: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly prefsMigrations: (a: number, b: number) => [number, number];
     readonly prefsRead: (a: number, b: number) => [number, number];
+    readonly priceFeedAsset: (a: number, b: number, c: number) => [number, number];
+    readonly priceFeeds: () => [number, number];
+    readonly priceFromRound: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly priceFromRoundData: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly productionWriteVerdict: (a: number, b: number) => [number, number];
     readonly publicRpcUrls: (a: number) => [number, number];
     readonly qrMatrix: (a: number, b: number, c: number) => [number, number];
@@ -2938,20 +2702,10 @@ export interface InitOutput {
     readonly receivewatchcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly receivewatchcore_view: (a: number) => [number, number, number, number];
     readonly recoverPublicKeyFromAssertions: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number) => [number, number, number];
-    readonly refuseBlindSigning: (a: number, b: number) => number;
-    readonly refuseBlindSigningKey: () => [number, number];
-    readonly registryBackupStep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
-    readonly registryChainKeyPlan: (a: number, b: number) => [number, number];
-    readonly registryChainKeyStatus: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly registryChainUnit: (a: number, b: number, c: number, d: number, e: number) => [number, number];
-    readonly registryChainUnitPlan: (a: number) => [number, number];
-    readonly registryNameStep: (a: number, b: number, c: number, d: number) => [number, number];
     readonly registryResolveConfirmStep: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
-    readonly registryResolveKeyStep: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly registryResolveUnitStep: (a: number, b: number, c: number, d: number, e: number) => [number, number];
     readonly relyingPartyJson: (a: number, b: number) => [number, number];
     readonly resolvedNameStep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
-    readonly rpcCooldownMs: (a: number) => number;
+    readonly retiredNetworksSettle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly rpcCorroboratedEnvelope: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly rpcEarlyVerdict: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
     readonly rpcIsHedgedRead: (a: number, b: number, c: number, d: number) => number;
@@ -2977,42 +2731,51 @@ export interface InitOutput {
     readonly sessioncore_skip_unchanged_views: (a: number, b: number) => void;
     readonly sessioncore_view: (a: number) => [number, number, number, number];
     readonly sha256: (a: number, b: number) => [number, number];
+    readonly shortAddress: (a: number, b: number) => [number, number];
     readonly shownNetworksSettle: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signAnswered: (a: number, b: number) => [number, number];
-    readonly signConfirmState: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number, n: number) => [number, number];
+    readonly signConfirmState: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number];
     readonly signEndingOf: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly signEndingState: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly signErrorWords: (a: number, b: number, c: number, d: number) => [number, number];
     readonly signMessageHash: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly signNotConfirmedDetail: (a: number, b: number) => [number, number];
-    readonly signRequestTtlMs: () => number;
+    readonly signThisAccept: (a: number, b: number) => [number, number, number, number];
+    readonly signThisAcceptCreate: (a: number, b: number) => [number, number, number, number];
+    readonly signThisAcceptDiscovery: (a: number, b: number) => [number, number, number, number];
+    readonly signThisAccountAfterFlow: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly signThisCameraRequestFile: (a: number, b: number) => [number, number, number, number];
+    readonly signThisCeremonyRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly signThisEndpointAdd: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly signThisEndpointAdmit: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly signThisEndpointCheckUrls: (a: number, b: number) => [number, number];
+    readonly signThisEndpointDefault: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly signThisEndpointRemove: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly signThisEndpointRows: (a: number, b: number, c: number, d: number) => [number, number];
+    readonly signThisEndpoints: (a: number, b: number) => [number, number];
+    readonly signThisEndpointsKey: () => [number, number];
+    readonly signThisExtensionAdmit: (a: number, b: number) => [number, number];
+    readonly signThisPasteRequestText: (a: number, b: number) => [number, number, number, number];
+    readonly signThisPins: () => [number, number];
+    readonly signThisReadCameraAnswer: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly signThisReadPasteAnswer: (a: number, b: number) => [number, number, number, number];
+    readonly signThisSignatureRequest: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly signatureProgress: (a: number, b: number) => [number, number];
     readonly signedAmountText: (a: number, b: number, c: number) => [number, number];
-    readonly signerCheckFresh: (a: number, b: number) => number;
-    readonly signerCheckRefreshDue: (a: number, b: number, c: number, d: number, e: number) => number;
-    readonly signerIntegrityTime: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
-    readonly signerPageCheckHeaders: () => [number, number];
-    readonly signingPageDomain: (a: number, b: number) => [number, number];
     readonly signingPlan: (a: number, b: number) => [number, number];
-    readonly signingRoute: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
-    readonly signingVenueBlock: (a: number, b: number, c: number, d: number) => [number, number];
-    readonly signingVenueChoices: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
-    readonly signingpagescore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
-    readonly signingpagescore_new: () => number;
-    readonly signingpagescore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
-    readonly signingpagescore_skip_unchanged_views: (a: number, b: number) => void;
-    readonly signingpagescore_view: (a: number) => [number, number, number, number];
+    readonly signingRoute: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
     readonly signrequestcore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly signrequestcore_new: () => number;
     readonly signrequestcore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
     readonly signrequestcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly signrequestcore_view: (a: number) => [number, number, number, number];
     readonly simOutcome: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
+    readonly siteLabel: (a: number, b: number, c: number, d: number) => [number, number];
     readonly siteStartChain: (a: number, b: number, c: number) => number;
     readonly siteStartChainFor: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly storageBytesDisplay: (a: number) => [number, number];
     readonly storageIsCacheKey: (a: number, b: number) => number;
-    readonly storageIsErasableKey: (a: number, b: number) => number;
     readonly storageIsOurs: (a: number, b: number) => number;
+    readonly storageIsRetiredKey: (a: number, b: number) => number;
     readonly storageItemOfKey: (a: number, b: number) => [number, number];
     readonly storageItems: () => [number, number];
     readonly storageRecordsIn: (a: number, b: number) => number;
@@ -3022,7 +2785,7 @@ export interface InitOutput {
     readonly toBase64Url: (a: number, b: number) => [number, number];
     readonly toHex: (a: number, b: number, c: number) => [number, number];
     readonly toQuantity: (a: number, b: number) => [number, number, number, number];
-    readonly tokenMark: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => any;
+    readonly tokenMark: (a: number, b: number, c: number, d: number, e: number) => any;
     readonly tokenProvenance: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number];
     readonly tokentrustcore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly tokentrustcore_new: () => number;
@@ -3030,19 +2793,6 @@ export interface InitOutput {
     readonly tokentrustcore_skip_unchanged_views: (a: number, b: number) => void;
     readonly tokentrustcore_view: (a: number) => [number, number, number, number];
     readonly transportOutcomeOf: (a: number, b: number) => [number, number];
-    readonly trustedSignerApprovalAccept: (a: number, b: number) => [number, number, number, number];
-    readonly trustedSignerApprovalRequest: (a: number, b: number) => [number, number, number, number];
-    readonly trustedSignerCeremonyKeyLabel: (a: number, b: number) => [number, number];
-    readonly trustedSignerCeremonyRequest: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => [number, number];
-    readonly trustedSignerCeremonyTitleKey: (a: number, b: number) => [number, number];
-    readonly trustedSignerCeremonyVerify: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number, number, number];
-    readonly trustedSignerFromBytes: () => [number, number];
-    readonly trustedSignerPageAdmit: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => [number, number];
-    readonly trustedSignerPageTarget: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
-    readonly trustedSignerRegistryRpId: (a: number, b: number) => [number, number];
-    readonly trustedSignerSignatureAccept: (a: number, b: number) => [number, number, number, number];
-    readonly trustedSignerSignatureRequest: (a: number, b: number) => [number, number, number, number];
-    readonly trustedSignerUnitRpId: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly txtrackercore_dispatch: (a: number, b: number, c: number) => [number, number, number, number];
     readonly txtrackercore_new: () => number;
     readonly txtrackercore_resolve_effect: (a: number, b: bigint, c: number, d: number) => [number, number, number, number];
@@ -3062,12 +2812,12 @@ export interface InitOutput {
     readonly userOpStatusMethod: () => [number, number];
     readonly userOpSubmitStep: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number, number, number];
     readonly userOpValidityWindow: (a: number) => [number, number];
+    readonly userOpValidityWindowFor: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly validateClientData: (a: number, b: number, c: number, d: number, e: number, f: number) => [number, number];
     readonly venueBlockLine: (a: number, b: number) => [number, number];
-    readonly venueWords: (a: number, b: number) => [number, number];
     readonly verifiedNameStep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => [number, number];
     readonly walletKeysStep: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => [number, number];
-    readonly webRelyingPartyId: (a: number, b: number, c: number) => [number, number];
+    readonly webRelyingPartyId: (a: number, b: number) => [number, number];
     readonly webauthnSigningHash: (a: number, b: number, c: number, d: number) => [number, number];
     readonly feeSignalsCacheTtlMs: () => number;
     readonly rpcHedgeAfterMs: () => number;

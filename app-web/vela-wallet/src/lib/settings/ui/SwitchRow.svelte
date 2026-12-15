@@ -5,8 +5,7 @@
 	 * (`#lib/ui/Switch.svelte`'s look) at the end. The whole row is the target,
 	 * as every settings row is.
 	 *
-	 * Used by "Share anonymous usage statistics" — in 高级 beside the AI agent
-	 * and the connected sites on the phone, its own panel on the desktop.
+	 * Used by a network's "Only use my node".
 	 */
 	import type { SwitchRowModel } from '../model';
 	import { UTILITY_ICONS } from '#lib/wallet/icons.ts';

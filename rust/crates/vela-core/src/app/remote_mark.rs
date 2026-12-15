@@ -1,26 +1,28 @@
-//! Which logo a token or a network wears, and how long a remote logo that
+//! Which logo a token or a network wears, and how long a remote image that
 //! failed to load stays failed (spec 082, RE10). Everything here is pure.
 //!
 //! ## Which logo
 //!
 //! One rule for every circle that stands for a coin or a network, on all four
-//! shells. It used to be written five times (the web's `tokens-model.ts` +
-//! `flows/marks.ts`, the desktop's `marks.rs`, Android's `Marks.kt`, iOS's
-//! `Marks.swift`), and the copies had begun to disagree about which mark a
-//! surface asks for. The founder's rulings of 2026-09-05 and 2026-09-12:
+//! shells (it used to be written five times, and the copies disagreed). The
+//! founder's rulings of 2026-09-05 and 2026-09-12, and spec 111 B3:
 //!
-//! 1. Logos come from the person's chain-data endpoint (the built-in one
-//!    when the setting is empty): `{base}/chainlogos/eip155-{id}.png` and
-//!    `{base}/assets/eip155-{chain}/{address}/logo.png`. The drawn
-//!    three-letter glyph is the whole fallback: a mark is never a blank
-//!    circle.
+//! 1. Logos ship in the app (`assets/logos/`): a network's is
+//!    `logos/chains/eip155-<id>.png`, for exactly the networks that have a
+//!    file there ([`BUNDLED_CHAIN_LOGOS`]); a stablecoin's is
+//!    `logos/tokens/<SYMBOL>.png` (USDC, USDT, DAI; USDT0 wears USDT's).
+//!    Nothing is fetched. A mark names its logo by that path, relative to
+//!    the bundle's asset root, and each shell resolves it from its own
+//!    bundle. The drawn three-letter glyph is the whole fallback: a mark is
+//!    never a blank circle.
 //! 2. A native coin wears its OWN home chain's logo: ETH on Base is still
 //!    Ethereum's.
 //! 3. The chain badge is hidden when it would repeat the token: ETH on
 //!    Ethereum, XDAI on Gnosis, BNB on BNB Chain.
-//! 4. A token's logo is its asset entry under the EIP-55 checksummed address,
-//!    with the lowercase path as the second candidate; logo URLs an index
-//!    already named come before both.
+//! 4. A token wears a logo only as the built-in token it is
+//!    ([`super::token_registry`]): its contract on its chain, never the
+//!    symbol it calls itself — any contract can call itself USDC. Every
+//!    other token is drawn with its glyph.
 //!
 //! **The kind rule.** Anything that names a NETWORK (a network row or fact, a
 //! notice that locks a chain, a receive row, the QR code's centre, a chip)
@@ -30,12 +32,12 @@
 //!
 //! ## How long a miss lasts
 //!
-//! A miss is classed from its HTTP status: a missing or refused image
-//! is remembered for the session, a throttled, broken or unreached one for a
-//! short while, so a logo lost to a bad minute comes back (W20: on the iPhone
-//! one bad minute left every token as a lettermark until the app was killed).
-//! A miss is still remembered at all because a token with no logo would
-//! otherwise be fetched again on every scroll — one 404 per row per frame.
+//! For an image that does come from the network (a site's icon): a miss is
+//! classed from its HTTP status. A missing or refused image is remembered for
+//! the session, a throttled, broken or unreached one for a short while, so an
+//! image lost to a bad minute comes back (W20). A miss is still remembered at
+//! all because an image that is not there would otherwise be fetched again on
+//! every scroll.
 //!
 //! The shells keep the expiry next to each miss; a transient miss (one with a
 //! TTL) is also forgotten on `net_health`'s `CameBack`. The web's
@@ -46,9 +48,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
 
-use super::contacts::is_address;
-use super::network_admin::DEFAULT_ETHEREUM_DATA_URL;
-use crate::primitives::checksum_address;
+use super::token_registry::registry_token;
 
 /// How long a transient miss is remembered before the logo is asked for
 /// again.
@@ -107,43 +107,40 @@ pub fn mark_miss_ttl_ms(miss: MarkMiss) -> Option<u32> {
 /// How many characters of a ticker the drawn glyph keeps.
 pub const GLYPH_CHARS: usize = 3;
 
+/// The networks whose logo ships in the app (`assets/logos/chains/`), by
+/// chain id, sorted. Exactly the files there: a test reads the folder. Not
+/// only the networks Vela ships: a network a person adds — by describing it,
+/// or kept when spec 111 D14 retired it — wears its logo too, found by its
+/// chain id.
+pub const BUNDLED_CHAIN_LOGOS: [u32; 17] = [
+    1, 10, 56, 137, 196, 480, 4663, 5042, 8217, 8453, 42161, 42431, 43113, 43114, 80002, 84532,
+    5_042_002,
+];
+
 /// What a circle standing for a token or a network wears.
 ///
-/// The shell draws `glyph` in the circle, then the first of `logo_urls` that
-/// loads over it (a miss falls through to the next candidate, and a miss is
-/// remembered as [`mark_miss_ttl_ms`] says). The corner badge is drawn only
-/// when `badge_chain_id` is set: the chain's colour dot, with
-/// `badge_logo_url` over it.
+/// The shell draws `glyph` in the circle, and `logo_asset` over it when there
+/// is one. The corner badge is drawn only when `badge_chain_id` is set: the
+/// chain's colour dot, with `badge_logo_asset` over it.
+///
+/// Both logos are paths RELATIVE TO THE APP BUNDLE's asset root
+/// (`logos/chains/eip155-1.png`, `logos/tokens/USDC.png`) — never a URL, and
+/// never fetched: each shell resolves them from its own bundle.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct MarkView {
     /// The drawn fallback, always present: the ticker's first three
     /// characters, upper-cased ("ETH", "USD" for USDC, "PAT" for pathUSD).
     pub glyph: String,
-    /// Logo candidates, best first. Empty means the glyph alone.
-    pub logo_urls: Vec<String>,
+    /// The bundled logo, a bundle-relative path. `None` means the glyph
+    /// alone.
+    pub logo_asset: Option<String>,
     /// The chain the corner badge names. `None` means no badge at all: a
     /// native coin on its own home chain, or a network drawn as itself.
     pub badge_chain_id: Option<u32>,
-    /// The badge chain's logo, drawn over its dot. `None` whenever there is
-    /// no badge.
-    pub badge_logo_url: Option<String>,
-}
-
-/// Chain id 0 names no network: no logo URL is ever built on it. The callers'
-/// rule is to pass the token's or the request's chain instead; this keeps a
-/// caller that forgot from asking the endpoint for `eip155-0` on every row.
-const NO_CHAIN: u32 = 0;
-
-/// The endpoint root: the person's ethereum-data URL without its trailing
-/// slashes, or the built-in endpoint when they left the field empty.
-fn data_root(ethereum_data_url: &str) -> &str {
-    let root = ethereum_data_url.trim().trim_end_matches('/');
-    if root.is_empty() {
-        DEFAULT_ETHEREUM_DATA_URL
-    } else {
-        root
-    }
+    /// The badge chain's bundled logo, drawn over its dot. `None` whenever
+    /// there is no badge, or the chain has no bundled logo.
+    pub badge_logo_asset: Option<String>,
 }
 
 /// The ticker's drawn glyph: its first [`GLYPH_CHARS`] characters,
@@ -156,18 +153,16 @@ fn glyph_of(ticker: &str) -> String {
         .to_uppercase()
 }
 
-/// A network's logo on the person's chain-data endpoint:
-/// `{base}/chainlogos/eip155-{chain_id}.png`. An empty `ethereum_data_url`
-/// means the built-in endpoint ([`DEFAULT_ETHEREUM_DATA_URL`]). `None` only for
-/// chain id 0, which names no network.
+/// A network's bundled logo: `logos/chains/eip155-{chain_id}.png`, for any
+/// chain in [`BUNDLED_CHAIN_LOGOS`] — built in or added by the person; `None`
+/// for any other (a testnet with no file of its own, a chain no file names,
+/// chain id 0) — it is drawn with its glyph.
 #[must_use]
-pub fn chain_logo_url(ethereum_data_url: &str, chain_id: u32) -> Option<String> {
-    (chain_id != NO_CHAIN).then(|| {
-        format!(
-            "{}/chainlogos/eip155-{chain_id}.png",
-            data_root(ethereum_data_url)
-        )
-    })
+pub fn chain_logo_asset(chain_id: u32) -> Option<String> {
+    BUNDLED_CHAIN_LOGOS
+        .binary_search(&chain_id)
+        .is_ok()
+        .then(|| format!("logos/chains/eip155-{chain_id}.png"))
 }
 
 /// Which chain's logo a native coin wears: the coin's home chain (ETH → 1,
@@ -186,73 +181,46 @@ pub fn native_coin_logo_chain_id(symbol: &str, chain_id: u32) -> u32 {
     }
 }
 
-/// An ERC-20's own logo candidates: the asset entry under the checksummed
-/// address, then the lowercase one when that is a different path (the index
-/// holds both spellings and neither is guaranteed). A malformed address, or
-/// chain 0, has none: the glyph is drawn rather than a guess.
-fn asset_logo_urls(root: &str, chain_id: u32, address: &str) -> Vec<String> {
-    if chain_id == NO_CHAIN || !is_address(address) {
-        return Vec::new();
+/// A built-in token's bundled logo: the registry's word for the contract on
+/// its chain ([`registry_token`]) — USDC, USDT, USDT0 (USDT's logo) or DAI —
+/// as `logos/tokens/<SYMBOL>.png`. `None` for any other contract, whatever it
+/// calls itself, and for anything that is not an address (`0X…` included).
+#[must_use]
+pub fn token_logo_asset(chain_id: u32, token_address: &str) -> Option<String> {
+    if !crate::primitives::is_address(token_address) {
+        return None;
     }
-    let lower = address.to_ascii_lowercase();
-    let checksummed = checksum_address(&lower).unwrap_or_else(|_| lower.clone());
-    let mut urls = vec![format!(
-        "{root}/assets/eip155-{chain_id}/{checksummed}/logo.png"
-    )];
-    if checksummed != lower {
-        urls.push(format!("{root}/assets/eip155-{chain_id}/{lower}/logo.png"));
-    }
-    urls
+    let file = match registry_token(chain_id, token_address)?.symbol {
+        "USDC" => "USDC",
+        "USDT" | "USDT0" => "USDT",
+        "DAI" => "DAI",
+        _ => return None,
+    };
+    Some(format!("logos/tokens/{file}.png"))
 }
 
 /// A coin's mark: `chain_id` is the chain it is held or sent on, `symbol` its
-/// ticker, `token_address` its contract (`None` = the chain's native coin;
-/// an empty or malformed address is a contract this rule cannot place, so it
-/// gets no derived logo), and `named` the logo URLs an index already gave for
-/// it (the core's `logo_urls`), which are tried first.
+/// ticker, `token_address` its contract (`None` = the chain's native coin).
 ///
-/// `logo_urls` = `named` (blank entries dropped, duplicates removed), then the
-/// derived candidates not already named: a native coin's home-chain logo
-/// ([`native_coin_logo_chain_id`]), or an ERC-20's asset entry, checksummed
-/// then lowercase. The badge names `chain_id`, except for a native coin on
-/// its own home chain, where it would repeat the coin.
+/// `logo_asset`: a native coin's home-chain logo
+/// ([`native_coin_logo_chain_id`], [`chain_logo_asset`]), or a built-in
+/// token's ([`token_logo_asset`]); else none. The badge names `chain_id`,
+/// except for a native coin on its own home chain, where it would repeat the
+/// coin.
 #[must_use]
-pub fn token_mark(
-    ethereum_data_url: &str,
-    chain_id: u32,
-    symbol: &str,
-    token_address: Option<&str>,
-    named: &[String],
-) -> MarkView {
-    let mut logo_urls: Vec<String> = Vec::new();
-    for url in named {
-        let url = url.trim();
-        if !url.is_empty() && !logo_urls.iter().any(|seen| seen == url) {
-            logo_urls.push(url.to_owned());
-        }
-    }
-    let derived = match token_address {
-        None => chain_logo_url(
-            ethereum_data_url,
-            native_coin_logo_chain_id(symbol, chain_id),
-        )
-        .into_iter()
-        .collect(),
-        Some(address) => asset_logo_urls(data_root(ethereum_data_url), chain_id, address),
+pub fn token_mark(chain_id: u32, symbol: &str, token_address: Option<&str>) -> MarkView {
+    let logo_asset = match token_address {
+        None => chain_logo_asset(native_coin_logo_chain_id(symbol, chain_id)),
+        Some(address) => token_logo_asset(chain_id, address),
     };
-    for url in derived {
-        if !logo_urls.contains(&url) {
-            logo_urls.push(url);
-        }
-    }
     let at_home =
         token_address.is_none() && native_coin_logo_chain_id(symbol, chain_id) == chain_id;
     let badge_chain_id = (!at_home).then_some(chain_id);
     MarkView {
         glyph: glyph_of(symbol),
-        logo_urls,
+        logo_asset,
         badge_chain_id,
-        badge_logo_url: badge_chain_id.and_then(|id| chain_logo_url(ethereum_data_url, id)),
+        badge_logo_asset: badge_chain_id.and_then(chain_logo_asset),
     }
 }
 
@@ -261,13 +229,55 @@ pub fn token_mark(
 /// glyph of its native coin's ticker, and never a badge. Never the native
 /// coin's home-chain rule either: Base is Base's logo, not Ethereum's.
 #[must_use]
-pub fn chain_mark(ethereum_data_url: &str, chain_id: u32, native_symbol: &str) -> MarkView {
+pub fn chain_mark(chain_id: u32, native_symbol: &str) -> MarkView {
     MarkView {
         glyph: glyph_of(native_symbol),
-        logo_urls: chain_logo_url(ethereum_data_url, chain_id)
-            .into_iter()
-            .collect(),
+        logo_asset: chain_logo_asset(chain_id),
         badge_chain_id: None,
-        badge_logo_url: None,
+        badge_logo_asset: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// [`BUNDLED_CHAIN_LOGOS`] is exactly the chain logos the app ships,
+    /// and each is found by its chain id alone.
+    #[test]
+    fn the_bundled_chain_logos_are_exactly_the_files_shipped() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../assets/logos/chains");
+        let mut shipped: Vec<u32> = std::fs::read_dir(dir)
+            .unwrap_or_else(|e| unreachable!("{dir}: {e}"))
+            .filter_map(|entry| {
+                let name = entry.ok()?.file_name().into_string().ok()?;
+                name.strip_prefix("eip155-")?
+                    .strip_suffix(".png")?
+                    .parse()
+                    .ok()
+            })
+            .collect();
+        shipped.sort_unstable();
+        assert_eq!(shipped, BUNDLED_CHAIN_LOGOS);
+        // Every file is reached by its chain id, built in or not (spec 111
+        // D14: a network the person adds wears its logo too).
+        for id in shipped {
+            assert_eq!(
+                chain_logo_asset(id),
+                Some(format!("logos/chains/eip155-{id}.png"))
+            );
+        }
+    }
+
+    /// Every token logo a mark can name ships in the app too.
+    #[test]
+    fn every_token_logo_named_is_shipped() {
+        for file in ["USDC", "USDT", "DAI"] {
+            let path = format!(
+                "{}/../../../assets/logos/tokens/{file}.png",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            assert!(std::path::Path::new(&path).is_file(), "{path}");
+        }
     }
 }

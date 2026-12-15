@@ -2,22 +2,21 @@
  * Settings message manifest (spec 023).
  *
  * Client-safe: names keys and shapes only — resolution happens in
- * `engine.server.ts` at build time, exactly like `wallet/messages.ts` and
- * `contacts/messages.ts`.
+ * `engine.server.ts` at build time, exactly like `wallet/messages.ts`.
  *
  * Most of this copy was already in the corpus before this feature: the
  * `settings.*` namespace has shipped since the React Native app, and
- * `settingsModals.*`, `about.*`, `assets.*`, `home.balanceDetail*`,
- * `componentsUi.bugReport.*` and `componentsUi.treasuryBootstrap.*` all
+ * `settingsModals.*`, `about.*`, `assets.*`, `home.balanceDetail*` and
+ * `componentsUi.treasuryBootstrap.*` all
  * describe screens these mocks redraw. Spec 023 minted 45 new keys and reused
  * roughly two hundred.
  */
 import type { PluralCopy } from '#lib/i18n/plural.ts';
 
 /**
- * The eight drawn currencies — the picker's floor while no rate source has
- * answered (`core/currency-catalog.ts`), and the ones whose symbols travel
- * with the page's strings (`SettingsMessages.currency.symbols`).
+ * The eight drawn currencies — the ones whose symbols travel with the page's
+ * strings (`SettingsMessages.currency.symbols`). Which currencies can be
+ * chosen is the core's list (`core/currency-catalog.ts`), not this one.
  */
 export const DRAWN_CURRENCY_CODES: readonly string[] = [
 	'USD',
@@ -32,93 +31,17 @@ export const DRAWN_CURRENCY_CODES: readonly string[] = [
 
 export interface SettingsMessages {
 	title: string;
-	nav: { wallet: string; contacts: string; explore: string; settings: string };
+	nav: { wallet: string; settings: string };
 	sections: {
 		account: string;
 		appearance: string;
-		localization: string;
 		advanced: string;
 		/** The official X / Telegram / Discord links (founder, 2026-09-27). */
 		community: string;
-		/** The desktop's panel for "Share anonymous usage statistics". */
-		privacy: string;
-		/** R22: "Security" — where "Refuse blind signing" is. */
-		security: string;
 	};
 	account: {
 		switch: string;
-		contactsSubtitle: string;
-		/** "This account is a standard Safe — you can also open it in {{app}}". */
-		openInSafe: string;
 	};
-	contacts: string;
-	feedback: { title: string; subtitle: string };
-	/** "Share anonymous usage statistics" — the web wallet's and extension's switch. */
-	analytics: { title: string; subtitle: string };
-	/**
-	 * R22 (review 1-3): "Refuse blind signing" — every request Vela can't read
-	 * or check in full is refused instead of offered "… anyway".
-	 */
-	refuseBlind: { title: string; subtitle: string };
-	/**
-	 * dapp-11: Settings › Connected sites — the sites holding a grant, beside
-	 * the AI agent row (`listLabel` is the consequence of disconnecting one).
-	 */
-	sites: { title: string; subtitle: string; listLabel: string; empty: string };
-	/** "AI agent" — a remote agent using the wallet through a ClientMCP bridge (spec 103). */
-	agent: Record<
-		| 'title'
-		| 'subtitle'
-		| 'description'
-		| 'enable'
-		| 'bridge'
-		| 'bridgeHint'
-		| 'bridgeInvalid'
-		| 'token'
-		| 'tokenHint'
-		| 'endpoint'
-		| 'endpointHint'
-		| 'statusOff'
-		| 'statusConnecting'
-		| 'statusOnline'
-		| 'statusOffline'
-		| 'statusRefused'
-		| 'statusElsewhere'
-		| 'useHere'
-		| 'lastAction'
-		| 'lastDone'
-		| 'lastRefused'
-		| 'lastWaiting'
-		// Spec 106: connecting with clientmcp.dev.
-		| 'connect'
-		| 'connectHint'
-		| 'connecting'
-		| 'connectedAs'
-		| 'connectAgent'
-		| 'connectAgentHint'
-		| 'reconnect'
-		| 'disconnect'
-		| 'ownBridge'
-		| 'linkRefused'
-		| 'linkUnavailable'
-		| 'linkExpired'
-		| 'linkNotOurs'
-		| 'linkNetwork'
-		| 'linkFailed'
-		| 'linkReturn'
-		| 'agentAddress'
-		| 'agentAddressHint'
-		| 'show'
-		| 'hide'
-		| 'copy'
-		| 'copied'
-		| 'share'
-		| 'clientId'
-		| 'wallets'
-		| 'walletsHint'
-		| 'walletsNone',
-		string
-	>;
 	appearance: {
 		themeTitle: string;
 		themeLight: string;
@@ -163,96 +86,14 @@ export interface SettingsMessages {
 		addNetworkSubtitle: string;
 		endpointsTitle: string;
 		endpointsSubtitle: string;
-		/** Spec 068: the stored default transaction speed. */
-		feeSpeedTitle: string;
-		feeSpeedSubtitle: string;
 	};
 	/**
-	 * The speed sheet (spec 068). The option NAMES are the send flow's own
-	 * (`send.gasTier.*`) — one set of words for a tier, so Settings and the
-	 * send form can never call the same speed two different things. `rapid` is
-	 * not among them: it is a dead variant the bundler refuses.
+	 * Spec 111 B18: Service endpoints → Signing — the SignThis endpoints and
+	 * where an account confirms (the extension).
 	 */
-	feeSpeed: {
-		title: string;
-		subtitle: string;
-		fast: string;
-		standard: string;
-		slow: string;
-		/**
-		 * One line under each name, saying what that speed buys. The heading
-		 * over this sheet asks about SPEED, so a name that answered "cheap"
-		 * instead would not be answering the question — the advantage belongs
-		 * here (spec 068, the owner's ruling).
-		 */
-		fastHint: string;
-		standardHint: string;
-		slowHint: string;
-	};
-	/**
-	 * Spec 102: Settings → Signing pages — the pages this device trusts to show
-	 * and sign requests. (Spec 071's single "Trusted Signer page" field, and
-	 * the Trusted Signer as a fourth place a key lives, are gone.)
-	 */
-	signing: {
-		title: string;
-		subtitle: string;
-		pageOfficial: string;
-		/** Why an address was not added: not an address / not https / already saved. */
-		pageInvalid: string;
-		pageInsecure: string;
-		pageDuplicate: string;
-		pageAdd: string;
-		pageSave: string;
-		/** `Keys on {{domain}}` — the domain whose keys a page (or an account) uses. */
-		keysOn: string;
-		/** `Self-hosted · {{domain}}` — a saved page the person has not named. */
-		pageSelfHosted: string;
-		/** A saved page's own actions, in the signing pages' own words. */
-		pageRename: string;
-		pageRemove: string;
-		/** The answer to a self-hosted page's "trust this version?" (D-15). */
-		pageTrust: string;
-	};
-	/** Spec 102: the account's "Where you review and sign". */
-	venue: {
-		title: string;
-		subtitle: string;
-		inVela: string;
-		inVelaBody: string;
-		page: string;
-		pageBody: string;
-		/**
-		 * Why a venue cannot be used, by the corpus key the core's
-		 * `VenueBlock::key()` names (`VENUE_BLOCK_KEYS`); the core supplies
-		 * the values that fill it (`venueBlockLine`).
-		 */
-		blocked: Record<VenueBlockKey, string>;
-		/**
-		 * What a signing page protects against (a tampered app interface) and
-		 * what it does not (a fully compromised wallet on the same passkey
-		 * domain, `{{domain}}`) — owner, 2026-10-30.
-		 */
-		pageProtects?: string;
-		pageLimit?: string;
-	};
-	/**
-	 * Spec 102 R6: a signing page's integrity line — `{{version}}`, `{{time}}`.
-	 * Keyed by the core's `IntegrityState`, so no shell maps a state itself.
-	 */
-	integrity: Record<
-		| 'checking'
-		| 'matches'
-		| 'trusted'
-		| 'unchecked'
-		| 'mismatch'
-		| 'blocked'
-		| 'askTrust'
-		| 'couldNotCheck'
-		| 'noVersion'
-		| 'allBlocked',
-		string
-	>;
+	signthis: SignThisSettingsWords;
+	/** Spec 111 B18: Service endpoints' summary and its pages. */
+	services: Record<(typeof SERVICES_KEYS)[number], string>;
 	networks: {
 		/** Template with `{{count}}`. */
 		count: string;
@@ -309,6 +150,11 @@ export interface SettingsMessages {
 	addNetwork: {
 		description: string;
 		searchPlaceholder: string;
+		/**
+		 * Spec 111 B3: a network Vela does not ship is described by the person,
+		 * never looked up — the form's field labels and its check button.
+		 */
+		describe: DescribeNetworkWords;
 		compatible: string;
 		incompatible: string;
 		compatibilityCheck: string;
@@ -373,17 +219,8 @@ export interface SettingsMessages {
 
 	endpoints: {
 		description: string;
-		chainDataLabel: string;
-		chainDataHint: string;
-		passkeyLabel: string;
-		passkeyHint: string;
 		bundlerLabel: string;
 		bundlerHint: string;
-		fiatLabel: string;
-		fiatHint: string;
-		/** The multisig service (web only: multisigs are), and what it sees. */
-		genesisLabel: string;
-		genesisHint: string;
 		reset: string;
 		/** Spec 072 (FR-010): resetting is destructive and asks first. */
 		resetTitle: string;
@@ -404,16 +241,12 @@ export interface SettingsMessages {
 		legendCaches: string;
 		legendSessions: string;
 		itemTransactions: string;
-		itemContacts: string;
 		itemCustom: string;
-		itemBrowsing: string;
 		itemBalances: string;
-		itemRates: string;
 		itemScan: string;
 		itemDapps: string;
 		/** Templates with `{{count}}`. */
 		records: string;
-		contactsCount: string;
 		itemsCount: string;
 		sitesCount: string;
 		clear: string;
@@ -440,6 +273,8 @@ export interface SettingsMessages {
 		linkPrivacy: string;
 		linkTerms: string;
 		linkSupport: string;
+		/** About's plain link to GitHub issues (spec 111 D18). */
+		linkIssues: string;
 		sectionLinks: string;
 		/** The one slogan, at the foot of the page. */
 		footer: string;
@@ -464,8 +299,6 @@ export interface SettingsMessages {
 		removeBody: string;
 		/** That question's way out (ob-5: the button was drawn with no words). */
 		cancel: string;
-		/** ob-2: under a row saved here that has not synced yet — the home's line. */
-		syncing: string;
 		/**
 		 * §18 item 2: under the list, when a stored account record this browser
 		 * cannot read is kept (the desktop's DESKTOP-1 line, in the web's words).
@@ -475,99 +308,16 @@ export interface SettingsMessages {
 	signOut: {
 		button: string;
 		title: string;
-		desc: string;
 		/** Template with `{{count}}` — what a sign-out takes when it is more
 		 *  than one wallet. */
 		descMany: string;
 		keeps: string;
-		warning: string;
+		/** Spec 111: a multi-key wallet here is not active on Ethereum yet (names not drawn). */
+		notActive: string;
+		/** …the same, naming them: `{{names}}`, an and-list. */
+		notActiveNamed: string;
 		anyway: string;
 		cancel: string;
-	};
-	erase: {
-		title: string;
-		subtitle: string;
-		desc: string;
-		loses: string;
-		keeps: string;
-		confirm: string;
-		cancel: string;
-		/** The erase ran and something survived — said, never swallowed. */
-		failed: string;
-		/** …and what survived is only the emptied database, another tab holding it open: close it there. */
-		failedHeld: string;
-		/** ob-2: the wallets not yet synced, `{{names}}` — what erasing may lose for good. */
-		unsynced: string;
-		/** …and the box the person ticks before the erase may go ahead. */
-		unsyncedAck: string;
-	};
-	bugReport: {
-		/**
-		 * The sheet asks for help rather than for a ticket (round 3, owner):
-		 * "Need help?", one box, and everything else said only when it is
-		 * needed. The old words (`title`, `addSteps`, `screenshotsHint`, …)
-		 * stay in the corpus for iOS, Android and desktop, which still read
-		 * them; the web reads these.
-		 */
-		helpTitle: string;
-		helpSubtitle: string;
-		helpPlaceholder: string;
-		/** "What happened?" — the box's accessible name. */
-		whatLabel: string;
-		previewVersion: string;
-		previewPlatform: string;
-		previewLanguage: string;
-		/** "Unreachable networks" — what follows is a list of networks, by name. */
-		previewRpc: string;
-		/**
-		 * `assets.chainFallback` ("Chain {{chainId}}"): how that list writes a
-		 * network that has no name. Never a bare id — "1625" after the label
-		 * read as a count (device walk of 2026-10-11, item 9).
-		 */
-		chainFallback: string;
-		previewFailures: string;
-		previewNone: string;
-		/** The one quiet line the diagnostics fold into, and its toggle. */
-		detailsIncluded: string;
-		detailsView: string;
-		detailsHide: string;
-		consent: string;
-		sendHelp: string;
-		/** Spec 081: the button while the endpoint is being asked. */
-		sending: string;
-		/** Filed: the thank-you, and the issue it became, as a quiet link. */
-		thanksTitle: string;
-		thanksBody: string;
-		followUpGithub: string;
-		/** The toast's action when the sheet was closed before the outcome. */
-		viewIssue: string;
-		/** The endpoint could not file it; the prefilled form still can. */
-		fallbackTitle: string;
-		fallbackBody: string;
-		openGithub: string;
-		/** Screenshots (078 round 3). `{{max}}` = 5, `{{index}}` 1-based. */
-		screenshotsLabel: string;
-		attachScreenshot: string;
-		screenshotsPublic: string;
-		removeScreenshot: string;
-		/** A sixth image refused; `screenshotsFull` is said at five, before one is. */
-		screenshotsLimit: string;
-		screenshotsFull: string;
-		screenshotUnsupported: string;
-		/** Web only: the page is a drop target and paste adds images. */
-		dropHint: string;
-		/** Filed, but some images could not be stored. */
-		screenshotsDropped: string;
-		/** Fell back: the GitHub form cannot carry the images. */
-		fallbackScreenshots: string;
-		done: string;
-		/**
-		 * The screenshot viewer (078 §C): a tile's a11y label (`{{index}}`,
-		 * 1-based), the viewer's ✕, and its visible remove button.
-		 */
-		viewScreenshot: string;
-		closeViewer: string;
-		removeFromViewer: string;
 	};
 	rescue: {
 		/**
@@ -605,7 +355,6 @@ export interface SettingsMessages {
 		rpcFixSaveBtn: string;
 		rpcFixRestored: string;
 		rpcProvidersTitle: string;
-		rpcReport: string;
 	};
 	balanceDetail: {
 		title: string;
@@ -632,39 +381,15 @@ export interface SettingsMessages {
 		/** home-11: the summary when nothing held can be priced. */
 		allUnpriced: string;
 	};
-	/** The Ethereum backup row (spec 062): the founding record's standing there. */
-	backup: {
-		/**
-		 * The row's words BY CORPUS KEY. The core names the key for each state
-		 * (`registry_backup::BackupRow`: its title, its second line); the shell
-		 * only looks the key up, so which words a state says is never decided
-		 * here. Every key the core can name is in `BACKUP_ROW_KEYS`.
-		 */
-		words: Record<BackupRowKey, string>;
-		/**
-		 * The paragraph under the block, BY CORPUS KEY — the core names it for
-		 * each state (`BackupRow.explain_key`) and names none for a record that
-		 * can never be copied. The one there is says what the copy makes public
-		 * — the wallet's name, and each key's name, public key, credential ID
-		 * and authenticator model — and that it costs a network fee.
-		 */
-		explains: Record<BackupExplainKey, string>;
-	};
 	/** The keys that control this wallet (spec 062). */
 	keys: {
 		title: string;
-		/** The line under the title for several keys: "Any one of them signs…". */
-		subtitle: string;
-		/**
-		 * The line for exactly one key: "This passkey signs…" — a different
-		 * statement, not a plural form, so it is chosen by the count in every
-		 * locale (Chinese has one plural form and would never pick `_one`).
-		 */
-		subtitleSingle: string;
 		/** `Key {{n}}` — a key nobody named. */
 		keyN: string;
 		synced: string;
 		notSynced: string;
+		/** Spec 110: a key its provider recovers from a recovery phrase (AirKeys). */
+		phrase: string;
 		/** The registry did not answer; the rows are the device's memory. */
 		fromDevice: string;
 		providerPlatform: string;
@@ -680,6 +405,11 @@ export interface SettingsMessages {
 		signsHere: string;
 		copy: string;
 		copied: string;
+		/**
+		 * Spec 112: the Keys screen's changes — add, remove, replace, the
+		 * signatures needed, and every other network following Ethereum.
+		 */
+		change: KeyChangeWords;
 	};
 	relayer: {
 		title: string;
@@ -692,7 +422,6 @@ export interface SettingsMessages {
 		copyBtn: string;
 		/** Shown when the OPERATOR runs this network's relayer (spec 060). */
 		operatorLead: string;
-		reportBtn: string;
 		selfFundToggle: string;
 		/** Shown when the person added the network themselves. */
 		customLead: string;
@@ -709,17 +438,8 @@ export interface SettingsMessages {
 		operatorLead: string;
 		customLead: string;
 		settingsHint: string;
-		reportBtn: string;
 		retryBtn: string;
 		closeBtn: string;
-	};
-	indexDown: {
-		title: string;
-		subtitle: string;
-		warning: string;
-		endpointLabel: string;
-		editEndpoint: string;
-		passkeyHint: string;
 	};
 	common: {
 		cancel: string;
@@ -763,18 +483,124 @@ export const BALANCE_STATUS_KEYS = [
 ] as const;
 
 /**
- * The lines a venue refusal can say (`VenueBlock::key()`): R1's two —
- * `blockedApp {{domain}}`, `blockedPage {{pageDomain}} {{domain}}` — and the
- * web's `blockedWeb` (no vars: it opens no signing page, D-16). Only what a
- * build-time manifest must resolve; which line a refusal says, and with
- * which values, is the core's (`venueBlockLine`). `venue.test.ts` holds this
- * list to the core.
+ * The lines a refusal to sign can say (`VenueBlock::key()`, spec 111 B18):
+ * no SignThis here can sign for `{{domain}}`. Only what a build-time
+ * manifest must resolve; which line a refusal says, and with which values,
+ * is the core's (`venueBlockLine`). `venue.test.ts` holds this list to the
+ * core.
  */
 export const VENUE_BLOCK_KEYS = [
-	'settings.venue.blockedApp',
-	'settings.venue.blockedPage',
-	'settings.venue.blockedWeb'
+	'settings.signthis.noEndpoint',
+	'settings.signthis.legacyNeedsExtension'
 ] as const;
+
+/** Spec 111 B18: the leaves of `settings.signthis` (Service endpoints → Signing). */
+export const SIGNTHIS_SETTINGS_KEYS = [
+	'title',
+	'endpointsTitle',
+	'endpointsHint',
+	'official',
+	'default',
+	'setDefault',
+	'remove',
+	'addLabel',
+	'addSave',
+	'addInvalid',
+	'addDuplicate',
+	'addFull',
+	'checking',
+	'verified',
+	'unreachable',
+	'notRelease',
+	'compatible',
+	'incompatible',
+	'inUse',
+	'noEndpoint',
+	'legacyNeedsExtension',
+	'verifiedMark',
+	'unreachableMark',
+	'notReleaseMark',
+	'useExtension',
+	'keysOn'
+] as const;
+
+/**
+ * Spec 112: the leaves of `settingsModals.keys.change` — the Keys screen's
+ * changes and the per-network update (K5–K7, K11).
+ */
+export const KEY_CHANGE_KEYS = [
+	'needed',
+	'founding',
+	'added',
+	'otherKind',
+	'closed',
+	'add',
+	'remove',
+	'replace',
+	'changeNeeded',
+	'keyName',
+	'reviewAdd',
+	'reviewRemove',
+	'reviewReplace',
+	'reviewThreshold',
+	'onEthereum',
+	'confirm',
+	'cancel',
+	'done',
+	'reading',
+	'unreadable',
+	'foundingUnread',
+	'retry',
+	'networks',
+	'inStep',
+	'needsUpdate',
+	'notDeployed',
+	'unknown',
+	'update',
+	'updateAll',
+	'updateAllBody',
+	'foundingSign',
+	'updated',
+	'failed',
+	'unpayable',
+	'legacyTitle',
+	'legacyBody',
+	'migrate',
+	'migrateBody',
+	'migrateCreating',
+	'migrateReview',
+	'migrateSigned',
+	'migrateConfirm',
+	'migrated',
+	'keepOld',
+	'legacyLocked',
+	'legacyNoExtension'
+] as const;
+
+/** Spec 112 (K11): every refusal the core names for a key change (`reason_key`). */
+export const KEY_CHANGE_REFUSED_KEYS = [
+	'keyChange.refused.notSavedOnEthereum',
+	'keyChange.refused.invalidKey',
+	'keyChange.refused.keyAlreadyAdded',
+	'keyChange.refused.notAnOwner',
+	'keyChange.refused.thresholdTooLow',
+	'keyChange.refused.thresholdTooHigh',
+	'keyChange.refused.tooManyKeys',
+	'keyChange.refused.tooFewKeys',
+	'keyChange.refused.noChange',
+	'keyChange.refused.mixedRpIds',
+	'keyChange.refused.rpIdUnknown'
+] as const;
+
+export type KeyChangeWords = Record<(typeof KEY_CHANGE_KEYS)[number], string> & {
+	/** By the core's `reason_key`. */
+	refused: Record<(typeof KEY_CHANGE_REFUSED_KEYS)[number], string>;
+};
+
+/** Spec 111 B18: `settings.services.*` — Service endpoints' own words. */
+export const SERVICES_KEYS = ['change', 'reset'] as const;
+
+export type SignThisSettingsWords = Record<(typeof SIGNTHIS_SETTINGS_KEYS)[number], string>;
 
 export type VenueBlockKey = (typeof VENUE_BLOCK_KEYS)[number];
 
@@ -795,17 +621,15 @@ export type NetHintKey = (typeof NET_HINT_KEYS)[number];
 /**
  * The sentences a stopped wizard can say that are not a check's own reason —
  * every other key `network_admin`'s `wizard_error_key` answers with
- * (`WIZARD_ALREADY_ADDED`, `WIZARD_NOT_FOUND`, `WIZARD_NO_RPC_ENDPOINT`,
- * `WIZARD_CHECK_FAILED`, `WIZARD_NOT_COMPATIBLE`). Together with
+ * (`WIZARD_ALREADY_ADDED`, `WIZARD_NOT_FOUND`, `WIZARD_NO_RPC_ENDPOINT`).
+ * Together with
  * {@link NET_HINT_KEYS} this is everything `NetWizardView.error_key` can be;
  * `net-refusal.test.ts` holds both lists to the core's source.
  */
 export const NET_STOP_KEYS = [
 	'addToken.errorAlreadyAdded',
 	'addToken.errorChainNotFound',
-	'settingsModals.addNetwork.noRpcEndpoint',
-	'settingsModals.addNetwork.unableToVerify',
-	'addToken.errorNotCompatible'
+	'settingsModals.addNetwork.noRpcEndpoint'
 ] as const;
 
 export type NetStopKey = (typeof NET_STOP_KEYS)[number];
@@ -825,111 +649,66 @@ export const NET_RPC_FIELD_KEYS = [
 export type NetRpcFieldKey = (typeof NET_RPC_FIELD_KEYS)[number];
 
 /**
- * Every corpus key the core's backup row can name
- * (`vela_core::registry_backup`: `TITLE_KEY`, `CHECKING_KEY` and each
- * `BackupState::row()` second line). `ethereum-backup-row.test.ts` reads the
- * core's source and fails if it names one that is not here.
- */
-export const BACKUP_ROW_KEYS = [
-	'settingsModals.backup.title',
-	'settingsModals.backup.backedUp',
-	'settingsModals.backup.notBackedUp',
-	'settingsModals.backup.couldNotCheck',
-	'settingsModals.backup.cannotCopy',
-	'componentsUi.funding.checking'
-] as const;
-
-export type BackupRowKey = (typeof BACKUP_ROW_KEYS)[number];
-
-/**
- * Every paragraph the core's backup row can name under the Keys block
- * (`registry_backup::EXPLAIN_KEY`, via `BackupRow.explain_key`). Held to the
- * core's source by the same test as the row's lines.
- */
-export const BACKUP_EXPLAIN_KEYS = ['settingsModals.backup.explain'] as const;
-
-export type BackupExplainKey = (typeof BACKUP_EXPLAIN_KEYS)[number];
-
-/**
  * Every corpus key the settings screens consume, in the order the manifest
  * declares them. The parity test iterates this, so a key that stops resolving
  * fails the build rather than shipping a dotted path onto a screen.
  */
+/** The words of the describe-a-network form (spec 111 B3), shared by both wizards. */
+export interface DescribeNetworkWords {
+	title: string;
+	body: string;
+	chainId: string;
+	name: string;
+	symbol: string;
+	rpcUrl: string;
+	explorer: string;
+	check: string;
+	/**
+	 * A field's error BY CORPUS KEY — the core names which field is wrong and
+	 * the key that says it (`network_describe_issues`, every key in
+	 * {@link DESCRIBE_ISSUE_KEYS}).
+	 */
+	issues: Readonly<Record<string, string>>;
+}
+
+/**
+ * Their corpus keys — the CORE's (`network_describe_form()`: its title, body,
+ * submit and each field's label, in the form's order). Mirrored here because
+ * the manifest is static; `describe-network.test.ts` holds the two equal.
+ */
+export const DESCRIBE_NETWORK_KEYS = {
+	title: 'settingsModals.addNetwork.describe.title',
+	body: 'settingsModals.addNetwork.describe.body',
+	chainId: 'addToken.labelChainId',
+	name: 'addToken.labelName',
+	symbol: 'addToken.labelSymbol',
+	rpcUrl: 'addToken.labelRpcUrl',
+	explorer: 'settingsModals.addNetwork.describe.explorerOptional',
+	check: 'settingsModals.addNetwork.compatibilityCheck'
+} as const satisfies Record<Exclude<keyof DescribeNetworkWords, 'issues'>, string>;
+
+/** Every field error the core can name (`network_admin::describe_issues`). */
+export const DESCRIBE_ISSUE_KEYS = [
+	'settingsModals.addNetwork.describe.chainIdInvalid',
+	'settingsModals.addNetwork.describe.nameRequired',
+	'settingsModals.addNetwork.describe.symbolRequired',
+	'settingsModals.addNetwork.describe.symbolInvalid',
+	'settingsModals.addNetwork.describe.rpcRequired',
+	'settingsModals.addNetwork.describe.rpcInvalid',
+	'settingsModals.addNetwork.describe.explorerInvalid'
+] as const;
+
 export const SETTINGS_KEYS = [
+	...Object.values(DESCRIBE_NETWORK_KEYS),
+	...DESCRIBE_ISSUE_KEYS,
 	'settings.title',
-	'settings.sites.title',
-	'settings.sites.subtitle',
-	'settings.sites.listLabel',
-	'settings.sites.empty',
 	'componentsUi.mainNav.wallet',
-	'componentsUi.mainNav.contacts',
-	'componentsUi.mainNav.explore',
 	'componentsUi.mainNav.settings',
 	'settings.sections.account',
 	'settings.sections.appearance',
-	'settings.sections.localization',
 	'settings.sections.advanced',
 	'settings.sections.community',
-	'settings.sections.privacy',
-	'settings.sections.security',
 	'settings.account.switch',
-	'settings.account.contactsSubtitle',
-	'settings.account.openInSafe',
-	'settings.feedback.title',
-	'settings.feedback.subtitle',
-	'settings.analytics.title',
-	'settings.analytics.subtitle',
-	'settings.refuseBlind.title',
-	'settings.refuseBlind.subtitle',
-	'settings.agent.title',
-	'settings.agent.subtitle',
-	'settings.agent.description',
-	'settings.agent.enable',
-	'settings.agent.bridge',
-	'settings.agent.bridgeHint',
-	'settings.agent.bridgeInvalid',
-	'settings.agent.token',
-	'settings.agent.tokenHint',
-	'settings.agent.endpoint',
-	'settings.agent.endpointHint',
-	'settings.agent.statusOff',
-	'settings.agent.statusConnecting',
-	'settings.agent.statusOnline',
-	'settings.agent.statusOffline',
-	'settings.agent.statusRefused',
-	'settings.agent.statusElsewhere',
-	'settings.agent.useHere',
-	'settings.agent.lastAction',
-	'settings.agent.lastDone',
-	'settings.agent.lastRefused',
-	'settings.agent.lastWaiting',
-	'settings.agent.connect',
-	'settings.agent.connectHint',
-	'settings.agent.connecting',
-	'settings.agent.connectedAs',
-	'settings.agent.connectAgent',
-	'settings.agent.connectAgentHint',
-	'settings.agent.reconnect',
-	'settings.agent.disconnect',
-	'settings.agent.ownBridge',
-	'settings.agent.linkRefused',
-	'settings.agent.linkUnavailable',
-	'settings.agent.linkExpired',
-	'settings.agent.linkNotOurs',
-	'settings.agent.linkNetwork',
-	'settings.agent.linkFailed',
-	'settings.agent.linkReturn',
-	'settings.agent.agentAddress',
-	'settings.agent.agentAddressHint',
-	'settings.agent.show',
-	'settings.agent.hide',
-	'settings.agent.copy',
-	'settings.agent.copied',
-	'settings.agent.share',
-	'settings.agent.clientId',
-	'settings.agent.wallets',
-	'settings.agent.walletsHint',
-	'settings.agent.walletsNone',
 	'settings.appearance.themeTitle',
 	'settings.appearance.themeLight',
 	'settings.appearance.themeDark',
@@ -962,46 +741,9 @@ export const SETTINGS_KEYS = [
 	'settings.advanced.addNetworkSubtitle',
 	'settings.advanced.endpointsTitle',
 	'settings.advanced.endpointsSubtitle',
-	'settings.advanced.feeSpeedTitle',
-	'settings.advanced.feeSpeedSubtitle',
-	'settings.feeSpeed.title',
-	'settings.feeSpeed.subtitle',
-	'send.gasTier.fast',
-	'send.gasTier.standard',
-	'send.gasTier.slow',
-	'send.gasTierHintFast',
-	'send.gasTierHintStandard',
-	'send.gasTierHintSlow',
-	'settings.signing.title',
-	'settings.signing.subtitle',
-	'settings.signing.pageOfficial',
-	'settings.signing.pageInvalid',
-	'settings.signing.pageInsecure',
-	'settings.signing.pageDuplicate',
-	'settings.signing.pageAdd',
-	'settings.signing.pageSave',
-	'settings.signing.keysOn',
-	'settings.signing.pageSelfHosted',
-	'settings.signing.pageRename',
-	'settings.signing.pageRemove',
-	'settings.signing.pageTrust',
-	'settings.venue.title',
-	'settings.venue.subtitle',
-	'settings.venue.inVela',
-	'settings.venue.inVelaBody',
-	'settings.venue.page',
-	'settings.venue.pageBody',
 	...VENUE_BLOCK_KEYS,
-	'componentsUi.signing.integrity.checking',
-	'componentsUi.signing.integrity.matches',
-	'componentsUi.signing.integrity.trusted',
-	'componentsUi.signing.integrity.unchecked',
-	'componentsUi.signing.integrity.mismatch',
-	'componentsUi.signing.integrity.blocked',
-	'componentsUi.signing.integrity.askTrust',
-	'componentsUi.signing.integrity.couldNotCheck',
-	'componentsUi.signing.integrity.noVersion',
-	'componentsUi.signing.integrity.allBlocked',
+	...SIGNTHIS_SETTINGS_KEYS.map((leaf) => `settings.signthis.${leaf}`),
+	...SERVICES_KEYS.map((leaf) => `settings.services.${leaf}`),
 	'settings.networks.count',
 	'settings.networks.custom',
 	'settings.networks.builtinNote',
@@ -1009,15 +751,8 @@ export const SETTINGS_KEYS = [
 	'settings.networks.online',
 	'settings.networks.slow',
 	'settingsModals.health.offline',
-	'settingsModals.backup.title',
-	'settingsModals.backup.backedUp',
-	'settingsModals.backup.notBackedUp',
-	'settingsModals.backup.couldNotCheck',
-	'settingsModals.backup.cannotCopy',
 	'componentsUi.funding.checking',
 	'settingsModals.keys.title',
-	'settingsModals.keys.subtitle',
-	'settingsModals.keys.subtitleSingle',
 	'settingsModals.keys.keyN',
 	'settingsModals.keys.notSynced',
 	'settingsModals.keys.fromDevice',
@@ -1027,10 +762,12 @@ export const SETTINGS_KEYS = [
 	'settingsModals.keys.attestation',
 	'settingsModals.keys.userVerified',
 	'settingsModals.keys.signsHere',
-	'settingsModals.backup.explain',
+	...KEY_CHANGE_KEYS.map((leaf) => `settingsModals.keys.change.${leaf}`),
+	...KEY_CHANGE_REFUSED_KEYS,
 	'componentsUi.signing.copyValue',
 	'receive.copied',
 	'onboarding.create.keySyncedBadge',
+	'onboarding.create.keyPhraseBadge',
 	'onboarding.create.providerPlatform',
 	'onboarding.create.providerGeneric',
 	'onboarding.create.providerSecurityKey',
@@ -1055,7 +792,6 @@ export const SETTINGS_KEYS = [
 	'settingsModals.addNetwork.searchPlaceholder',
 	'settingsModals.addNetwork.compatible',
 	'settingsModals.addNetwork.incompatible',
-	'settingsModals.addNetwork.compatibilityCheck',
 	'settingsModals.addNetwork.customRpcTitle',
 	'settingsModals.addNetwork.customRpcPlaceholder',
 	'settingsModals.addNetwork.addNetworkBtn',
@@ -1082,16 +818,8 @@ export const SETTINGS_KEYS = [
 	'settingsModals.addNetwork.checkRemaining',
 
 	'settingsModals.endpoints.description',
-	'settingsModals.endpoints.chainDataLabel',
-	'settingsModals.endpoints.chainDataHint',
-	'settingsModals.endpoints.passkeyLabel',
-	'settingsModals.endpoints.passkeyHint',
 	'settingsModals.endpoints.bundlerLabel',
 	'settingsModals.endpoints.bundlerHint',
-	'settingsModals.endpoints.fiatLabel',
-	'settingsModals.endpoints.fiatHint',
-	'settingsModals.endpoints.genesisLabel',
-	'settingsModals.endpoints.genesisHint',
 	'settingsModals.endpoints.resetToDefaults',
 	'settingsModals.endpoints.resetTitle',
 	'settingsModals.endpoints.resetBody',
@@ -1108,15 +836,11 @@ export const SETTINGS_KEYS = [
 	'settings.storage.legendCaches',
 	'settings.storage.legendSessions',
 	'settings.storage.itemTransactions',
-	'settings.storage.itemContacts',
 	'settings.storage.itemCustom',
-	'settings.storage.itemBrowsing',
 	'settings.storage.itemBalances',
-	'settings.storage.itemRates',
 	'settings.storage.itemScan',
 	'settings.storage.itemDapps',
 	'settings.storage.records',
-	'settings.storage.contactsCount',
 	'settings.storage.itemsCount',
 	'settings.storage.sitesCount',
 	'settings.storage.clear',
@@ -1133,6 +857,7 @@ export const SETTINGS_KEYS = [
 	'about.linkPrivacy',
 	'about.linkTerms',
 	'about.linkSupport',
+	'about.linkIssues',
 	'about.sectionLinks',
 	'about.footer',
 	'settingsModals.account.modalTitle',
@@ -1142,60 +867,11 @@ export const SETTINGS_KEYS = [
 	'settingsModals.account.signInExisting',
 	'settings.signOut.button',
 	'settings.signOut.title',
-	'settings.signOut.desc',
 	'settings.signOut.keeps',
-	'settings.signOut.warning',
+	'settings.signOut.notActive',
+	'settings.signOut.notActiveNamed',
 	'settings.signOut.anyway',
 	'settings.signOut.cancel',
-	'settings.eraseDevice.title',
-	'settings.eraseDevice.subtitle',
-	'settings.eraseDevice.desc',
-	'settings.eraseDevice.loses',
-	'settings.eraseDevice.keeps',
-	'settings.eraseDevice.confirm',
-	'settings.eraseDevice.cancel',
-	'settings.eraseDevice.failed',
-	'settings.eraseDevice.failedHeld',
-	'settings.eraseDevice.unsynced',
-	'settings.eraseDevice.unsyncedAck',
-	'componentsUi.bugReport.helpTitle',
-	'componentsUi.bugReport.helpSubtitle',
-	'componentsUi.bugReport.helpPlaceholder',
-	'componentsUi.bugReport.whatLabel',
-	'componentsUi.bugReport.previewVersion',
-	'componentsUi.bugReport.previewPlatform',
-	'componentsUi.bugReport.previewLanguage',
-	'componentsUi.bugReport.previewRpc',
-	'assets.chainFallback',
-	'componentsUi.bugReport.previewFailures',
-	'componentsUi.bugReport.previewNone',
-	'componentsUi.bugReport.detailsIncluded',
-	'componentsUi.bugReport.detailsView',
-	'componentsUi.bugReport.detailsHide',
-	'componentsUi.bugReport.consent',
-	'componentsUi.bugReport.sendHelp',
-	'componentsUi.bugReport.sending',
-	'componentsUi.bugReport.thanksTitle',
-	'componentsUi.bugReport.thanksBody',
-	'componentsUi.bugReport.followUpGithub',
-	'componentsUi.bugReport.viewIssue',
-	'componentsUi.bugReport.fallbackTitle',
-	'componentsUi.bugReport.fallbackBody',
-	'componentsUi.bugReport.openGithub',
-	'componentsUi.bugReport.screenshotsLabel',
-	'componentsUi.bugReport.attachScreenshot',
-	'componentsUi.bugReport.screenshotsPublic',
-	'componentsUi.bugReport.removeScreenshot',
-	'componentsUi.bugReport.screenshotsLimit',
-	'componentsUi.bugReport.screenshotsFull',
-	'componentsUi.bugReport.screenshotUnsupported',
-	'componentsUi.bugReport.dropHint',
-	'componentsUi.bugReport.screenshotsDropped',
-	'componentsUi.bugReport.fallbackScreenshots',
-	'componentsUi.bugReport.done',
-	'componentsUi.bugReport.viewScreenshot',
-	'componentsUi.bugReport.closeViewer',
-	'componentsUi.bugReport.removeFromViewer',
 	'assets.unreachableOne',
 	'assets.unreachableMany',
 	'assets.tokenListUnreachable',
@@ -1214,7 +890,6 @@ export const SETTINGS_KEYS = [
 	'assets.rpcFixSaveBtn',
 	'assets.rpcFixRestored',
 	'assets.rpcProvidersTitle',
-	'assets.rpcReport',
 	'home.balanceDetailTitle',
 	'assets.switcherTotal',
 	'home.balanceDetailNetworksLabel',
@@ -1233,7 +908,6 @@ export const SETTINGS_KEYS = [
 	'componentsUi.treasuryBootstrap.disclaimer',
 	'componentsUi.treasuryBootstrap.retryBtn',
 	'componentsUi.treasuryBootstrap.operatorLead',
-	'componentsUi.treasuryBootstrap.reportBtn',
 	'componentsUi.treasuryBootstrap.selfFundToggle',
 	'componentsUi.treasuryBootstrap.customLead',
 	'componentsUi.treasuryBootstrap.copyBtn',
@@ -1244,15 +918,8 @@ export const SETTINGS_KEYS = [
 	'componentsUi.relayUnreachable.operatorLead',
 	'componentsUi.relayUnreachable.customLead',
 	'componentsUi.relayUnreachable.settingsHint',
-	'componentsUi.relayUnreachable.reportBtn',
 	'componentsUi.relayUnreachable.retryBtn',
 	'componentsUi.relayUnreachable.closeBtn',
-	'settings.indexDown.title',
-	'settings.indexDown.subtitle',
-	'onboarding.settings.warningText',
-	'onboarding.settings.endpointUrlLabel',
-	'settings.indexDown.editEndpoint',
-	'onboarding.settings.passkeyHint',
 	'common.cancel',
 	'common.system',
 	'common.automatic',

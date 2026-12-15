@@ -10,13 +10,7 @@ export type CreateView = { stage: CreateStage, name: string, name_editable: bool
  * Present only once the wallet is real. Showing an address earlier would
  * invite funding a wallet that may never be reachable.
  */
-address: string | null, sync_error_detail: string | null, 
-/**
- * r18-8 (§32): the sync-failed screen's sentence when the failure has
- * its own words — this test build refused to write to the live index
- * (`common.testBuild.productionWriteRefused`). `None`: the screen's own.
- */
-sync_error_key?: string, can_go_back: boolean, 
+address: string | null, can_go_back: boolean, 
 /**
  * The drafted founding keys, founding order. Non-empty from the moment
  * the first registration lands.
@@ -27,22 +21,10 @@ keys: Array<CreateKeyRow>,
  */
 can_add_key: boolean, 
 /**
- * Spec 102: the domain this wallet's keys are minted for — `getvela.app`,
- * or the domain of the page chosen with "Use my own signing page".
- * Shown, so a person sees which site their keys will belong to.
+ * The domain this wallet's keys are minted for — `getvela.app`. Shown,
+ * so a person sees which site their keys will belong to.
  */
 signing_domain: string, 
-/**
- * Spec 102: that page, normalised, when one was chosen. The shell draws
- * its integrity line beside it; on a custom domain every ceremony runs
- * there (R3).
- */
-signing_page?: string | null, 
-/**
- * May a signing page still be chosen? Only before the first key: the
- * first key commits the set to one domain.
- */
-can_choose_page: boolean, 
 /**
  * The places a key may be minted in — always the three.
  */
@@ -69,11 +51,12 @@ methods_pinned: boolean,
  */
 key_count_shown: boolean, 
 /**
- * May the key set be frozen and published (≥1 key, nothing in flight)?
+ * May the key set be frozen and saved (≥1 key, every key verified,
+ * nothing in flight)?
  */
 can_finish: boolean, 
 /**
- * A passkey prompt is waiting (a key being made or confirming): the
+ * A passkey prompt is waiting (a key being made or verified): the
  * screen offers to close it ([`Event::CancelPending`], ob-7).
  */
 can_cancel: boolean, 
@@ -87,4 +70,26 @@ name_bytes: number, name_limit: number,
  * make the wallet unrecoverable, so finishing requires a second key.
  * Drives the friendly hint under the key list.
  */
-needs_second_key: boolean, };
+needs_second_key: boolean, 
+/**
+ * The one sentence the key list carries when the wallet's ONLY key is
+ * backed up by its provider's recovery phrase (spec 110, "The other way
+ * to use AirKeys"): the corpus key
+ * [`crate::passkey::SOLE_PHRASE_KEY_NOTE`], its `{{provider}}` the
+ * key's [`CreateKeyRow::provider_name`]. `None` otherwise. It blocks
+ * nothing: such a key says it is backed up, so the second-key gate is
+ * already open; this says what that rests on.
+ */
+sole_key_note?: string, 
+/**
+ * Spec 112 (D1): "Signatures needed" — m, 1 by default.
+ */
+threshold: number, 
+/**
+ * The control is drawn: two or more keys, on the key list.
+ */
+threshold_shown: boolean, 
+/**
+ * Its upper bound: the keys drafted (n).
+ */
+threshold_max: number, };

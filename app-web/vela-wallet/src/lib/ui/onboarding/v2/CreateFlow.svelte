@@ -12,14 +12,13 @@
 	 * page that hosts it never loads it.
 	 */
 	import { markHistory } from '#lib/ui/history.ts';
-	import { onMount, untrack, type Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import FlowShell from './FlowShell.svelte';
 	import { RAIL_STEPS, type RailSlot } from './rail';
 	import NameScreen from './NameScreen.svelte';
 	import KeysScreen from './KeysScreen.svelte';
 	import ProgressScreen from './ProgressScreen.svelte';
 	import DoneScreen from './DoneScreen.svelte';
-	import RetryScreen from './RetryScreen.svelte';
 	import { loadOnboardingCore } from '#lib/onboarding/core/wasm-client.ts';
 	import { loadAccounts } from '#lib/onboarding/core/storage.ts';
 	import {
@@ -27,14 +26,11 @@
 		type CreateWalletSession
 	} from '#lib/onboarding/core/sessions.ts';
 	import { progressFor, statusKeyToI18n, submitLabelToI18n } from '#lib/onboarding/core/copy.ts';
+	import { ceremoniesOnSignThis } from '#lib/onboarding/core/executor.ts';
 	import type { CreateView } from '#lib/onboarding/generated/CreateView.ts';
 	import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
 	import type { CompletionMode } from '#lib/onboarding/generated/CompletionMode.ts';
 	import type { PromptKind } from '#lib/onboarding/generated/PromptKind.ts';
-	import { track, type AnalyticsEventProps } from '#lib/analytics/index.ts';
-	import { analyticsMethod } from '#lib/analytics/methods.ts';
-	import { SIGNING_SURFACE } from '#lib/signing/surface.ts';
-	import { harnessSigningPage } from '#lib/dev/harness-page.ts';
 
 	interface Props {
 		strings: (key: string, params?: Record<string, string | number>) => string;
@@ -52,47 +48,7 @@
 
 	let { strings, privacyUrl, termsUrl, prompt, complete, onExit, doneAside }: Props = $props();
 
-	/**
-	 * Usage statistics (`#lib/analytics/index.ts`): the attempt starts at the first key
-	 * minted, completes when the core says the wallet is real, and fails on a
-	 * dismissed prompt, a publish that did not land, or a refusal — each named
-	 * by kind and by the method of the key that was being made, never by more.
-	 */
-	let keyMethod: KeyMethod | null = null;
-	let createStarted = false;
-	let createDone = false;
-	const failed = (reason: AnalyticsEventProps<'wallet_create_failed'>['reason']) =>
-		track('wallet_create_failed', { method: analyticsMethod(keyMethod), reason });
-
-	function noteView(prev: CreateView | null, next: CreateView): void {
-		if (!createDone && next.stage === 'created') {
-			createDone = true;
-			track('wallet_create_completed', {
-				method: analyticsMethod(next.keys[0]?.method ?? keyMethod)
-			});
-			return;
-		}
-		if (next.stage === 'sync_failed' && prev?.stage !== 'sync_failed') failed('network');
-		if (
-			next.status !== prev?.status &&
-			(next.status === 'setup_cancelled' || next.status === 'verify_cancelled')
-		)
-			failed('cancelled');
-	}
-
-	function notePrompt(kind: PromptKind): void {
-		if (kind.type === 'create_failed') failed('error');
-		else if (kind.type === 'not_supported_create' || kind.type === 'incompatible_create')
-			failed('unsupported');
-		else if (kind.type === 'not_discoverable') failed('not_found');
-	}
-
 	function addKey(method: KeyMethod): void {
-		keyMethod = method;
-		if (!createStarted) {
-			createStarted = true;
-			track('wallet_create_started', { method: analyticsMethod(method) });
-		}
 		send({ type: 'add_key', name: '', method });
 	}
 
@@ -124,32 +80,15 @@
 				if (disposed) return;
 				session = createCreateWalletSession({
 					onView: (next) => {
-						const prev = view;
 						view = next;
-						noteView(prev, next);
 					},
-					deps: {
-						prompt: (kind, confirmable) => {
-							notePrompt(kind);
-							return prompt(kind, confirmable);
-						},
-						complete
-					},
+					deps: { prompt, complete },
 					onError: (error) => {
 						fatal = error instanceof Error ? error.message : String(error);
-						failed('error');
 					}
 				});
-				// Spec 102: no `signing_page_chosen` — the web offers no "Use my own
-				// signing page", so every wallet made here is a `getvela.app`
-				// wallet. Its ceremonies run in the app, except where this build's
-				// pages cannot use a passkey (the Safari package, R8): there the
-				// core sends each one to the official signing page.
+				// Every wallet made here is a `getvela.app` wallet.
 				session.start({ type: 'start' });
-				send({ type: 'surface_known', surface: SIGNING_SURFACE });
-				// The device harness's loopback page (development package only).
-				const harnessPage = harnessSigningPage();
-				if (harnessPage) send({ type: 'signing_page_chosen', url: harnessPage });
 				// ob-9: a reload (or a return) mid-create finds the name and the
 				// agreements where they were — one step back from the key list,
 				// whose passkeys lived only in the page that minted them.
@@ -180,7 +119,6 @@
 	const screen = $derived.by(() => {
 		if (!view) return 'loading' as const;
 		if (view.stage === 'created') return 'done' as const;
-		if (view.stage === 'sync_failed') return 'retry' as const;
 		if (view.busy && progressFor(view.status)) return 'progress' as const;
 		return view.stage === 'add_keys' ? ('keys' as const) : ('form' as const);
 	});
@@ -208,15 +146,23 @@
 			case 'keys':
 				return step(2, 'Keys');
 			case 'progress':
-			case 'retry':
 				return step(3, 'Create');
 			default:
 				return { kind: 'tagline', text: strings('onboarding.welcome.desktopTagline') };
 		}
 	});
 
+	/**
+	 * Spec 110 step 3: this wallet's keys are made on SignThis (the core's
+	 * rule for this shell and the page the machine names) — the screen says
+	 * "Confirm in the SignThis window", never the system prompt of the
+	 * wallet's own, which is not raised.
+	 */
+	const keysOnSignThis = $derived(ceremoniesOnSignThis());
 	const statusText = $derived(
-		view?.status && !progressFor(view.status) ? strings(statusKeyToI18n(view.status)) : undefined
+		view?.status && !progressFor(view.status)
+			? strings(statusKeyToI18n(view.status, keysOnSignThis))
+			: undefined
 	);
 
 	/**
@@ -244,8 +190,7 @@
 	$effect(() => {
 		if (!view) return;
 		try {
-			if (view.stage === 'created' || view.stage === 'sync_failed')
-				sessionStorage.removeItem(FORM_KEY);
+			if (view.stage === 'created') sessionStorage.removeItem(FORM_KEY);
 			else sessionStorage.setItem(FORM_KEY, JSON.stringify({ name: view.name, acks: view.acks }));
 		} catch {
 			// Storage refused: a reload starts blank, as it always did.
@@ -262,14 +207,6 @@
 	 */
 	let stepMarked = false;
 
-	/** ob-2: how often the retry screen has come back — its next wait is longer. */
-	let retryRound = $state(0);
-	let lastScreen: string | null = null;
-	$effect(() => {
-		const current = screen;
-		if (lastScreen === 'retry' && current === 'progress') untrack(() => (retryRound += 1));
-		lastScreen = current;
-	});
 	$effect(() => {
 		if (screen === 'keys' && !stepMarked) {
 			markHistory({ velaCreate: 'keys' });
@@ -323,7 +260,8 @@
 	{#if fatal}
 		<p class="fatal" role="alert">{fatal}</p>
 	{:else if !view}
-		<p class="loading">{strings('onboarding.common.confirmInPrompt')}</p>
+		<!-- The core is loading: nothing to confirm anywhere yet, so nothing is said. -->
+		<p class="loading" aria-busy="true"></p>
 	{:else if screen === 'form'}
 		<NameScreen
 			name={view.name}
@@ -358,31 +296,23 @@
 			addHeadingKey={view.add_heading_key}
 			keyCountShown={view.key_count_shown}
 			methodsPinned={view.methods_pinned}
-			signingDomain={view.signing_domain}
-			signingPage={view.signing_page ?? null}
+			soleKeyNote={view.sole_key_note ?? null}
 			{strings}
 			onAddKey={addKey}
 			onConfirmKey={(index) => send({ type: 'confirm_key', index })}
 			onRemoveKey={(index) => send({ type: 'remove_key', index })}
 			onFinish={() => send({ type: 'finish_keys' })}
 			canCancel={view.can_cancel}
+			onSignThis={keysOnSignThis}
 			onCancel={() => send({ type: 'cancel_pending' })}
+			threshold={view.threshold}
+			thresholdShown={view.threshold_shown}
+			thresholdMax={view.threshold_max}
+			onThreshold={(threshold) => send({ type: 'threshold_changed', threshold })}
 			{statusText}
 		/>
 	{:else if screen === 'progress'}
 		<ProgressScreen position={progressFor(view.status)!} keyCount={view.keys.length} {strings} />
-	{:else if screen === 'retry'}
-		<RetryScreen
-			round={retryRound}
-			detail={view.sync_error_detail}
-			wordsKey={view.sync_error_key ?? null}
-			busy={view.busy}
-			{strings}
-			onRetry={() => send({ type: 'retry_upload' })}
-			onEnter={() => send({ type: 'enter_wallet' })}
-			showStartOver={view.show_start_over}
-			onStartOver={() => send({ type: 'start_over' })}
-		/>
 	{:else if screen === 'done'}
 		<DoneScreen
 			address={view.address ?? ''}

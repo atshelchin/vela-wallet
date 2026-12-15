@@ -1,0 +1,1026 @@
+{
+ "source": "rust/tools/sim-replay/cow-app-data.mjs",
+ "head": 26448140,
+ "cases": [
+  {
+   "id": "no-hooks-1",
+   "kind": "no-hooks",
+   "uid": "0xc061620258489bc8155d00c0f92b188bd0ede50aba0339542471b8d78f0c8d9fef95e465aafff526b7ee2d49de367e7616f9fe0d6afec3ca",
+   "tx": "0xfca37d9aa95cf3f0d255b7ddc64f0c3f902ab874912f79639f4e98359366aa17",
+   "signer": "0xef95e465aafff526b7ee2d49de367e7616f9fe0d",
+   "digest": "0xc061620258489bc8155d00c0f92b188bd0ede50aba0339542471b8d78f0c8d9f",
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "Order": [
+      {
+       "name": "sellToken",
+       "type": "address"
+      },
+      {
+       "name": "buyToken",
+       "type": "address"
+      },
+      {
+       "name": "receiver",
+       "type": "address"
+      },
+      {
+       "name": "sellAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "buyAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "validTo",
+       "type": "uint32"
+      },
+      {
+       "name": "appData",
+       "type": "bytes32"
+      },
+      {
+       "name": "feeAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "partiallyFillable",
+       "type": "bool"
+      },
+      {
+       "name": "sellTokenBalance",
+       "type": "string"
+      },
+      {
+       "name": "buyTokenBalance",
+       "type": "string"
+      }
+     ]
+    },
+    "primaryType": "Order",
+    "domain": {
+     "name": "Gnosis Protocol",
+     "version": "v2",
+     "chainId": 1,
+     "verifyingContract": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
+    },
+    "message": {
+     "sellToken": "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599",
+     "buyToken": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+     "receiver": "0xef95e465aafff526b7ee2d49de367e7616f9fe0d",
+     "sellAmount": "227129250",
+     "buyAmount": "144512969612",
+     "validTo": 1795081162,
+     "appData": "0x7972f6d966796cbf4b5a71b57200c2b9b91af376e24f4b55f74aba72a5053512",
+     "feeAmount": "0",
+     "kind": "sell",
+     "partiallyFillable": false,
+     "sellTokenBalance": "erc20",
+     "buyTokenBalance": "erc20"
+    }
+   },
+   "fullAppData": "{\"appCode\":\"Jumper CoW\",\"environment\":\"production\",\"metadata\":{\"hooks\":{\"pre\":[]},\"orderClass\":{\"orderClass\":\"market\"},\"partnerFee\":[{\"recipient\":\"0x3610486BD4975F5C3dC838A36E897bF97fAE15DD\",\"volumeBps\":2},{\"maxVolumeBps\":100,\"priceImprovementBps\":9900,\"recipient\":\"0x3610486BD4975F5C3dC838A36E897bF97fAE15DD\"}],\"quote\":{\"slippageBips\":0},\"enableFastPath\":true},\"version\":\"1.15.0\"}"
+  },
+  {
+   "id": "no-hooks-2",
+   "kind": "no-hooks",
+   "uid": "0x2100f307555d3b6d2a8a335803412ea5e56a970ff62f659b2026c14e1cd22d8172b4d51af0ad874d7db89a2d9cd51bf866858bc96afec39f",
+   "tx": "0x229c00111abbf4a76a442e15234dffa43d0195ffc1d8e1dbf05b884fad41a106",
+   "signer": "0x72b4d51af0ad874d7db89a2d9cd51bf866858bc9",
+   "digest": "0x2100f307555d3b6d2a8a335803412ea5e56a970ff62f659b2026c14e1cd22d81",
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "Order": [
+      {
+       "name": "sellToken",
+       "type": "address"
+      },
+      {
+       "name": "buyToken",
+       "type": "address"
+      },
+      {
+       "name": "receiver",
+       "type": "address"
+      },
+      {
+       "name": "sellAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "buyAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "validTo",
+       "type": "uint32"
+      },
+      {
+       "name": "appData",
+       "type": "bytes32"
+      },
+      {
+       "name": "feeAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "partiallyFillable",
+       "type": "bool"
+      },
+      {
+       "name": "sellTokenBalance",
+       "type": "string"
+      },
+      {
+       "name": "buyTokenBalance",
+       "type": "string"
+      }
+     ]
+    },
+    "primaryType": "Order",
+    "domain": {
+     "name": "Gnosis Protocol",
+     "version": "v2",
+     "chainId": 1,
+     "verifyingContract": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
+    },
+    "message": {
+     "sellToken": "0x87ad29bc7a161d7ca644eb1db221d962e2d383d2",
+     "buyToken": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+     "receiver": "0x72b4d51af0ad874d7db89a2d9cd51bf866858bc9",
+     "sellAmount": "456723227645085108450801",
+     "buyAmount": "49016413",
+     "validTo": 1795081119,
+     "appData": "0xbc420e95d57ec7df4378e1f10ea5de0c8df1ad49c8da2aab779856e61b1626ae",
+     "feeAmount": "0",
+     "kind": "sell",
+     "partiallyFillable": false,
+     "sellTokenBalance": "erc20",
+     "buyTokenBalance": "erc20"
+    }
+   },
+   "fullAppData": "{\"appCode\":\"Trust wallet\",\"metadata\":{\"orderClass\":{\"orderClass\":\"market\"},\"partnerFee\":[{\"volumeBps\":70,\"recipient\":\"0xea5B5991f761Ced44Ffa99bEaCb72d691ee334ec\"}],\"quote\":{\"slippageBips\":100,\"smartSlippage\":false}},\"version\":\"1.8.0\"}"
+  },
+  {
+   "id": "zero-1",
+   "kind": "zero",
+   "uid": "0xda1fa1eb528c59c1326094f091499fbf1d1862c94f44fa49aa9d9242341ab9b198ac5b90e4562baee0ed3989fc587dfe3ca7d9b56afebcdb",
+   "tx": "0xed624bf36589907011b4963a264cc00637086a0d794e9acc0d76f5ad0d41a7b5",
+   "signer": "0x98ac5b90e4562baee0ed3989fc587dfe3ca7d9b5",
+   "digest": "0xda1fa1eb528c59c1326094f091499fbf1d1862c94f44fa49aa9d9242341ab9b1",
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "Order": [
+      {
+       "name": "sellToken",
+       "type": "address"
+      },
+      {
+       "name": "buyToken",
+       "type": "address"
+      },
+      {
+       "name": "receiver",
+       "type": "address"
+      },
+      {
+       "name": "sellAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "buyAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "validTo",
+       "type": "uint32"
+      },
+      {
+       "name": "appData",
+       "type": "bytes32"
+      },
+      {
+       "name": "feeAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "partiallyFillable",
+       "type": "bool"
+      },
+      {
+       "name": "sellTokenBalance",
+       "type": "string"
+      },
+      {
+       "name": "buyTokenBalance",
+       "type": "string"
+      }
+     ]
+    },
+    "primaryType": "Order",
+    "domain": {
+     "name": "Gnosis Protocol",
+     "version": "v2",
+     "chainId": 1,
+     "verifyingContract": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
+    },
+    "message": {
+     "sellToken": "0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d",
+     "buyToken": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+     "receiver": "0x98ac5b90e4562baee0ed3989fc587dfe3ca7d9b5",
+     "sellAmount": "383145916814860117509",
+     "buyAmount": "383239792",
+     "validTo": 1795079387,
+     "appData": "0x0000000000000000000000000000000000000000000000000000000000000000",
+     "feeAmount": "0",
+     "kind": "sell",
+     "partiallyFillable": true,
+     "sellTokenBalance": "erc20",
+     "buyTokenBalance": "erc20"
+    }
+   },
+   "fullAppData": "{}"
+  },
+  {
+   "id": "zero-2",
+   "kind": "zero",
+   "uid": "0x730a448574ba69ec7768ed32777535e82b67d51db29e134dd8247ee3879014dcb777c453b8a3e47df03de4d36408a5014f74f3ba6afebcdb",
+   "tx": "0x8b63d90b0ed1204c43128bebceee044e1747d9f0ae7ec6f25ef8f822a087bcc5",
+   "signer": "0xb777c453b8a3e47df03de4d36408a5014f74f3ba",
+   "digest": "0x730a448574ba69ec7768ed32777535e82b67d51db29e134dd8247ee3879014dc",
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "Order": [
+      {
+       "name": "sellToken",
+       "type": "address"
+      },
+      {
+       "name": "buyToken",
+       "type": "address"
+      },
+      {
+       "name": "receiver",
+       "type": "address"
+      },
+      {
+       "name": "sellAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "buyAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "validTo",
+       "type": "uint32"
+      },
+      {
+       "name": "appData",
+       "type": "bytes32"
+      },
+      {
+       "name": "feeAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "partiallyFillable",
+       "type": "bool"
+      },
+      {
+       "name": "sellTokenBalance",
+       "type": "string"
+      },
+      {
+       "name": "buyTokenBalance",
+       "type": "string"
+      }
+     ]
+    },
+    "primaryType": "Order",
+    "domain": {
+     "name": "Gnosis Protocol",
+     "version": "v2",
+     "chainId": 1,
+     "verifyingContract": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
+    },
+    "message": {
+     "sellToken": "0x6b175474e89094c44da98b954eedeac495271d0f",
+     "buyToken": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+     "receiver": "0xb777c453b8a3e47df03de4d36408a5014f74f3ba",
+     "sellAmount": "500000000000000000000",
+     "buyAmount": "500551946",
+     "validTo": 1795079387,
+     "appData": "0x0000000000000000000000000000000000000000000000000000000000000000",
+     "feeAmount": "0",
+     "kind": "sell",
+     "partiallyFillable": true,
+     "sellTokenBalance": "erc20",
+     "buyTokenBalance": "erc20"
+    }
+   },
+   "fullAppData": "{}"
+  },
+  {
+   "id": "permit-hook-1",
+   "kind": "permit-hook",
+   "uid": "0x35480a0b5efc4a2ca5c653138946215c62e5ec8b5ef2dd766eb5e64cdcd9965f2b5f0d8ab28e8c091836d33ed83870dca5c8758b6afebd41",
+   "tx": "0x782a06e0a3e0a8c9fdb59852461d1da638c0f78501b0f2ba020fdfb1d9501e74",
+   "signer": "0x2b5f0d8ab28e8c091836d33ed83870dca5c8758b",
+   "digest": "0x35480a0b5efc4a2ca5c653138946215c62e5ec8b5ef2dd766eb5e64cdcd9965f",
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "Order": [
+      {
+       "name": "sellToken",
+       "type": "address"
+      },
+      {
+       "name": "buyToken",
+       "type": "address"
+      },
+      {
+       "name": "receiver",
+       "type": "address"
+      },
+      {
+       "name": "sellAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "buyAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "validTo",
+       "type": "uint32"
+      },
+      {
+       "name": "appData",
+       "type": "bytes32"
+      },
+      {
+       "name": "feeAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "partiallyFillable",
+       "type": "bool"
+      },
+      {
+       "name": "sellTokenBalance",
+       "type": "string"
+      },
+      {
+       "name": "buyTokenBalance",
+       "type": "string"
+      }
+     ]
+    },
+    "primaryType": "Order",
+    "domain": {
+     "name": "Gnosis Protocol",
+     "version": "v2",
+     "chainId": 1,
+     "verifyingContract": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
+    },
+    "message": {
+     "sellToken": "0x98c23e9d8f34fefb1b7bd6a91b7ff122f4e16f5c",
+     "buyToken": "0x5ee5bf7ae06d1be5997a1a72006fe6c607ec6de8",
+     "receiver": "0x2b5f0d8ab28e8c091836d33ed83870dca5c8758b",
+     "sellAmount": "2000000000",
+     "buyAmount": "3107398",
+     "validTo": 1795079489,
+     "appData": "0xbccd9b3c8e2714fc6d5ff0e2885087757a091204d13ebaae753416348cd0d774",
+     "feeAmount": "0",
+     "kind": "sell",
+     "partiallyFillable": false,
+     "sellTokenBalance": "erc20",
+     "buyTokenBalance": "erc20"
+    }
+   },
+   "fullAppData": "{\"appCode\":\"aave-v3-interface-collateral-swap\",\"metadata\":{\"hooks\":{\"pre\":[{\"callData\":\"0xd505accf0000000000000000000000002b5f0d8ab28e8c091836d33ed83870dca5c8758b000000000000000000000000c92e8bdf79f0507f65a392b0ab4667716bfe01100000000000000000000000000000000000000000000000000000000077359400000000000000000000000000000000000000000000000000000000006afebd41000000000000000000000000000000000000000000000000000000000000001c19f4bcf6e1c4b9163bd3726951dfe640d513a1fb9426bb75ee05be940024fa9e08d107920c1f9a201482cb4af254fe739a7819fe1cce882da21b0eafb08d002d\",\"dappId\":\"cow.fi\",\"gasLimit\":\"80000\",\"target\":\"0x98C23E9d8f34FEFb1B7BD6a91B7FF122F4e16F5c\"}]},\"orderClass\":{\"orderClass\":\"market\"},\"partnerFee\":{\"recipient\":\"0x464C71f6c2F760DdA6093dCB91C24c39e5d6e18c\",\"volumeBps\":25},\"quote\":{\"slippageBips\":60,\"smartSlippage\":true},\"utm\":{\"utmCampaign\":\"developer-cohort\",\"utmContent\":\"\",\"utmMedium\":\"cow-sdk@9.2.7\",\"utmSource\":\"cowmunity\",\"utmTerm\":\"js\"}},\"version\":\"1.15.0\"}"
+  },
+  {
+   "id": "permit-hook-2",
+   "kind": "permit-hook",
+   "uid": "0x8c37ee26fe214d63e4d5867a070a346147c8637a6d0cf5c5eb17ac876ea2c5591b9ad7c2088e2b2b78cd2ed3ebb0f197fb6bd4986afebd71",
+   "tx": "0x16d0b3d1742a243786c732ef9c688104b170844f0efe35c1bb0894ca3cb3013b",
+   "signer": "0x1b9ad7c2088e2b2b78cd2ed3ebb0f197fb6bd498",
+   "digest": "0x8c37ee26fe214d63e4d5867a070a346147c8637a6d0cf5c5eb17ac876ea2c559",
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "Order": [
+      {
+       "name": "sellToken",
+       "type": "address"
+      },
+      {
+       "name": "buyToken",
+       "type": "address"
+      },
+      {
+       "name": "receiver",
+       "type": "address"
+      },
+      {
+       "name": "sellAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "buyAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "validTo",
+       "type": "uint32"
+      },
+      {
+       "name": "appData",
+       "type": "bytes32"
+      },
+      {
+       "name": "feeAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "partiallyFillable",
+       "type": "bool"
+      },
+      {
+       "name": "sellTokenBalance",
+       "type": "string"
+      },
+      {
+       "name": "buyTokenBalance",
+       "type": "string"
+      }
+     ]
+    },
+    "primaryType": "Order",
+    "domain": {
+     "name": "Gnosis Protocol",
+     "version": "v2",
+     "chainId": 1,
+     "verifyingContract": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
+    },
+    "message": {
+     "sellToken": "0x98c23e9d8f34fefb1b7bd6a91b7ff122f4e16f5c",
+     "buyToken": "0x5ee5bf7ae06d1be5997a1a72006fe6c607ec6de8",
+     "receiver": "0x1b9ad7c2088e2b2b78cd2ed3ebb0f197fb6bd498",
+     "sellAmount": "48408745135",
+     "buyAmount": "75227174",
+     "validTo": 1795079537,
+     "appData": "0xc7010cd516c68a002397236be79960ff8b63bea544343b68249e3a94fccb0db8",
+     "feeAmount": "0",
+     "kind": "sell",
+     "partiallyFillable": false,
+     "sellTokenBalance": "erc20",
+     "buyTokenBalance": "erc20"
+    }
+   },
+   "fullAppData": "{\"appCode\":\"aave-v3-interface-collateral-swap\",\"metadata\":{\"hooks\":{\"pre\":[{\"callData\":\"0xd505accf0000000000000000000000001b9ad7c2088e2b2b78cd2ed3ebb0f197fb6bd498000000000000000000000000c92e8bdf79f0507f65a392b0ab4667716bfe01100000000000000000000000000000000000000000000000000000000b4562d4af000000000000000000000000000000000000000000000000000000006afebd71000000000000000000000000000000000000000000000000000000000000001c607154b3f7bcbe30dafe9233c13625ad0365bb1114acd940d2e0411b3dd2ab146c5423b446aa966f281a08c0665453a8f7bb51a41f992260db3db2c387ef473d\",\"dappId\":\"cow.fi\",\"gasLimit\":\"80000\",\"target\":\"0x98C23E9d8f34FEFb1B7BD6a91B7FF122F4e16F5c\"}]},\"orderClass\":{\"orderClass\":\"market\"},\"partnerFee\":{\"recipient\":\"0x464C71f6c2F760DdA6093dCB91C24c39e5d6e18c\",\"volumeBps\":25},\"quote\":{\"slippageBips\":59,\"smartSlippage\":true},\"utm\":{\"utmCampaign\":\"developer-cohort\",\"utmContent\":\"\",\"utmMedium\":\"cow-sdk@9.2.7\",\"utmSource\":\"cowmunity\",\"utmTerm\":\"js\"}},\"version\":\"1.15.0\"}"
+  },
+  {
+   "id": "pre-hook-1",
+   "kind": "pre-hook",
+   "uid": "0x875b3aef5e11c7b4581422613233ff004600a4e8826a84aafb1a4cd05924b1e3e766b48f077cdec2a01412ab8ee285c9fbfccc136afebd18",
+   "tx": "0x44c7aa853f44d41c31c924ca9229cc3c4e33ae691fca6d677655bfd80ea5389c",
+   "signer": "0xe766b48f077cdec2a01412ab8ee285c9fbfccc13",
+   "digest": "0x875b3aef5e11c7b4581422613233ff004600a4e8826a84aafb1a4cd05924b1e3",
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "Order": [
+      {
+       "name": "sellToken",
+       "type": "address"
+      },
+      {
+       "name": "buyToken",
+       "type": "address"
+      },
+      {
+       "name": "receiver",
+       "type": "address"
+      },
+      {
+       "name": "sellAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "buyAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "validTo",
+       "type": "uint32"
+      },
+      {
+       "name": "appData",
+       "type": "bytes32"
+      },
+      {
+       "name": "feeAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "partiallyFillable",
+       "type": "bool"
+      },
+      {
+       "name": "sellTokenBalance",
+       "type": "string"
+      },
+      {
+       "name": "buyTokenBalance",
+       "type": "string"
+      }
+     ]
+    },
+    "primaryType": "Order",
+    "domain": {
+     "name": "Gnosis Protocol",
+     "version": "v2",
+     "chainId": 1,
+     "verifyingContract": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
+    },
+    "message": {
+     "sellToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+     "buyToken": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+     "receiver": "0xe766b48f077cdec2a01412ab8ee285c9fbfccc13",
+     "sellAmount": "9975000",
+     "buyAmount": "5477220899084266",
+     "validTo": 1795079448,
+     "appData": "0x12c99458d48a415d9e1ca6b6b7e24afd8a5fc5cc8f28471a35ec8eb44c815e15",
+     "feeAmount": "0",
+     "kind": "sell",
+     "partiallyFillable": false,
+     "sellTokenBalance": "erc20",
+     "buyTokenBalance": "erc20"
+    }
+   },
+   "fullAppData": "{\"appCode\":\"swap\",\"metadata\":{\"hooks\":{\"post\":[{\"callData\":\"0x7a0dc2a50000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000ee000000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000002e00000000000000000000000000000000000000000000000000000000000000c40000000000000000000000000e766b48f077cdec2a01412ab8ee285c9fbfccc130000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e4c2e9ffd8000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc20000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e766b48f077cdec2a01412ab8ee285c9fbfccc1300000000000000000000000000000000000000000000000000137580de0bd7ea00000000000000000000000000000000000000000000000000000000000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044095ea7b30000000000000000000000005c7bcd6e7de5423a257d81b442095a1a6ced35c500000000000000000000000000000000000000000000000000137580de0bd7ea000000000000000000000000000000000000000000000000000000000000000000000000000000005c7bcd6e7de5423a257d81b442095a1a6ced35c50000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008c47b939232000000000000000000000000e766b48f077cdec2a01412ab8ee285c9fbfccc13000000000000000000000000924a9f036260ddd5808007e1aa95f08ed08aa569000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc200000000000000000000000082af49447d8a07e3bd95bd0d56f35241523fbab100000000000000000000000000000000000000000000000000137580de0bd7ea000000000000000000000000000000000000000000000000001356131710669b000000000000000000000000000000000000000000000000000000000000a4b1000000000000000000000000fd03abcadaf3f930fa4e37eb2f6ea3a44a41b7f0000000000000000000000000000000000000000000000000000000006afeba2f000000000000000000000000000000000000000000000000000000006afed64f000000000000000000000000000000000000000000000000000000006afebacf00000000000000000000000000000000000000000000000000000000000001800000000000000000000000000000000000000000000000000000000000000720000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000120000000000000000000000000924a9f036260ddd5808007e1aa95f08ed08aa569000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044ef8738d300000000000000000000000082af49447d8a07e3bd95bd0d56f35241523fbab100000000000000000000000018814060af6377b80bc20a4840e6c363ddb54bc90000000000000000000000000000000000000000000000000000000000000000000000000000000018814060af6377b80bc20a4840e6c363ddb54bc90000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004e47a0dc2a500000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000004600000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000001c000000000000000000000000018814060af6377b80bc20a4840e6c363ddb54bc90000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e4c2e9ffd800000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000082af49447d8a07e3bd95bd0d56f35241523fbab1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000018814060af6377b80bc20a4840e6c363ddb54bc9000000000000000000000000000000000000000000000000001356131710669b0000000000000000000000000000000000000000000000000000000000000000000000000000000018814060af6377b80bc20a4840e6c363ddb54bc9000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000164044a40c300000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000001174db82e6fc906c8564ab488bfef6b6ff33d0c98e5f9f3490f68ce8be8c532a7000000000000000000000000000000000000000000000000000000000000000000000000000000000000000082af49447d8a07e3bd95bd0d56f35241523fbab1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001d794f08dc2a109cae741dbe7ba18dd1bf52a7605c37d75b598c095f9a00fb5a8c3f12692f27c7645d5d570558a4e287b4bd28600f4a04c9a7f1824475c7194c25dcb89f6c6549accb0a7b650d468ea3c937c632f68cf586421596bd78a4925d8f8f829512711544981950c63a87636d6164b52ac60be0401254156a4164bfc20000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000416b4df7648637b0313cec9ce64583ee008985ac96c1c6b0cfc3c4eeb33cbe6d7000e09ffea3edc2062916da3a5116e44a7c77a9448c011e71b8e82a6166ee3ea81c000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e766b48f077cdec2a01412ab8ee285c9fbfccc13000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000164044a40c3000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000011824b5cc5a6977b074e8e7b96c4b2ef0e88baf9b90e8424049b05ac3219e5cb60000000000000000000000000000000000000000000000000000000000000000000000000000000000000000c02aaa39b223fe8d0a0e5c4f27ead9083c756cc2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002fbadf52f8a2a3ae8867bc45e7a21871c2b38e2d45d015d229627f9164d5e1a34d36bbf95d0e7d1e2cc8f90ccc6c27145688064808461f5d70ff49ed66b5b4933af2bc00703f5c72969de7b369b4167f56dcc5681b9d714909177eaf2f6bbdac7f77ac06c717bb3f662bda910aa061c56a69ae13cd5ea33ff5be55ea82bfda53000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000041a45fc06fc5817cca0398b008384f8296784c2e72c6b0c69e07d79862512a79fe7b97cff143b1faad33ed4ab134b7387a2b7613175ad96182e11ef99de1ef46ab1c00000000000000000000000000000000000000000000000000000000000000\",\"gasLimit\":\"1149500\",\"target\":\"0xe766b48f077cdec2a01412ab8ee285c9fbfccc13\"}],\"pre\":[{\"callData\":\"0x3e12cc2e000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000005e000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000880000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000202da48edbd8675fda2a21bbcfd41340bb294fa15d3f817ac12d8b872bb39707ae2164a26ce5523cec00338138b324c9e6be0e30b6c73ee4056360f871dd3b13dc1412d089f7b162fdab5be0e59e961b88e09e2bca1a33d3811fb48727d5e7f43328669653ca430c394393959bf7bfa9e0c2661b42d20dccd63d9b94013d26a9011901bbd5b6a9fa06d8cf77722ee9c530401694a87f3ff2cfc09e62a5de8ed3090a2ff1639a9f0400f527fad8c44da08a64f6b33ea3f3ff498addca54a1e7dc2024821bd3d5175259dbc26495480bf050337ac7de202b2809591aa49ad83da0fa078c256fe451d55b1894d3bf3a33d06cea9b48c93a9853ada04b3627bd9c649f2755e649234280d7c225a136eeaedaea044af6cc801f4cb90857a655fe65bd2e0000000000000000000000000000000000000000000000000000000000000220000000000000000000000000000000000000000000000000000000000000026000000000000000000000000000000000000000000000000000000000000002c0000000000000000000000000e766b48f077cdec2a01412ab8ee285c9fbfccc130000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb480000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000098968000000000000000000000000000000000000000000000000000000000000000012803b974cb876a17b6720be86be2e8696dbc7433371dc26dde81c395d575cbcd0000000000000000000000000000000000000000000000000000000000000002096f7d9d9ddf48a42002306c809df0b37bb905766f0a34ebd83ac7f52669c50728ff8c2efc490c2ac34c25b6d137fd2088448184e9b734db2ed955e5cbbfe2120000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001000000000000000000000000e766b48f077cdec2a01412ab8ee285c9fbfccc13000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e00000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000002077888aa7cf028312f7136d80ebfdbbee9da973b29edf264d5683edb8d5066e0dabae51a1b9458d6e609eda4a6a5a4a2fa361a034780d7e9845badf67beb8e8a2c8bef02376f347d0f8ea60c16f4cb721cc0313c33049df443d7c16977822e33ef090766b524eee8104ec4e2b371621b0051d2ee9ffb2e0aaf0ecc3323ca947196f4ec81d140d5a522c8db931be1d11b1a67092825edd32eb5d38366a3c1c04366f4ec81d140d5a522c8db931be1d11b1a67092825edd32eb5d38366a3c1c0436000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001200000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000014000000000000000000000000068b3465833fb72a70ecdf485e0e4c7bd8665fc450000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000645ae401dc000000000000000000000000000000000000000000000000000000006afebd180000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044095ea7b3000000000000000000000000c92e8bdf79f0507f65a392b0ab4667716bfe011000000000000000000000000000000000000000000000000000000000009834d80000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000416926b55d3ca00b396cca92cde2cd2863b9628360c3d006e891f7b24e77dd09b54585ed842c4d82aff5e17bb4ccc008e3f837d532542acbde80388c00fc25c3021b00000000000000000000000000000000000000000000000000000000000000\",\"gasLimit\":\"1442100\",\"target\":\"0xe766b48f077cdec2a01412ab8ee285c9fbfccc13\"}],\"version\":\"0.1.0\"}},\"version\":\"1.1.0\"}"
+  },
+  {
+   "id": "post-hook-1",
+   "kind": "post-hook",
+   "uid": "0xb56e7dad8200c9e1356b0319ed6c2ff1d81a3c5a573fd9970206d3606567b527778bef270bd30aa69f38477e71405c873b0801026afeaf08",
+   "tx": "0x99a0d82b8553d8b9d6e6ce49b0a78ee7d88dac7020d4c803c558d7c036c89428",
+   "signer": "0x778bef270bd30aa69f38477e71405c873b080102",
+   "digest": "0xb56e7dad8200c9e1356b0319ed6c2ff1d81a3c5a573fd9970206d3606567b527",
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "Order": [
+      {
+       "name": "sellToken",
+       "type": "address"
+      },
+      {
+       "name": "buyToken",
+       "type": "address"
+      },
+      {
+       "name": "receiver",
+       "type": "address"
+      },
+      {
+       "name": "sellAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "buyAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "validTo",
+       "type": "uint32"
+      },
+      {
+       "name": "appData",
+       "type": "bytes32"
+      },
+      {
+       "name": "feeAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "partiallyFillable",
+       "type": "bool"
+      },
+      {
+       "name": "sellTokenBalance",
+       "type": "string"
+      },
+      {
+       "name": "buyTokenBalance",
+       "type": "string"
+      }
+     ]
+    },
+    "primaryType": "Order",
+    "domain": {
+     "name": "Gnosis Protocol",
+     "version": "v2",
+     "chainId": 1,
+     "verifyingContract": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
+    },
+    "message": {
+     "sellToken": "0xb1d1eae60eea9525032a6dcb4c1ce336a1de71be",
+     "buyToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+     "receiver": "0x559776568a6edbb9611ac4a2390314641ec4124e",
+     "sellAmount": "24317487422342083913",
+     "buyAmount": "6501058",
+     "validTo": 1795075848,
+     "appData": "0x88cb5a8eba98dc8ed86510f8a07406ac27d887d08762362d7d9e3c8acf9681be",
+     "feeAmount": "0",
+     "kind": "sell",
+     "partiallyFillable": false,
+     "sellTokenBalance": "erc20",
+     "buyTokenBalance": "erc20"
+    }
+   },
+   "fullAppData": "{\"appCode\":\"CoW Swap\",\"environment\":\"production\",\"metadata\":{\"bridging\":{\"destinationChainId\":\"42161\",\"destinationTokenAddress\":\"0xaf88d065e77c8cc2239327c5edb3a432268e5831\",\"providerId\":\"cow-sdk://bridging/providers/bungee\",\"quoteBody\":\"{\\\"destinationChainId\\\":42161,\\\"input\\\":{\\\"amount\\\":\\\"6501058\\\",\\\"priceInUsd\\\":1,\\\"token\\\":{\\\"address\\\":\\\"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48\\\",\\\"chainId\\\":1,\\\"decimals\\\":6,\\\"icon\\\":\\\"https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602\\\",\\\"logoURI\\\":\\\"https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602\\\",\\\"name\\\":\\\"USDC\\\",\\\"symbol\\\":\\\"USDC\\\"},\\\"valueInUsd\\\":6.501058},\\\"originChainId\\\":1,\\\"quoteTimestamp\\\":1795074059,\\\"receiverAddress\\\":\\\"0x778bef270bd30aa69f38477e71405c873b080102\\\",\\\"route\\\":{\\\"affiliateFee\\\":null,\\\"approvalData\\\":{\\\"amount\\\":\\\"6501058\\\",\\\"spenderAddress\\\":\\\"0x3a23F943181408EAC424116Af7b7790c94Cb97a5\\\",\\\"tokenAddress\\\":\\\"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48\\\",\\\"userAddress\\\":\\\"0x559776568a6edbb9611ac4a2390314641ec4124e\\\"},\\\"estimatedTime\\\":60,\\\"gasFee\\\":{\\\"estimatedFee\\\":\\\"14325151579200\\\",\\\"feeInUsd\\\":0.0258139231457184,\\\"gasLimit\\\":\\\"138600\\\",\\\"gasPrice\\\":\\\"105622114\\\",\\\"gasToken\\\":{\\\"address\\\":\\\"0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\\\",\\\"chainAgnosticId\\\":null,\\\"chainId\\\":1,\\\"decimals\\\":18,\\\"icon\\\":\\\"https://media.socket.tech/tokens/all/ETH\\\",\\\"logoURI\\\":\\\"https://media.socket.tech/tokens/all/ETH\\\",\\\"name\\\":\\\"Ethereum\\\",\\\"symbol\\\":\\\"ETH\\\"}},\\\"output\\\":{\\\"amount\\\":\\\"6493899\\\",\\\"effectiveAmount\\\":\\\"6493899\\\",\\\"effectiveReceivedInUsd\\\":6.4680850768542815,\\\"effectiveValueInUsd\\\":6.493899,\\\"minAmountOut\\\":\\\"6493899\\\",\\\"priceInUsd\\\":1,\\\"token\\\":{\\\"address\\\":\\\"0xaf88d065e77c8cc2239327c5edb3a432268e5831\\\",\\\"chainId\\\":42161,\\\"decimals\\\":6,\\\"icon\\\":\\\"https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602\\\",\\\"logoURI\\\":\\\"https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602\\\",\\\"name\\\":\\\"USDC\\\",\\\"symbol\\\":\\\"USDC\\\"},\\\"valueInUsd\\\":6.493899},\\\"quoteExpiry\\\":1795074119,\\\"quoteId\\\":\\\"3b25e772eb701f03\\\",\\\"refuel\\\":null,\\\"routeDetails\\\":{\\\"dexDetails\\\":null,\\\"logoURI\\\":\\\"https://media.socket.tech/bridges/across.png\\\",\\\"name\\\":\\\"Across\\\",\\\"routeFee\\\":{\\\"amount\\\":\\\"7159\\\",\\\"feeInUsd\\\":0.007156,\\\"priceInUsd\\\":0.9995809470596452,\\\"token\\\":{\\\"address\\\":\\\"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48\\\",\\\"chainAgnosticId\\\":\\\"USDC\\\",\\\"chainId\\\":1,\\\"decimals\\\":6,\\\"icon\\\":\\\"https://media.socket.tech/tokens/all/USDC\\\",\\\"logoURI\\\":\\\"https://media.socket.tech/tokens/all/USDC\\\",\\\"name\\\":\\\"USDCoin\\\",\\\"symbol\\\":\\\"USDC\\\"}}},\\\"slippage\\\":0.3},\\\"routeBridge\\\":\\\"across\\\",\\\"userAddress\\\":\\\"0x559776568a6edbb9611ac4a2390314641ec4124e\\\"}\",\"quoteId\":\"3b25e772eb701f03\"},\"hooks\":{\"post\":[{\"callData\":\"0xa8481abe00000000000000000000000000000000000000000000000000000000000000a063d4b540d9f63c4d14fca116a164bbc26f797c10c73f41410354c7d794a41011000000000000000000000000000000000000000000000000000000006afeaf08000000000000000000000000778bef270bd30aa69f38477e71405c873b08010200000000000000000000000000000000000000000000000000000000000005a000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000000d06a673fe1fa27b1b9e5ba0be980ab15dbce85cc000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000003e48862a4b0000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000006332c2000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000324000001becc54d22400000000000000000000000000000000000000000000000000000000006332c2000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000001200000000000000000000000000000000000000000000000000000000000000180000000000000000000000000000000000000000000000000000000000000a4b100000000000000000000000000000000000000000000000000000000000001e00000000000000000000000000000000000000000000000000000000000001be300000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000272000000000000000000000000000000000000000000000000000000000000002400000000000000000000000000000000000000000000000000000000000000002000000000000000000000000559776568a6edbb9611ac4a2390314641ec4124e000000000000000000000000778bef270bd30aa69f38477e71405c873b0801020000000000000000000000000000000000000000000000000000000000000002000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000af88d065e77c8cc2239327c5edb3a432268e58310000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000006afea763000000000000000000000000000000000000000000000000000000006afeb5190000000000000000000000000000000000000000000000000000000000000000d00dfeeddeadbeef765753be7f7a64d5509974b0d678e1e3149b02f400000000000000000000000000000000000000000000000000000000000000080000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000041413ac0561747cf81e37356bcb8f1d8f006222a5a7fcf0887b8b76ba49942fae260f8844e9dcd1ed198d7d6f23c15cfe4de69e0e9bc3f40eb20b660637bc30a101b00000000000000000000000000000000000000000000000000000000000000\",\"dappId\":\"cow-sdk://bridging/providers/bungee\",\"gasLimit\":\"760000\",\"target\":\"0x0a654985c5856ab562237286f36d55c0ff637213\"}]},\"orderClass\":{\"orderClass\":\"market\"},\"quote\":{\"slippageBips\":153,\"smartSlippage\":true}},\"version\":\"1.16.0\"}"
+  },
+  {
+   "id": "post-hook-2",
+   "kind": "post-hook",
+   "uid": "0x5a71e43170933b1a57cc5b6d83914eb03e7b7713d2e2fc9053c83f9ec4414892daa34d2f7f2b526f2501dff1f80617d9a4c8c88f6afeaa97",
+   "tx": "0x8aa60a1b08bcd88facd5502e8ae19f7b5c59c669e3bc31ea4af640b04ebb972e",
+   "signer": "0xdaa34d2f7f2b526f2501dff1f80617d9a4c8c88f",
+   "digest": "0x5a71e43170933b1a57cc5b6d83914eb03e7b7713d2e2fc9053c83f9ec4414892",
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "Order": [
+      {
+       "name": "sellToken",
+       "type": "address"
+      },
+      {
+       "name": "buyToken",
+       "type": "address"
+      },
+      {
+       "name": "receiver",
+       "type": "address"
+      },
+      {
+       "name": "sellAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "buyAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "validTo",
+       "type": "uint32"
+      },
+      {
+       "name": "appData",
+       "type": "bytes32"
+      },
+      {
+       "name": "feeAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "partiallyFillable",
+       "type": "bool"
+      },
+      {
+       "name": "sellTokenBalance",
+       "type": "string"
+      },
+      {
+       "name": "buyTokenBalance",
+       "type": "string"
+      }
+     ]
+    },
+    "primaryType": "Order",
+    "domain": {
+     "name": "Gnosis Protocol",
+     "version": "v2",
+     "chainId": 1,
+     "verifyingContract": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
+    },
+    "message": {
+     "sellToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+     "buyToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+     "receiver": "0x7d2ff8c76c3d61081a58f799227334c7745af24e",
+     "sellAmount": "26853616278",
+     "buyAmount": "26848204111",
+     "validTo": 1795074711,
+     "appData": "0xf84d7203c929b2ab861629fdb10b4efa38722aca0e0c02071a1fcb0d3f2c66bc",
+     "feeAmount": "0",
+     "kind": "sell",
+     "partiallyFillable": false,
+     "sellTokenBalance": "erc20",
+     "buyTokenBalance": "erc20"
+    }
+   },
+   "fullAppData": "{\"appCode\":\"CoW Swap\",\"environment\":\"production\",\"metadata\":{\"bridging\":{\"destinationChainId\":\"8453\",\"destinationTokenAddress\":\"0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\",\"providerId\":\"cow-sdk://bridging/providers/bungee\",\"quoteBody\":\"{\\\"destinationChainId\\\":8453,\\\"input\\\":{\\\"amount\\\":\\\"26848204111\\\",\\\"priceInUsd\\\":1,\\\"token\\\":{\\\"address\\\":\\\"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48\\\",\\\"chainId\\\":1,\\\"decimals\\\":6,\\\"icon\\\":\\\"https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602\\\",\\\"logoURI\\\":\\\"https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602\\\",\\\"name\\\":\\\"USDC\\\",\\\"symbol\\\":\\\"USDC\\\"},\\\"valueInUsd\\\":26848.204111},\\\"originChainId\\\":1,\\\"quoteTimestamp\\\":1795072922,\\\"receiverAddress\\\":\\\"0xdaa34d2f7f2b526f2501dff1f80617d9a4c8c88f\\\",\\\"route\\\":{\\\"affiliateFee\\\":null,\\\"approvalData\\\":{\\\"amount\\\":\\\"26848204111\\\",\\\"spenderAddress\\\":\\\"0x3a23F943181408EAC424116Af7b7790c94Cb97a5\\\",\\\"tokenAddress\\\":\\\"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48\\\",\\\"userAddress\\\":\\\"0x7d2ff8c76c3d61081a58f799227334c7745af24e\\\"},\\\"estimatedTime\\\":1200,\\\"gasFee\\\":{\\\"estimatedFee\\\":\\\"15933355548000\\\",\\\"feeInUsd\\\":0.028699956680834998,\\\"gasLimit\\\":\\\"164000\\\",\\\"gasPrice\\\":\\\"103809863\\\",\\\"gasToken\\\":{\\\"address\\\":\\\"0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee\\\",\\\"chainAgnosticId\\\":null,\\\"chainId\\\":1,\\\"decimals\\\":18,\\\"icon\\\":\\\"https://media.socket.tech/tokens/all/ETH\\\",\\\"logoURI\\\":\\\"https://media.socket.tech/tokens/all/ETH\\\",\\\"name\\\":\\\"Ethereum\\\",\\\"symbol\\\":\\\"ETH\\\"}},\\\"output\\\":{\\\"amount\\\":\\\"26848174111\\\",\\\"effectiveAmount\\\":\\\"26848174111\\\",\\\"effectiveReceivedInUsd\\\":26848.14541104332,\\\"effectiveValueInUsd\\\":26848.174111,\\\"minAmountOut\\\":\\\"26848174111\\\",\\\"priceInUsd\\\":1,\\\"token\\\":{\\\"address\\\":\\\"0x833589fcd6edb6e08f4c7c32d4f71b54bda02913\\\",\\\"chainId\\\":8453,\\\"decimals\\\":6,\\\"icon\\\":\\\"https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602\\\",\\\"logoURI\\\":\\\"https://assets.coingecko.com/coins/images/6319/large/USDC.png?1769615602\\\",\\\"name\\\":\\\"USDC\\\",\\\"symbol\\\":\\\"USDC\\\"},\\\"valueInUsd\\\":26848.174111},\\\"quoteExpiry\\\":1795072983,\\\"quoteId\\\":\\\"439db560ae8587d5\\\",\\\"refuel\\\":null,\\\"routeDetails\\\":{\\\"dexDetails\\\":null,\\\"logoURI\\\":\\\"https://media.socket.tech/bridges/cctp.svg\\\",\\\"name\\\":\\\"Circle CCTP V2\\\",\\\"routeFee\\\":{\\\"amount\\\":\\\"30000\\\",\\\"feeInUsd\\\":0.029989,\\\"priceInUsd\\\":0.9996333333333334,\\\"token\\\":{\\\"address\\\":\\\"0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48\\\",\\\"chainAgnosticId\\\":\\\"USDC\\\",\\\"chainId\\\":1,\\\"decimals\\\":6,\\\"icon\\\":\\\"https://media.socket.tech/tokens/all/USDC\\\",\\\"logoURI\\\":\\\"https://media.socket.tech/tokens/all/USDC\\\",\\\"name\\\":\\\"USDCoin\\\",\\\"symbol\\\":\\\"USDC\\\"}}},\\\"slippage\\\":0.3},\\\"routeBridge\\\":\\\"cctp-v2\\\",\\\"userAddress\\\":\\\"0x7d2ff8c76c3d61081a58f799227334c7745af24e\\\"}\",\"quoteId\":\"439db560ae8587d5\"},\"hooks\":{\"post\":[{\"callData\":\"0xa8481abe00000000000000000000000000000000000000000000000000000000000000a0a7e4c4c8d09476d8a9f7e9d1e7eccacbcb5dd81eb8039e16611cd24e25242668000000000000000000000000000000000000000000000000000000006afeaa97000000000000000000000000daa34d2f7f2b526f2501dff1f80617d9a4c8c88f000000000000000000000000000000000000000000000000000000000000040000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000000d06a673fe1fa27b1b9e5ba0be980ab15dbce85cc000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000002448862a4b0000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000064047154f000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000800000000000000000000000000000000000000000000000000000000000000188000001b83ca7f5bc000000000000000000000000000000000000000000000000000000064047154f0000000000000000000000000000000000000000000000000000000000002720000000000000000000000000daa34d2f7f2b526f2501dff1f80617d9a4c8c88f000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000000000210500000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000007530000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000003e80000000000000000000000000000000000000000000000000000000000000008000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000c8000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000041b82d742513e2b856648df208a8f30f5361ffe11b51167e389b1abaa757c957e21c5c86b70cefa3dee92522030acf3d25dc55c6bc88edc943d73bca6610f67bad1b00000000000000000000000000000000000000000000000000000000000000\",\"dappId\":\"cow-sdk://bridging/providers/bungee\",\"gasLimit\":\"400000\",\"target\":\"0x0a654985c5856ab562237286f36d55c0ff637213\"}]},\"orderClass\":{\"orderClass\":\"market\"},\"quote\":{\"slippageBips\":2,\"smartSlippage\":true}},\"version\":\"1.16.0\"}"
+  },
+  {
+   "id": "pre-hook-2",
+   "kind": "pre-hook",
+   "uid": "0x5c20d009d8162126101142f2ebd21d7aec19cc12db4cab6b00b74344df073c067b478bfdec0013bae1369dfbe7a7cd33b687a1476afe94c3",
+   "tx": "0xc2a834326de6d8b4cc600aed277886c193252c7d95c78e3455a1b5f14e102725",
+   "signer": "0x7b478bfdec0013bae1369dfbe7a7cd33b687a147",
+   "digest": "0x5c20d009d8162126101142f2ebd21d7aec19cc12db4cab6b00b74344df073c06",
+   "typed": {
+    "types": {
+     "EIP712Domain": [
+      {
+       "name": "name",
+       "type": "string"
+      },
+      {
+       "name": "version",
+       "type": "string"
+      },
+      {
+       "name": "chainId",
+       "type": "uint256"
+      },
+      {
+       "name": "verifyingContract",
+       "type": "address"
+      }
+     ],
+     "Order": [
+      {
+       "name": "sellToken",
+       "type": "address"
+      },
+      {
+       "name": "buyToken",
+       "type": "address"
+      },
+      {
+       "name": "receiver",
+       "type": "address"
+      },
+      {
+       "name": "sellAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "buyAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "validTo",
+       "type": "uint32"
+      },
+      {
+       "name": "appData",
+       "type": "bytes32"
+      },
+      {
+       "name": "feeAmount",
+       "type": "uint256"
+      },
+      {
+       "name": "kind",
+       "type": "string"
+      },
+      {
+       "name": "partiallyFillable",
+       "type": "bool"
+      },
+      {
+       "name": "sellTokenBalance",
+       "type": "string"
+      },
+      {
+       "name": "buyTokenBalance",
+       "type": "string"
+      }
+     ]
+    },
+    "primaryType": "Order",
+    "domain": {
+     "name": "Gnosis Protocol",
+     "version": "v2",
+     "chainId": 1,
+     "verifyingContract": "0x9008D19f58AAbD9eD0D60971565AA8510560ab41"
+    },
+    "message": {
+     "sellToken": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+     "buyToken": "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "receiver": "0x7b478bfdec0013bae1369dfbe7a7cd33b687a147",
+     "sellAmount": "398913",
+     "buyAmount": "46231088001651",
+     "validTo": 1795069123,
+     "appData": "0xa66006947fad8e7eb7641a1c3f1bcec0ca86478ec62e229a664ad6636555751c",
+     "feeAmount": "0",
+     "kind": "buy",
+     "partiallyFillable": false,
+     "sellTokenBalance": "erc20",
+     "buyTokenBalance": "erc20"
+    }
+   },
+   "fullAppData": "{\"version\":\"1.5.0\",\"metadata\":{\"hooks\":{\"version\":\"0.2.0\",\"pre\":[{\"target\":\"0x0a654985c5856ab562237286f36d55c0ff637213\",\"callData\":\"0xa8481abe00000000000000000000000000000000000000000000000000000000000000a0ca1dfb90f6b7606241a5281c7548dc2c2ada90fcb0fa1a7e48f0976d6c321a1b000000000000000000000000000000000000000000000000000000006afe971b0000000000000000000000007b478bfdec0013bae1369dfbe7a7cd33b687a147000000000000000000000000000000000000000000000000000000000000062000000000000000000000000000000000000000000000000000000000000000030000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000024000000000000000000000000000000000000000000000000000000000000003a0000000000000000000000000a17581a9e3356d9a858b789d68b4d866e593ae94000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000104bb24d9940000000000000000000000009b67aea7ca1af58d6c2360e61ba3224c9005e66b0000000000000000000000007133eac2ede9ac33d18ff426dbcff2f7aec742cc00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006afe971b000000000000000000000000000000000000000000000000000000000000001bd2732045456f0567c9850ecf2de81b5661fcc35dea7aac18c8489d007de9308e465bbbca0677d46d575cfab63b5ffaf8321fd4c334902522dbe519d0d371b5b200000000000000000000000000000000000000000000000000000000000000000000000000000000a17581a9e3356d9a858b789d68b4d866e593ae94000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000084264413180000000000000000000000009b67aea7ca1af58d6c2360e61ba3224c9005e66b0000000000000000000000007b478bfdec0013bae1369dfbe7a7cd33b687a147000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb480000000000000000000000000000000000000000000000000000000651feff4400000000000000000000000000000000000000000000000000000000000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000e4d505accf0000000000000000000000007b478bfdec0013bae1369dfbe7a7cd33b687a147000000000000000000000000c92e8bdf79f0507f65a392b0ab4667716bfe01100000000000000000000000000000000000000000000000000000000000061641000000000000000000000000000000000000000000000000000000006afe971b000000000000000000000000000000000000000000000000000000000000001ca2bbce19ee78dc6a2a70da9e208ddfc791d36d7c848050bcf6912206bffa4fdb21b0326d63b592f13ee24edddb89fabddc8375e934e3c5e2daf06f3731e11bb900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000004129bde8aae9e5fe92cf015561a3ad127cee534b9b54b14308574730b32165ef0958fd61e551be49aba4951ba3ca3de9f3e4515b1e7080e50ae3752cffe904c1c81c00000000000000000000000000000000000000000000000000000000000000\",\"gasLimit\":\"750000\"}]}}}"
+  }
+ ]
+}

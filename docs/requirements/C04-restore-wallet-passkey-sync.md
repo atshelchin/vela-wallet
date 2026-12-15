@@ -1,5 +1,7 @@
 # C04 · Restore Existing Wallet via Passkey Sync
 
+> **Spec 111 (2026-12-06):** sign-in on a new device no longer asks a key index. **Add a wallet** takes the address first, reads the Safe's keys from Ethereum, then asks for one passkey assertion that must verify against one of them (D5, B11, B13); wallets created before spec 111 fall back to a read-only read of the Gnosis registry contract (D6). The address book is gone (B6). What is true: `rust/crates/vela-core/src/app/login.rs`; `specs/111-slim-vela/spec.md`.
+
 > **Superseded (R23): the code contradicts FR-1 and the sign-in flow. A multi-key address cannot be derived from one passkey: sign-in asks the key index, checks its answer against the registry on Gnosis then Ethereum, matches the signing member by its public key (not its credential id), and offers an on-device rebuild only for a single key. Sign-in accepts any key method (platform passkey, a phone over hybrid, a security key), not only a synced passkey.**
 >
 > **What is true:** `rust/crates/vela-core/src/app/login.rs`, `rust/crates/vela-core/src/registry_resolve.rs`; `docs/security/hardening.md` §7. Checked against the code at commit `fa6083c87` (R23, 2026-11-09). This document is kept as history; it does not describe the product.
@@ -17,7 +19,7 @@
 On a new device (or reinstall), a user restores their wallet by **authenticating with the OS-synced
 passkey** — no seed phrase, no import file. Because address derivation is deterministic (B07) and the
 rpId is consistent (B03), the same passkey reproduces the **identical address**. Local settings that
-aren't yet cloud-synced are re-derived or re-entered (a saved address book / full-setup sync is a 🔜
+aren't yet cloud-synced are re-derived or re-entered (a full-setup sync is a 🔜
 roadmap item).
 
 ## 2. Background & context
@@ -41,11 +43,11 @@ secondary and, for now, device-local.
 ## 5. Non-functional requirements
 
 - **NFR-1** — No seed phrase or import file is ever requested.
-- **NFR-2** — Restore works across the 15 locales (M05).
+- **NFR-2** — Restore works in both locales (M05).
 
 ## 6. UX / flow notes
 
-Onboarding offers "Create" vs "I already have a Vela wallet." The latter authenticates and lands on home. Cross-device sync of language/currency/address-book is 🔜 (tracked in A06/E06/H05).
+Onboarding offers "Create" vs "I already have a Vela wallet." The latter authenticates and lands on home. Cross-device sync of language/currency is 🔜 (tracked in A06/E06).
 
 ## 7. Acceptance criteria
 
@@ -55,7 +57,7 @@ Onboarding offers "Create" vs "I already have a Vela wallet." The latter authent
 
 ## 8. Out of scope / non-goals
 
-- Full cross-device settings sync — roadmap 🔜 (A06/E06/H05).
+- Full cross-device settings sync — roadmap 🔜 (A06/E06).
 - Recovery limits — **B09**.
 
 ## 9. Dependencies, risks & open questions

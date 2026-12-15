@@ -1,73 +1,81 @@
 /**
  * The one place a challenge gets signed, by the passkey the account signs with
- * — in Vela, or on the account's trusted signing page.
+ * — on SignThis, or (in Vela's Chrome extension, per account) in its own
+ * confirm.
  *
  * Every signing path (the dApp sheet's transactions and messages — on the web
  * and in the Chrome extension, which packages this same client — the wallet's
- * own send, the key backup, a multisig executor's operation) calls this with
- * the digest it computed, and continues exactly as before: what comes back is
- * an `Assertion` over THAT digest, by one of the account's keys.
+ * own send) calls this with the digest it computed, and continues exactly as
+ * before: what comes back is an `Assertion` over THAT digest, by one of the
+ * account's keys.
  *
- * WHICH key, and over which route, is not asked here (founder, 2026-09-26): a
- * person says where their passkey is when they create the wallet or sign in,
- * and every later signature reuses that answer. The account record names it
- * and the core reads it (`signingPlan`, spec 102); nothing here chooses.
+ * WHICH key, and over which route, is not asked here (founder, 2026-09-26):
+ * the account record names it and the core reads it (`signingPlan`).
  *
- * WHERE it is reviewed and signed is the account's venue, and the core's one
- * rule says where each signature goes (`signingRoute`, R7 — owner,
- * 2026-10-30: the page is usable everywhere, superseding "the web opens no
- * signing page"):
+ * WHERE it is confirmed is the core's one rule (`signingRoute`, spec 111
+ * B18, through `routeHere`):
  *
- * - `in_vela` — Vela's own sheet already showed it; the passkey signs here;
- * - `page` — the account chose to review and sign on a trusted page (or, for
- *   a custom-domain account, its page is the only place its keys answer). The
- *   request the CORE builds (`trustedSignerSignatureRequest`: the method, the
- *   params, the assembled operation) is handed to the checked page
- *   (`page-handoff.svelte.ts`), and its answer is accepted only as the core
- *   accepts it (`trustedSignerSignatureAccept`): over exactly the bytes the
- *   core computes from that request, which must be `challenge`, by one of the
- *   account's keys, user-verified, under the Safe verifier's client-data
- *   rules. Nothing the page says about what it signed is read;
- * - `blocked` — nothing on this device can reach the account's keys; the
+ * - `signthis` — the core's SignThis request over exactly the digest (the core
+ *   refuses one whose `expect` is not it), for the account's rpId, handed to
+ *   the endpoint the route names (checked by its hash before it opened), and
+ *   the answer the core accepts (`signThisAccept`: from that endpoint's
+ *   origin only, at a pinned release). No fallback to the wallet's own
+ *   passkey;
+ * - `in_vela` — a development host's own passkeys, as before;
+ * - `blocked` — no SignThis here can sign for the account's domain; the
  *   refusal carries the core's reason to the sign/send core
  *   (`venue_blocked`), which says it in the person's language.
  *
- * A multisig member's approval goes to its page through
- * `multisig/core/page-approval.svelte.ts` (the page needs the raw SafeTx, not
- * a digest); one that reaches here routed to a page is refused, never signed
- * in Vela behind the person's choice. A member's owner proof
- * (`vela_multisigCreate`, §16) is a signature like the others here: the page
- * is handed the multisig's genesis, never the challenge.
+ * An account this device holds no readable record of signs nothing here
+ * where this shell's passkeys are `getvela.app`'s (spec 110 D1): the wallet's
+ * own passkey call would sign outside SignThis, and SignThis cannot be asked
+ * without the account's keys. Off `getvela.app` it signs as it always did.
  */
 
 import {
 	signingPlan,
-	signingRoute,
+	signThisAccept,
+	signThisPasteRequestText,
+	signThisReadPasteAnswer,
+	signThisSignatureRequest,
 	toHex,
-	trustedSignerSignatureAccept,
-	trustedSignerSignatureRequest,
-	type TrustedSignerKey
+	type SignerKey,
+	type SignThisKept
 } from '#lib/core/kernels.ts';
+import {
+	accountWithCredential,
+	signatureProgress,
+	type OwnerSet,
+	type SignatureProgress
+} from '#lib/core/keys.ts';
+import type { CollectedAssertion } from '#lib/core/generated/CollectedAssertion.ts';
+import type { SignatureUse } from '#lib/core/generated/SignatureUse.ts';
+import { session } from '#lib/session/core/session.svelte.ts';
+import { multiSign, type MultiSignView } from './multi-sign.svelte';
 import type { KeyMethod } from '#lib/core/generated/KeyMethod.ts';
 import type { PageFailure } from '#lib/core/generated/PageFailure.ts';
 import type { KeyRoute } from '#lib/core/generated/KeyRoute.ts';
 import type { VenueBlock } from '#lib/core/generated/VenueBlock.ts';
 import { cancelSign, sign, signWithAny, type Assertion } from '#lib/onboarding/core/passkey.ts';
 import { loadAccounts } from '#lib/onboarding/core/storage.ts';
-import { chainName, nativeSymbol } from '#lib/services/networks.ts';
 import { AskerGoneError } from '#lib/signing/core/sign-types.ts';
+import { PageHandoffError } from './page-handoff.svelte';
+import { handOffToSignThis, signThisSession, type SignThisDeps } from './signthis-handoff.svelte';
 import {
-	handOff,
-	pageHandoff,
-	PageHandoffError,
-	type PageHandoffDeps
-} from './page-handoff.svelte';
+	backToWebPage,
+	isLegacyRpId,
+	routeHere,
+	signatureRpId,
+	signsForVelaHere
+} from './signthis-route';
+import type { Account } from '#lib/core/generated/Account.ts';
+import { clearAccountNotHere, markAccountNotHere } from './account-not-here.svelte';
 
 export interface ChallengeSigner {
 	/** The Safe the signature is for. */
 	account: string;
 	/** Its founding keys: a signature must be by one of them. */
-	keys: TrustedSignerKey[];
+	keys: SignerKey[];
 	/** The allow-list for a record that names no sign-in key, as each path built it before. */
 	credentials: { id: string; transports?: string }[];
 	/**
@@ -172,19 +180,32 @@ export class PageSignFailedError extends Error {
 	}
 }
 
-/** The kinds the page decodes from an assembled operation (`SignatureKind::{UserOperation, Batch}`). */
-const OPERATION_METHODS = new Set([
-	'',
-	'eth_sendTransaction',
-	'wallet_sendCalls',
-	'vela_multisigExecute'
-]);
-
-/** Stands in for the browser in tests (`page-handoff.svelte.ts`). */
-let handoffDeps: PageHandoffDeps | undefined;
-export function setPageHandoffDeps(deps: PageHandoffDeps | undefined): void {
-	handoffDeps = deps;
+/**
+ * Spec 110 D1: no readable record of the account on this device, where this
+ * shell's passkeys are `getvela.app`'s — another tab removed it, or a newer
+ * build wrote one this build cannot read. Nothing was signed: the wallet's
+ * own passkey call would be a signature outside SignThis.
+ */
+export class AccountNotHereError extends Error {
+	constructor() {
+		super('This account cannot be read on this device — nothing was signed');
+		this.name = 'AccountNotHereError';
+	}
 }
+
+/**
+ * How the stored `record` signs on `chainId` (`signingPlan`), its `domain`
+ * the rpId of the keys asked there (spec 114 C2: the account's own, or the
+ * founding keys' on a network not updated since a migration).
+ */
+function planFor(record: Account, chainId: number | undefined): ReturnType<typeof signingPlan> {
+	const plan = signingPlan(record);
+	if (plan === null) return null;
+	return { ...plan, domain: signatureRpId(record, chainId) };
+}
+
+/** The kinds the page decodes from an assembled operation (`SignatureKind::{UserOperation, Batch}`). */
+const OPERATION_METHODS = new Set(['', 'eth_sendTransaction', 'wallet_sendCalls']);
 
 /**
  * Sign `challenge` where the account signs: with the key it signed in with,
@@ -201,22 +222,48 @@ export async function signChallenge(
 		(account) => account.address.toLowerCase() === signer.account.toLowerCase()
 	);
 	// The STORED record, read by the core: it migrates one from before 102.
-	const plan = record === undefined ? null : signingPlan(record);
-	if (record === undefined || plan === null) return signAsBefore(challenge, signer);
-	if (plan.blocked != null) throw new VenueBlockedError(plan.blocked);
-	// R7: the core's one rule. A method it routes nowhere (one no venue
-	// signs) can still be signed in Vela by an account whose venue is Vela —
-	// as before — and never behind a page the person chose.
-	const route = signingRoute(record, signer.request.method);
+	// Spec 114 (C2): asked of the keys of this network's rpId.
+	const plan = record === undefined ? null : planFor(record, signer.request.chainId);
+	clearAccountNotHere();
+	if (record === undefined || plan === null) {
+		// D1: on getvela.app nothing signs outside SignThis — and SignThis
+		// cannot be asked for an account this device cannot read. The sheet
+		// says so in its own sentence.
+		if (signsForVelaHere()) {
+			markAccountNotHere(signer.account);
+			throw new AccountNotHereError();
+		}
+		return signAsBefore(challenge, signer);
+	}
+	// Spec 111 B18: the core's rule (`signingRoute`) — SignThis always, but
+	// on a development host's own passkeys. A method it routes nowhere is
+	// never signed.
+	const route = routeHere(record, signer.request.method, plan.domain);
 	if (route?.type === 'blocked') throw new VenueBlockedError(route.block);
-	if (route?.type === 'page') {
-		return signOnPage(challenge, signer, route.url, record.name, plan, operation);
+	if (route?.type === 'signthis') {
+		// A web endpoint (the one the route names), or the SignThis extension
+		// the person chose (D13): the window the press opened shows one of
+		// them, and the core takes the answer from that one's origin only.
+		return signOnSignThis(challenge, signer, record.name, plan, operation);
 	}
-	if (route === null && plan.venue.type === 'page') {
-		throw new PageSignFailedError('unsupported', signer.request.method);
+	if (route === null || signsForVelaHere()) {
+		// A method nothing signs — or a `getvela.app` page whose route is not
+		// SignThis: refused here, never signed in the wallet.
+		throw new PageSignFailedError('unsupported', route?.type ?? signer.request.method);
 	}
+	// What remains: a development host's own passkeys, the parallel space.
+	return signInVela(challenge, signer, record, plan);
+}
+
+/** The wallet's own passkey call: the key the account signs with, over the route it reaches it by. */
+function signInVela(
+	challenge: Uint8Array,
+	signer: ChallengeSigner,
+	record: object,
+	plan: NonNullable<ReturnType<typeof signingPlan>>
+): Promise<Assertion> {
 	const key = plan.key ?? null;
-	if (key === null) return signAsBefore(challenge, signer);
+	if (key === null) return signWithAny(toHex(challenge), signer.credentials);
 	// The one credential, over the transports the core names — where it was
 	// chosen to be and where the sign-in found it. The chosen method's hint
 	// only when that is the same place: a key the sign-in found somewhere else
@@ -230,67 +277,97 @@ export async function signChallenge(
 	);
 }
 
+/** Stands in for the browser in tests (`signthis-handoff.svelte.ts`). */
+let signThisDeps: SignThisDeps | undefined;
+export function setSignThisDeps(deps: SignThisDeps | undefined): void {
+	signThisDeps = deps;
+}
+
+/** A hand-off's ending, as every signing path already reads one. */
+function handoffOutcome(error: unknown): unknown {
+	if (!(error instanceof PageHandoffError)) return error;
+	if (error.failure === 'gone') return new AskerGoneError('sign');
+	if (error.byPerson) return new PageDeclinedError();
+	return new PageSignFailedError(error.failure, error.code);
+}
+
 /**
- * The page reviews and signs: the core's request, the hand-off card, the
- * checked page, and back the answer the core accepted — as an `Assertion`
- * over `challenge`, which every path continues with unchanged.
+ * Spec 110: SignThis reviews and signs — the core's SignThis request over
+ * exactly `challenge`, the page checked by its hash and opened on the card's
+ * Open, and back the answer the core accepted (`signThisAccept`), as an
+ * `Assertion` over `challenge` that every path continues with unchanged.
  */
-async function signOnPage(
+async function signOnSignThis(
 	challenge: Uint8Array,
 	signer: ChallengeSigner,
-	page: string,
 	name: string,
 	plan: NonNullable<ReturnType<typeof signingPlan>>,
-	operation: OperationForPage | undefined
+	operation: OperationForPage | undefined,
+	/**
+	 * Spec 112: one key of several — the credentials this request names (the
+	 * keys still missing that this device knows by id; none when one of them
+	 * it knows by its public key only), and whether the sign-in key's route
+	 * applies (it is among them). Absent: the request as it always was.
+	 */
+	only?: { credentialIdsHex: string[]; useKeyRoute: boolean }
 ): Promise<Assertion> {
 	const { method, params, origin, chainId } = signer.request;
-	// An approval is the multisig's to hand over (it carries the SafeTx); an
-	// operation the page cannot see is not signed behind it.
-	if (method === 'vela_multisigApprove') throw new PageSignFailedError('unsupported', method);
-	// A multisig's owner proof (§16) goes like any signature: its params are
-	// the core's (`PasskeyPurpose::Record.params` — the genesis, the member,
-	// the networks), the page reads the address, the members and the rule
-	// from the genesis itself, and the core accepts only an answer over the
-	// sponsor challenge for the address that genesis makes — which must be
-	// `challenge`. The Safari package, which has no passkeys of its own (R8),
-	// creates a multisig this way.
 	if (OPERATION_METHODS.has(method) && operation === undefined) {
 		throw new PageSignFailedError('unsupported', 'no operation');
 	}
-	const request = trustedSignerSignatureRequest({
-		method,
-		params,
-		origin,
-		chainId,
-		chainName: chainName(chainId) || null,
-		nativeSymbol: nativeSymbol(chainId) || null,
-		account: signer.account,
-		accountName: name,
-		credentialIdsHex: signer.keys.map((k) => k.credentialId),
-		keyRoute: plan.key ?? undefined,
-		userOp: OPERATION_METHODS.has(method) ? operation?.userOp : null,
-		calls: OPERATION_METHODS.has(method) ? operation?.calls : []
-	});
 	const digestHex = toHex(challenge);
+	const stored = loadAccounts().find(
+		(a) => a.address.toLowerCase() === signer.account.toLowerCase()
+	);
+	const here = stored === undefined ? null : routeHere(stored, method, plan.domain);
+	// Spec 114 (C4): a legacy key signs in SignThis's extension or not at all.
+	const legacy = isLegacyRpId(plan.domain);
 	try {
-		return await handOff<Assertion>(
+		return await handOffToSignThis<Assertion>(
 			{
 				kind: 'signature',
-				page,
 				signer: name,
 				keyLabel: plan.key_label,
-				request,
-				accept: (result) =>
-					trustedSignerSignatureAccept({ request, result, keys: signer.keys, digestHex }),
+				channel: here?.type === 'signthis' ? here.channel : 'web',
+				endpoint: here?.type === 'signthis' ? (here.endpoint ?? undefined) : undefined,
+				onUnusable: () => {
+					if (!legacy) backToWebPage(signer.account);
+				},
+				extensionOnly: legacy,
+				build: (idHex) => {
+					const kept = signThisSignatureRequest(
+						{
+							method,
+							params,
+							origin,
+							chainId,
+							account: signer.account,
+							accountName: name,
+							credentialIdsHex: only?.credentialIdsHex ?? signer.keys.map((k) => k.credentialId),
+							keyRoute: only && !only.useKeyRoute ? undefined : (plan.key ?? undefined),
+							userOp: OPERATION_METHODS.has(method) ? operation?.userOp : null,
+							calls: OPERATION_METHODS.has(method) ? operation?.calls : [],
+							rpId: plan.domain,
+							digestHex
+						},
+						idHex
+					);
+					return kept;
+				},
+				accept: (answer, kept) =>
+					signThisAccept({ request: kept, answer, keys: signer.keys, digestHex }),
 				keepAlive: signer.keepAlive
 			},
-			handoffDeps
+			signThisDeps
 		);
 	} catch (error) {
-		if (!(error instanceof PageHandoffError)) throw error;
-		if (error.failure === 'gone') throw new AskerGoneError('sign');
-		if (error.byPerson) throw new PageDeclinedError();
-		throw new PageSignFailedError(error.failure, error.code);
+		const outcome = handoffOutcome(error);
+		if (outcome !== error) throw outcome;
+		// The core would not build a request for this: nothing was opened.
+		throw new PageSignFailedError(
+			'unsupported',
+			error instanceof Error ? error.message : String(error)
+		);
 	}
 }
 
@@ -320,8 +397,250 @@ function signAsBefore(challenge: Uint8Array, signer: ChallengeSigner): Promise<A
 	return signWithAny(toHex(challenge), signer.credentials);
 }
 
-/** Abort whatever is signing — the passkey prompt, or a signature on the page. */
+/** Abort whatever is signing — the passkey prompt, or a signature on SignThis. */
 export function cancelChallenge(): void {
 	cancelSign();
-	if (pageHandoff.current?.kind === 'signature') pageHandoff.current.cancel();
+	if (signThisSession.current?.kind === 'signature') signThisSession.current.cancel();
+}
+
+// ---------------------------------------------------------------------------
+// Spec 112: m signatures, one key at a time
+// ---------------------------------------------------------------------------
+
+/** What a signature collected key by key is for, and who checks it. */
+export interface Collection {
+	/** `user_operation` (its window) or `safe_message`. */
+	use: SignatureUse;
+	/** The owners and m that check it on the operation's network (or the founding set where undeployed). */
+	signers: OwnerSet;
+	/** Not yet updated on that network: the founding keys sign (K6). */
+	foundingSigns: boolean;
+}
+
+/** The person chose "Start over" while signatures were being collected. */
+export class CollectionAbandonedError extends PageDeclinedError {
+	constructor() {
+		super();
+		this.name = 'CollectionAbandonedError';
+	}
+}
+
+const strip0x = (hex: string) => (hex.startsWith('0x') ? hex.slice(2) : hex);
+const norm = (key: string) => {
+	const body = strip0x(key.trim()).toLowerCase();
+	return body.length === 128 ? `04${body}` : body;
+};
+
+/**
+ * Sign `challenge` with m of `collection.signers`' keys, one SignThis request
+ * per key — each naming the keys still missing — and return the first
+ * assertion with the whole signature the core put together
+ * (`encodedSignature`: the window and the m parts, or the EIP-1271 parts).
+ *
+ * The first key is asked exactly as a one-key signature is (the press that
+ * confirmed opened its window). While more are needed the sheet shows "k of m
+ * signed" and waits for the person: another key here (SignThis opens in that
+ * press), a key on another device (the request as text, its answer pasted
+ * back, CHANNELS §4), or Start over. Every answer is checked by SignThis's
+ * rules 1–8 (`signThisAccept`) and then by `signatureProgress` against the
+ * keys of THIS network; one that does not count says so and is not used.
+ */
+export async function signChallengeCollected(
+	challenge: Uint8Array,
+	signer: ChallengeSigner,
+	operation: OperationForPage | undefined,
+	collection: Collection
+): Promise<Assertion & { encodedSignature: string }> {
+	const record = loadAccounts().find(
+		(account) => account.address.toLowerCase() === signer.account.toLowerCase()
+	);
+	const plan = record === undefined ? null : planFor(record, signer.request.chainId);
+	if (record === undefined || plan === null) {
+		markAccountNotHere(signer.account);
+		throw new AccountNotHereError();
+	}
+	clearAccountNotHere();
+	const route = routeHere(record, signer.request.method, plan.domain);
+	if (route?.type === 'blocked') throw new VenueBlockedError(route.block);
+	const onSignThis = route?.type === 'signthis';
+	if (!onSignThis && (route === null || signsForVelaHere())) {
+		throw new PageSignFailedError('unsupported', route?.type ?? signer.request.method);
+	}
+	// Every key this device holds for the account, by id where it knows one:
+	// a key added on another device is known by its public key only, and
+	// SignThis's accept finds it by its signature (B12).
+	const rows =
+		record.keys.length > 0
+			? record.keys.map((k) => ({ credentialId: k.credential_id, publicKeyHex: k.public_key_hex }))
+			: [{ credentialId: record.id, publicKeyHex: record.public_key_hex }];
+	const keys = rows.map((row) => ({ ...row, publicKeyHex: norm(row.publicKeyHex) }));
+	const idOf = (key: string) => keys.find((k) => k.publicKeyHex === key)?.credentialId ?? '';
+	const challengeHex = toHex(challenge);
+	const assertions: CollectedAssertion[] = [];
+	let first: Assertion | null = null;
+	let progress: SignatureProgress = signatureProgress({
+		use: collection.use,
+		challenge: challengeHex,
+		signers: collection.signers,
+		assertions
+	});
+	const deadlineMs =
+		collection.use.type === 'user_operation' && collection.signers.threshold > 1
+			? collection.use.valid_until * 1000
+			: null;
+	const view = (over: Partial<MultiSignView> = {}): MultiSignView => ({
+		threshold: progress.threshold,
+		collected: progress.collected,
+		deadlineMs,
+		busy: false,
+		notice: null,
+		requestText: multiSign.current?.requestText ?? null,
+		foundingSigns: collection.foundingSigns,
+		onSignThis,
+		...over
+	});
+	/** The request for the keys still missing, as SignThis names them. */
+	const missing = () => {
+		const ids = progress.missing_keys.map(idOf);
+		const unnamed = ids.some((id) => id === '');
+		const signInKey = plan.key?.credential_id ?? '';
+		return {
+			credentialIdsHex: unnamed ? [] : ids,
+			useKeyRoute:
+				assertions.length === 0 && signInKey !== '' && ids.includes(signInKey) && !unnamed
+		};
+	};
+	/** Count one accepted answer; `false` when the core did not. */
+	const count = (assertion: Assertion): boolean => {
+		const key = assertion.publicKeyHex
+			? norm(assertion.publicKeyHex)
+			: (keys.find((k) => k.credentialId.toLowerCase() === assertion.credentialId.toLowerCase())
+					?.publicKeyHex ?? '');
+		if (key === '') return false;
+		const next = [
+			...assertions,
+			{
+				public_key_hex: key,
+				authenticator_data: assertion.authenticatorDataHex,
+				client_data_json: assertion.clientDataJSONHex,
+				signature_der: assertion.signatureHex
+			}
+		];
+		const after = signatureProgress({
+			use: collection.use,
+			challenge: challengeHex,
+			signers: collection.signers,
+			assertions: next
+		});
+		if (after.refused.some((r) => r.index === next.length - 1)) return false;
+		assertions.push(next[next.length - 1]);
+		progress = after;
+		first ??= assertion;
+		learnCredential(signer.account, key, assertion.credentialId);
+		return true;
+	};
+	const askHere = (): Promise<Assertion> => {
+		const only = missing();
+		if (onSignThis) {
+			return signOnSignThis(challenge, signer, record.name, plan, operation, only);
+		}
+		// A development host's own passkeys (the parallel space).
+		const allowed = only.credentialIdsHex.map((id) => ({ id }));
+		return signWithAny(challengeHex, allowed);
+	};
+
+	try {
+		// The first key: as a one-key signature is asked, in the press that
+		// confirmed. Its refusal is the flow's, as it always was.
+		const answer = await askHere();
+		if (!count(answer)) throw new PageSignFailedError('unverified', 'not_a_signer');
+		while (progress.signature === undefined) {
+			multiSign.current = view();
+			const action = await multiSign.wait();
+			if (action.type === 'cancel') throw new CollectionAbandonedError();
+			if (action.type === 'request_text') {
+				multiSign.current = view({
+					requestText: byHandText(challenge, signer, record.name, plan, operation, missing())
+				});
+				continue;
+			}
+			multiSign.current = view({ busy: true });
+			let accepted: boolean;
+			try {
+				const next =
+					action.type === 'paste' ? acceptPasted(action.text, keys, challengeHex) : await askHere();
+				accepted = count(next);
+			} catch (error) {
+				// The window closed, the page refused, or a pasted text did not
+				// check out: nothing counted, and the person chooses again.
+				if (error instanceof AskerGoneError) throw error;
+				accepted = false;
+			}
+			if (!accepted) multiSign.current = view({ notice: 'refused' });
+		}
+		const signature = progress.signature;
+		if (first === null || signature === undefined) throw new Error('nothing signed');
+		return { ...(first as Assertion), encodedSignature: signature };
+	} finally {
+		multiSign.end();
+	}
+}
+
+/** The kept request given by hand, for the answer that comes back pasted. */
+let handKept: SignThisKept | null = null;
+
+/** The request for the keys still missing, as text for another device (CHANNELS §4). */
+function byHandText(
+	challenge: Uint8Array,
+	signer: ChallengeSigner,
+	name: string,
+	plan: NonNullable<ReturnType<typeof signingPlan>>,
+	operation: OperationForPage | undefined,
+	only: { credentialIdsHex: string[] }
+): string {
+	const { method, params, origin, chainId } = signer.request;
+	const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+		b.toString(16).padStart(2, '0')
+	).join('');
+	const kept = signThisSignatureRequest(
+		{
+			method,
+			params,
+			origin,
+			chainId,
+			account: signer.account,
+			accountName: name,
+			credentialIdsHex: only.credentialIdsHex,
+			keyRoute: undefined,
+			userOp: OPERATION_METHODS.has(method) ? operation?.userOp : null,
+			calls: OPERATION_METHODS.has(method) ? operation?.calls : [],
+			rpId: plan.domain,
+			digestHex: toHex(challenge)
+		},
+		id
+	);
+	handKept = { ...kept, byHand: true };
+	return signThisPasteRequestText(handKept);
+}
+
+/** A pasted answer to the request given by hand, checked as any SignThis answer is. */
+function acceptPasted(
+	text: string,
+	keys: { credentialId: string; publicKeyHex: string }[],
+	digestHex: string
+): Assertion {
+	if (handKept === null) throw new Error('no request given by hand');
+	const { answer } = signThisReadPasteAnswer(text);
+	return signThisAccept({ request: handKept, answer, keys, digestHex });
+}
+
+/** A key first seen signing here: its credential id is kept on the record (B12). */
+function learnCredential(account: string, publicKeyHex: string, credentialId: string): void {
+	if (!credentialId) return;
+	const record = loadAccounts().find((a) => a.address.toLowerCase() === account.toLowerCase());
+	if (record === undefined) return;
+	const known = record.keys.find((k) => norm(k.public_key_hex) === publicKeyHex);
+	if (known === undefined || known.credential_id !== '') return;
+	const next = accountWithCredential(record, publicKeyHex, credentialId);
+	if (next !== null) session.accountKeysKnown(account, next);
 }

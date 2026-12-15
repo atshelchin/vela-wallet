@@ -13,12 +13,10 @@ import { fillTemplate } from './fill';
 import {
 	rawResolve,
 	resolveFlowMessages,
-	resolveMultisigMessages,
 	resolveWalletFlowMessages,
 	resolveWelcomeMessages,
 	textDirection
 } from './engine.server';
-import { pluralForm } from './plural';
 
 describe('welcome messages resolve through the vela-core engine', () => {
 	for (const locale of SUPPORTED_LOCALES) {
@@ -32,15 +30,15 @@ describe('welcome messages resolve through the vela-core engine', () => {
 		});
 	}
 
-	it('actually loads per-locale catalogs (en/zh/ja taglines all differ)', () => {
-		const taglines = (['en', 'zh', 'ja'] as const).map(
+	it('actually loads per-locale catalogs (en/zh taglines differ)', () => {
+		const taglines = (['en', 'zh'] as const).map(
 			(locale) => resolveWelcomeMessages(locale).tagline
 		);
-		expect(new Set(taglines).size).toBe(3);
+		expect(new Set(taglines).size).toBe(2);
 	});
 
 	it('differential: resolveWelcomeMessages equals raw engine resolution', () => {
-		for (const locale of ['en', 'zh', 'ru', 'zh-HK'] as const) {
+		for (const locale of SUPPORTED_LOCALES) {
 			const messages = resolveWelcomeMessages(locale);
 			expect(messages.tagline).toBe(rawResolve(locale, 'onboarding.welcomeWeb.tagline'));
 			expect(messages.createWallet).toBe(rawResolve(locale, 'onboarding.welcome.createWallet'));
@@ -58,7 +56,7 @@ describe('welcome messages resolve through the vela-core engine', () => {
 		}
 	});
 
-	it('static direction registry agrees with the engine for all 15 locales', () => {
+	it('static direction registry agrees with the engine for both locales', () => {
 		for (const locale of SUPPORTED_LOCALES) {
 			expect(textDirection(locale), locale).toBe(textDirectionOf(locale));
 		}
@@ -83,11 +81,11 @@ describe('onboarding flow messages resolve through the vela-core engine (spec 01
 			'onboarding.create.methodSecurityKeyBody',
 			'onboarding.create.taskDeriveAddress',
 			'onboarding.create.successTitle',
-			'onboarding.create.statusSyncingKey',
+			'onboarding.create.statusComputingAddress',
 			'onboarding.login.statusAwaitingPasskey',
-			'onboarding.login.recoverOfferBody',
-			'onboarding.login.registryUnreachableTitle',
-			'onboarding.login.registryUnreachableBody',
+			'onboarding.login.chainUnreachableTitle',
+			'onboarding.login.addressTitle',
+			'onboarding.login.refused.notOneOfKeysBody',
 			'onboarding.common.notDiscoverableTitle'
 		]) {
 			expect(FLOW_KEYS, sentinel).toContain(sentinel);
@@ -103,7 +101,7 @@ describe('onboarding flow messages resolve through the vela-core engine (spec 01
 	});
 
 	it('resolveFlowMessages serializes every key, agreeing with the raw engine', () => {
-		for (const locale of ['en', 'zh', 'ru', 'zh-HK'] as const) {
+		for (const locale of SUPPORTED_LOCALES) {
 			const flow = resolveFlowMessages(locale);
 			const forms = Object.keys(flow).filter((key) => !FLOW_KEYS.includes(key));
 			expect(Object.keys(flow)).toHaveLength(FLOW_KEYS.length + forms.length);
@@ -125,15 +123,13 @@ describe('onboarding flow messages resolve through the vela-core engine (spec 01
 	// categories — never as a bare key (it has none), and never as forms the
 	// locale's rule cannot pick.
 	it('plural flow keys ship each locale’s own forms', () => {
-		const forms = (locale: 'en' | 'zh' | 'ru' | 'fr') =>
+		const forms = (locale: 'en' | 'zh') =>
 			Object.keys(resolveFlowMessages(locale))
 				.filter((key) => key.startsWith('onboarding.create.successMessage'))
 				.sort();
 		const base = 'onboarding.create.successMessage';
 		expect(forms('en')).toEqual([`${base}_one`, `${base}_other`]);
 		expect(forms('zh')).toEqual([`${base}_other`]);
-		expect(forms('fr')).toEqual([`${base}_many`, `${base}_one`, `${base}_other`]);
-		expect(forms('ru')).toEqual([`${base}_few`, `${base}_many`, `${base}_one`, `${base}_other`]);
 		const en = resolveFlowMessages('en');
 		expect(fillTemplate(en[`${base}_one`], { count: 1 })).toBe(
 			'Your key can sign in on its own. The contract deploys with your first transaction.'
@@ -276,24 +272,8 @@ describe('plurals and labels from the visual pass', () => {
 		expect(flow['onboarding.create.progressSubtitle']).toContain('{{count}}');
 	});
 
-	it('"1 member", "2 members" — and never "member(s)" in any locale (vis-11)', () => {
-		const en = resolveMultisigMessages('en').create.thresholdSpare;
-		expect(fillTemplate(pluralForm(en, 1), { count: 1 })).toContain('1 member can');
-		expect(fillTemplate(pluralForm(en, 2), { count: 2 })).toContain('2 members can');
+	it('a hash copy has words of its own in every locale', () => {
 		for (const locale of SUPPORTED_LOCALES) {
-			const copy = resolveMultisigMessages(locale).create.thresholdSpare;
-			for (const form of Object.values(copy.forms)) {
-				expect(form, locale).toContain('{{count}}');
-				expect(form, locale).not.toMatch(/\(s\)|\(er\)|\(ов\)/);
-			}
-		}
-	});
-
-	it('safeTxHash and a hash copy have words of their own in every locale', () => {
-		for (const locale of SUPPORTED_LOCALES) {
-			const multisig = resolveMultisigMessages(locale);
-			expect(multisig.proposal.hash, locale).not.toBe('home.multisig.proposal.hash');
-			expect(multisig.proposal.hash.length, locale).toBeGreaterThan(0);
 			const flow = resolveWalletFlowMessages(locale);
 			expect(flow['componentsTx.receipt.copyHash'], locale).not.toBe(
 				flow['componentsUi.identiconViewer.copyAddress']
@@ -301,14 +281,8 @@ describe('plurals and labels from the visual pass', () => {
 		}
 	});
 
-	it('the ten send and receipt lines are in every locale, not English fallbacks', () => {
-		const keys = [
-			'send.alertEstimateFailedTitle',
-			'send.alertAccountUnavailableBody',
-			'send.sameFeeTokenTitle',
-			'send.sameFeeTokenEdit',
-			'componentsTx.receipt.confirmingPoll'
-		];
+	it('the send lines are in every locale, not English fallbacks', () => {
+		const keys = ['send.alertEstimateFailedTitle', 'send.alertAccountUnavailableBody'];
 		const en = Object.fromEntries(keys.map((k) => [k, rawResolve('en', k)]));
 		for (const locale of SUPPORTED_LOCALES) {
 			if (locale === 'en') continue;

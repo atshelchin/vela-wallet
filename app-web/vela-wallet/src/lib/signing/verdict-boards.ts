@@ -45,10 +45,14 @@ const WETH = '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2';
 /** A contract the site controls. It answers "USDC" — as any contract can. */
 const LURE = '0x' + 'ba'.repeat(20);
 
-/** What Ethereum's registry tells the trust machine, and what a stranger's token answers. */
+/**
+ * What Ethereum's registry tells the trust machine, and what a stranger's
+ * token answers. No wrapped coin is vouched for since spec 111 B4: WETH is
+ * read on chain like any other token.
+ */
 const FACTS: TrustFacts = {
 	stables: [USDC, DAI],
-	wrapped: WETH,
+	wrapped: null,
 	meta: { [LURE]: { symbol: 'USDC', decimals: 18 } }
 };
 

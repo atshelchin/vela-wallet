@@ -20,9 +20,9 @@ import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { pluralTemplate } from '#lib/i18n/plural.ts';
 import en from '../../../../../../../assets/i18n/en.json';
-import ru from '../../../../../../../assets/i18n/ru.json';
 import zh from '../../../../../../../assets/i18n/zh.json';
 import type { CreateKeyRow } from '#lib/onboarding/generated/CreateKeyRow.ts';
+import { directoryEntry } from '#lib/onboarding/core/passkey-directory.svelte.ts';
 import KeysScreen from './KeysScreen.svelte';
 import DoneScreen from './DoneScreen.svelte';
 
@@ -88,9 +88,25 @@ const PHONE = key({
 	kind: 'hybrid'
 });
 
-const keysScreen = (keys: CreateKeyRow[]) =>
+/**
+ * A passkey AirKeys made (spec 110): a security key to the page, backed up,
+ * named by its AAGUID — and backed up by its recovery phrase, not a sync.
+ */
+const AIRKEYS = key({
+	name: 'Everyday wallet',
+	authenticator_attachment: 'cross-platform',
+	transports: '',
+	aaguid: '64f0777a-f0b6-4091-890c-dfa2058e27b6',
+	provider_name: 'AirKeys',
+	method: 'security_key',
+	kind: 'security_key',
+	backup: 'recovery_phrase'
+});
+
+const keysScreen = (keys: CreateKeyRow[], soleKeyNote: string | null = null, copy = strings) =>
 	render(KeysScreen, {
 		props: {
+			soleKeyNote,
 			keys,
 			canAddKey: true,
 			canFinish: true,
@@ -101,7 +117,7 @@ const keysScreen = (keys: CreateKeyRow[]) =>
 			addHeadingKey: 'onboarding.create.addMethodLabel',
 			keyCountShown: true,
 			methodsPinned: false,
-			strings,
+			strings: copy,
 			onAddKey: () => {},
 			onConfirmKey: () => {},
 			onRemoveKey: () => {},
@@ -137,10 +153,7 @@ describe('DoneScreen: the line under the title agrees with its count', () => {
 		);
 	});
 
-	it('takes Russian’s own form for 2–4 keys, and one sentence for every count in Chinese', () => {
-		const inRu = stringsIn(ru, 'ru');
-		expect(subtitle(doneScreen([PHONE], inRu).container)).toMatch(/^Ваш ключ/);
-		expect(subtitle(doneScreen([PHONE, FOB, PHONE], inRu).container)).toContain('из 3 ключей');
+	it('one sentence for every count in Chinese', () => {
 		const inZh = stringsIn(zh, 'zh');
 		expect(subtitle(doneScreen([PHONE], inZh).container)).toBe(
 			subtitle(doneScreen([PHONE, FOB, PHONE], inZh).container)
@@ -185,6 +198,20 @@ for (const [name, mount, selector] of [
 			expect(row).not.toContain('Device-bound');
 		});
 
+		it('names an AirKeys key and says its phrase recovers it, not a sync', () => {
+			const { container } = mount([AIRKEYS]);
+			const [row] = rowText(container, selector);
+			expect(row).toContain('AirKeys');
+			expect(row).toContain('Recoverable by phrase');
+			expect(row).not.toContain('Cloud-synced');
+			expect(row).not.toContain('Device-bound');
+			// No invented brand mark: the security-key artwork, as for any
+			// provider that publishes none.
+			expect(container.querySelector('img.mark')?.getAttribute('src') ?? '').not.toContain(
+				'64f0777a'
+			);
+		});
+
 		it('draws no badge when nobody can vouch for the backup', () => {
 			const { container } = mount([key({ synced: true, synced_known: false })]);
 			const [row] = rowText(container, selector);
@@ -204,3 +231,57 @@ for (const [name, mount, selector] of [
 		});
 	});
 }
+
+/** Spec 110: one AirKeys key is enough, and the list says what that rests on. */
+describe('KeysScreen: a sole key its phrase restores', () => {
+	const note = (container: HTMLElement) =>
+		container.querySelector<HTMLElement>('[data-testid="create-sole-key-note"]')?.textContent ??
+		null;
+
+	it('carries the one sentence the core names, with the provider in it', () => {
+		const { container } = keysScreen([AIRKEYS], 'onboarding.create.solePhraseKeyNote');
+		expect(note(container)?.trim()).toBe(
+			'This key is restored from its AirKeys recovery phrase, so keep that phrase safe.'
+		);
+		const inZh = stringsIn(zh, 'zh');
+		const zhScreen = keysScreen([AIRKEYS], 'onboarding.create.solePhraseKeyNote', inZh);
+		expect(note(zhScreen.container)?.trim()).toBe(
+			'这把密钥靠 AirKeys 的助记词恢复，请保管好助记词。'
+		);
+	});
+
+	it('says nothing when the core names no note', () => {
+		expect(note(keysScreen([AIRKEYS]).container)).toBeNull();
+		expect(note(keysScreen([key({ name: 'This laptop' })]).container)).toBeNull();
+	});
+});
+
+/**
+ * AirKeys is the first provider the catalog names WITHOUT a mark, so its row
+ * is the first to reach the directory lookup with a model the core says is not
+ * worth asking about. The mark reads that lookup inside a `$derived`; the
+ * answer used to be remembered by a write to state there, which Svelte refuses
+ * (`state_unsafe_mutation`, an unhandled rejection on every such row).
+ */
+describe('the directory is never asked about a model the catalog names', () => {
+	it('answers "nothing" at once, with nothing to wait for', () => {
+		expect(directoryEntry('64f0777a-f0b6-4091-890c-dfa2058e27b6', false)).toBeNull();
+		expect(directoryEntry('64F0777A-F0B6-4091-890C-DFA2058E27B6', true)).toBeNull();
+	});
+
+	it('draws an AirKeys row without a rejected promise', async () => {
+		const rejected: unknown[] = [];
+		const listen = (event: PromiseRejectionEvent) => {
+			rejected.push(event.reason);
+			event.preventDefault();
+		};
+		window.addEventListener('unhandledrejection', listen);
+		try {
+			keysScreen([AIRKEYS]);
+			await new Promise((done) => setTimeout(done, 50));
+		} finally {
+			window.removeEventListener('unhandledrejection', listen);
+		}
+		expect(rejected).toEqual([]);
+	});
+});

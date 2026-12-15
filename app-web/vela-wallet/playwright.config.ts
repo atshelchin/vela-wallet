@@ -14,10 +14,10 @@ const STORAGE_SUITES = [
 	'**/reopen-pending.e2e.ts',
 	'**/parallel-entry.e2e.ts',
 	// 028's preferences: what a person chose has to survive a reload on every
-	// engine, and an erase has to leave nothing behind on any of them.
+	// engine.
 	'**/preferences.e2e.ts',
 	// 072's wide settings: a saved provider key survives its own panel, and a
-	// cleared row or an erase takes what it said and nothing else.
+	// cleared row takes what it said and nothing else.
 	'**/settings-desktop.e2e.ts',
 	// A failed lazy import: the tab's memory of the build it recovered from is
 	// session storage — and the cancelled imports of a page being left, which
@@ -36,12 +36,10 @@ const STORAGE_SUITES = [
 
 export default defineConfig({
 	webServer: {
-		// The extension suite reads the PACKAGED artifact, so building it is part
-		// of standing the suite up — not a step someone has to remember (spec 027).
 		// The server is `e2e/preview.mjs` — the deploy bundle on workerd — and not
 		// `npm run preview`: `wrangler dev` exits when one request it forwards is
 		// lost, and takes the rest of the run with it (the reasons are in that file).
-		command: `bun run build && bun run build:extension && node e2e/preview.mjs ${PORT}`,
+		command: `bun run build && node e2e/preview.mjs ${PORT}`,
 		port: PORT,
 		timeout: 180_000,
 		reuseExistingServer: true

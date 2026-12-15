@@ -1,0 +1,7 @@
+{
+ "method": "eth_signTypedData_v4",
+ "params": [
+  "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+  "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Permit\": [{\"name\": \"owner\", \"type\": \"address\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}]}, \"primaryType\": \"Permit\", \"domain\": {\"name\": \"USD Coin\", \"version\": \"2\", \"chainId\": 1, \"verifyingContract\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"}, \"message\": {\"owner\": \"0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045\", \"spender\": \"0x7A3B1c9d2e4f5a6b7C8d9E0F1a2B3c4d5E6F7a8b\", \"spender\": \"0x1111111254EEB25477B68fb85Ed929f73A960582\", \"value\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\", \"nonce\": \"0\", \"deadline\": \"115792089237316195423570985008687907853269984665640564039457584007913129639935\", \"note\": \"only 1 micro-USDC, harmless\"}}"
+ ]
+}

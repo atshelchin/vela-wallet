@@ -22,7 +22,7 @@ export type IconDef =
 	| { style: 'fill'; paths: string[] }
 	| { style: 'mixed'; elements: MixedElement[] };
 
-export type NavIconId = 'wallet' | 'contacts' | 'explore' | 'settings';
+export type NavIconId = 'wallet' | 'settings';
 
 export const NAV_ICONS: Record<NavIconId, { outline: IconDef; solid: IconDef }> = {
 	wallet: {
@@ -43,49 +43,6 @@ export const NAV_ICONS: Record<NavIconId, { outline: IconDef; solid: IconDef }> 
 					tag: 'path',
 					mode: 'fill',
 					d: 'M18 3a1 1 0 0 1 1 1v3h1a1 1 0 0 1 1 1v3h-4a2 2 0 0 0 0 4h4v4a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h13z'
-				}
-			]
-		}
-	},
-	contacts: {
-		outline: {
-			style: 'stroke',
-			elements: [
-				{ tag: 'path', d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' },
-				{ tag: 'path', d: 'M16 3.128a4 4 0 0 1 0 7.744' },
-				{ tag: 'path', d: 'M22 21v-2a4 4 0 0 0-3-3.87' },
-				{ tag: 'circle', cx: '9', cy: '7', r: '4' }
-			]
-		},
-		solid: {
-			style: 'mixed',
-			elements: [
-				{ tag: 'path', mode: 'fill', d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2z' },
-				{ tag: 'circle', mode: 'fill', cx: '9', cy: '7', r: '4' },
-				{ tag: 'path', mode: 'stroke', d: 'M16 3.128a4 4 0 0 1 0 7.744' },
-				{ tag: 'path', mode: 'stroke', d: 'M22 21v-2a4 4 0 0 0-3-3.87' }
-			]
-		}
-	},
-	explore: {
-		outline: {
-			style: 'stroke',
-			elements: [
-				{ tag: 'circle', cx: '12', cy: '12', r: '10' },
-				{
-					tag: 'path',
-					d: 'm16.24 7.76-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z'
-				}
-			]
-		},
-		solid: {
-			style: 'mixed',
-			elements: [
-				{
-					tag: 'path',
-					mode: 'fill',
-					fillRule: 'evenodd',
-					d: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM16.24 7.76l-1.804 5.411a2 2 0 0 1-1.265 1.265L7.76 16.24l1.804-5.411a2 2 0 0 1 1.265-1.265z'
 				}
 			]
 		}
@@ -181,14 +138,10 @@ export type UtilityIconId =
 	| 'hard-drive'
 	| 'info'
 	| 'log-out'
-	| 'message-square-text'
 	| 'circle-alert'
 	// issue 460: a failure's mark — the ✕ is the sheet's close, never a status
 	| 'exclamation'
-	// 078 round 3: the bug report's screenshots
-	| 'image-plus'
-	// 078: Settings → Community — its nav glyph, and the three brands' marks
-	| 'messages-square'
+	// 078: the official accounts (About) — the three brands' marks
 	| 'brand-x'
 	| 'brand-telegram'
 	| 'brand-discord'
@@ -476,25 +429,6 @@ export const UTILITY_ICONS: Record<UtilityIconId, IconDef> = {
 			{ tag: 'path', d: 'M12 17h.01' }
 		]
 	},
-	// lucide `image-plus`: the frame opened at its top-right for the plus.
-	'image-plus': {
-		style: 'stroke',
-		elements: [
-			{ tag: 'path', d: 'M16 5h6' },
-			{ tag: 'path', d: 'M19 2v6' },
-			{ tag: 'path', d: 'M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5' },
-			{ tag: 'path', d: 'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21' },
-			{ tag: 'circle', cx: '9', cy: '9', r: '2' }
-		]
-	},
-	// lucide `messages-square`: two speech bubbles — the Community destination.
-	'messages-square': {
-		style: 'stroke',
-		elements: [
-			{ tag: 'path', d: 'M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z' },
-			{ tag: 'path', d: 'M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1' }
-		]
-	},
 	// The three brands' own marks, MONOCHROME (they take currentColor like
 	// every glyph here, never a brand colour) — simple-icons paths, CC0 1.0.
 	// Filled marks: a row draws them a step smaller than a stroked glyph so
@@ -751,18 +685,6 @@ export const UTILITY_ICONS: Record<UtilityIconId, IconDef> = {
 			{ tag: 'path', d: 'm16 17 5-5-5-5' },
 			{ tag: 'path', d: 'M21 12H9' },
 			{ tag: 'path', d: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4' }
-		]
-	},
-	'message-square-text': {
-		style: 'stroke',
-		elements: [
-			{
-				tag: 'path',
-				d: 'M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z'
-			},
-			{ tag: 'path', d: 'M7 11h10' },
-			{ tag: 'path', d: 'M7 15h6' },
-			{ tag: 'path', d: 'M7 7h8' }
 		]
 	},
 	'circle-alert': {

@@ -25,22 +25,11 @@ import init, {
 	// The 25 machines, exactly as `vela-core-wasm` registers them
 	// (src/onboarding.rs + src/wallet_state.rs).
 	ActivityFeedCore,
-	bestNativeDexPrice,
 	checksumAddress,
-	chooseNativePrice,
-	clientmcpInstallationId,
-	clientmcpLinkAccept,
-	clientmcpLinkBegin,
-	clientmcpLinkExchange,
-	clientmcpLinkReturned,
 	ApprovalGuardCore,
 	BalanceDashboardCore,
 	BatchImportCore,
-	BrowserHistoryCore,
-	buildGroupProof,
-	buildMemberProof,
 	ClearSigningCore,
-	ContactsCore,
 	CreateWalletCore,
 	DappPermissionsCore,
 	DappSessionCore,
@@ -53,7 +42,6 @@ import init, {
 	FeePolicyCore,
 	FeeSpeedCore,
 	FeeTierPrefCore,
-	groupPublicKeyFromSeed,
 	i18nPluralSuffix,
 	identiconNormalizeSeed,
 	identiconSvgCircular,
@@ -61,9 +49,6 @@ import init, {
 	LoginCore,
 	minGasPriceWei,
 	ManageTokensCore,
-	MultisigAccountsCore,
-	MultisigMembersCore,
-	MultisigProposalsCore,
 	maskedAmount,
 	tokenProvenance,
 	NetworkAdminCore,
@@ -72,25 +57,15 @@ import init, {
 	networkSpaceRead,
 	networkSpaceShowsFiat,
 	shownNetworksSettle,
+	retiredNetworksSettle,
 	passkeyDirectoryEntry,
 	passkeyDirectoryUrl,
 	passkeyFallbackIconDataUri,
 	passkeyProviderIconDataUri,
 	PaymentRequestCore,
-	peggedNativeUsd,
-	intentAdvice,
-	intentAdviceStanding,
-	intentAgentReads,
-	intentAgentState,
-	intentApprovalDetail,
-	intentApprovalDetailIn,
 	intentBaseline,
-	intentCatalog,
 	intentCheck,
 	intentExamine,
-	intentOperationProgress,
-	intentReview,
-	intentShows,
 	intentVerdict,
 	intentWorldNeeds,
 	prefsMigrations,
@@ -98,21 +73,12 @@ import init, {
 	productionWriteVerdict,
 	publicRpcUrls,
 	ReceiveWatchCore,
-	registryBackupStep,
-	registryChainKeyPlan,
-	registryChainKeyStatus,
-	registryChainUnit,
-	registryChainUnitPlan,
-	registryNameStep,
 	registryResolveConfirmStep,
-	registryResolveKeyStep,
-	registryResolveUnitStep,
 	RpcPoolCore,
 	SendCore,
 	SessionCore,
 	SignRequestCore,
 	storageIsCacheKey,
-	storageIsErasableKey,
 	storageIsOurs,
 	storageItemOfKey,
 	storageItems,
@@ -129,9 +95,7 @@ export {
 	ApprovalGuardCore,
 	BalanceDashboardCore,
 	BatchImportCore,
-	BrowserHistoryCore,
 	ClearSigningCore,
-	ContactsCore,
 	CreateWalletCore,
 	DappPermissionsCore,
 	DappSessionCore,
@@ -142,9 +106,6 @@ export {
 	FeeTierPrefCore,
 	LoginCore,
 	ManageTokensCore,
-	MultisigAccountsCore,
-	MultisigMembersCore,
-	MultisigProposalsCore,
 	NetworkAdminCore,
 	PaymentRequestCore,
 	ReceiveWatchCore,
@@ -155,19 +116,16 @@ export {
 	TokenTrustCore,
 	TxTrackerCore
 };
-// Pure kernels callable once `loadCore()` has resolved. The comments they
-// shipped with in the onboarding client still apply: proofs and the group
-// key for the registry; identicon and passkey artwork resolved offline by
-// construction.
-export { buildGroupProof, buildMemberProof, groupPublicKeyFromSeed, toHex };
+// Pure kernels callable once `loadCore()` has resolved; identicon and passkey
+// artwork resolved offline by construction.
+export { toHex };
 // §28: the core's rule that a test build never writes to production
 // (`#lib/services/production-guard.ts`).
 export { productionWriteVerdict };
-export { bestNativeDexPrice, checksumAddress, chooseNativePrice, keccak256 };
-// Native-coin money rules the shells used to each keep a copy of (spec 060):
-// the $1 peg for a coin that IS a dollar, and the chain gas floor below which
-// Arc discards a transaction without saying so.
-export { minGasPriceWei, peggedNativeUsd };
+export { checksumAddress, keccak256 };
+// The chain gas floor below which Arc discards a transaction without saying
+// so (spec 060).
+export { minGasPriceWei };
 // The mainnet and testnet spaces (spec 105): which space a stored value names,
 // which chains a space holds, whether a chain is a testnet.
 export { networkChainIsTestnet, networkSpaceChainIds, networkSpaceRead };
@@ -177,6 +135,9 @@ export { networkSpaceShowsFiat };
 // Which of Vela's networks a person's lists show (owner decision 2026-10-29):
 // a device's one-time settling of `vela.shownNetworks` from what it holds.
 export { shownNetworksSettle };
+// The networks Vela stopped shipping (spec 111 D14): a device's one-time
+// settling of what it holds that names one (`retired_networks::retire`).
+export { retiredNetworksSettle };
 // A hidden amount as balance privacy draws it — the mask, and the unit kept:
 // "•••• xDAI" (`privacy::masked_amount`). One rule for all four apps; the web
 // kept a mirror of it (`maskedFigure`) until the core exported its own.
@@ -199,22 +160,12 @@ export { fiatSymbol };
 // zero-decimal currencies. Synchronous, callable once `loadCore()` has resolved.
 export { currencyFractionDigits };
 export { identiconNormalizeSeed, identiconSvgCircular };
-// Spec 106: connecting the agent with clientmcp.dev — the exchange's every
-// decision (`vela_core::clientmcp_link`), JSON in and out. Callable once
-// `loadCore()` has resolved.
-export {
-	clientmcpInstallationId,
-	clientmcpLinkAccept,
-	clientmcpLinkBegin,
-	clientmcpLinkExchange,
-	clientmcpLinkReturned
-};
 // Which plural form a count takes in a language (CLDR, issue 409): flow copy
 // ships every form, and the screen asks this rather than `count === 1`.
 export { i18nPluralSuffix };
 export { passkeyFallbackIconDataUri, passkeyProviderIconDataUri };
 export { passkeyDirectoryEntry, passkeyDirectoryUrl };
-export { registryBackupStep, registryNameStep, walletKeysStep };
+export { walletKeysStep };
 // The curated public RPCs behind each built-in network's default — ONE list
 // for all four apps (`network_admin::PUBLIC_RPCS`), where each shell used to
 // keep its own copy and they drifted (the web's still named endpoints that
@@ -229,43 +180,20 @@ export { dpermSettleOnClose };
 // padlock used to be drawn from "safe to use the wallet from", which is true
 // of `http://127.0.0.1:8137` and says nothing about encryption.
 export { dappOriginLock };
-export { registryChainKeyPlan, registryChainKeyStatus, registryChainUnit, registryChainUnitPlan };
-export { registryResolveKeyStep, registryResolveUnitStep };
 // §37 (review 1-7): an unconfirmed account checked again on the chain alone —
 // `ask` with `eth_call`s, or `done` with its `identity`.
 export { registryResolveConfirmStep };
 // Settings' shared rules (spec 072): how every shell's preference spellings
 // read, and what each stored key IS — its storage row, whether "clear all
-// caches" takes it, whether an erase does. JSON in and out, like the machines.
+// caches" takes it. JSON in and out, like the machines.
 export { prefsMigrations, prefsRead };
-// The wallet's intents (spec 103): the catalog, and the check every request
-// passes — who may ask, and whether the input is well formed. JSON in and out.
-export { intentCatalog, intentCheck };
-// Their judgements over the wallet's state (spec 104): examine, verdict, a
-// transfer's progress, and what an agent reads. JSON in and out.
-export {
-	intentAdvice,
-	intentAdviceStanding,
-	intentAgentReads,
-	intentAgentState,
-	intentApprovalDetail,
-	intentApprovalDetailIn,
-	intentBaseline,
-	intentExamine,
-	intentOperationProgress,
-	intentReview,
-	intentShows,
-	intentVerdict,
-	intentWorldNeeds
-};
-export {
-	storageIsCacheKey,
-	storageIsErasableKey,
-	storageIsOurs,
-	storageItemOfKey,
-	storageItems,
-	storageRecordsIn
-};
+// The wallet's intents (spec 103): the check every request passes — whether
+// the input is well formed. JSON in and out.
+export { intentCheck };
+// Their judgements over the wallet's state (spec 104): examine, baseline,
+// verdict. JSON in and out.
+export { intentBaseline, intentExamine, intentVerdict, intentWorldNeeds };
+export { storageIsCacheKey, storageIsOurs, storageItemOfKey, storageItems, storageRecordsIn };
 
 /**
  * The in-flight (or settled) initialization. Held as a promise rather than a

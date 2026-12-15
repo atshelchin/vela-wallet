@@ -8,7 +8,7 @@ export type SendReceiptCoin = {
 /**
  * Token units, as signed.
  */
-amount: string, symbol: string, logo_urls: Array<string>, 
+amount: string, symbol: string, 
 /**
  * `None` for the native coin.
  */

@@ -22,7 +22,7 @@ body:
     attributes:
       label: 1. 🐞 What happened?
       description: Describe the problem. What did you see, and what did you expect instead?
-      placeholder: "e.g. I tapped Send, the screen froze, and the transaction never showed up in my activity."
+      placeholder: "e.g. I clicked Send, the screen froze, and the transaction never showed up in my activity."
     validations:
       required: true
   - type: textarea
@@ -32,7 +32,7 @@ body:
       description: List the exact steps so we can trigger it ourselves.
       placeholder: |
         1. Go to …
-        2. Tap …
+        2. Click …
         3. See …
     validations:
       required: true
@@ -63,10 +63,10 @@ body:
     id: environment
     attributes:
       label: 5. Environment
-      description: Pre-filled automatically if you came from the app's **Feedback** button. Please leave it as-is.
+      description: The app version (Settings → About), your browser and system, and the app's language.
       placeholder: |
         - App version: 1.0.0
-        - Platform: ios 18.0
+        - Platform: web (Chrome 131, macOS 15)
         - Language: English (en)
     validations:
       required: false

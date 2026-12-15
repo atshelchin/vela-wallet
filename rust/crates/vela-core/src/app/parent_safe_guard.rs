@@ -2,10 +2,10 @@
 //! Safe it owns.
 //!
 //! The self-call guard ([`super::self_call_guard`]) refuses a request that
-//! rewrites who controls *this* account. A Vela account can also be a member
-//! — an owner — of other Safes: every Vela multisig it belongs to (its
-//! "parent" Safes). Those take this account's authority in three shapes, and
-//! none of them points at the account itself:
+//! rewrites who controls *this* account. A Vela account can also be an
+//! owner of other Safes (its "parent" Safes, made anywhere). Those take this
+//! account's authority in three shapes, and none of them points at the
+//! account itself:
 //!
 //! - **a call** — `parent.execTransaction(…, sig {r = account, v = 1})` (the
 //!   "approved by `msg.sender`" signature: for a 1-of-N parent, an immediate
@@ -20,22 +20,10 @@
 //!
 //! The rule, one for every surface (disclosure 2026-09-29, APPENDIX-PARENT):
 //! a request from a site — any request that reaches the dApp signing machine,
-//! first-party ones included, or a multisig's `DappRequest` — is refused, with
-//! no "anyway", when one of those shapes targets **a Safe this account owns**:
-//!
-//! 1. any multisig on this device's list (whoever its members are — no site
-//!    has a reason to drive one), or
-//! 2. any other address whose on-chain `isOwner(account)` answers `true`.
-//!    That read is made before the request can be signed; when it cannot be
-//!    made the request is refused "couldn't check", never allowed.
-//!
-//! Vela's own multisig flows (approve, execute, propose, the owner proof)
-//! never reach this rule: they run in the multisig machines, whose
-//! operations (`passkey` with its `approve` / `record` purpose, `send_calls`
-//! with its `execute` purpose) are composed by the core and sign through the
-//! multisig sheets and the page's own `vela_multisig*` methods — not through
-//! the dApp request path. The distinction is the path a request enters by,
-//! never a field a site can write.
+//! first-party ones included — is refused, with no "anyway", when one of
+//! those shapes targets an address whose on-chain `isOwner(account)` answers
+//! `true`. That read is made before the request can be signed; when it
+//! cannot be made the request is refused "couldn't check", never allowed.
 //!
 //! This module is pure: it says which targets a request touches, and what the
 //! facts make of them. The machines ask for the reads and keep the answers.
@@ -84,8 +72,6 @@ pub struct ParentTarget {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum ParentReason {
-    /// The Safe is one of this device's multisigs.
-    Member,
     /// The chain says this account is one of its owners.
     Owner,
     /// Whether this account owns it could not be read — refused all the same.
@@ -447,19 +433,10 @@ pub fn parent_targets(
     walk.out
 }
 
-/// What the facts make of `targets`: refused for the first one that is a
-/// multisig on this device (`known`), or that a read says this account owns
-/// or could not read; otherwise the reads still missing; otherwise clear.
-pub fn verdict(targets: &[ParentTarget], known: &[String], facts: &[OwnerFact]) -> ParentVerdict {
-    if let Some(target) = targets
-        .iter()
-        .find(|t| known.iter().any(|k| same_address(k, &t.safe)))
-    {
-        return ParentVerdict::Refuse {
-            target: target.clone(),
-            reason: ParentReason::Member,
-        };
-    }
+/// What the facts make of `targets`: refused for the first one that a read
+/// says this account owns or could not read; otherwise the reads still
+/// missing; otherwise clear.
+pub fn verdict(targets: &[ParentTarget], facts: &[OwnerFact]) -> ParentVerdict {
     let fact = |t: &ParentTarget| {
         facts
             .iter()
@@ -502,8 +479,8 @@ pub fn verdict(targets: &[ParentTarget], known: &[String], facts: &[OwnerFact]) 
 
 /// The submit chokepoint's form: a read still missing is "couldn't check" —
 /// a request is never signed past a Safe nobody read.
-pub fn enforce(targets: &[ParentTarget], known: &[String], facts: &[OwnerFact]) -> ParentVerdict {
-    match verdict(targets, known, facts) {
+pub fn enforce(targets: &[ParentTarget], facts: &[OwnerFact]) -> ParentVerdict {
+    match verdict(targets, facts) {
         ParentVerdict::Read { reads } => {
             let target = targets
                 .iter()
@@ -542,8 +519,6 @@ pub struct CheckInput {
     pub params: Value,
     pub signer: String,
     pub chain_id: u32,
-    #[serde(default)]
-    pub known: Vec<String>,
     #[serde(default)]
     pub answers: Vec<AnsweredRead>,
     /// The submit chokepoint's form ([`enforce`]): a read still missing refuses.
@@ -600,9 +575,9 @@ pub fn check(input: &CheckInput) -> CheckVerdict {
         })
         .collect();
     CheckVerdict::Guard(if input.at_submit {
-        enforce(&targets, &input.known, &facts)
+        enforce(&targets, &facts)
     } else {
-        verdict(&targets, &input.known, &facts)
+        verdict(&targets, &facts)
     })
 }
 

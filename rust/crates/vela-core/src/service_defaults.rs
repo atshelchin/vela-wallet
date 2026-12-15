@@ -1,30 +1,26 @@
 //! Every production service default, in one place, and the rule that a test
-//! build never writes to one (docs/multisig-machines.md §28).
+//! build never writes to one.
 //!
 //! ## One source of service defaults
 //!
-//! The key index, the multisig service and its mailbox, the relay (bundler
-//! and sponsor), the fiat rates, the PeerConnect relay and its token, the bug
-//! report — each shell used to carry its own copy of these addresses
-//! (Android's `RegistryClient.DEFAULT_REGISTRY_URL`, iOS's
-//! `RegistryClient.defaultURL`, the desktop's `registry::DEFAULT_REGISTRY_URL`,
-//! the web's `DEFAULT_SERVICE_ENDPOINTS`). A copy is a second place to forget:
-//! the round that pointed one service at a local stand-in left the copy of
-//! another on production. Now the constants below are the only spelling;
-//! every shell reads [`service_defaults`] (uniffi `service_defaults_json`,
-//! the wasm crate's `serviceDefaults`, the web's generated
-//! `serviceDefaults.ts`, the desktop by path), and the older names in
-//! `app::network_admin` and friends are aliases of these.
+//! The relay (bundler and gas quotes) and the passkey model directory —
+//! each shell used to carry its own copy of these addresses (the phone and
+//! desktop apps', until spec 111 removed them, and the web's
+//! `DEFAULT_SERVICE_ENDPOINTS`). A copy is a second place to forget: the
+//! round that pointed one service at a local stand-in left the copy of
+//! another on production. Now the constants below are the only spelling; the
+//! web wallet reads [`service_defaults`] (the wasm crate's
+//! `serviceDefaults` and the generated `serviceDefaults.ts`), and the older
+//! names in `app::network_admin` and friends are aliases of these.
 //!
 //! ## Test builds never write to production
 //!
 //! Twice a test build wrote to a production service by default — a device
-//! pass's genesis service, then a simulator's throwaway passkey account in
+//! pass's service write, then a simulator's throwaway passkey account in
 //! the production key index. A tester's checklist did not stop either. The
 //! build does now: [`write_verdict`] is asked by every shell's transport
 //! before a request leaves the device, and in a TEST build
-//! ([`BuildFacts::is_test_build`]: dev-fixtures, the device-test flavour, any
-//! debug build, the web's dev server or development package) it refuses a
+//! (dev-fixtures, any debug build, the web's dev server) it refuses a
 //! WRITE ([`is_write`]) to a production host ([`is_production_host`]).
 //! Reads stay allowed, so a pass that needs production reads keeps working.
 //! [`ALLOW_PRODUCTION_WRITES`] set to `1` — an environment variable, a launch
@@ -38,32 +34,13 @@ use serde::{Deserialize, Serialize};
 // The defaults
 // ---------------------------------------------------------------------------
 
-/// Chain metadata, token lists, logos (`ethereum-data`).
-pub const ETHEREUM_DATA_URL: &str = "https://ethereum-data.getvela.app";
-/// The passkey key index (p256-index v2): where a new account's keys are
-/// recorded and a returning passkey finds its wallet.
-pub const PASSKEY_INDEX_URL: &str = "https://p256-index-v2.getvela.app";
-/// The Vela relay: the ERC-4337 bundler, gas quotes and the sponsor
-/// (`/v1/sponsor`, `/v1/treasury`, `/v1/account`).
+/// The Vela relay: the ERC-4337 bundler and gas quotes (`/v1/treasury`,
+/// `/v1/account`). Spec 111 (D4): it sponsors nothing; the key index that sat
+/// beside it here (p256-index) is gone.
 pub const BUNDLER_SERVICE_URL: &str = "https://vela-relay-cf.getvela.app";
-/// Fiat rates (vela-currency, a Frankfurter instance). `base=USD` is required.
-pub const FIAT_RATES_URL: &str = "https://vela-currency.getvela.app/v2/rates?base=USD";
-/// The multisig service (the Safe Genesis Registry's API): where a multisig's
-/// genesis is recorded and its proposals are shared (the mailbox).
-pub const GENESIS_SERVICE_URL: &str = "https://safe-genesis.getvela.app";
 /// The passkey model directory: answers for models the compiled catalog does
 /// not carry. Read only.
 pub const AAGUID_DIRECTORY_URL: &str = "https://aaguid-explorer.awesometools.dev";
-/// The public PeerConnect relay an outside owner's wallet and Vela meet on.
-pub const PEERCONNECT_RELAY_URL: &str = "wss://relay.peerconnect.dev";
-/// Where a token for the public PeerConnect relay is asked for.
-pub const PEERCONNECT_TOKEN_URL: &str = "https://getvela.app/api/peerconnect-token";
-/// PeerConnect's own trial tokens, when ours are not given.
-pub const PEERCONNECT_TRIAL_URL: &str = "https://peerconnect.dev/api/trial";
-/// Where a bug report is filed.
-pub const BUG_REPORT_URL: &str = "https://getvela.app/api/bug-report";
-/// The official signing page (spec 071).
-pub const SIGNING_PAGE_URL: &str = "https://sign.getvela.app/";
 
 /// The production domain: `getvela.app` and every host under it is a
 /// production host, whether or not a default above names it.
@@ -86,56 +63,26 @@ pub const REFUSED_ENGLISH: &str =
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServiceDefaults {
-    pub ethereum_data_url: String,
-    pub passkey_index_url: String,
     pub bundler_service_url: String,
-    pub fiat_rates_url: String,
-    pub genesis_service_url: String,
     pub aaguid_directory_url: String,
-    pub peerconnect_relay_url: String,
-    pub peerconnect_token_url: String,
-    pub peerconnect_trial_url: String,
-    pub bug_report_url: String,
-    pub signing_page_url: String,
 }
 
 /// The defaults (the constants above).
 #[must_use]
 pub fn service_defaults() -> ServiceDefaults {
     ServiceDefaults {
-        ethereum_data_url: ETHEREUM_DATA_URL.to_owned(),
-        passkey_index_url: PASSKEY_INDEX_URL.to_owned(),
         bundler_service_url: BUNDLER_SERVICE_URL.to_owned(),
-        fiat_rates_url: FIAT_RATES_URL.to_owned(),
-        genesis_service_url: GENESIS_SERVICE_URL.to_owned(),
         aaguid_directory_url: AAGUID_DIRECTORY_URL.to_owned(),
-        peerconnect_relay_url: PEERCONNECT_RELAY_URL.to_owned(),
-        peerconnect_token_url: PEERCONNECT_TOKEN_URL.to_owned(),
-        peerconnect_trial_url: PEERCONNECT_TRIAL_URL.to_owned(),
-        bug_report_url: BUG_REPORT_URL.to_owned(),
-        signing_page_url: SIGNING_PAGE_URL.to_owned(),
     }
 }
 
-/// [`service_defaults`] as JSON — what the uniffi and wasm exports hand over.
+/// [`service_defaults`] as JSON — what the wasm export hands over.
 #[must_use]
 pub fn service_defaults_json() -> String {
     serde_json::to_string(&service_defaults()).unwrap_or_default()
 }
 
-const ALL_DEFAULTS: [&str; 11] = [
-    ETHEREUM_DATA_URL,
-    PASSKEY_INDEX_URL,
-    BUNDLER_SERVICE_URL,
-    FIAT_RATES_URL,
-    GENESIS_SERVICE_URL,
-    AAGUID_DIRECTORY_URL,
-    PEERCONNECT_RELAY_URL,
-    PEERCONNECT_TOKEN_URL,
-    PEERCONNECT_TRIAL_URL,
-    BUG_REPORT_URL,
-    SIGNING_PAGE_URL,
-];
+const ALL_DEFAULTS: [&str; 2] = [BUNDLER_SERVICE_URL, AAGUID_DIRECTORY_URL];
 
 // ---------------------------------------------------------------------------
 // Production hosts
@@ -168,8 +115,7 @@ pub fn production_hosts() -> Vec<String> {
 }
 
 /// Is `host` a production service host: [`PRODUCTION_DOMAIN`] or a host
-/// under it, or the host of one of the defaults (PeerConnect's, the
-/// passkey directory's).
+/// under it, or the host of one of the defaults (the passkey directory's).
 #[must_use]
 pub fn is_production_host(host: &str) -> bool {
     let host = host.trim().trim_end_matches('.').to_ascii_lowercase();
@@ -264,43 +210,6 @@ pub fn is_write(method: &str, body: Option<&str>) -> bool {
 // Which builds are test builds
 // ---------------------------------------------------------------------------
 
-/// What a shell knows about its own build. Any one of them makes it a test
-/// build.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", default)]
-pub struct BuildFacts {
-    /// Built with the parallel space's fixed keys (`dev-fixtures`).
-    pub dev_fixtures: bool,
-    /// Android's `devicetest` flavour (`app.getvela.wallet.devicetest`), the
-    /// iOS "Vela Test" device-test build (`….devicetest`).
-    pub device_test: bool,
-    /// Any debug build (Android `BuildConfig.DEBUG`, iOS `DEBUG`, Rust
-    /// `debug_assertions`).
-    pub debug: bool,
-    /// The web's dev server (`vite dev`).
-    pub dev_server: bool,
-    /// A development package (the web extension's `extension/dist`).
-    pub dev_package: bool,
-}
-
-impl BuildFacts {
-    /// A test build: any of the facts holds.
-    #[must_use]
-    pub fn is_test_build(self) -> bool {
-        self.dev_fixtures || self.device_test || self.debug || self.dev_server || self.dev_package
-    }
-}
-
-/// Is the opt-in set: [`ALLOW_PRODUCTION_WRITES`]'s value, trimmed, is `1`
-/// (or `true`). Anything else — unset, empty, `0`, a word — is off.
-#[must_use]
-pub fn opt_in(value: Option<&str>) -> bool {
-    matches!(
-        value.map(|v| v.trim().to_ascii_lowercase()).as_deref(),
-        Some("1" | "true")
-    )
-}
-
 // ---------------------------------------------------------------------------
 // The rule
 // ---------------------------------------------------------------------------
@@ -323,12 +232,7 @@ pub enum WriteVerdict {
     },
 }
 
-impl WriteVerdict {
-    #[must_use]
-    pub fn is_refused(&self) -> bool {
-        matches!(self, Self::Refused { .. })
-    }
-}
+impl WriteVerdict {}
 
 /// The rule: in a test build without the opt-in, a write ([`is_write`]) to
 /// a production host ([`is_production_host`]) is refused; everything else —
@@ -358,7 +262,7 @@ pub fn write_verdict(
     }
 }
 
-/// One request a shell asks about, as JSON (the uniffi and wasm door).
+/// One request a shell asks about, as JSON (the wasm door).
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct WriteAsk {
@@ -396,32 +300,28 @@ pub fn write_verdict_json(ask_json: &str) -> String {
 // The relying party a build's passkeys live under (§35, review 0-1)
 // ---------------------------------------------------------------------------
 
-/// The release apps' relying party: every Vela account's passkeys are bound
-/// to it, and `getvela.app`'s association files (`assetlinks.json`,
-/// `apple-app-site-association`) list only the store apps — so only a
-/// release build can use them.
+/// The relying party of the web wallet's own host on `wallet.getvela.app`
+/// ([`web_relying_party_id`]), and of every Vela passkey made before spec 114
+/// (C1: legacy credentials, signed for only by SignThis's Chrome extension,
+/// which holds `https://getvela.app/*`). Every new passkey is
+/// `signthis.getvela.app`'s ([`crate::signthis::pins::RP_ID`]). Since spec 111
+/// (D8, D9) no native app does,
+/// and `getvela.app` serves no app-association files: only browsers on
+/// `getvela.app` and its subdomains are offered these passkeys.
 pub const RELEASE_RP_ID: &str = "getvela.app";
 
-/// The web dev server's and a simulator's / emulator's relying party. A
-/// browser on `localhost` mints passkeys of its own there; a simulator's
-/// platform authenticator answers no association for it, so a simulator
-/// signs with the parallel space's fixture keys, as it always has.
+/// The web dev server's relying party: a browser on `localhost` mints
+/// passkeys of its own there. (In the native rule below, also a simulator's.)
 pub const LOCAL_RP_ID: &str = "localhost";
 
-/// The relying party a TEST build on a real device uses — a debug build, the
-/// Android `devicetest` flavour, the iOS "Vela Test" build, a desktop debug
-/// build: **getvela.app, the production one** (owner, 2026-11-14: a test
-/// build creates and signs in exactly as the store app does, so what is
-/// tested is what ships). getvela.app's association files decide which
-/// builds may actually use it: iOS lists the app id, which only the team can
-/// sign; Android lists only the release certificate, so an Android test build
-/// must be signed with that key to use it (`docs/security/hardening.md` §6).
-/// A build can still be given a separate domain through its `TEST_RP_DOMAIN`
-/// build setting (Android `-PvelaTestRpDomain=…` or the `TEST_RP_DOMAIN`
-/// environment variable at build time; iOS the `TEST_RP_DOMAIN` build
-/// setting → the `VelaTestRpDomain` Info.plist key; the desktop
-/// `TEST_RP_DOMAIN` at compile time); that domain must serve association
-/// files of its own.
+/// The relying party the native rule ([`relying_party_id`]) gives a TEST
+/// build on a real device: **getvela.app, the production one** (owner,
+/// 2026-11-14: a test build creates and signs in exactly as a release does,
+/// so what is tested is what ships). No native build ships since spec 111
+/// (D8, D9); the rule and this default stay because the wasm exports it
+/// (`relyingPartyJson`) and the shared vector pins it. A separate domain
+/// would be given through a build's `TEST_RP_DOMAIN` setting, and would have
+/// to serve association files of its own.
 pub const TEST_RP_DOMAIN: Option<&str> = Some(RELEASE_RP_ID);
 
 /// What a build says when its passkey domain cannot be known: the ask it
@@ -437,15 +337,6 @@ pub enum RpIdError {
     TestDomainUnset { message: String },
     /// The configured test domain is not a bare host name.
     TestDomainInvalid { domain: String, message: String },
-}
-
-impl RpIdError {
-    #[must_use]
-    pub fn message(&self) -> &str {
-        match self {
-            Self::TestDomainUnset { message } | Self::TestDomainInvalid { message, .. } => message,
-        }
-    }
 }
 
 /// A bare host name: lowercase letters, digits, `-` and `.`, at least one
@@ -465,8 +356,9 @@ fn is_host_name(domain: &str) -> bool {
         })
 }
 
-/// The relying party a NATIVE build's platform passkeys use — the one rule
-/// for Android, iOS and the desktop (§35):
+/// The relying party a NATIVE build's platform passkeys would use (§35) — the
+/// rule the removed phone and desktop apps shared; no native build ships since
+/// spec 111, and the web follows [`web_relying_party_id`]:
 ///
 /// - a release build → [`RELEASE_RP_ID`], always (the configured test domain
 ///   is never read);
@@ -475,10 +367,10 @@ fn is_host_name(domain: &str) -> bool {
 ///   the build's `TEST_RP_DOMAIN` setting), else [`TEST_RP_DOMAIN`], which is
 ///   getvela.app.
 ///
-/// `test_build` is [`BuildFacts::is_test_build`]. A security key reached over
-/// CTAP (USB, NFC, caBLE) is not gated by any association file — every CTAP
-/// client names its own relying party — so this rule is for the platform
-/// passkeys the association files gate.
+/// `test_build`: the build is a test build (a debug build, a development
+/// package). A security key reached over CTAP is not gated by any association
+/// file — every CTAP client names its own relying party — so this rule is for
+/// platform passkeys.
 pub fn relying_party_id(
     test_build: bool,
     simulator: bool,
@@ -512,18 +404,15 @@ pub fn relying_party_id(
 /// the rule `passkey.ts` `relyingPartyId` follows, replayed against the
 /// shared vector:
 ///
-/// - a packaged extension (`chrome-extension://…`, `safari-web-extension://…`)
-///   → [`RELEASE_RP_ID`] (the manifest's `https://getvela.app/*` host
-///   permission is what lets it claim it);
 /// - `localhost`, `127.0.0.1` or any IPv4 address → itself (the dev server);
-/// - `getvela.app` or any host under it → [`RELEASE_RP_ID`];
+/// - `signthis.getvela.app` or a host under it → itself (spec 114: the
+///   rpId of every new passkey, SignThis's own host);
+/// - `getvela.app` or any other host under it → [`RELEASE_RP_ID`] — the
+///   shell's rpId, and the legacy keys' (spec 114 C1), not a new key's;
 /// - anything else (a preview deployment, a self-hosted copy) → its own host,
 ///   so a test deployment's passkeys are its own.
 #[must_use]
-pub fn web_relying_party_id(host: &str, packaged_extension: bool) -> String {
-    if packaged_extension {
-        return RELEASE_RP_ID.to_owned();
-    }
+pub fn web_relying_party_id(host: &str) -> String {
     let host = host.trim().to_ascii_lowercase();
     let ipv4 = host.split('.').count() == 4
         && host
@@ -532,13 +421,19 @@ pub fn web_relying_party_id(host: &str, packaged_extension: bool) -> String {
     if host == "localhost" || ipv4 {
         return host;
     }
+    // Spec 114: SignThis's host is the rpId of every new passkey — never
+    // folded into `getvela.app`.
+    let signthis = crate::signthis::pins::RP_ID;
+    if host == signthis || host.ends_with(&format!(".{signthis}")) {
+        return signthis.to_owned();
+    }
     if host == RELEASE_RP_ID || host.ends_with(".getvela.app") {
         return RELEASE_RP_ID.to_owned();
     }
     host
 }
 
-/// One native build's ask, as JSON (the uniffi and wasm door, and the
+/// One native build's ask, as JSON (the wasm door, and the
 /// vector's `native` cases).
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -571,12 +466,12 @@ mod tests {
     #[test]
     fn hosts_are_read_from_every_scheme() {
         assert_eq!(
-            url_host("https://P256-Index-V2.getvela.app./api/register").as_deref(),
-            Some("p256-index-v2.getvela.app")
+            url_host("https://Vela-Relay-CF.getvela.app./v1/account").as_deref(),
+            Some("vela-relay-cf.getvela.app")
         );
         assert_eq!(
-            url_host("wss://relay.peerconnect.dev/#abc").as_deref(),
-            Some("relay.peerconnect.dev")
+            url_host("wss://relay.example.dev/#abc").as_deref(),
+            Some("relay.example.dev")
         );
         assert_eq!(
             url_host("http://u:p@127.0.0.1:8787/api").as_deref(),
@@ -590,8 +485,7 @@ mod tests {
     fn production_hosts_are_the_domain_and_the_defaults() {
         assert!(is_production_host("getvela.app"));
         assert!(is_production_host("anything.getvela.app"));
-        assert!(is_production_host("relay.peerconnect.dev"));
-        assert!(is_production_host("peerconnect.dev"));
+        assert!(is_production_host("aaguid-explorer.awesometools.dev"));
         assert!(!is_production_host("notgetvela.app"));
         assert!(!is_production_host("getvela.app.evil.test"));
         assert!(!is_production_host("127.0.0.1"));
@@ -617,69 +511,13 @@ mod tests {
     }
 
     #[test]
-    fn only_a_test_builds_production_write_is_refused() {
-        let url = "https://p256-index-v2.getvela.app/api/register";
-        assert!(write_verdict(true, false, "POST", url, Some("{}")).is_refused());
-        assert!(!write_verdict(false, false, "POST", url, Some("{}")).is_refused());
-        assert!(!write_verdict(true, true, "POST", url, Some("{}")).is_refused());
-        assert!(!write_verdict(true, false, "GET", url, None).is_refused());
-        assert!(!write_verdict(
-            true,
-            false,
-            "POST",
-            "http://127.0.0.1:9566/api/register",
-            None
-        )
-        .is_refused());
-    }
-
-    #[test]
-    fn the_opt_in_is_one_or_true_only() {
-        assert!(opt_in(Some("1")));
-        assert!(opt_in(Some(" true ")));
-        assert!(!opt_in(Some("0")));
-        assert!(!opt_in(Some("")));
-        assert!(!opt_in(Some("yes")));
-        assert!(!opt_in(None));
-    }
-
-    #[test]
-    fn every_fact_makes_a_test_build() {
-        assert!(!BuildFacts::default().is_test_build());
-        for facts in [
-            BuildFacts {
-                dev_fixtures: true,
-                ..BuildFacts::default()
-            },
-            BuildFacts {
-                device_test: true,
-                ..BuildFacts::default()
-            },
-            BuildFacts {
-                debug: true,
-                ..BuildFacts::default()
-            },
-            BuildFacts {
-                dev_server: true,
-                ..BuildFacts::default()
-            },
-            BuildFacts {
-                dev_package: true,
-                ..BuildFacts::default()
-            },
-        ] {
-            assert!(facts.is_test_build(), "{facts:?}");
-        }
-    }
-
-    #[test]
     fn the_json_door_answers_the_same() {
-        let ask = r#"{"testBuild":true,"method":"POST","url":"https://safe-genesis.getvela.app/api/records","body":"{}"}"#;
+        let ask = r#"{"testBuild":true,"method":"POST","url":"https://vela-relay-cf.getvela.app/v1/sponsor","body":"{}"}"#;
         let verdict: WriteVerdict = serde_json::from_str(&write_verdict_json(ask)).unwrap();
         assert_eq!(
             verdict,
             WriteVerdict::Refused {
-                host: "safe-genesis.getvela.app".into(),
+                host: "vela-relay-cf.getvela.app".into(),
                 key: REFUSED_KEY.into(),
                 message: REFUSED_ENGLISH.into(),
             }

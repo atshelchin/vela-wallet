@@ -21,8 +21,8 @@
 //! Between anything else (inside "Bob", at an edge) they are hidden text.
 //!
 //! Reused by every surface that draws untrusted text for a signature: the
-//! clear-signing message and typed-data projections today, an agent's
-//! description of a request tomorrow.
+//! clear-signing message and typed-data projections, and the names a
+//! contract gives itself ([`plain_text`]).
 
 /// How a hidden character is drawn: `⟨U+202E⟩`. The brackets are U+27E8 and
 /// U+27E9, which no shell's text renderer reorders or hides.
@@ -172,9 +172,44 @@ pub fn json_has_invisible(value: &serde_json::Value) -> bool {
     }
 }
 
+/// Plain text for a card: no control, bidirectional or zero-width
+/// character, runs of white space as one space, at most `max` characters
+/// (cut with "…").
+#[must_use]
+pub fn plain_text(text: &str, max: usize) -> String {
+    let mut out = String::new();
+    let mut space = false;
+    for c in text.chars() {
+        if c.is_whitespace() {
+            space = !out.is_empty();
+            continue;
+        }
+        if c.is_control() || is_invisible(c) {
+            continue;
+        }
+        if space {
+            out.push(' ');
+            space = false;
+        }
+        out.push(c);
+    }
+    if out.chars().count() <= max {
+        return out;
+    }
+    let kept: String = out.chars().take(max.saturating_sub(1)).collect();
+    format!("{}…", kept.trim_end())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plain_text_drops_hidden_characters_folds_space_and_caps() {
+        assert_eq!(plain_text("  a \t b  ", 10), "a b");
+        assert_eq!(plain_text("abcdef", 4), "abc…");
+        assert_eq!(plain_text("Bob\u{202E}gpj\u{200B}", 10), "Bobgpj");
+    }
 
     #[test]
     fn bidi_controls_are_hidden_and_shown_as_markers() {

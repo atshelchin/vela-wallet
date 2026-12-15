@@ -48,14 +48,12 @@
 		 */
 		methodsPinned: boolean;
 		/**
-		 * Spec 102: a signing page the core's view says was chosen, and the
-		 * domain this wallet's keys are minted for — then every key belongs to
-		 * THAT site, said before it is too late to choose otherwise. The web
-		 * offers no "Use a trusted signing page" entry (P2b-W3), so its view
-		 * never holds one; drawn only if the core ever says so.
+		 * Spec 110 ("The other way to use AirKeys"): the core's
+		 * `CreateView.sole_key_note` — the corpus key of the one sentence the
+		 * list carries when the wallet's only key is recovered by its
+		 * provider's recovery phrase; `{{provider}}` is that key's provider.
 		 */
-		signingDomain?: string;
-		signingPage?: string | null;
+		soleKeyNote?: string | null;
 		strings: (key: string, params?: Record<string, string | number>) => string;
 		onAddKey: (method: KeyMethod) => void;
 		onConfirmKey: (index: number) => void;
@@ -63,7 +61,22 @@
 		onFinish: () => void;
 		/** The core's `can_cancel`: a passkey prompt is waiting (ob-7). */
 		canCancel?: boolean;
+		/**
+		 * Spec 110 step 3: the key is made on SignThis — the line under a
+		 * pending key says so, never the wallet's own system prompt.
+		 */
+		onSignThis?: boolean;
 		onCancel?: () => void;
+		/**
+		 * Spec 112 (D1): the core's `CreateView.threshold` ("Signatures
+		 * needed", m), whether the control is drawn (`threshold_shown`: two or
+		 * more keys) and its bound (`threshold_max`, n). Nothing is decided
+		 * here: the core clamps and refuses.
+		 */
+		threshold?: number;
+		thresholdShown?: boolean;
+		thresholdMax?: number;
+		onThreshold?: (m: number) => void;
 		/**
 		 * The core's status line (`CreateView.status`), in words: a passkey that
 		 * was not made says so here, on the screen it returns to — never a
@@ -83,15 +96,19 @@
 		addHeadingKey,
 		keyCountShown,
 		methodsPinned,
-		signingDomain = '',
-		signingPage = null,
+		soleKeyNote = null,
 		strings,
 		onAddKey,
 		onConfirmKey,
 		onRemoveKey,
 		onFinish,
 		canCancel = false,
+		onSignThis = false,
 		onCancel,
+		threshold = 1,
+		thresholdShown = false,
+		thresholdMax = 1,
+		onThreshold,
 		statusText
 	}: Props = $props();
 
@@ -137,17 +154,16 @@
 		</p>
 	{/if}
 
-	{#if signingPage}
+	{#if soleKeyNote && keys.length === 1}
 		<!--
-			Spec 102: a signing page was chosen. Every key below is minted for
-			that page's domain and signs only there — said before the first key,
-			because that is when the choice is still free.
+			One key is enough when it comes back from a recovery phrase — and
+			that holds only while the phrase is kept. Said once, in the place the
+			sole-key hint takes; it blocks nothing.
 		-->
-		<div class="page">
-			<span class="pagedomain">{strings('settings.signing.keysOn', { domain: signingDomain })}</span
-			>
-			<span class="pageurl">{signingPage}</span>
-		</div>
+		<p class="warning" data-testid="create-sole-key-note">
+			<span class="dot" aria-hidden="true"></span>
+			<span>{strings(soleKeyNote, { provider: keys[0].provider_name })}</span>
+		</p>
 	{/if}
 
 	<!--
@@ -222,6 +238,47 @@
 		</ul>
 	</div>
 
+	{#if thresholdShown}
+		<!--
+			Spec 112 (D1): how many of the keys must approve. 1 by default — any
+			one key, as every wallet before; the address commits to it.
+		-->
+		<div class="threshold" data-testid="create-threshold">
+			<div class="threshold-head">
+				<span class="label" id="threshold-label"
+					>{strings('onboarding.create.threshold.label')}</span
+				>
+				<div class="stepper" role="group" aria-labelledby="threshold-label">
+					<button
+						type="button"
+						class="step"
+						disabled={busy || threshold <= 1}
+						aria-label="−"
+						data-testid="create-threshold-down"
+						onclick={() => onThreshold?.(threshold - 1)}>−</button
+					>
+					<output class="value" aria-live="polite" data-testid="create-threshold-value"
+						>{threshold}</output
+					>
+					<button
+						type="button"
+						class="step"
+						disabled={busy || threshold >= thresholdMax}
+						aria-label="+"
+						data-testid="create-threshold-up"
+						onclick={() => onThreshold?.(threshold + 1)}>+</button
+					>
+				</div>
+			</div>
+			<p class="threshold-line" data-testid="create-threshold-line">
+				{threshold <= 1
+					? strings('onboarding.create.threshold.anyOne', { n: thresholdMax })
+					: strings('onboarding.create.threshold.several', { m: threshold, n: thresholdMax })}
+			</p>
+			<p class="threshold-note">{strings('onboarding.create.threshold.note')}</p>
+		</div>
+	{/if}
+
 	<!--
 		ONE add affordance (issue 475): the core's heading over the three
 		places. With no key yet it is a plain heading and the places stand open
@@ -260,7 +317,11 @@
 
 	{#if canCancel}
 		<!-- ob-7: the prompt is up; the way out is said, not hidden behind it. -->
-		<p class="waiting" role="status">{strings('onboarding.common.confirmInPrompt')}</p>
+		<p class="waiting" role="status">
+			{strings(
+				onSignThis ? 'onboarding.common.confirmInSignThis' : 'onboarding.common.confirmInPrompt'
+			)}
+		</p>
 		<button class="cancel" type="button" onclick={() => onCancel?.()}>
 			{strings('common.cancel')}
 		</button>
@@ -278,6 +339,62 @@
 </section>
 
 <style>
+	.threshold {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-sm);
+	}
+
+	.threshold-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
+
+	.stepper {
+		display: flex;
+		align-items: center;
+		gap: var(--space-md);
+	}
+
+	.step {
+		width: var(--space-4xl);
+		height: var(--space-4xl);
+		border: var(--border-hairline) solid var(--color-border-strong);
+		border-radius: var(--radius-full);
+		background: var(--color-bg-raised);
+		color: var(--color-fg-base);
+		font-family: var(--font-ui);
+		font-size: var(--text-lg);
+		cursor: pointer;
+	}
+
+	.step:disabled {
+		color: var(--color-fg-muted);
+		cursor: default;
+	}
+
+	.value {
+		min-width: var(--space-xl);
+		color: var(--color-fg-base);
+		font-family: var(--font-mono);
+		font-size: calc(var(--text-lg) * var(--text-scale, 1));
+		text-align: center;
+	}
+
+	.threshold-line {
+		margin: 0;
+		color: var(--color-fg-base);
+		font-size: calc(var(--text-base) * var(--text-scale, 1));
+	}
+
+	.threshold-note {
+		margin: 0;
+		color: var(--color-fg-muted);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		line-height: var(--leading-normal);
+	}
+
 	.waiting {
 		margin: 0;
 		color: var(--color-fg-muted);
@@ -371,30 +488,6 @@
 		display: none;
 	}
 
-	/* The chosen page: which site every key will belong to, said once, calmly. */
-	.page {
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-xs);
-		padding: var(--space-md) var(--space-lg);
-		border: var(--border-hairline) solid var(--color-border-base);
-		border-radius: var(--radius-md);
-		background: var(--color-bg-sunken);
-	}
-
-	.pagedomain {
-		color: var(--color-fg-base);
-		font-size: calc(var(--text-sm) * var(--text-scale, 1));
-		font-weight: var(--weight-semibold);
-	}
-
-	.pageurl {
-		color: var(--color-fg-muted);
-		font-family: var(--font-mono);
-		font-size: calc(var(--text-xs) * var(--text-scale, 1));
-		overflow-wrap: anywhere;
-	}
-
 	.listhead {
 		display: flex;
 		align-items: center;
@@ -475,7 +568,8 @@
 	   nothing to go and fix. A warning tone read as "go and sync this", which is
 	   exactly what the owner ruled out. The real risk (every key device-bound)
 	   is said by the "add a second key" hint, where it can be acted on. */
-	.badge[data-tone='local'] {
+	.badge[data-tone='local'],
+	.badge[data-tone='phrase'] {
 		color: var(--color-fg-muted);
 	}
 

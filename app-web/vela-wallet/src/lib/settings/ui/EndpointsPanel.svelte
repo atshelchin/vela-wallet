@@ -1,52 +1,68 @@
 <script lang="ts">
 	/**
-	 * ST12 / DST6 — the services the wallet leans on (the web's fifth: the
-	 * multisig service), each editable, each with its own latency badge, and
-	 * what it is for behind the ⓘ beside its name (`UrlField`'s `info`). The footer
-	 * is 恢复默认 (and, on the desktop, the self-hosting guide beside it):
-	 * anybody who can point these at their own boxes needs a way back.
+	 * ST12 / DST6, spec 111 B18 — Service endpoints, as a calm summary: one
+	 * row per service the wallet leans on (the relay, signing),
+	 * each saying in one line what it is set to and how it is, with a chevron
+	 * to its own page. Nothing is expanded and nothing here is an input: every
+	 * field lives on its service's page.
+	 *
+	 * The footer is small: Reset all (anybody who points these at their own
+	 * boxes needs a way back) and the self-hosting guide.
 	 */
-	import type { EndpointsModel } from '../model';
-	import { UTILITY_ICONS } from '#lib/wallet/icons.ts';
-	import Icon from '#lib/wallet/ui/Icon.svelte';
-	import UrlField from './UrlField.svelte';
+	import type { EndpointsModel, ServiceId, ServiceRowModel } from '../model';
+	import ServiceRow from './ServiceRow.svelte';
 
 	interface Props {
 		panel: EndpointsModel;
+		/** Signing — the route's (absent in the gallery). */
+		services?: ServiceRowModel[];
+		onopen?: (id: ServiceId) => void;
 		onreset?: () => void;
-		/** Live wiring (spec 024). Absent = the gallery's pure picture. */
-		onfield?: (id: string, value: string) => void;
-		onfieldblur?: (id: string) => void;
 	}
 
-	let { panel, onreset, onfield, onfieldblur }: Props = $props();
+	let { panel, services = [], onopen, onreset }: Props = $props();
+
+	/** `https://relay.example.com/x` → `relay.example.com`; a value that is no URL as it is. */
+	function hostOf(value: string): string {
+		try {
+			return new URL(value).host || value;
+		} catch {
+			return value;
+		}
+	}
+
+	const relay = $derived.by((): ServiceRowModel | null => {
+		const field = panel.fields[0];
+		if (field === undefined) return null;
+		const host = hostOf(field.value.trim() === '' ? (field.placeholder ?? '') : field.value);
+		return {
+			id: 'relay',
+			title: field.label,
+			value: field.badge === undefined ? host : `${host} · ${field.badge.label}`,
+			dot: field.badge?.tone
+		};
+	});
+
+	const rows = $derived(relay === null ? services : [relay, ...services]);
 </script>
 
-<p class="description">{panel.description}</p>
-
-<div class="fields">
-	{#each panel.fields as field (field.id)}
-		<UrlField
-			{field}
-			oninput={(value) => onfield?.(field.id, value)}
-			onblur={() => onfieldblur?.(field.id)}
-		/>
+<nav class="services" aria-label={panel.title} data-testid="service-endpoints">
+	{#each rows as row, index (row.id)}
+		<ServiceRow {row} {onopen} divider={index < rows.length - 1} />
 	{/each}
-</div>
+</nav>
 
 <footer>
-	<button type="button" class="reset" onclick={onreset}>
-		<Icon icon={UTILITY_ICONS['refresh-cw']} size="sm" />
-		<span>{panel.reset}</span>
+	<button type="button" class="link" data-testid="services-reset" onclick={onreset}>
+		{panel.reset}
 	</button>
 	{#if panel.guide !== undefined}
+		<span class="sep" aria-hidden="true">·</span>
 		<!--
-			Spec 081 FR-004: this said "Self-hosting guide →" and opened the
-			repository root — a person looking for how to run these services
-			landed on a source tree. The guide is a page, and this is it.
+			Spec 081 FR-004: the guide is a page, not the repository root.
 		-->
 		<a
-			class="guide"
+			class="link"
 			href="https://getvela.app/docs/self-hosting"
 			target="_blank"
 			rel="noreferrer noopener">{panel.guide}</a
@@ -55,46 +71,29 @@
 </footer>
 
 <style>
-	.description {
-		margin: 0 0 var(--space-3xl);
-		font-size: calc(var(--text-base) * var(--text-scale, 1));
-		line-height: var(--leading-normal);
-		color: var(--color-fg-muted);
-		white-space: pre-line;
-	}
-
-	.fields {
+	.services {
 		display: flex;
 		flex-direction: column;
-		gap: var(--space-3xl);
 	}
 
 	footer {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--space-lg);
-		margin-block-start: var(--space-4xl);
+		gap: var(--space-md);
+		margin-block-start: var(--space-3xl);
+		color: var(--color-fg-muted);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
 	}
 
-	.reset {
-		display: flex;
-		align-items: center;
-		gap: var(--space-md);
-		min-height: var(--size-control-md);
+	.link {
+		padding: 0;
 		border: none;
 		background: none;
 		font-family: var(--font-ui);
-		font-size: calc(var(--text-base) * var(--text-scale, 1));
+		font-size: inherit;
 		color: var(--color-fg-muted);
-		cursor: pointer;
-	}
-
-	.guide {
-		font-size: calc(var(--text-base) * var(--text-scale, 1));
-		/* vis-21: the neutral ink every link and text action carries. */
-		color: var(--color-fg-base);
 		text-decoration: underline;
 		text-underline-offset: var(--space-xs);
+		cursor: pointer;
 	}
 </style>

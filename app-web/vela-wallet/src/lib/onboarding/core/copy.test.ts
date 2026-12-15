@@ -5,8 +5,8 @@
  * real core, method by method, in both choosers.
  */
 import '#lib/i18n/wasm-init.server.ts';
-import { describe, expect, it, vi } from 'vitest';
-import { keyMethodWords, venueWords } from '../../../../../../rust/pkg-web/vela_core.js';
+import { describe, expect, it } from 'vitest';
+import { keyMethodWords } from '../../../../../../rust/pkg-web/vela_core.js';
 import type { KeyMethod } from '#lib/onboarding/generated/KeyMethod.ts';
 import { methodCopy, type KeyChooser } from './copy';
 
@@ -37,27 +37,17 @@ describe('methodCopy', () => {
 	});
 
 	/**
-	 * Spec 102: the Trusted Signer is not a place a key lives — the core has
-	 * no words for it as one, in either chooser. The apps' entry "Use a trusted
-	 * signing page" is the core's `venue_words("signing_page")` (D6, renamed
-	 * from "own page"); the web's choosers do not offer it (P2b-W3), so no
-	 * copy of it lives here.
+	 * Spec 102: where a person confirms is not a place a key lives — the core
+	 * has no words for a fourth method, in either chooser.
 	 */
-	it('knows no fourth method; the apps’ trusted-page entry is the core’s D6 words', () => {
+	it('knows no fourth method', () => {
 		for (const chooser of CHOOSERS) {
 			expect(keyMethodWords('trusted_signer', chooser, 'other') ?? null, chooser).toBeNull();
 		}
-		const entry = JSON.parse(venueWords('signing_page') ?? 'null') as Words | null;
-		expect(entry).toMatchObject({
-			title_key: 'onboarding.create.signingPageTitle',
-			line_key: 'onboarding.create.signingPageBody'
-		});
-		// The old name still reads (an older shell), as the same words.
-		expect(JSON.parse(venueWords('own_page') ?? 'null')).toEqual(entry);
 	});
 
 	it('the sign-in sheet’s phone row scans; only the create picker creates (F02)', () => {
-		expect(methodCopy('hybrid', 'sign_in').body).toBe('explore.scan');
+		expect(methodCopy('hybrid', 'sign_in').body).toBe('onboarding.create.methodHybridSignInBody');
 		expect(methodCopy('hybrid', 'create').body).toBe('onboarding.create.methodHybridBody');
 	});
 
@@ -68,31 +58,6 @@ describe('methodCopy', () => {
 			line_name: 'Face ID'
 		});
 		expect(keyMethodWords('carrier_pigeon', 'create', 'other')).toBeUndefined();
-	});
-});
-
-/**
- * Spec 094 S2: a passkey ceremony the extension could not run because the
- * person limited its site access is said in the corpus's plain words and
- * points at the one-click grant — never Chrome's raw `SecurityError` text.
- */
-describe('a ceremony Chrome refused for limited site access', () => {
-	it('reads as the plain sentence on both prompts', async () => {
-		const { promptCopy } = await import('./copy');
-		const { SITE_ACCESS_WITHHELD } = await import('./passkey');
-		const t = (key: string) => key;
-		expect(
-			promptCopy({ type: 'create_failed', detail: SITE_ACCESS_WITHHELD, phone_link: false }, t)
-				.message
-		).toBe('onboarding.common.siteAccessBody');
-		expect(
-			promptCopy({ type: 'sign_in_failed', detail: SITE_ACCESS_WITHHELD, phone_link: false }, t)
-				.message
-		).toBe('onboarding.common.siteAccessBody');
-		// Anything else still carries the platform's own words, for the report.
-		expect(
-			promptCopy({ type: 'create_failed', detail: 'boom', phone_link: false }, t).message
-		).toBe('boom');
 	});
 });
 
@@ -158,15 +123,11 @@ describe('a passkey failure the core named', () => {
 	});
 
 	/**
-	 * r22-8: the passkey index listed a group whose members do not recompute
-	 * to the address it recorded (`login.rs`, the unit fetch). The sheet read
-	 * "registry group does not match its address — Make sure your device has
-	 * Face ID, Touch ID, or fingerprint set up": the core's developer words,
-	 * and biometric advice for a failure no biometric had any part in. It says
-	 * what happened instead — Vela could not check which wallet this passkey
-	 * opens, and nothing was saved — and no word about Face ID.
+	 * r22-8: a failure whose sentence the core names (`words_key`) is said in
+	 * those catalog words — never the core's developer detail, and never
+	 * biometric advice for a failure no biometric had any part in.
 	 */
-	it('r22-8: a registry answer that does not match its address is said in catalog words, with no biometric advice', async () => {
+	it('r22-8: a failure the core names a sentence for is said in catalog words, with no biometric advice', async () => {
 		const { promptCopy } = await import('./copy');
 		const t = (key: string, params?: Record<string, string | number>) =>
 			params ? `${key}:${JSON.stringify(params)}` : key;
@@ -174,15 +135,15 @@ describe('a passkey failure the core named', () => {
 		const said = promptCopy(
 			{
 				type: 'sign_in_failed',
-				detail: 'registry group does not match its address',
+				detail: 'NotAllowedError: timed out',
 				phone_link: false,
-				words_key: 'onboarding.login.registryUnreachableBody'
+				words_key: 'onboarding.common.passkeyError.timedOut'
 			},
 			t
 		);
 		expect(said.title).toBe('onboarding.login.alertSignInFailedTitle');
-		expect(said.message).toBe('onboarding.login.registryUnreachableBody');
-		expect(said.message).not.toContain('registry group');
+		expect(said.message).toBe('onboarding.common.passkeyError.timedOut');
+		expect(said.message).not.toContain('NotAllowedError');
 		expect(said.message).not.toContain('alertSignInFailedBody');
 	});
 
@@ -191,82 +152,6 @@ describe('a passkey failure the core named', () => {
 		for (const key of [...PASSKEY_ERROR_KEYS, 'onboarding.common.phoneLinkFailed']) {
 			expect(FLOW_KEYS).toContain(key);
 		}
-	});
-});
-
-/**
- * ob-4 — the index unreachable while a new key confirms: the key is kept, and
- * the sheet says so (offline or the index) instead of "Error" over the raw
- * fetch failure. The core sets `key_kept` and `local`.
- */
-describe('a new key whose confirmation could not reach the index', () => {
-	it('is said as kept, with the way to finish it', async () => {
-		const { promptCopy } = await import('./copy');
-		const t = (key: string) => key;
-		vi.stubGlobal('navigator', { onLine: false });
-		const offline = promptCopy(
-			{
-				type: 'create_failed',
-				detail: 'Challenge failed: Failed to fetch',
-				phone_link: false,
-				key_kept: true,
-				local: true
-			},
-			t
-		);
-		expect(offline.title).toBe('onboarding.create.keyKeptTitle');
-		expect(offline.message).toBe('onboarding.create.keyKeptBodyNetwork');
-		// S4 (r8): a fetch refused while the device is online (CORS, a 404) is
-		// the index not answering — never "This device is offline".
-		vi.stubGlobal('navigator', { onLine: true });
-		const refused = promptCopy(
-			{
-				type: 'create_failed',
-				detail: 'Challenge failed: Failed to fetch',
-				phone_link: false,
-				key_kept: true,
-				local: true
-			},
-			t
-		);
-		expect(refused.message).toBe('onboarding.create.keyKeptBodyIndex');
-		vi.unstubAllGlobals();
-		const index = promptCopy(
-			{ type: 'create_failed', detail: 'HTTP 503', phone_link: false, key_kept: true },
-			t
-		);
-		expect(index.message).toBe('onboarding.create.keyKeptBodyIndex');
-	});
-
-	/**
-	 * r18-8 (§28, §32): this test build refused the challenge to the live
-	 * index — the core keeps the key with its own sentence (`words_key`),
-	 * said before anything of the network or the index, offline or not.
-	 */
-	it('a confirmation the test build refused is said in its words, never the network', async () => {
-		const { promptCopy } = await import('./copy');
-		const { FLOW_KEYS } = await import('#lib/i18n/messages.ts');
-		const t = (key: string) => key;
-		const words_key = 'common.testBuild.productionWriteRefused';
-		vi.stubGlobal('navigator', { onLine: false });
-		for (const local of [true, false]) {
-			const copy = promptCopy(
-				{
-					type: 'create_failed',
-					detail: 'Challenge failed: refused',
-					phone_link: false,
-					key_kept: true,
-					local,
-					words_key
-				},
-				t
-			);
-			expect(copy.title).toBe('onboarding.create.keyKeptTitle');
-			expect(copy.message).toBe(words_key);
-		}
-		vi.unstubAllGlobals();
-		// The sheet is handed the sentence (no dotted key).
-		expect(FLOW_KEYS as readonly string[]).toContain(words_key);
 	});
 });
 
@@ -290,38 +175,96 @@ describe('a security key that cannot run', () => {
 });
 
 /**
- * The registry could not be asked which wallet a passkey opens (correctness
- * batch item 1): never the rebuild offer — a free retry from the signature
- * already made, and Cancel. Every word comes from the serialized flow copy,
- * so each key must be one the login page is handed (`FLOW_KEYS`), or the
- * sheet would print a dotted key.
+ * Spec 111 (address-first sign-in): no node answered the read of the wallet's
+ * keys — a free retry that reads again (no new passkey) and Cancel — or the
+ * chain and the passkey refused it, in the words the core names. Every word
+ * comes from the serialized flow copy, so each key must be one the login page
+ * is handed (`FLOW_KEYS`), or the sheet would print a dotted key.
  */
-describe('a registry nobody could reach', () => {
-	it('offers Try again and Cancel, in the registry’s words or the network’s', async () => {
+describe('address-first sign-in prompts', () => {
+	it('a chain nobody answered offers Try again and Cancel', async () => {
 		const { promptCopy } = await import('./copy');
 		const { FLOW_KEYS } = await import('#lib/i18n/messages.ts');
 		const t = (key: string) => key;
-		const away = promptCopy({ type: 'registry_unreachable', local: false }, t);
-		expect(away).toEqual({
-			title: 'onboarding.login.registryUnreachableTitle',
-			message: 'onboarding.login.registryUnreachableBody',
+		const copy = promptCopy({ type: 'chain_unreachable' }, t);
+		expect(copy).toEqual({
+			title: 'onboarding.login.chainUnreachableTitle',
+			message: 'onboarding.login.chainUnreachableBody',
 			confirm: { confirmLabel: 'common.tryAgain', cancelLabel: 'common.cancel' }
 		});
-		const local = promptCopy({ type: 'registry_unreachable', local: true }, t);
-		expect([local.title, local.message]).toEqual([
-			'onboarding.common.networkTitle',
-			'onboarding.common.networkBody'
-		]);
-		expect(local.confirm).toEqual(away.confirm);
-		for (const copy of [away, local]) {
-			for (const key of [
-				copy.title,
-				copy.message,
-				copy.confirm!.confirmLabel,
-				copy.confirm!.cancelLabel
-			]) {
-				expect(FLOW_KEYS as readonly string[], key).toContain(key);
-			}
+		for (const key of [copy.title, copy.message, ...Object.values(copy.confirm!)]) {
+			expect(FLOW_KEYS as readonly string[], key).toContain(key);
 		}
+	});
+
+	it('the legacy registry unanswered by key also offers the address instead (D6)', async () => {
+		const { promptCopy } = await import('./copy');
+		const { FLOW_KEYS } = await import('#lib/i18n/messages.ts');
+		const t = (key: string) => key;
+		const copy = promptCopy({ type: 'chain_unreachable', address_instead: true }, t);
+		expect(copy.confirm).toEqual({
+			confirmLabel: 'common.tryAgain',
+			cancelLabel: 'common.cancel'
+		});
+		expect(copy.alternative).toBe('onboarding.login.enterAddressInstead');
+		expect(FLOW_KEYS as readonly string[]).toContain(copy.alternative);
+		expect(promptCopy({ type: 'chain_unreachable' }, t).alternative).toBeUndefined();
+	});
+
+	it('the wallet picker and the registry’s reading line are handed to the page (D6)', async () => {
+		const { FLOW_KEYS } = await import('#lib/i18n/messages.ts');
+		for (const key of [
+			'onboarding.login.chooseWallet.title',
+			'onboarding.login.chooseWallet.body',
+			'onboarding.login.statusReadingSetup'
+		]) {
+			expect(FLOW_KEYS as readonly string[], key).toContain(key);
+		}
+	});
+
+	it('a refusal is said in the core’s title and body, a notice with no confirm', async () => {
+		const { promptCopy } = await import('./copy');
+		const t = (key: string) => `«${key}»`;
+		const copy = promptCopy(
+			{
+				type: 'sign_in_refused',
+				refusal: 'not_one_of_keys',
+				title_key: 'onboarding.login.refused.notOneOfKeysTitle',
+				body_key: 'onboarding.login.refused.notOneOfKeysBody'
+			},
+			t
+		);
+		expect(copy).toEqual({
+			title: '«onboarding.login.refused.notOneOfKeysTitle»',
+			message: '«onboarding.login.refused.notOneOfKeysBody»'
+		});
+	});
+
+	it('an owner a refusal names is shown under the reason', async () => {
+		const { promptCopy } = await import('./copy');
+		const t = (key: string) => key;
+		const owner = '0x1111111111111111111111111111111111111111';
+		const copy = promptCopy(
+			{
+				type: 'sign_in_refused',
+				refusal: 'not_vela_setup',
+				title_key: 'onboarding.login.refused.notVelaSetupTitle',
+				body_key: 'onboarding.login.refused.notVelaSetupBody',
+				owner
+			},
+			t
+		);
+		expect(copy.message).toBe(`onboarding.login.refused.notVelaSetupBody\n${owner}`);
+		expect(copy.confirm).toBeUndefined();
+	});
+
+	it('every refusal key the core can name ships in the flow catalog', async () => {
+		const { FLOW_KEYS, SIGN_IN_REFUSED_KEYS } = await import('#lib/i18n/messages.ts');
+		const { readFileSync } = await import('node:fs');
+		const source = readFileSync('../../rust/crates/vela-core/src/app/mod.rs', 'utf8');
+		const named = [...new Set(source.match(/onboarding\.login\.refused\.[A-Za-z]+/g) ?? [])];
+		expect(named.length).toBeGreaterThan(0);
+		expect([...named].sort()).toEqual([...SIGN_IN_REFUSED_KEYS].sort());
+		for (const key of SIGN_IN_REFUSED_KEYS) expect(FLOW_KEYS as readonly string[]).toContain(key);
 	});
 });

@@ -142,6 +142,9 @@ export class SpeedControl {
 	}
 
 	boot(): Promise<void> {
+		// The remembered speed this surface starts from (spec 111 B17): read
+		// here too, so the extension's request window starts from it as well.
+		void feeTierPreference.boot();
 		return this.speed.boot();
 	}
 
@@ -149,9 +152,16 @@ export class SpeedControl {
 		this.speed.toggle();
 	}
 
-	/** One-shot: never reaches the stored preference. */
+	/**
+	 * The person's pick at confirm. It prices this operation AND is remembered
+	 * (spec 111 B17, owner 2026-12-07): written to the one stored speed
+	 * (`vela.feeTier`), so every later send, dApp transaction and the
+	 * save-to-Ethereum quote starts from it. A free upgrade the core takes is
+	 * not a pick and never reaches it.
+	 */
 	pick(tier: FeeTier): void {
 		this.step(() => this.speed.pick(tier));
+		if (tier === 'fast' || tier === 'standard' || tier === 'slow') feeTierPreference.choose(tier);
 	}
 
 	/**

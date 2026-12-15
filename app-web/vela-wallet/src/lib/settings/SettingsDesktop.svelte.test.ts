@@ -10,8 +10,7 @@ import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildDesktopState } from './fixtures';
-import { withEraseFailure } from './live';
-import type { SettingsDesktopModel } from './model';
+import type { SettingsDesktopModel, WalletKeysModel, ServiceRowModel } from './model';
 import type { SettingsNetEvent } from './net-events';
 import type { SettingsPrefEvent } from './pref-events';
 import SettingsDesktop from './SettingsDesktop.svelte';
@@ -21,6 +20,17 @@ const m = words();
 // the fixtures are built over the loaded core.
 beforeAll(() => loadCore());
 const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
+
+/** A keys block still reading the device's record: enough for the block to stand. */
+const LOADING_KEYS = {
+	title: 'Keys',
+	subtitle: '',
+	count: '',
+	loading: true,
+	asking: false,
+	rows: [],
+	copy: { action: 'Copy', done: 'Copied' }
+} satisfies WalletKeysModel;
 
 async function drawn(model: SettingsDesktopModel = buildDesktopState('dst1', m, IDENTICON)) {
 	const net: SettingsNetEvent[] = [];
@@ -76,16 +86,16 @@ describe('a destructive row asks first', () => {
 		const view = await drawn();
 		await view.click(view.nav(String(m.storage.title)));
 		const row = [...view.root.querySelectorAll('li')].find((li) =>
-			li.textContent?.includes(String(m.storage.itemContacts))
+			li.textContent?.includes(String(m.storage.itemTransactions))
 		);
 		await view.click(row?.querySelector('button'));
 
-		// Asked, not done: the whole address book used to go on this one click.
+		// Asked, not done: the whole history used to go on this one click.
 		expect(view.cleared).toEqual([]);
-		expect(view.dialog()?.getAttribute('aria-label')).toBe(String(m.storage.itemContacts));
+		expect(view.dialog()?.getAttribute('aria-label')).toBe(String(m.storage.itemTransactions));
 
 		await view.click(view.buttonIn(view.dialog() as HTMLElement, String(m.storage.clear)));
-		expect(view.cleared).toEqual(['contacts']);
+		expect(view.cleared).toEqual(['transactions']);
 		// Gone once it has played its way out (vis-19).
 		await vi.waitFor(() => expect(view.dialog()).toBeNull());
 	});
@@ -118,39 +128,6 @@ describe('a destructive row asks first', () => {
 	});
 });
 
-describe('erase', () => {
-	it('asks the phone’s question, erases on confirm, and says a failure where it was asked', async () => {
-		const model = buildDesktopState('dst1', m, IDENTICON);
-		const view = await drawn(model);
-		// It was drawn here and did nothing.
-		const card = [...view.root.querySelectorAll('button')].find((b) =>
-			b.textContent?.includes(String(m.erase.subtitle))
-		);
-		await view.click(card);
-		expect(view.dialog()?.getAttribute('aria-label')).toBe(String(m.erase.title));
-		expect(view.dialog()?.textContent).toContain(String(m.erase.desc));
-		expect(view.prefs).toEqual([]);
-
-		await view.click(view.buttonIn(view.dialog() as HTMLElement, String(m.erase.confirm)));
-		expect(view.prefs).toEqual([{ kind: 'erase' }]);
-		// Still up: the route reports a failure through this dialog.
-		await view.screen.rerender({ model: withEraseFailure(model, m, 'incomplete') });
-		expect(view.dialog()?.textContent).toContain(String(m.erase.failed));
-	});
-
-	it('cancelling erases nothing', async () => {
-		const view = await drawn();
-		const card = [...view.root.querySelectorAll('button')].find((b) =>
-			b.textContent?.includes(String(m.erase.subtitle))
-		);
-		await view.click(card);
-		await view.click(view.buttonIn(view.dialog() as HTMLElement, String(m.erase.cancel)));
-		expect(view.prefs).toEqual([]);
-		// Gone once it has played its way out (vis-19).
-		await vi.waitFor(() => expect(view.dialog()).toBeNull());
-	});
-});
-
 describe('rows that go somewhere, go there', () => {
 	it('About’s links are links', async () => {
 		const view = await drawn();
@@ -159,101 +136,57 @@ describe('rows that go somewhere, go there', () => {
 		expect(hrefs).toEqual([
 			// Spec 095 (App Review 5.1.1(i)), then the code (owner, 2026-10-29).
 			'https://getvela.app/support',
+			// Spec 111 D18: GitHub issues, a plain link.
+			'https://github.com/atshelchin/vela-wallet/issues',
 			'https://getvela.app/privacy',
 			'https://getvela.app/terms',
-			'https://github.com/mondaylabsltd/vela-wallet'
+			'https://github.com/atshelchin/vela-wallet'
 		]);
-		// No usage-statistics switch here any more: it has the Privacy panel.
+		// Spec 111 D10: no usage-statistics switch anywhere.
 		expect(view.root.querySelector('[role="switch"]')).toBe(null);
 	});
 });
 
-// Owner, 2026-10-29: "Share anonymous usage statistics" left About for its
-// own panel beside the AI agent's, and the account says it is a Safe.
-describe('Privacy and the Safe line, on the desktop', () => {
-	const ANALYTICS = {
-		id: 'settings-analytics',
-		icon: 'eye-off' as const,
-		title: 'Share anonymous usage statistics',
-		subtitle: 'Which screens open and which steps finish.',
-		on: true
-	};
-
-	it('opens a Privacy panel holding the switch, which reports a flip', async () => {
-		const base = buildDesktopState('dst1', m, IDENTICON);
-		const prefs: SettingsPrefEvent[] = [];
-		const screen = render(SettingsDesktop, {
-			props: {
-				model: {
-					...base,
-					nav: [...base.nav, { id: 'privacy', icon: 'eye-off', label: String(m.sections.privacy) }]
-				},
-				analytics: ANALYTICS,
-				onprefevent: (event: SettingsPrefEvent) => prefs.push(event)
-			}
-		});
-		await tick();
-		expect(screen.component.open('privacy')).toBe(true);
-		await tick();
-		expect(screen.container.querySelector('.panel h1')?.textContent?.trim()).toBe(
-			String(m.sections.privacy)
-		);
-		const toggle = screen.container.querySelector<HTMLButtonElement>('[role="switch"]');
-		expect(toggle?.getAttribute('aria-checked')).toBe('true');
-		toggle?.click();
-		expect(prefs).toEqual([{ kind: 'analytics', on: false }]);
-		await screen.unmount();
-	});
-
-	it('has no Privacy panel where no switch is given (the gallery)', async () => {
+// The account says it is a Safe. Spec 111 D10: there is no Privacy panel —
+// Vela collects no usage statistics, so there is no switch to put in one.
+describe('No Privacy panel, and the Safe line, on the desktop', () => {
+	it('has no Privacy panel to open', async () => {
 		const view = await drawn();
 		expect(view.screen.component.open('privacy')).toBe(false);
 	});
 
-	it('says under the account’s keys that it is a Safe, linking Safe{Wallet}', async () => {
+	it('says nothing about Safe{Wallet} under the account’s keys (owner, 2026-12-07)', async () => {
 		const base = buildDesktopState('dst1', m, IDENTICON);
 		const screen = render(SettingsDesktop, {
-			props: {
-				model: base,
-				accountKeys: createRawSnippet(() => ({ render: () => '<p class="members">members</p>' }))
-			}
+			props: { model: { ...base, account: { ...base.account, keys: LOADING_KEYS } } }
 		});
 		await tick();
-		const line = screen.container.querySelector('.safe-wallet');
-		expect(line?.textContent).toContain('Safe{Wallet}');
-		const link = line?.querySelector('a');
-		expect(link?.getAttribute('href')).toBe('https://app.safe.global');
-		expect(link?.getAttribute('target')).toBe('_blank');
-		// Under the account's own part: after the multisig's members.
-		const members = screen.container.querySelector('.members');
-		expect(
-			members && line && members.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING
-		).toBeTruthy();
+		expect(screen.container.textContent).not.toContain('Safe{Wallet}');
+		expect(screen.container.querySelector('a[href="https://app.safe.global"]')).toBeNull();
 		await screen.unmount();
 	});
 });
 
-// 078: the official accounts, one click from Settings; the last group is
-// About, then Send feedback — the same on all four shells.
-describe('Community and the report, on the desktop', () => {
-	it('the nav ends Community → About → Send feedback', async () => {
+// The last group is About; the official accounts are in it (owner,
+// 2026-12-07: no Community entry of their own), and there is no Send
+// feedback (spec 111 D18: the wallet files no reports).
+describe('About’s official accounts, on the desktop', () => {
+	it('the nav ends with About, with no Community or Send feedback entry', async () => {
 		const view = await drawn();
 		const labels = [...view.root.querySelectorAll('nav.settings-nav button')].map((b) =>
 			b.textContent?.trim()
 		);
-		expect(labels.slice(-3)).toEqual([
-			String(m.sections.community),
-			String(m.about.title),
-			String(m.feedback.title)
-		]);
+		expect(labels.at(-1)).toEqual(String(m.about.title));
+		expect(labels).not.toContain('Send feedback');
+		expect(labels).not.toContain(String(m.sections.community));
+		expect(view.screen.component.open('community')).toBe(false);
 	});
 
-	it('Community opens a panel of three links, each leaving in a new tab', async () => {
+	it('About lists the three official accounts, each leaving in a new tab', async () => {
 		const view = await drawn();
-		await view.click(view.nav(String(m.sections.community)));
-		expect(view.root.querySelector('.panel h1')?.textContent?.trim()).toBe(
-			String(m.sections.community)
-		);
+		await view.click(view.nav(String(m.about.title)));
+		expect(view.root.querySelector('.panel h1')?.textContent?.trim()).toBe(String(m.about.title));
+		expect(view.root.textContent).toContain(String(m.sections.community));
 		const links = [...view.root.querySelectorAll<HTMLAnchorElement>('.community a')];
 		expect(links.map((a) => a.getAttribute('href'))).toEqual([
 			'https://x.com/realvelawallet',
@@ -265,28 +198,6 @@ describe('Community and the report, on the desktop', () => {
 			expect(link.getAttribute('rel')).toBe('noopener noreferrer');
 		}
 		expect(links[0].textContent).toContain('@realvelawallet');
-	});
-
-	it('tells the route when the report panel is on screen, and when it is not', async () => {
-		const seen: boolean[] = [];
-		const screen = render(SettingsDesktop, {
-			props: {
-				model: buildDesktopState('dst1', m, IDENTICON),
-				onfeedbackopen: (open: boolean) => seen.push(open)
-			}
-		});
-		await tick();
-		const nav = (label: string) =>
-			[...screen.container.querySelectorAll('nav.settings-nav button')].find(
-				(b) => b.textContent?.trim() === label
-			) as HTMLButtonElement;
-		nav(String(m.feedback.title)).click();
-		await tick();
-		nav(String(m.about.title)).click();
-		await tick();
-		expect(seen.filter((v, i) => i === 0 || v !== seen[i - 1])).toEqual([false, true, false]);
-		screen.unmount();
-		expect(seen.at(-1)).toBe(false);
 	});
 });
 
@@ -327,5 +238,84 @@ describe('closing the add-network dialog', () => {
 		await view.click(view.root.querySelector<HTMLElement>('[role="dialog"] button.close'));
 		await vi.waitFor(() => expect(view.dialog()).toBeNull());
 		expect(view.net).toEqual([]);
+	});
+});
+
+// Spec 111 B18 (owner, 2026-12-07): Service endpoints is a calm summary — one
+// row per service, no inputs — and each service has its own page, a
+// sub-panel with a way back.
+describe('Service endpoints, a summary with a page per service (desktop)', () => {
+	const SERVICES: ServiceRowModel[] = [
+		{ id: 'signing', title: 'Signing', value: 'SignThis · signthis.getvela.app' }
+	];
+	const signingDetail = createRawSnippet(() => ({
+		render: () => '<p data-testid="signing-page">the signing page</p>'
+	}));
+
+	function show() {
+		return render(SettingsDesktop, {
+			props: {
+				model: buildDesktopState('dst1', m, IDENTICON),
+				services: SERVICES,
+				signingDetail
+			}
+		});
+	}
+	const heading = (root: HTMLElement) => root.querySelector('.panel h1')?.textContent?.trim();
+
+	it('lists every service in one calm line each, and nothing to type into', async () => {
+		const screen = show();
+		await tick();
+		expect(screen.component.open('endpoints')).toBe(true);
+		await tick();
+		const rows = [...screen.container.querySelectorAll('[data-testid="service-row"]')];
+		expect(rows.map((row) => row.getAttribute('data-service'))).toEqual(['relay', 'signing']);
+		expect(rows[1]?.textContent).toContain('SignThis · signthis.getvela.app');
+		expect(screen.container.querySelectorAll('.panel input')).toHaveLength(0);
+		expect(screen.container.textContent).toContain(String(m.endpoints.description));
+		await screen.unmount();
+	});
+
+	it('a row opens its page, and the way back is the summary', async () => {
+		const screen = show();
+		await tick();
+		screen.component.open('endpoints');
+		await tick();
+		screen.container
+			.querySelector<HTMLElement>('[data-testid="service-row"][data-service="signing"]')
+			?.click();
+		await tick();
+		expect(heading(screen.container)).toBe('Signing');
+		expect(screen.container.querySelector('[data-testid="signing-page"]')).not.toBeNull();
+		// Still under Service endpoints in the nav.
+		expect(
+			screen.container.querySelector('nav.settings-nav [aria-current="page"]')?.textContent
+		).toContain(String(m.advanced.endpointsTitle));
+		screen.container.querySelector<HTMLElement>('[data-testid="service-back"]')?.click();
+		await tick();
+		expect(heading(screen.container)).toBe(String(m.advanced.endpointsTitle));
+		await screen.unmount();
+	});
+
+	it('the relay page shows the address; Change opens the field, and Reset only for an address of your own', async () => {
+		const screen = show();
+		await tick();
+		screen.component.open('service-relay');
+		await tick();
+		expect(screen.container.querySelector('[data-testid="service-relay-url"]')).not.toBeNull();
+		expect(screen.container.querySelectorAll('.panel input')).toHaveLength(0);
+		expect(screen.container.querySelector('[data-testid="service-relay-reset"]')).toBeNull();
+		screen.container.querySelector<HTMLElement>('[data-testid="service-relay-change"]')?.click();
+		await tick();
+		expect(screen.container.querySelectorAll('.panel input')).toHaveLength(1);
+		await screen.unmount();
+	});
+
+	it('has no AI-agent page (spec 111 D17)', async () => {
+		const screen = show();
+		await tick();
+		expect(screen.component.open('agent')).toBe(false);
+		expect(screen.component.open('service-agent')).toBe(false);
+		await screen.unmount();
 	});
 });

@@ -44,12 +44,17 @@ export interface RpcPoolCallRegistry {
 	answerEarly?(callId: string, url: string): void;
 	/** Remember the body `url` returned for `callId` (verdicts name URLs). */
 	keepBody(callId: string, url: string, body: RPCResponse): void;
+	/**
+	 * §28: this test build's guard refused a POST of `callId` before it left
+	 * (`production-guard.ts`). The core is told `not_connected`, as for any
+	 * request that never went; this is the shell's reason, kept for the
+	 * call's failure (`PoolFailedError.productionWriteRefused`).
+	 */
+	noteRefused?(callId: string): void;
 	/** A verdict arrived — settle whatever promise the shell is holding. */
 	settle(callId: string, verdict: RpcCallVerdict): void;
 	/** The chain's candidate lists, as just collected (observational). */
 	noteEndpoints?(chainId: number, rpc: CollectedEndpoint[], bundler: CollectedEndpoint[]): void;
-	/** The core is about to sleep before another full-pool pass. */
-	noteBackoff?(callId: string): void;
 }
 
 export type RpcPoolSessionOptions = SessionOptions<RpcPoolView> & {

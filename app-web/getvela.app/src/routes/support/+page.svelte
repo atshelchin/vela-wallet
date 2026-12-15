@@ -8,7 +8,7 @@
 	<title>Support — Vela Wallet</title>
 	<meta
 		name="description"
-		content="Contact MONDAY LABS LTD, the maker of Vela Wallet: email, postal address, bug reports, community channels, and how to delete your data."
+		content="Contact Shelchin, the developer of Vela Wallet: GitHub issues, bug reports, community channels, and how to delete your data."
 	/>
 </svelte:head>
 
@@ -17,21 +17,26 @@
 <main class="container">
 	<h1>Support</h1>
 	<p class="lede">
-		Vela Wallet is made by MONDAY LABS LTD. Here is how to reach us, report a problem, or find the
-		community.
+		Vela Wallet is made by Shelchin, an individual developer. Here is how to reach us, report a
+		problem, or find the community.
 	</p>
 
 	<section>
 		<h2>Contact us</h2>
 		<ul>
 			<li>
-				<strong>Email:</strong> <a href="mailto:hello@mondaylabs.ltd">hello@mondaylabs.ltd</a>
+				<strong>GitHub issues:</strong>
+				<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
+					>github.com/atshelchin/vela-wallet/issues</a
+				>. Issues are public.
 			</li>
 			<li>
-				<strong>Post:</strong> MONDAY LABS LTD, 61 Bridge Street, Kington, HR5 3DJ, United Kingdom
-			</li>
-			<li>
-				<strong>Company:</strong> registered in England and Wales, company number 16988118
+				<strong>Security problems:</strong> report them privately, as the
+				<a
+					href="https://github.com/atshelchin/vela-wallet/blob/main/SECURITY.md"
+					target="_blank"
+					rel="noopener">security policy</a
+				> says.
 			</li>
 		</ul>
 	</section>
@@ -40,16 +45,11 @@
 		<h2>Report a problem</h2>
 		<ul>
 			<li>
-				<strong>In the app:</strong> Settings → <strong>Send feedback</strong>. Describe what
-				happened; the form shows the device details it adds before you send. Reports, and any
-				screenshots you attach, become <strong>public</strong> issues on GitHub, so leave out anything
-				you'd rather keep private.
-			</li>
-			<li>
 				<strong>On GitHub:</strong> open an issue at
-				<a href="https://github.com/mondaylabsltd/vela-wallet/issues" target="_blank" rel="noopener"
-					>github.com/mondaylabsltd/vela-wallet/issues</a
-				>.
+				<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
+					>github.com/atshelchin/vela-wallet/issues</a
+				>. The wallet sends no reports itself. Issues are public, so leave out anything you'd rather
+				keep private.
 			</li>
 		</ul>
 	</section>

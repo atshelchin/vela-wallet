@@ -1,6 +1,6 @@
 /**
  * Every failed fee run on the signing sheet, and every recovery, as a `fee:`
- * line and a panel counter (spec 082 G61, RJ12).
+ * console line (spec 082 G61, RJ12).
  *
  * The sheet used to run its own re-quote scheduler here (`FeeRequoteTimer`,
  * spec 079) and keep the failure on screen through each re-ask itself
@@ -10,16 +10,16 @@
  * `FeeView.failure` says it once for the row and the footer, kept through the
  * re-ask (`retrying`). A second scheduler here would ask twice.
  *
- * What is left is the diagnosis a bug report needs: which chain, which cause,
+ * What is left is the diagnosis, in the console: which chain, which cause,
  * whether the core asks again, and how many failed runs a recovery took.
- * Never a host, never a value.
+ * Never a host, never a value. It stays on the device (spec 111 D18: the
+ * wallet files no reports).
  */
 import type { FeeFailure } from '#lib/core/generated/FeeFailure.ts';
 import type { FeeView } from '#lib/core/generated/FeeView.ts';
-import { countPanelFailure } from '#lib/services/bug-report.ts';
 
 /**
- * A fee failure as a log word and a counter class (spec 082 RJ12, G61):
+ * A fee failure as a log word (spec 082 RJ12, G61):
  * the wire name, or `chain_read` / `chain_read_rate_limited` for the one
  * failure that is an object.
  */
@@ -34,13 +34,10 @@ export type FeeFailureInput = Pick<FeeView, 'busy' | 'failed' | 'failure' | 'fee
 export interface FeeFailureLogDeps {
 	/** Test seam; `console.log` by default. */
 	log?: (line: string) => void;
-	/** Test seam; the bug report's panel counter by default. */
-	count?: (cause: string) => void;
 }
 
 export class FeeFailureLog {
 	readonly #log: (line: string) => void;
-	readonly #count: (cause: string) => void;
 	/** Runs that ended failed since the fee last stood. */
 	#runs = 0;
 	/** The last view said a run ended failed (and no run has gone out since). */
@@ -48,7 +45,6 @@ export class FeeFailureLog {
 
 	constructor(deps: FeeFailureLogDeps = {}) {
 		this.#log = deps.log ?? ((line) => console.log(line));
-		this.#count = deps.count ?? ((cause) => countPanelFailure(`fee.quote_failed.${cause}`));
 	}
 
 	/**
@@ -75,7 +71,6 @@ export class FeeFailureLog {
 			this.#failed = true;
 			this.#runs += 1;
 			const cause = feeFailureCause(fee.failed);
-			this.#count(cause);
 			const next = fee.failure?.auto_retry ? 'the core asks again' : 'no re-quote';
 			this.#log(`fee: quote failed chain=${chain} cause=${cause} run #${this.#runs}, ${next}`);
 			return;

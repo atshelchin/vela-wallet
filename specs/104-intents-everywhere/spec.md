@@ -1,5 +1,7 @@
 # 104 — The agent on every Vela: the intents' judgements in Rust, a native ClientMCP client
 
+> **Superseded in part** by spec 111 D17 (2026-12-15): the agent (part B, the native ClientMCP client) is gone with the wallet's AI-agent channel; part A — the intents' judgements in Rust (`app::intent_rules`) — stays, for the person's own actions. Kept as history.
+
 **Status:** draft · 2026-10-21
 **Follows:** spec 103 (web). The owner asked whether the web agent is ready for iOS, Android and desktop. It is, in design. Three pieces of groundwork come first, so that each shell does not port the same logic again.
 

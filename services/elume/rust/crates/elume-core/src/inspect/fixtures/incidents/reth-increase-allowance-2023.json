@@ -1,0 +1,44 @@
+{
+  "id": "reth-increase-allowance-2023",
+  "name": "rETH increaseAllowance phishing",
+  "date": "2023-09-06",
+  "chain": "Ethereum",
+  "loss": "about $24 million (with stETH)",
+  "sources": [
+    "https://www.theblock.co/amp/post/249643/individual-loses-24-million-in-likely-crypto-phishing-attack"
+  ],
+  "what_happened": "The second of the two approvals.",
+  "attribution": {
+    "status": "matched",
+    "recheck": true,
+    "detail": "hash matched by date, tokens and amount (not published by a source): re-check",
+    "note": "The rebuild check proves this is exactly the request that was signed and used on chain; it does not prove the transaction belongs to the incident named. That rests on the sources and on this attribution."
+  },
+  "rebuild_verification": "the transaction 0x18b4da3743fcf43e369e1bab6a08c74184930574e8500a3c2979fa3cb2e21e10 itself, as mined in block 18078885 (status 0x1)",
+  "kind": "transaction",
+  "tx": "0x18b4da3743fcf43e369e1bab6a08c74184930574e8500a3c2979fa3cb2e21e10",
+  "block": 18078885,
+  "digest": null,
+  "decisive": [
+    "Grants an unlimited token allowance"
+  ],
+  "not_knowable": "Whether the address it names is an attacker's is not known from the request: elume names it, it does not judge it.",
+  "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+      {
+        "from": "0x13e382dfe53207e9ce2eeeab330f69da2794179e",
+        "to": "0xae78736cd615f374d3085123a210448e74fc6393",
+        "value": "0x0",
+        "data": "0x395093510000000000000000000000004c10a462cd1e639da8a062ae8a33a23401120ab100000000000000b88e282822ab5ed106947c1c60af583c1741a38e858de00000",
+        "chainId": "0x1",
+        "nonce": "0x40b"
+      }
+    ]
+  },
+  "observed_at_block": {
+    "heuristics": [
+      "Grants an allowance"
+    ]
+  }
+}

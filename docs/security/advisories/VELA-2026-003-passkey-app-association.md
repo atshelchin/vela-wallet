@@ -12,6 +12,9 @@
 | Credit | Found by Vela's internal security review, 2026-11-07 |
 | Status | Fixed and deployed. No known exploitation. Advisory not yet published. |
 
+*Spec 111 (2026-12-06): Vela no longer has iOS or Android apps (D8). The association files are
+to be removed from getvela.app; until they are, they list only the two former release apps.*
+
 ## Summary
 
 Vela's passkeys are created for the relying party `getvela.app`. Android lets an app use a

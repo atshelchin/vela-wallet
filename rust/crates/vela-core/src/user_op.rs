@@ -39,7 +39,7 @@
 //!   a `SyntaxError` — the same outcome, typed.
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 use crate::error::CoreError;
 use crate::primitives::{
@@ -66,16 +66,6 @@ pub const VERIFICATION_GAS_DEPLOYED: u128 = 300_000;
 pub const VERIFICATION_GAS_UNDEPLOYED: u128 = 2_000_000;
 /// Simple transfers; the estimator may raise it.
 pub const CALL_GAS_LIMIT: u128 = 200_000;
-/// Must exceed the bundler's calculated preVerificationGas.
-pub const PRE_VERIFICATION_GAS: u128 = 100_000;
-/// Above this callData size the static defaults cannot be trusted; a failed
-/// estimate refuses rather than submits.
-pub const ESTIMATION_REQUIRED_CALLDATA: usize = 1024;
-/// The EVM identity precompile — accepts arbitrary bytes, always succeeds —
-/// so a no-transaction fee preview is a valid Safe execution.
-pub const ESTIMATION_DUMMY_TARGET: &str = "0x0000000000000000000000000000000000000004";
-/// Same payload size as ERC-20 transfer calldata.
-pub const ESTIMATION_DUMMY_DATA_LENGTH: usize = 68;
 
 const SAFE_OP_TYPE: &str = "SafeOp(address safe,uint256 nonce,bytes initCode,bytes callData,uint128 verificationGasLimit,uint128 callGasLimit,uint256 preVerificationGas,uint128 maxPriorityFeePerGas,uint128 maxFeePerGas,bytes paymasterAndData,uint48 validAfter,uint48 validUntil,address entryPoint)";
 const DOMAIN_TYPE: &str = "EIP712Domain(uint256 chainId,address verifyingContract)";
@@ -323,6 +313,56 @@ fn assemble_init_code(setup_data: &[u8], salt_nonce: &[u8]) -> Result<Vec<u8>, C
     Ok(out)
 }
 
+/// Spec 111 (B10): the `initCode` for the account at `account`, from its key
+/// set — refused unless those keys derive `account`. On a network other than
+/// Ethereum the keys are the ones read from Ethereum
+/// ([`crate::safe_config::record_step`]); a set that makes another address is
+/// never deployed (it would be a different, unreachable Safe), whatever the
+/// caller believed.
+///
+/// Spec 112: the keys may hold keys added after creation, and the account's
+/// m may be more than 1 — the founding set inside them (`keys[0]` as key 0, a
+/// subset of the rest, and its m) is found by
+/// [`crate::safe_config::founding_of`], and that is what is deployed (K6).
+///
+/// # Errors
+/// [`CoreError::InvalidAddress`] when no founding set in the keys makes
+/// `account`; the key errors of [`build_init_code_for_keys`].
+pub fn init_code_for_account(
+    account: &str,
+    public_key_hexes: &[String],
+) -> Result<Vec<u8>, CoreError> {
+    let founding = crate::safe_config::founding_of(public_key_hexes, account).ok_or_else(|| {
+        CoreError::InvalidAddress("these keys do not make this account".to_owned())
+    })?;
+    build_init_code_m_of_n(account, &founding.keys, founding.threshold as usize)
+}
+
+/// Spec 112 (K2, K6): the `initCode` of `keys` (founding order, key 0 first)
+/// with threshold `threshold` — refused unless it makes `account`. m = 1 is
+/// [`build_init_code_for_keys`] byte for byte.
+///
+/// # Errors
+/// [`CoreError::InvalidAddress`] when the set does not make `account`; the
+/// key and threshold errors of `safe::compute_safe_address_m_of_n`.
+pub fn build_init_code_m_of_n(
+    account: &str,
+    public_key_hexes: &[String],
+    threshold: usize,
+) -> Result<Vec<u8>, CoreError> {
+    let keys = public_key_hexes
+        .iter()
+        .map(|hex| parse_public_key(hex))
+        .collect::<Result<Vec<_>, _>>()?;
+    let info = crate::safe::compute_safe_address_m_of_n(&keys, threshold)?;
+    if !info.address.eq_ignore_ascii_case(account.trim()) {
+        return Err(CoreError::InvalidAddress(
+            "these keys do not make this account".to_owned(),
+        ));
+    }
+    assemble_init_code(&info.setup_data, &info.salt_nonce)
+}
+
 /// InitCode for a founding key set. One key is byte-identical to the
 /// historical single-owner setup; more take their setup data and salt from
 /// `compute_safe_address_multi` — extra owners plus their signer proxies,
@@ -479,16 +519,6 @@ pub fn validity_window(now_ms: f64) -> (u64, u64) {
     (0, now_s.saturating_add(SAFE_OP_LIFETIME_SECS))
 }
 
-/// Stamp the operation with the window it is signed with (§35): every shell
-/// calls this on the final operation, just before it hashes it for the
-/// passkey — so each attempt (and each re-sign after an expiry) gets its own
-/// 30 minutes.
-pub fn stamp_validity(op: &mut UserOperation, now_ms: f64) {
-    let (valid_after, valid_until) = validity_window(now_ms);
-    op.valid_after = valid_after;
-    op.valid_until = valid_until;
-}
-
 fn check_window(valid_after: u64, valid_until: u64) -> Result<(), CoreError> {
     if valid_after > UINT48_MAX || valid_until > UINT48_MAX {
         return Err(CoreError::InvalidQuantity(format!(
@@ -516,15 +546,6 @@ pub fn signable_safe_op_hash(op: &UserOperation, chain_id: u64) -> Result<Vec<u8
         return Err(CoreError::InvalidQuantity(NO_EXPIRY_DETAIL.to_owned()));
     }
     calculate_safe_op_hash(op, chain_id)
-}
-
-/// Whether an operation signed with `valid_until` has expired at `now_ms`
-/// (the shell's clock): the EntryPoint refuses it from the first second past
-/// `valid_until`. `valid_until = 0` never expires.
-#[must_use]
-pub fn has_expired(valid_until: u64, now_ms: f64) -> bool {
-    let (_, now_plus) = validity_window(now_ms);
-    valid_until != 0 && now_plus.saturating_sub(SAFE_OP_LIFETIME_SECS) > valid_until
 }
 
 /// `keccak256("UserOperationEvent(bytes32,address,address,uint256,bool,uint256,uint256)")`
@@ -594,7 +615,7 @@ fn require_word(name: &str, bytes: &[u8]) -> Result<(), CoreError> {
 }
 
 /// `abi.encode(bytes authenticatorData, string clientDataFields, uint256 r, uint256 s)`.
-fn abi_encode_webauthn_sig(
+pub(crate) fn abi_encode_webauthn_sig(
     authenticator_data: &[u8],
     client_data_fields: &str,
     r: &[u8],
@@ -643,54 +664,6 @@ fn build_contract_signature_core(
     Ok(out)
 }
 
-/// The 4337 user-operation signature: the 12-byte validity window
-/// (`validAfter(6) ‖ validUntil(6)`, big-endian `uint48`s — what
-/// `Safe4337Module._getSafeOp` slices off `signature[0:12]`) before the
-/// contract signature. The window must be the one the SafeOp hash was
-/// computed over, or the module rejects the signature.
-pub fn build_user_op_signature(
-    valid_after: u64,
-    valid_until: u64,
-    authenticator_data: &[u8],
-    client_data_fields: &str,
-    r: &[u8],
-    s: &[u8],
-    signer_address: &str,
-) -> Result<Vec<u8>, CoreError> {
-    check_window(valid_after, valid_until)?;
-    let mut out = validity_prefix(valid_after, valid_until);
-    out.extend(build_contract_signature_core(
-        authenticator_data,
-        client_data_fields,
-        r,
-        s,
-        signer_address,
-    )?);
-    Ok(out)
-}
-
-/// `validAfter(6) ‖ validUntil(6)`, big-endian.
-fn validity_prefix(valid_after: u64, valid_until: u64) -> Vec<u8> {
-    let mut out = valid_after.to_be_bytes()[2..].to_vec();
-    out.extend_from_slice(&valid_until.to_be_bytes()[2..]);
-    out
-}
-
-/// The window a 4337 signature carries in its first 12 bytes; `None` when
-/// the signature is shorter than that.
-#[must_use]
-pub fn signature_window(signature: &[u8]) -> Option<(u64, u64)> {
-    if signature.len() < 12 {
-        return None;
-    }
-    let read = |bytes: &[u8]| {
-        let mut word = [0u8; 8];
-        word[2..].copy_from_slice(bytes);
-        u64::from_be_bytes(word)
-    };
-    Some((read(&signature[..6]), read(&signature[6..12])))
-}
-
 /// The EIP-1271 `isValidSignature` form: the same envelope WITHOUT the
 /// validity window, because `checkNSignatures` is called directly.
 pub fn build_eip1271_signature(
@@ -701,34 +674,6 @@ pub fn build_eip1271_signature(
     signer_address: &str,
 ) -> Result<Vec<u8>, CoreError> {
     build_contract_signature_core(authenticator_data, client_data_fields, r, s, signer_address)
-}
-
-/// The signature an estimate carries: a real assertion's 37-byte
-/// authenticator-data shape (`rpIdHash ‖ UP|UV ‖ counter`) and the real
-/// client-data fields, with `r = s = 1`. Built by the real encoder so ABI
-/// offsets, padding and the validity window cannot diverge from a submitted
-/// operation; it deliberately cannot verify — a valid one would cost a
-/// passkey prompt before the person confirms.
-pub fn build_dummy_signature() -> Result<Vec<u8>, CoreError> {
-    let mut auth_data =
-        primitives::from_hex("a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df349")?;
-    auth_data.push(0x05);
-    auth_data.extend_from_slice(&[0, 0, 0, 0]);
-    let mut one = [0u8; 32];
-    one[31] = 0x01;
-    // The estimate's window is zero ("never expires"): it is never signed,
-    // and the relay's simulation must not refuse it as expired. Twelve zero
-    // bytes against a real window's few non-zero ones is at most 144
-    // calldata gas, inside the relay's 5,000+ preVerificationGas buffer.
-    build_user_op_signature(
-        0,
-        0,
-        &auth_data,
-        "\"origin\":\"https://getvela.app\",\"crossOrigin\":false",
-        &one,
-        &one,
-        WEBAUTHN_SIGNER,
-    )
 }
 
 // ---------------------------------------------------------------------------
@@ -862,73 +807,6 @@ pub fn inner_calls_gas_floor(measured: &[u128], call_count: usize) -> Option<u12
 // Wire (`safe-transaction.ts:2942-2988`)
 // ---------------------------------------------------------------------------
 
-fn quantity(value: u128) -> Value {
-    Value::String(format!("0x{value:x}"))
-}
-
-/// The v0.7 JSON-RPC dictionary: `initCode` split into `factory` +
-/// `factoryData`, `paymasterAndData` into its four fields, plus any Vela
-/// extension fields (Tempo's `feeToken`) the relay reads and strips.
-pub fn user_op_to_json(op: &UserOperation, extra: &[(&str, &str)]) -> Value {
-    let mut dict = Map::new();
-    dict.insert("sender".to_owned(), Value::String(op.sender.clone()));
-    dict.insert("nonce".to_owned(), Value::String(op.nonce.clone()));
-    dict.insert(
-        "callData".to_owned(),
-        Value::String(primitives::to_hex(&op.call_data, true)),
-    );
-    dict.insert("callGasLimit".to_owned(), quantity(op.call_gas_limit));
-    dict.insert(
-        "verificationGasLimit".to_owned(),
-        quantity(op.verification_gas_limit),
-    );
-    dict.insert(
-        "preVerificationGas".to_owned(),
-        quantity(op.pre_verification_gas),
-    );
-    dict.insert("maxFeePerGas".to_owned(), quantity(op.max_fee_per_gas));
-    dict.insert(
-        "maxPriorityFeePerGas".to_owned(),
-        quantity(op.max_priority_fee_per_gas),
-    );
-    dict.insert(
-        "signature".to_owned(),
-        Value::String(primitives::to_hex(&op.signature, true)),
-    );
-    if op.init_code.len() >= 20 {
-        dict.insert(
-            "factory".to_owned(),
-            Value::String(primitives::to_hex(&op.init_code[..20], true)),
-        );
-        dict.insert(
-            "factoryData".to_owned(),
-            Value::String(primitives::to_hex(&op.init_code[20..], true)),
-        );
-    }
-    if op.paymaster_and_data.len() >= 20 {
-        dict.insert(
-            "paymaster".to_owned(),
-            Value::String(primitives::to_hex(&op.paymaster_and_data[..20], true)),
-        );
-        dict.insert(
-            "paymasterData".to_owned(),
-            Value::String(primitives::to_hex(&op.paymaster_and_data[20..], true)),
-        );
-        dict.insert(
-            "paymasterVerificationGasLimit".to_owned(),
-            Value::String("0x0".to_owned()),
-        );
-        dict.insert(
-            "paymasterPostOpGasLimit".to_owned(),
-            Value::String("0x0".to_owned()),
-        );
-    }
-    for (key, value) in extra {
-        dict.insert((*key).to_owned(), Value::String((*value).to_owned()));
-    }
-    Value::Object(dict)
-}
-
 // ---------------------------------------------------------------------------
 // Parsers (`safe-transaction.ts:2990-3000`)
 // ---------------------------------------------------------------------------
@@ -1041,20 +919,6 @@ pub fn user_op_hash(op: &UserOperation, chain_id: u64) -> Result<String, CoreErr
     outer.extend(abi_encode_address(ENTRY_POINT)?);
     outer.extend(word_u128(u128::from(chain_id)));
     Ok(primitives::to_hex(&keccak256(&outer), true))
-}
-
-/// A hex QUANTITY as an integer: `0x` optional, absent / empty / bare `0x`
-/// meaning zero (`parseHexUInt64`). Non-hex is an error.
-pub fn parse_hex_quantity(value: Option<&str>) -> Result<u128, CoreError> {
-    let Some(value) = value else {
-        return Ok(0);
-    };
-    let clean = value.strip_prefix("0x").unwrap_or(value);
-    if clean.is_empty() {
-        return Ok(0);
-    }
-    u128::from_str_radix(clean, 16)
-        .map_err(|e| CoreError::InvalidQuantity(format!("`{value}`: {e}")))
 }
 
 #[cfg(test)]
@@ -1254,6 +1118,27 @@ mod tests {
     }
 
     #[test]
+    fn the_init_code_is_refused_for_keys_that_make_another_account() {
+        let keys = vec![KEY_A.to_owned(), KEY_B.to_owned()];
+        let account = crate::safe::compute_safe_address_multi(
+            &keys
+                .iter()
+                .map(|k| parse_public_key(k).unwrap_or_else(|_| unreachable!()))
+                .collect::<Vec<_>>(),
+        )
+        .map(|i| i.address)
+        .unwrap_or_default();
+        assert_eq!(
+            init_code_for_account(&account, &keys).ok(),
+            build_init_code_for_keys(&keys).ok()
+        );
+        assert!(init_code_for_account(&account, &keys[..1]).is_err());
+        assert!(
+            init_code_for_account("0x0000000000000000000000000000000000000001", &keys).is_err()
+        );
+    }
+
+    #[test]
     fn two_keys_produce_a_larger_multi_owner_init_code() {
         let one = ok(build_init_code_for_keys(&[KEY_A.to_owned()]));
         let two = ok(build_init_code_for_keys(&[
@@ -1357,7 +1242,14 @@ mod tests {
         };
         let tuple = DynSolValue::Tuple(vec![
             DynSolValue::Address(ok(parse_address(&op.sender))),
-            DynSolValue::Uint(U256::from(ok(parse_hex_quantity(Some(&op.nonce)))), 256),
+            DynSolValue::Uint(
+                U256::from(ok(u128::from_str_radix(
+                    op.nonce.trim_start_matches("0x"),
+                    16,
+                )
+                .map_err(|e| CoreError::InvalidQuantity(e.to_string())))),
+                256,
+            ),
             DynSolValue::Bytes(op.init_code.clone()),
             DynSolValue::Bytes(op.call_data.clone()),
             gas_pair(op.verification_gas_limit, op.call_gas_limit),
@@ -1453,17 +1345,6 @@ mod tests {
         assert_eq!(parse_existing_user_op_hash(""), None);
     }
 
-    #[test]
-    fn hex_quantities_parse_with_or_without_prefix() {
-        assert_eq!(ok(parse_hex_quantity(None)), 0);
-        assert_eq!(ok(parse_hex_quantity(Some(""))), 0);
-        assert_eq!(ok(parse_hex_quantity(Some("0x"))), 0);
-        assert_eq!(ok(parse_hex_quantity(Some("0x0"))), 0);
-        assert_eq!(ok(parse_hex_quantity(Some("0xff"))), 255);
-        assert_eq!(ok(parse_hex_quantity(Some("ff"))), 255);
-        assert!(parse_hex_quantity(Some("0xzz")).is_err());
-    }
-
     // --- cross-checks against independent implementations in this crate ------
 
     fn sample_op() -> UserOperation {
@@ -1480,7 +1361,8 @@ mod tests {
             paymaster_and_data: Vec::new(),
             valid_after: 0,
             valid_until: 0,
-            signature: ok(build_dummy_signature()),
+            // Any bytes: neither hash covers the signature.
+            signature: vec![0xab; 100],
         }
     }
 
@@ -1547,55 +1429,6 @@ mod tests {
         );
     }
 
-    /// §35: the window the wallet signs, decided once.
-    #[test]
-    fn a_signed_operation_expires_thirty_minutes_after_it_is_stamped() {
-        assert_eq!(SAFE_OP_LIFETIME_SECS, 1800);
-        // validAfter 0 (no lower bound: a clock ahead of the chain never makes
-        // an operation "not due"); validUntil now + 30 minutes, whole seconds.
-        assert_eq!(validity_window(1_800_000_000_999.0), (0, 1_800_001_800));
-        // A clock that cannot be read still yields a closed window.
-        assert_eq!(validity_window(f64::NAN), (0, SAFE_OP_LIFETIME_SECS));
-        let mut op = sample_op();
-        assert_eq!((op.valid_after, op.valid_until), (0, 0));
-        stamp_validity(&mut op, 1_800_000_000_000.0);
-        assert_eq!((op.valid_after, op.valid_until), (0, 1_800_001_800));
-        // The window is in the hash.
-        let mut later = op.clone();
-        stamp_validity(&mut later, 1_800_000_001_000.0);
-        assert_ne!(
-            ok(calculate_safe_op_hash(&op, 100)),
-            ok(calculate_safe_op_hash(&later, 100))
-        );
-        // Expired from the first second past validUntil, never at it.
-        assert!(!has_expired(op.valid_until, 1_800_001_800_999.0));
-        assert!(has_expired(op.valid_until, 1_800_001_801_000.0));
-        assert!(!has_expired(0, 9e15), "a zero window never expires");
-    }
-
-    /// §35: what the passkey is asked to sign always expires.
-    #[test]
-    fn an_operation_that_never_expires_is_never_signed() {
-        let op = sample_op();
-        assert!(
-            calculate_safe_op_hash(&op, 100).is_ok(),
-            "the digest exists"
-        );
-        let Err(error) = signable_safe_op_hash(&op, 100) else {
-            unreachable!("a zero window was signable");
-        };
-        assert!(error.to_string().contains("never expires"), "{error}");
-        let mut stamped = op;
-        stamp_validity(&mut stamped, 1_800_000_000_000.0);
-        assert_eq!(
-            ok(signable_safe_op_hash(&stamped, 100)),
-            ok(calculate_safe_op_hash(&stamped, 100))
-        );
-        let mut wide = stamped.clone();
-        wide.valid_until = UINT48_MAX + 1;
-        assert!(signable_safe_op_hash(&wide, 100).is_err());
-    }
-
     #[test]
     fn the_safe_message_hash_agrees_with_the_eip712_hasher() {
         let original = keccak256(b"hello");
@@ -1642,71 +1475,6 @@ mod tests {
     }
 
     #[test]
-    fn the_signature_envelope_has_the_documented_layout() {
-        let auth = vec![0u8; 37];
-        let fields = "\"origin\":\"https://getvela.app\"";
-        let r = [1u8; 32];
-        let s = [2u8; 32];
-        let core = ok(build_eip1271_signature(
-            &auth,
-            fields,
-            &r,
-            &s,
-            WEBAUTHN_SIGNER,
-        ));
-        let dynamic = ok(abi_encode_webauthn_sig(&auth, fields, &r, &s));
-        assert_eq!(core.len(), 32 + 32 + 1 + 32 + dynamic.len());
-        assert_eq!(&core[..32], &ok(abi_encode_address(WEBAUTHN_SIGNER))[..]);
-        assert_eq!(&core[32..64], &word_u128(65)[..]);
-        assert_eq!(core[64], 0x00);
-        assert_eq!(&core[65..97], &word_usize(dynamic.len())[..]);
-        assert_eq!(&core[97..], &dynamic[..]);
-
-        let user_op = ok(build_user_op_signature(
-            0x0102_0304_0506,
-            0x0a0b_0c0d_0e0f,
-            &auth,
-            fields,
-            &r,
-            &s,
-            WEBAUTHN_SIGNER,
-        ));
-        // `validAfter(6) ‖ validUntil(6)`, big-endian — `_getSafeOp`'s
-        // `bytes6(signature[0:6])`, `bytes6(signature[6:12])`.
-        assert_eq!(
-            &user_op[..12],
-            &[1, 2, 3, 4, 5, 6, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f]
-        );
-        assert_eq!(&user_op[12..], &core[..]);
-        assert_eq!(
-            signature_window(&user_op),
-            Some((0x0102_0304_0506, 0x0a0b_0c0d_0e0f))
-        );
-        // A window that does not fit uint48, or closes before it opens, is
-        // never encoded.
-        assert!(
-            build_user_op_signature(0, UINT48_MAX + 1, &auth, fields, &r, &s, WEBAUTHN_SIGNER)
-                .is_err()
-        );
-        assert!(build_user_op_signature(10, 9, &auth, fields, &r, &s, WEBAUTHN_SIGNER).is_err());
-    }
-
-    #[test]
-    fn the_dummy_signature_is_a_real_envelope_that_cannot_verify() {
-        let dummy = ok(build_dummy_signature());
-        assert_eq!(&dummy[..12], &[0u8; 12]);
-        assert_eq!(&dummy[12..44], &ok(abi_encode_address(WEBAUTHN_SIGNER))[..]);
-        // authData sits at the first dynamic tail: length 37, flags byte UP|UV.
-        let dynamic = &dummy[12 + 97..];
-        assert_eq!(&dynamic[..32], &word_u128(128)[..]);
-        assert_eq!(&dynamic[128..160], &word_u128(37)[..]);
-        assert_eq!(dynamic[160 + 32], 0x05);
-        // r = s = 1.
-        assert_eq!(&dynamic[64..96], &word_u128(1)[..]);
-        assert_eq!(&dynamic[96..128], &word_u128(1)[..]);
-    }
-
-    #[test]
     fn client_data_fields_are_everything_after_the_challenge() {
         let web = b"{\"type\":\"webauthn.get\",\"challenge\":\"abc\",\"origin\":\"https://getvela.app\",\"crossOrigin\":false}";
         assert_eq!(
@@ -1726,33 +1494,6 @@ mod tests {
         assert_eq!(extract_client_data_fields(b"{\"challenge\":\"abc"), "");
         assert_eq!(extract_client_data_fields(b"{\"challenge\":\"abc\"}"), "");
         assert_eq!(extract_client_data_fields(b""), "");
-    }
-
-    #[test]
-    fn the_wire_dictionary_is_v07_shaped() {
-        let op = sample_op();
-        let json = user_op_to_json(&op, &[("feeToken", USDC)]);
-        assert_eq!(json["sender"], op.sender);
-        assert_eq!(json["nonce"], "0x7");
-        assert_eq!(json["callGasLimit"], "0x30d40");
-        assert_eq!(json["maxFeePerGas"], "0x0");
-        assert_eq!(json["factory"], SAFE_PROXY_FACTORY.to_lowercase());
-        assert_eq!(
-            json["factoryData"],
-            primitives::to_hex(&op.init_code[20..], true)
-        );
-        assert_eq!(json["signature"], primitives::to_hex(&op.signature, true));
-        assert_eq!(json["feeToken"], USDC);
-        assert!(json.get("paymaster").is_none());
-
-        let deployed = UserOperation {
-            init_code: Vec::new(),
-            ..op
-        };
-        let json = user_op_to_json(&deployed, &[]);
-        assert!(json.get("factory").is_none());
-        assert!(json.get("factoryData").is_none());
-        assert!(json.get("feeToken").is_none());
     }
 
     /// The relay's answers measured on Ethereum at block 26,149,237
@@ -1902,21 +1643,20 @@ pub fn to_multi_send_call(to: &str, value: &str, data: &str) -> Result<MultiSend
     })
 }
 
-/// A displayed quote is usable when it is positive and names a real address.
-#[must_use]
-pub fn quoted_fee_usable(amount: u128, recipient: &str) -> bool {
-    amount > 0
-        && recipient.len() == 42
-        && recipient.starts_with("0x")
-        && recipient[2..].bytes().all(|b| b.is_ascii_hexdigit())
-}
-
-/// Any call other than a plain transfer: a batch carrying one can burn far
-/// more than the defaults, so a failed estimate must refuse rather than
-/// submit an operation that will run out of gas on chain.
-#[must_use]
-pub fn batch_has_contract_call(calls: &[MultiSendCall]) -> bool {
-    calls.iter().any(|call| !is_plain_transfer_call(&call.data))
+/// The in-band batch: the person's calls plus one fee leg. For the estimate
+/// the leg is a PLACEHOLDER whose recipient is the Safe itself and whose
+/// amount is 1 — a self-transfer always succeeds and has the real leg's exact
+/// calldata shape, where `transfer(0x0, …)` would revert and poison every
+/// stablecoin estimate.
+pub fn in_band_batch(
+    inner: &[MultiSendCall],
+    gas_fee_token: Option<&str>,
+    recipient: &str,
+    amount: u128,
+) -> Result<Vec<MultiSendCall>, CoreError> {
+    let mut calls = inner.to_vec();
+    calls.push(build_in_band_fee_leg(gas_fee_token, recipient, amount)?);
+    Ok(calls)
 }
 
 /// The gas a draft asks the estimator about, and how the estimator's answer
@@ -1987,132 +1727,6 @@ impl GasFloors {
     }
 }
 
-/// The in-band batch: the person's calls plus one fee leg. For the estimate
-/// the leg is a PLACEHOLDER whose recipient is the Safe itself and whose
-/// amount is 1 — a self-transfer always succeeds and has the real leg's exact
-/// calldata shape, where `transfer(0x0, …)` would revert and poison every
-/// stablecoin estimate.
-pub fn in_band_batch(
-    inner: &[MultiSendCall],
-    gas_fee_token: Option<&str>,
-    recipient: &str,
-    amount: u128,
-) -> Result<Vec<MultiSendCall>, CoreError> {
-    let mut calls = inner.to_vec();
-    calls.push(build_in_band_fee_leg(gas_fee_token, recipient, amount)?);
-    Ok(calls)
-}
-
-/// The Tempo batch: the person's calls plus the stablecoin reimbursement to
-/// the relay's collector.
-pub fn tempo_batch(
-    inner: &[MultiSendCall],
-    fee_token: &str,
-    collector: &str,
-    reimbursement: u128,
-) -> Result<Vec<MultiSendCall>, CoreError> {
-    let mut calls = inner.to_vec();
-    calls.push(MultiSendCall {
-        to: fee_token.to_owned(),
-        value_hex: "0".to_owned(),
-        data: encode_erc20_transfer(collector, reimbursement)?,
-    });
-    Ok(calls)
-}
-
-/// A draft: the batch as MultiSend calldata, the floors as limits, zero
-/// native fee fields (every Vela operation is reimbursed in band), and the
-/// estimation dummy as its signature. Submission always wraps the calls in a
-/// MultiSend, so the estimate does too — byte-identical shapes.
-pub fn draft_operation(
-    sender: &str,
-    nonce: &str,
-    init_code: Vec<u8>,
-    calls: &[MultiSendCall],
-    floors: GasFloors,
-) -> Result<UserOperation, CoreError> {
-    Ok(UserOperation {
-        sender: sender.to_owned(),
-        nonce: nonce.to_owned(),
-        init_code,
-        call_data: build_multi_send_execute_call_data(calls)?,
-        verification_gas_limit: floors.verification,
-        call_gas_limit: floors.call,
-        pre_verification_gas: PRE_VERIFICATION_GAS,
-        max_fee_per_gas: 0,
-        max_priority_fee_per_gas: 0,
-        paymaster_and_data: Vec::new(),
-        valid_after: 0,
-        valid_until: 0,
-        signature: build_dummy_signature()?,
-    })
-}
-
-/// The relay's raw estimate onto the draft, as the limits this path signs
-/// ([`GasFloors::limits`]).
-pub fn apply_estimate(op: &mut UserOperation, estimate: GasEstimate, floors: GasFloors) {
-    let limits = floors.limits(estimate);
-    op.verification_gas_limit = limits.verification_gas_limit;
-    op.call_gas_limit = limits.call_gas_limit;
-    op.pre_verification_gas = limits.pre_verification_gas;
-}
-
-/// The batch with the SETTLED fee leg, onto a draft whose gas the estimate
-/// already sized. Nothing else changes: same nonce, same limits.
-pub fn replace_calls(op: &mut UserOperation, calls: &[MultiSendCall]) -> Result<(), CoreError> {
-    op.call_data = build_multi_send_execute_call_data(calls)?;
-    Ok(())
-}
-
-/// The assertion as the Safe's contract signature: compatibility-checked,
-/// DER→raw low-S, the client-data fields cut out, the verifier named by the
-/// credential that signed. `credential_id` is the one the authenticator
-/// answered with; a credential outside the wallet is refused, never
-/// mis-encoded.
-///
-/// `op` is the operation signed: the envelope carries ITS window (§35), and
-/// one with no expiry is refused — the hash it was asked to sign
-/// ([`signable_safe_op_hash`]) was refused the same way.
-pub fn envelope_signature(
-    op: &UserOperation,
-    authenticator_data: &[u8],
-    client_data_json: &[u8],
-    signature_der: &[u8],
-    credential_id: &str,
-    keys: &[WalletKey],
-) -> Result<Vec<u8>, CoreError> {
-    if let Err(reason) = crate::webauthn::validate_client_data(
-        crate::ClientDataKind::Get,
-        client_data_json,
-        authenticator_data,
-    ) {
-        return Err(CoreError::InvalidClientData(format!(
-            "Your device's identity provider is not compatible with Vela Wallet. Please switch to Google Password Manager.\n\n{reason}"
-        )));
-    }
-    let raw = crate::webauthn::der_signature_to_raw_low_s(signature_der)?;
-    if raw.len() != 64 {
-        return Err(CoreError::InvalidSignature(format!(
-            "raw signature is {} bytes, not 64",
-            raw.len()
-        )));
-    }
-    let fields = extract_client_data_fields(client_data_json);
-    let signer = signer_address_for(keys, Some(credential_id))?;
-    if op.valid_until == 0 {
-        return Err(CoreError::InvalidQuantity(NO_EXPIRY_DETAIL.to_owned()));
-    }
-    build_user_op_signature(
-        op.valid_after,
-        op.valid_until,
-        authenticator_data,
-        &fields,
-        &raw[..32],
-        &raw[32..],
-        &signer,
-    )
-}
-
 /// `parseBundlerUnderfunded`: is this the relay saying the per-Safe gas
 /// account is short? Wording-tolerant — the relay has reworded it before
 /// ("…bundler EOA" → "…bundler gas account … Deposit to:").
@@ -2173,30 +1787,14 @@ pub fn erc6492_wrap(
     account: &str,
 ) -> Result<Vec<u8>, CoreError> {
     let hexes: Vec<String> = keys.iter().map(|k| k.public_key_hex.clone()).collect();
-    let derived = match hexes.as_slice() {
-        [] => {
-            return Err(CoreError::InvalidPublicKey(
-                "a wallet has at least one founding key".to_owned(),
-            ))
-        }
-        [only] => {
-            let key = parse_public_key(only)?;
-            compute_safe_address(&key.x, &key.y)?.address
-        }
-        many => {
-            let parsed = many
-                .iter()
-                .map(|hex| parse_public_key(hex))
-                .collect::<Result<Vec<_>, _>>()?;
-            compute_safe_address_multi(&parsed)?.address
-        }
-    };
-    if !derived.eq_ignore_ascii_case(account.trim()) {
-        return Err(CoreError::InvalidAddress(
-            "these keys do not make this account".to_owned(),
+    if hexes.is_empty() {
+        return Err(CoreError::InvalidPublicKey(
+            "a wallet has at least one founding key".to_owned(),
         ));
     }
-    let init_code = build_init_code_for_keys(&hexes)?;
+    // Spec 112: the founding set (and its m) inside the keys — what a
+    // verifier's simulation deploys, and so whose keys must have signed.
+    let init_code = init_code_for_account(account, &hexes)?;
     let (factory, calldata) = init_code.split_at(20);
     let tail = |len: usize| 32 + len + pad_to_word(len).len();
     let mut out = Vec::with_capacity(96 + tail(calldata.len()) + tail(signature.len()) + 32);
@@ -2722,18 +2320,6 @@ mod submit_spine_tests {
         assert!(to_multi_send_call(to, "1.5", "0x").is_err());
     }
 
-    #[test]
-    fn a_displayed_quote_is_only_usable_when_positive_and_addressed() {
-        let good = "0x1111111111111111111111111111111111111111";
-        assert!(quoted_fee_usable(1, good));
-        assert!(!quoted_fee_usable(0, good));
-        assert!(!quoted_fee_usable(1, "0x11"));
-        assert!(!quoted_fee_usable(
-            1,
-            "0xzz11111111111111111111111111111111111111"
-        ));
-    }
-
     /// §35: an operation that reached the EntryPoint past its `validUntil`
     /// is refused `AA22 expired or not due` — read as "expired", nothing
     /// sent, however the relay wraps the code.
@@ -2842,127 +2428,6 @@ mod submit_spine_tests {
             "Deposit to: 0xabc… Required: 0.01 ETH"
         ));
         assert!(!is_bundler_underfunded("AA25 invalid account nonce"));
-    }
-
-    /// A draft is estimable-shaped: floors as limits, zero fee fields, the
-    /// dummy signature, and a MultiSend even for one call. The estimate then
-    /// sets the limits, and the settled fee leg replaces only the calldata.
-    #[test]
-    fn a_draft_takes_the_estimate_and_keeps_its_gas_when_the_fee_settles() {
-        let safe = "0x88cCA0EeDbF2C4426110bbFc998F048689266894";
-        let inner = vec![to_multi_send_call(
-            "0x031d7D57c99CAF891e1C250554691Fd12D84772b",
-            "1000000000000000",
-            "0x",
-        )
-        .unwrap_or_else(|e| unreachable!("{e}"))];
-        let floors = GasFloors::in_band(true);
-        let placeholder =
-            in_band_batch(&inner, None, safe, 1).unwrap_or_else(|e| unreachable!("{e}"));
-        let mut op = draft_operation(safe, "0x7", Vec::new(), &placeholder, floors)
-            .unwrap_or_else(|e| unreachable!("{e}"));
-        assert_eq!(op.verification_gas_limit, VERIFICATION_GAS_DEPLOYED);
-        assert_eq!(op.call_gas_limit, CALL_GAS_LIMIT);
-        assert_eq!(op.max_fee_per_gas, 0);
-        assert!(!batch_has_contract_call(&placeholder));
-        let dummy = op.signature.clone();
-
-        apply_estimate(
-            &mut op,
-            GasEstimate {
-                verification_gas_limit: 100_000,
-                call_gas_limit: 300_000,
-                pre_verification_gas: 50_000,
-                settlement_gas: None,
-            },
-            floors,
-        );
-        // The relay's limits as returned (`in_band_gas_limits`).
-        assert_eq!(op.verification_gas_limit, 100_000);
-        assert_eq!(op.call_gas_limit, 300_000);
-        assert_eq!(op.pre_verification_gas, 50_000);
-
-        let settled = in_band_batch(
-            &inner,
-            None,
-            "0x2222222222222222222222222222222222222222",
-            12_345,
-        )
-        .unwrap_or_else(|e| unreachable!("{e}"));
-        let before = op.call_data.clone();
-        replace_calls(&mut op, &settled).unwrap_or_else(|e| unreachable!("{e}"));
-        assert_ne!(op.call_data, before);
-        assert_eq!(op.call_gas_limit, 300_000);
-        assert_eq!(op.signature, dummy);
-        assert!(calculate_safe_op_hash(&op, 100).is_ok());
-    }
-
-    /// The signature envelope is built from the parallel space's assertion —
-    /// the fixture signs the SafeOp hash and the envelope names the shared
-    /// verifier for the first key, the key's own proxy for a later one.
-    #[cfg(feature = "dev-fixtures")]
-    #[test]
-    fn the_fixture_assertion_becomes_a_contract_signature() {
-        use crate::dev_fixtures as fixtures;
-        let accounts = fixtures::accounts().unwrap_or_else(|e| unreachable!("{e}"));
-        let keys: Vec<WalletKey> = accounts
-            .iter()
-            .map(|a| WalletKey {
-                credential_id: a.credential_id_hex.clone(),
-                public_key_hex: a.public_key_hex.clone(),
-            })
-            .collect();
-        let challenge = [0x42u8; 32];
-        let signed =
-            fixtures::build_assertion(&accounts[1], &challenge, fixtures::RP_ID, fixtures::ORIGIN)
-                .unwrap_or_else(|e| unreachable!("{e}"));
-        let auth = primitives::from_hex(&signed.authenticator_data_hex)
-            .unwrap_or_else(|e| unreachable!("{e}"));
-        let client = primitives::from_hex(&signed.client_data_json_hex)
-            .unwrap_or_else(|e| unreachable!("{e}"));
-        let der =
-            primitives::from_hex(&signed.signature_der_hex).unwrap_or_else(|e| unreachable!("{e}"));
-        let unstamped = UserOperation {
-            sender: "0x88cCA0EeDbF2C4426110bbFc998F048689266894".to_owned(),
-            nonce: "0x0".to_owned(),
-            init_code: Vec::new(),
-            call_data: Vec::new(),
-            verification_gas_limit: 1,
-            call_gas_limit: 1,
-            pre_verification_gas: 1,
-            max_fee_per_gas: 0,
-            max_priority_fee_per_gas: 0,
-            paymaster_and_data: Vec::new(),
-            valid_after: 0,
-            valid_until: 0,
-            signature: Vec::new(),
-        };
-        let mut op = unstamped.clone();
-        stamp_validity(&mut op, 1_800_000_000_000.0);
-        let sig = envelope_signature(&op, &auth, &client, &der, &signed.credential_id_hex, &keys)
-            .unwrap_or_else(|e| unreachable!("{e:?}"));
-        let key = crate::safe::parse_public_key(&keys[1].public_key_hex)
-            .unwrap_or_else(|e| unreachable!("{e}"));
-        let proxy = crate::safe::compute_webauthn_signer_address(&key.x, &key.y)
-            .unwrap_or_else(|e| unreachable!("{e}"));
-        // §35: the window the hash covered, in the first 12 bytes.
-        assert_eq!(signature_window(&sig), Some((0, 1_800_001_800)));
-        assert_eq!(
-            primitives::to_hex(&sig[24..44], true).to_lowercase(),
-            proxy.to_lowercase()
-        );
-        // A credential outside the wallet is refused, never mis-encoded.
-        assert!(envelope_signature(&op, &auth, &client, &der, "cafe", &keys).is_err());
-        // An operation that never expires is never enveloped (§35).
-        assert!(envelope_signature(
-            &unstamped,
-            &auth,
-            &client,
-            &der,
-            &signed.credential_id_hex,
-            &keys
-        )
-        .is_err());
     }
 }
 

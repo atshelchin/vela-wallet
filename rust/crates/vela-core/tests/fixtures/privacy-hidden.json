@@ -109,39 +109,6 @@
     },
     "feed": {
       "account": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "contact_rows": [
-        {
-          "alias": "Bea",
-          "batch": null,
-          "chain_id": 1,
-          "counterparty": "0xdddddddddddddddddddddddddddddddddddddddd",
-          "counterparty_role": "recipient",
-          "day_start_ms": 1699833600000.0,
-          "decimals": 6,
-          "direction": "out",
-          "figure_maskable": true,
-          "id": "sent",
-          "kind": "send",
-          "priced": true,
-          "site": null,
-          "status": "confirmed",
-          "subtitle": [
-            {
-              "chain_id": 1,
-              "type": "network"
-            },
-            {
-              "day_start_ms": 1699833600000.0,
-              "type": "day"
-            }
-          ],
-          "symbol": "USDC",
-          "timestamp": 1699913600.0,
-          "tx_hash": "0xabababababababababababababababababababababababababababababababab",
-          "usd_value": 163.25,
-          "value": "163.25"
-        }
-      ],
       "hidden": true,
       "history_empty_key": "history.emptyTitle",
       "home_empty_key": "home.emptyNoActivity",
@@ -232,7 +199,6 @@
                 "split-b"
               ],
               "kind": "split",
-              "logo_urls": null,
               "status": "confirmed",
               "symbol": "USDC",
               "timestamp": 1699913300.0,
@@ -242,7 +208,6 @@
               "transfers": [
                 {
                   "decimals": 6,
-                  "logo_urls": null,
                   "symbol": "USDC",
                   "to": "0xdddddddddddddddddddddddddddddddddddddddd",
                   "to_name": "Bea",
@@ -251,7 +216,6 @@
                 },
                 {
                   "decimals": 6,
-                  "logo_urls": null,
                   "symbol": "USDC",
                   "to": "0xfafafafafafafafafafafafafafafafafafafafa",
                   "to_name": null,
@@ -377,7 +341,6 @@
                 "split-b"
               ],
               "kind": "split",
-              "logo_urls": null,
               "status": "confirmed",
               "symbol": "USDC",
               "timestamp": 1699913300.0,
@@ -387,7 +350,6 @@
               "transfers": [
                 {
                   "decimals": 6,
-                  "logo_urls": null,
                   "symbol": "USDC",
                   "to": "0xdddddddddddddddddddddddddddddddddddddddd",
                   "to_name": "Bea",
@@ -396,7 +358,6 @@
                 },
                 {
                   "decimals": 6,
-                  "logo_urls": null,
                   "symbol": "USDC",
                   "to": "0xfafafafafafafafafafafafafafafafafafafafa",
                   "to_name": null,
@@ -522,7 +483,7 @@
             "figure_maskable": true,
             "id": "swap",
             "kind": "dapp_tx",
-            "priced": true,
+            "priced": false,
             "site": "swap.example",
             "status": "confirmed",
             "subtitle": [
@@ -534,7 +495,7 @@
             "symbol": "USDC",
             "timestamp": 1699913000.0,
             "tx_hash": "0xacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac",
-            "usd_value": 237.5,
+            "usd_value": 0.0,
             "value": "237.5"
           },
           "type": "item"
@@ -803,7 +764,6 @@
           "from": "0xcccccccccccccccccccccccccccccccccccccccc",
           "id": "received",
           "kind": "receive",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "USDT",
           "timestamp": 1699999940.0,
@@ -821,7 +781,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "sent",
           "kind": "send",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "USDC",
           "timestamp": 1699913600.0,
@@ -839,7 +798,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "split-a",
           "kind": "send",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "USDC",
           "timestamp": 1699913300.0,
@@ -857,7 +815,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "split-b",
           "kind": "send",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "USDC",
           "timestamp": 1699913300.0,
@@ -891,7 +848,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "swap",
           "kind": "dapp_tx",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "xDAI",
           "timestamp": 1699913000.0,
@@ -910,7 +866,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "permit",
           "kind": "sign_typed_data",
-          "logo_urls": null,
           "status": "confirmed",
           "summary": {
             "action": "permit",
@@ -940,7 +895,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "permit-unlimited",
           "kind": "sign_typed_data",
-          "logo_urls": null,
           "status": "confirmed",
           "summary": {
             "action": "permit",
@@ -970,7 +924,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "signature",
           "kind": "sign_message",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "",
           "timestamp": 1699911200.0,
@@ -1020,10 +973,8 @@
     "history",
     "transfer_detail",
     "dapp_detail",
-    "contact_activity",
     "account_switcher",
     "balance_detail",
-    "network_picker",
     "receipt_toast"
   ],
   "shown": {
@@ -1119,39 +1070,6 @@
     },
     "feed": {
       "account": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-      "contact_rows": [
-        {
-          "alias": "Bea",
-          "batch": null,
-          "chain_id": 1,
-          "counterparty": "0xdddddddddddddddddddddddddddddddddddddddd",
-          "counterparty_role": "recipient",
-          "day_start_ms": 1699833600000.0,
-          "decimals": 6,
-          "direction": "out",
-          "figure_maskable": true,
-          "id": "sent",
-          "kind": "send",
-          "priced": true,
-          "site": null,
-          "status": "confirmed",
-          "subtitle": [
-            {
-              "chain_id": 1,
-              "type": "network"
-            },
-            {
-              "day_start_ms": 1699833600000.0,
-              "type": "day"
-            }
-          ],
-          "symbol": "USDC",
-          "timestamp": 1699913600.0,
-          "tx_hash": "0xabababababababababababababababababababababababababababababababab",
-          "usd_value": 163.25,
-          "value": "163.25"
-        }
-      ],
       "hidden": false,
       "history_empty_key": "history.emptyTitle",
       "home_empty_key": "home.emptyNoActivity",
@@ -1242,7 +1160,6 @@
                 "split-b"
               ],
               "kind": "split",
-              "logo_urls": null,
               "status": "confirmed",
               "symbol": "USDC",
               "timestamp": 1699913300.0,
@@ -1252,7 +1169,6 @@
               "transfers": [
                 {
                   "decimals": 6,
-                  "logo_urls": null,
                   "symbol": "USDC",
                   "to": "0xdddddddddddddddddddddddddddddddddddddddd",
                   "to_name": "Bea",
@@ -1261,7 +1177,6 @@
                 },
                 {
                   "decimals": 6,
-                  "logo_urls": null,
                   "symbol": "USDC",
                   "to": "0xfafafafafafafafafafafafafafafafafafafafa",
                   "to_name": null,
@@ -1387,7 +1302,6 @@
                 "split-b"
               ],
               "kind": "split",
-              "logo_urls": null,
               "status": "confirmed",
               "symbol": "USDC",
               "timestamp": 1699913300.0,
@@ -1397,7 +1311,6 @@
               "transfers": [
                 {
                   "decimals": 6,
-                  "logo_urls": null,
                   "symbol": "USDC",
                   "to": "0xdddddddddddddddddddddddddddddddddddddddd",
                   "to_name": "Bea",
@@ -1406,7 +1319,6 @@
                 },
                 {
                   "decimals": 6,
-                  "logo_urls": null,
                   "symbol": "USDC",
                   "to": "0xfafafafafafafafafafafafafafafafafafafafa",
                   "to_name": null,
@@ -1532,7 +1444,7 @@
             "figure_maskable": true,
             "id": "swap",
             "kind": "dapp_tx",
-            "priced": true,
+            "priced": false,
             "site": "swap.example",
             "status": "confirmed",
             "subtitle": [
@@ -1544,7 +1456,7 @@
             "symbol": "USDC",
             "timestamp": 1699913000.0,
             "tx_hash": "0xacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacacac",
-            "usd_value": 237.5,
+            "usd_value": 0.0,
             "value": "237.5"
           },
           "type": "item"
@@ -1818,7 +1730,6 @@
           "from": "0xcccccccccccccccccccccccccccccccccccccccc",
           "id": "received",
           "kind": "receive",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "USDT",
           "timestamp": 1699999940.0,
@@ -1836,7 +1747,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "sent",
           "kind": "send",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "USDC",
           "timestamp": 1699913600.0,
@@ -1854,7 +1764,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "split-a",
           "kind": "send",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "USDC",
           "timestamp": 1699913300.0,
@@ -1872,7 +1781,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "split-b",
           "kind": "send",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "USDC",
           "timestamp": 1699913300.0,
@@ -1906,7 +1814,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "swap",
           "kind": "dapp_tx",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "xDAI",
           "timestamp": 1699913000.0,
@@ -1925,7 +1832,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "permit",
           "kind": "sign_typed_data",
-          "logo_urls": null,
           "status": "confirmed",
           "summary": {
             "action": "permit",
@@ -1955,7 +1861,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "permit-unlimited",
           "kind": "sign_typed_data",
-          "logo_urls": null,
           "status": "confirmed",
           "summary": {
             "action": "permit",
@@ -1985,7 +1890,6 @@
           "from": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "id": "signature",
           "kind": "sign_message",
-          "logo_urls": null,
           "status": "confirmed",
           "symbol": "",
           "timestamp": 1699911200.0,

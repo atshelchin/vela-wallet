@@ -1,19 +1,12 @@
 ---
 title: Bybit 被攻击那次，以及它走的那条路
 description: 2025 年 2 月，Bybit 损失约 15 亿美元。被攻破的不是 Safe 合约，而是界面。这一页讲清楚那条路径，以及 Vela 的设计里有什么把它堵上了。
-source: d8217ceb16b2
+source: c1fa1f759ad8
 ---
-
-<script>
-	import Callout from '#lib/components/Callout.svelte';
-</script>
 
 # Bybit 被攻击那次，以及它走的那条路
 
-<!-- r23-translation-banner -->
-<Callout type="warning" title="This translation is out of date">
-This translation predates the English page's revision of 9 November 2026. The <a href="https://getvela.app/docs/bybit-attack">English page</a> is authoritative for security statements.
-</Callout>
+_本页关于 Vela 现状的陈述最后核对于 2026 年 11 月 9 日，对照提交 `fa6083c87`。_
 
 2025 年 2 月 21 日，Bybit 从一个 Safe 多签冷钱包里损失了大约 **15 亿美元**。这是
 这个行业历史上最大的一次失窃，而且值得仔细读，因为除了一件事之外，那天几乎所有
@@ -75,7 +68,13 @@ This translation predates the English page's revision of 9 November 2026. The <a
 被启用的模块随后可以自己发起 `delegatecall`。而如果 Vela 自己的代码被替换，
 就像 `Safe{Wallet}` 那样，解码也就成了攻击者的解码——这正是下一点要解决的。
 
-**一条能反过来核对界面的独立路径。** Vela 的[可信签名器](/zh/docs/clear-signing-self-host)是 sign.getvela.app 上的一个单文件页面，它自己解码请求、自己完成 WebAuthn 签名——一个你可以从头读到尾、逐字节重新构建、或者自己托管的页面。它是一个不与主应用共享供应链的第二意见：App 只把请求交给它，要签的内容由页面自己计算。_状态：已发布；在你创建钱包或登录时选了它的那台设备上，桌面版、iPhone 和 Android App 会使用它。桌面版会把页面与自带的版本比对，但不匹配时只写进日志；手机端还不做这项检查。_
+**一条能反过来核对界面的独立路径。** Vela 让你在 [SignThis](/zh/docs/clear-signing-self-host)
+中确认——一个独立的单页签名器，它自己读取请求、自己完成 WebAuthn 签名，不与钱包主程序共享供应链：
+钱包只把请求交给它，要签的内容由这个页面自己计算。_现状（2026 年 12 月）：网页钱包只在 SignThis 中
+确认——它的网页，或 SignThis 自己的扩展。每次签名前，Vela 都会把页面的字节与它随附的发布版本
+逐一比对，对不上的就拒绝——你自己的部署也一样。被篡改的界面没法让你签下与 SignThis 显示的不同的东西，
+但在同一个通行密钥域名上被完全攻陷的应用，仍然可以直接向你的通行密钥发起请求——参见
+[它保证什么](/zh/docs/clear-signing-self-host)。_
 
 **我们没有可以被夺走的管理员角色。** Vela 的账户是[未经改动的 Safe v1.4.1](/zh/docs/account-contract)，
 Vela 在上面没有任何特权角色——没有管理员密钥，也没有一条我们可能被胁迫或被攻陷后拿来用的升级
@@ -88,8 +87,8 @@ Vela 在上面没有任何特权角色——没有管理员密钥，也没有一
 安全密钥上触碰并输入 PIN。不存在长期有效的会话密钥，所以也不存在一个「你不在场却有人能替你签」
 的时间窗。
 
-**自行部署，是最后那道兜底。** 各个 App 和后端服务都是开源的。如果你压根不想信任
-我们的构建流水线，就自己编译扩展或 App，再运行你需要的服务——[自托管指南](/zh/docs/self-hosting)
+**自托管，是最后那道兜底。** 钱包和后端服务都是开源的。如果你压根不想信任
+我们的构建流水线，就自己编译网页钱包，再运行你需要的服务——[自托管指南](/zh/docs/self-hosting)
 一步步讲了怎么做。这样就把我们的构建流水线从信任链里拿掉了；你仍然要信任自己编译的代码，所以请去读它。
 
 ## Vela 不声称什么

@@ -4,16 +4,15 @@
  * questions and opening events it already had still hold now that the wide
  * layout shares them.
  */
-import { createRawSnippet, tick } from 'svelte';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { tick } from 'svelte';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
 import { words } from './__fixtures__/words';
 import { buildMobileState } from './fixtures';
-import type { MobileSettingsStateId, SettingsHomeModel, SettingsRowModel } from './model';
+import type { MobileSettingsStateId, ServiceRowModel, WalletKeysModel } from './model';
 import type { SettingsNetEvent } from './net-events';
-import type { SettingsPrefEvent } from './pref-events';
 import SettingsHome from './SettingsHome.svelte';
 
 const m = words();
@@ -21,6 +20,17 @@ const m = words();
 // the fixtures are built over the loaded core.
 beforeAll(() => loadCore());
 const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
+
+/** A keys block still reading the device's record: enough for the block to stand. */
+const LOADING_KEYS = {
+	title: 'Keys',
+	subtitle: '',
+	count: '',
+	loading: true,
+	asking: false,
+	rows: [],
+	copy: { action: 'Copy', done: 'Copied' }
+} satisfies WalletKeysModel;
 
 async function drawn(state: MobileSettingsStateId) {
 	const net: SettingsNetEvent[] = [];
@@ -150,21 +160,23 @@ describe('what the phone already did', () => {
 	it('a storage row asks first, naming itself', async () => {
 		const view = await drawn('st13');
 		const row = [...view.root.querySelectorAll('li')].find((li) =>
-			li.textContent?.includes(String(m.storage.itemContacts))
+			li.textContent?.includes(String(m.storage.itemTransactions))
 		);
 		await view.click(row?.querySelector('button'));
 		expect(view.cleared).toEqual([]);
-		expect(view.sheet()?.getAttribute('aria-label')).toBe(String(m.storage.itemContacts));
+		expect(view.sheet()?.getAttribute('aria-label')).toBe(String(m.storage.itemTransactions));
 		await view.click(view.buttonIn(view.sheet() as HTMLElement, String(m.storage.clear)));
-		expect(view.cleared).toEqual(['contacts']);
+		expect(view.cleared).toEqual(['transactions']);
 	});
 });
 
-// 078: Advanced → Community → About, Send feedback — the same on all four shells.
-describe('Community and the report, on the phone', () => {
-	it('lists the three official accounts as links that leave in a new tab', async () => {
-		const view = await drawn('st1');
-		const links = [...view.root.querySelectorAll<HTMLAnchorElement>('.scroll a.row')];
+// Advanced → About; the official accounts are in About (owner, 2026-12-07:
+// Community moved into it). No Send feedback (spec 111 D18).
+describe('About’s official accounts, on the phone', () => {
+	it('About lists the three official accounts as links that leave in a new tab', async () => {
+		const view = await drawn('st14');
+		expect(view.root.textContent).toContain(String(m.sections.community));
+		const links = [...view.root.querySelectorAll<HTMLAnchorElement>('a.row')];
 		expect(links.map((a) => [a.getAttribute('href'), a.target, a.rel])).toEqual([
 			['https://x.com/realvelawallet', '_blank', 'noopener noreferrer'],
 			['https://t.me/velawallet', '_blank', 'noopener noreferrer'],
@@ -178,76 +190,23 @@ describe('Community and the report, on the phone', () => {
 		]);
 	});
 
-	it('ends Community → About → Send feedback, with the report the last row', async () => {
+	it('ends → About, the last row, with no Send feedback and no Community', async () => {
 		const view = await drawn('st1');
 		// Sign Out is a row too (issue #322), on its own after the list.
 		const rows = [...view.root.querySelectorAll<HTMLElement>('.scroll .row')]
 			.filter((r) => !r.closest('.sign-out'))
 			.map((r) => r.querySelector('.title')?.textContent?.trim());
-		expect(rows.slice(-5)).toEqual([
-			'X (Twitter)',
-			'Telegram',
-			'Discord',
-			String(m.about.title),
-			String(m.feedback.title)
-		]);
-	});
-});
-
-describe('the report sheet and its viewer', () => {
-	async function image(): Promise<File> {
-		const canvas = new OffscreenCanvas(320, 640);
-		const context = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
-		context.fillStyle = '#3a6ea5';
-		context.fillRect(0, 0, 320, 640);
-		return new File([await canvas.convertToBlob({ type: 'image/png' })], 'a.png', {
-			type: 'image/png'
-		});
-	}
-
-	it('Escape closes the viewer alone — the sheet under it stays, with focus back on the tile', async () => {
-		const seen: boolean[] = [];
-		const screen = render(SettingsHome, {
-			props: {
-				model: buildMobileState('st15', m, IDENTICON),
-				onfeedbacksend: () => {},
-				onfeedbackopen: (open: boolean) => seen.push(open)
-			}
-		});
-		await tick();
-		const root = screen.container;
-		const sheet = () => root.querySelector<HTMLElement>('.sheet[role="dialog"]');
-		expect(sheet()).not.toBeNull();
-		expect(seen.at(-1)).toBe(true);
-		const input = root.querySelector('input[type="file"]') as HTMLInputElement;
-		const transfer = new DataTransfer();
-		transfer.items.add(await image());
-		input.files = transfer.files;
-		input.dispatchEvent(new Event('change', { bubbles: true }));
-		await vi.waitFor(() => expect(root.querySelector('li.tile .view')).not.toBeNull());
-		const tile = root.querySelector('li.tile .view') as HTMLButtonElement;
-		tile.click();
-		await tick();
-		expect(document.querySelector('.viewer')).not.toBeNull();
-		document.activeElement?.dispatchEvent(
-			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
-		);
-		await vi.waitFor(() => expect(document.querySelector('.viewer')).toBeNull());
-		expect(sheet()).not.toBeNull();
-		await vi.waitFor(() => expect(document.activeElement).toBe(tile));
-		// A second Escape is the sheet's: it closes, and the route hears it.
-		document.activeElement?.dispatchEvent(
-			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
-		);
-		await vi.waitFor(() => expect(sheet()).toBeNull());
-		expect(seen.at(-1)).toBe(false);
+		expect(rows.at(-1)).toEqual(String(m.about.title));
+		expect(rows).not.toContain('Send feedback');
+		expect(rows).not.toContain('X (Twitter)');
 	});
 });
 
 // 078 design review: rows read the same on every shell.
 describe('the settings row', () => {
+	// ST1b: Advanced open, so its two-line rows (Storage) are drawn.
 	it('writes its subtitle in fg-muted (fg-subtle failed AA on the light page)', async () => {
-		const view = await drawn('st1');
+		const view = await drawn('st1b');
 		const subtitle = view.root.querySelector('.scroll .row .subtitle') as HTMLElement;
 		const probe = document.createElement('span');
 		probe.style.color = 'var(--color-fg-muted)';
@@ -259,8 +218,10 @@ describe('the settings row', () => {
 	it('on a two-line row, the glyph sits beside the TITLE, not the middle of the block', async () => {
 		// The page's own box model (app.css: border-box), as the real screen has it.
 		await import('../../app.css');
-		const view = await drawn('st1');
-		const row = [...view.root.querySelectorAll<HTMLElement>('.scroll a.row')][0];
+		const view = await drawn('st1b');
+		const row = [...view.root.querySelectorAll<HTMLElement>('.scroll .row')].find(
+			(r) => r.querySelector('.subtitle') !== null && r.querySelector('.glyph') !== null
+		) as HTMLElement;
 		const glyph = (row.querySelector('.glyph') as HTMLElement).getBoundingClientRect();
 		const title = (row.querySelector('.title') as HTMLElement).getBoundingClientRect();
 		const subtitle = (row.querySelector('.subtitle') as HTMLElement).getBoundingClientRect();
@@ -277,8 +238,9 @@ describe('the settings row', () => {
 	});
 
 	it('draws the three brand marks inset to the icon column, as iOS and Android do', async () => {
-		const view = await drawn('st1');
-		const marks = [...view.root.querySelectorAll<HTMLElement>('.scroll a.row .glyph svg')];
+		// In About since Community moved there (owner, 2026-12-07).
+		const view = await drawn('st14');
+		const marks = [...view.root.querySelectorAll<HTMLElement>('a.row .glyph svg')];
 		expect(marks).toHaveLength(3);
 		for (const mark of marks) {
 			expect(getComputedStyle(mark).transform).not.toBe('none');
@@ -317,186 +279,74 @@ describe('Sign Out', () => {
 	});
 });
 
-/**
- * Spec 102: where THIS account reviews and signs is a row under the account
- * (the venue is the account's, not the device's), and the pages this device
- * trusts are a row in Advanced. Both push their page.
- */
-describe('where you review and sign (spec 102)', () => {
-	it('the row under the account says where it signs now, and opens the choice', async () => {
-		const view = await drawn('st1');
-		const row = [...view.root.querySelectorAll<HTMLElement>('button')].find((b) =>
-			b.textContent?.includes(String(m.venue.title))
-		);
-		// One line under the title: where it signs now, and on which host.
-		expect(row?.querySelector('.subtitle')?.textContent).toContain(String(m.venue.page));
-		expect(row?.querySelector('.subtitle')?.textContent).toContain('sign.getvela.app');
-		await view.click(row);
-		expect(view.root.querySelector('[role="radiogroup"]')).not.toBeNull();
-		// Vela's sheet, the official page, and the two self-hosted pages saved here.
-		expect(view.root.querySelectorAll('[role="radio"]')).toHaveLength(4);
-	});
-
-	it('Signing pages sits in Advanced and opens the list', async () => {
-		const view = await drawn('st1b');
-		const row = [...view.root.querySelectorAll<HTMLElement>('button')].find((b) =>
-			b.textContent?.includes(String(m.signing.title))
-		);
-		await view.click(row);
-		// The official page, then the two self-hosted ones.
-		expect(view.root.querySelectorAll('li.page')).toHaveLength(3);
-	});
-
-	it('a model with no Signing pages (the web) has no such page to open', async () => {
-		const model = buildMobileState('st18', m, IDENTICON);
+// Spec 111 D10: Vela collects no usage statistics — no switch for them, in
+// Advanced or anywhere — and the account says it is a Safe.
+describe('no usage statistics, and the Safe line, on the phone', () => {
+	it('draws no switch in Advanced', async () => {
 		const screen = render(SettingsHome, {
-			props: { model: { ...model, signingPages: undefined } }
+			props: { model: buildMobileState('st1b', m, IDENTICON) }
 		});
 		await tick();
-		expect(screen.container.querySelectorAll('li.page')).toHaveLength(0);
-	});
-});
-
-/**
- * dapp-11: connected sites were only under Advanced › Device storage. They
- * have their own page now (the route adds its row beside the AI agent), each
- * with a Disconnect that asks first and acts only on its confirm.
- */
-describe('Connected sites', () => {
-	const sites = {
-		title: 'Connected sites',
-		subtitle: 'Sites that can see your address',
-		empty: 'No site is connected.',
-		group: {
-			label: 'Disconnecting a site takes back what it may see.',
-			items: [
-				{
-					id: 'https://app.example',
-					label: 'app.example',
-					meta: '0xAbC…123',
-					action: 'Disconnect',
-					destructive: true
-				}
-			]
-		}
-	};
-
-	async function opened(panel: typeof sites) {
-		const cleared: string[] = [];
-		const screen = render(SettingsHome, {
-			props: {
-				model: buildMobileState('st1', m, IDENTICON),
-				sites: panel,
-				onstorageclear: (id: string) => cleared.push(id)
-			}
-		});
-		await tick();
-		expect(screen.component.open('sites')).toBe(true);
-		await tick();
-		return { cleared, root: screen.container };
-	}
-
-	it('lists every site with its account, and disconnects one only on confirm', async () => {
-		const { cleared, root } = await opened(sites);
-		expect(root.textContent).toContain('Connected sites');
-		expect(root.textContent).toContain('app.example');
-		expect(root.textContent).toContain('0xAbC…123');
-		[...root.querySelectorAll('li button')]
-			.find((b) => b.textContent?.trim() === 'Disconnect')
-			?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-		await tick();
-		expect(cleared).toEqual([]);
-		const sheet = root.querySelector<HTMLElement>('[role="dialog"]');
-		expect(sheet?.getAttribute('aria-label')).toBe('app.example');
-		expect(sheet?.textContent).toContain(sites.group.label);
-		[...(sheet?.querySelectorAll('button') ?? [])]
-			.find((b) => b.textContent?.trim() === 'Disconnect')
-			?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-		await tick();
-		expect(cleared).toEqual(['https://app.example']);
-	});
-
-	it('says so when no site is connected', async () => {
-		const { root } = await opened({ ...sites, group: { ...sites.group, items: [] } });
-		expect(root.textContent).toContain('No site is connected.');
-	});
-});
-
-// Owner, 2026-10-29: "Share anonymous usage statistics" left About for 高级,
-// under the AI agent and the connected sites — the rows about who sees this
-// wallet — and the account says it is a Safe.
-describe('usage statistics and the Safe line, on the phone', () => {
-	const ANALYTICS = {
-		id: 'settings-analytics',
-		icon: 'eye-off' as const,
-		title: 'Share anonymous usage statistics',
-		subtitle: 'Which screens open and which steps finish.',
-		on: false
-	};
-	const AGENT: SettingsRowModel = {
-		id: 'agent',
-		icon: 'link-2',
-		title: 'AI agent',
-		subtitle: 'Let an AI agent use this wallet',
-		trailing: 'chevron'
-	};
-
-	/** The agent's row after the endpoints — as the route adds it. */
-	function withAgent(model: SettingsHomeModel): SettingsHomeModel {
-		return {
-			...model,
-			sections: model.sections.map((section) => {
-				const at = section.rows.findIndex((row) => row.id === 'endpoints');
-				if (at < 0) return section;
-				const rows = [...section.rows.slice(0, at + 1), AGENT, ...section.rows.slice(at + 1)];
-				return { ...section, rows };
-			})
-		};
-	}
-
-	it('stands in Advanced right under the AI agent, and reports a flip', async () => {
-		const prefs: SettingsPrefEvent[] = [];
-		const screen = render(SettingsHome, {
-			props: {
-				model: withAgent(buildMobileState('st1b', m, IDENTICON)),
-				analytics: ANALYTICS,
-				onprefevent: (event: SettingsPrefEvent) => prefs.push(event)
-			}
-		});
-		await tick();
-		const toggle = screen.container.querySelector<HTMLButtonElement>('[role="switch"]');
-		expect(toggle?.getAttribute('aria-checked')).toBe('false');
-		const before = toggle?.previousElementSibling;
-		expect(before?.querySelector('.title')?.textContent?.trim()).toBe('AI agent');
-		// One of the group: a hairline under it, as between the rows.
-		expect(toggle?.classList.contains('divider')).toBe(true);
-		toggle?.click();
-		expect(prefs).toEqual([{ kind: 'analytics', on: true }]);
-		await screen.unmount();
-	});
-
-	it('is not in About any more', async () => {
-		const screen = render(SettingsHome, {
-			props: { model: withAgent(buildMobileState('st14', m, IDENTICON)), analytics: ANALYTICS }
-		});
-		await tick();
-		expect(screen.container.textContent).toContain(String(m.about.footer));
 		expect(screen.container.querySelector('[role="switch"]')).toBe(null);
 		await screen.unmount();
 	});
 
-	it('says under the account’s keys that it is a Safe, linking Safe{Wallet}', async () => {
+	it('says nothing about Safe{Wallet} under the account’s keys (owner, 2026-12-07)', async () => {
 		const screen = render(SettingsHome, {
-			props: {
-				model: buildMobileState('st1', m, IDENTICON),
-				accountKeys: createRawSnippet(() => ({ render: () => '<p class="members">members</p>' }))
-			}
+			props: { model: { ...buildMobileState('st1', m, IDENTICON), keys: LOADING_KEYS } }
 		});
 		await tick();
-		const line = screen.container.querySelector('.keys-block .safe-wallet');
-		expect(line?.textContent).toContain('Safe{Wallet}');
-		expect(line?.querySelector('a')?.getAttribute('href')).toBe('https://app.safe.global');
-		expect(line?.previousElementSibling?.classList.contains('members')).toBe(true);
+		expect(screen.container.textContent).not.toContain('Safe{Wallet}');
+		await screen.unmount();
+	});
+});
+
+// Spec 111 B18 (owner, 2026-12-07): Service endpoints is a calm summary, and
+// each service a pushed screen whose back is the summary.
+describe('Service endpoints, a summary with a page per service (phone)', () => {
+	const SERVICES: ServiceRowModel[] = [
+		{
+			id: 'signing',
+			title: 'Signing',
+			value: 'SignThis · signthis.getvela.app',
+			dot: 'warn',
+			dotLabel: 'No SignThis here can sign for example.com.'
+		}
+	];
+	const show = () =>
+		render(SettingsHome, {
+			props: { model: buildMobileState('st1b', m, IDENTICON), services: SERVICES }
+		});
+
+	it('a row opens its screen, and back is the summary', async () => {
+		const screen = show();
+		await tick();
+		expect(screen.component.open('endpoints')).toBe(true);
+		await tick();
+		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(2);
+		expect(screen.container.querySelectorAll('.scroll input')).toHaveLength(0);
+		// The warning dot says what it means.
+		expect(
+			screen.container
+				.querySelector('[data-service="signing"] [data-testid="service-row-dot"]')
+				?.getAttribute('aria-label')
+		).toBe('No SignThis here can sign for example.com.');
+		screen.container
+			.querySelector<HTMLElement>('[data-testid="service-row"][data-service="relay"]')
+			?.click();
+		await tick();
+		expect(screen.container.querySelector('[data-testid="service-relay-url"]')).not.toBeNull();
+		screen.container.querySelector<HTMLElement>('header button.back')?.click();
+		await tick();
+		expect(screen.container.querySelectorAll('[data-testid="service-row"]')).toHaveLength(2);
+		await screen.unmount();
+	});
+
+	it('has no AI-agent screen (spec 111 D17)', async () => {
+		const screen = show();
+		await tick();
+		expect(screen.component.open('agent')).toBe(false);
+		expect(screen.component.open('service-agent')).toBe(false);
 		await screen.unmount();
 	});
 });

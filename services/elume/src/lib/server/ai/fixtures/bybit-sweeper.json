@@ -1,0 +1,41 @@
+{
+	"chainId": "1",
+	"address": "0xbDd077f651EBe7f7b3cE16fe5F2b025BE2969516",
+	"channel": "Sourcify",
+	"name": "Sweeper",
+	"target": "source.sol:Sweeper",
+	"files": {
+		"source.sol": "// SPDX-License-Identifier: MIT\npragma solidity 0.8.26;\n\n/* \n\nRecreated from the bytecode by Decurity\nhttps://decurity.io\nhttps://x.com/DecurityHQ\n\n*/\n\ninterface IERC20 {\n    function balanceOf(address account) external view returns (uint256);\n    function transfer(address to, uint256 amount) external returns (bool);\n}\n\ncontract Sweeper {\n    uint256 private _stored;\n    address constant owner = 0x0fa09C3A328792253f8dee7116848723b72a6d2e;\n\n    modifier onlyOwner() {\n        require(owner == msg.sender, \"Ownable: caller is not the owner\");\n        _;\n    }\n\n    function sweepETH(address payable to) external onlyOwner {\n        uint256 b = address(this).balance;\n        to.transfer(b);\n    }\n\n    function sweepERC20(address token, address to) external onlyOwner {\n        IERC20 t = IERC20(token);\n        uint256 bal = t.balanceOf(address(this));\n        (bool success, bytes memory data) = token.call{value: 0}(\n            abi.encodeWithSelector(IERC20.transfer.selector, to, bal)\n        );\n        data;\n        require(success, \"Token transfer failed\");\n    }\n\n    function transfer(address to, uint256 amount) external onlyOwner {\n        assembly {\n            sstore(0, to)\n        }\n    }\n}\n"
+	},
+	"abi": [
+		{
+			"name": "sweepERC20",
+			"type": "function",
+			"inputs": [
+				{ "name": "token", "type": "address", "internalType": "address" },
+				{ "name": "to", "type": "address", "internalType": "address" }
+			],
+			"outputs": [],
+			"stateMutability": "nonpayable"
+		},
+		{
+			"name": "sweepETH",
+			"type": "function",
+			"inputs": [{ "name": "to", "type": "address", "internalType": "address payable" }],
+			"outputs": [],
+			"stateMutability": "nonpayable"
+		},
+		{
+			"name": "transfer",
+			"type": "function",
+			"inputs": [
+				{ "name": "to", "type": "address", "internalType": "address" },
+				{ "name": "amount", "type": "uint256", "internalType": "uint256" }
+			],
+			"outputs": [],
+			"stateMutability": "nonpayable"
+		}
+	],
+	"matchId": "43594586",
+	"match": "match"
+}

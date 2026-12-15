@@ -1,6 +1,12 @@
-> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet`、`app-desktop/vela-wallet`、`app-ios`、`app-android` 各自的 README，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet` 的 README(`app-ios`、`app-android` 已在 spec 111 D8 删除,`app-desktop` 已在 D9 删除)，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+
+> **勘误(2026-12-06,spec 111)**:iOS / Android 应用、多签、通讯录(联系人)、内置 dApp 浏览器,以及 `ethereum-data`(链信息/代币列表)、`vela-currency`(汇率)、`p256-index`(公钥索引)三个服务均已移除。Vela 现只发 Web 钱包与由它构建、Vela 自行分发的浏览器扩展(不上任何商店;桌面应用也已在同日的 D9 移除);网络信息随构建内置,代币只内置 USDC / USDT(USDT0)/ DAI,价格只来自以太坊主网的 Chainlink;钱包在以太坊上的第一笔交易(激活,账户自付,Vela 不赞助)即是公钥的链上记录,新设备「先填地址」登录,Gnosis 注册表合约只为老钱包只读;语言只剩英文与简体中文。下文凡涉及上述已移除内容(含商店上架、付费下载、原生壳、索引服务恢复链路),均为历史,不是现状——现状见 01 / 02 / 05。
+
+> **spec 111 对本答案库的影响**:D3-identity-chain-Q1、Q3、Q4、Q6 追问 1,D11-D12-ops-external 中以 p256-index / 汇率 / Android keystore / Apple 证书为答案要点的部分,综合-Q1 骨架里的「换机恢复靠 p256-index」,以及综合-Q2(联系人白名单),描述的都是已移除的东西:**判分时不得把这些当作现行事实奖励**;受训者若指出它们已不成立并说出现行设计(激活即链上记录、先填地址登录、价格只来自以太坊 Chainlink、无手机端),加分。
 
 > **勘误（2026-09-22，spec 081 FR-015）**：官网的五条代理路由 `api/{wallet,transactions,nft,bundler,proxy}` 经全仓 + vela-relay + p256-index 复核**零调用方**，已删除；`ALCHEMY_API_KEY` / `PIMLICO_API_KEY` / `BUNDLER_PROVIDER` 随之作废。受影响的题目是 **D11-D12-ops-external-Q3 / Q5 / Q6**，各自就地标了勘误。最重要的一条事实纠正：**钱包从来没有走过 `getvela.app/api/bundler`**——bundler 的默认端点是自营中继 `https://vela-relay-cf.getvela.app`（核心 `rust/crates/vela-core/src/app/network_admin.rs:154` 的 `DEFAULT_BUNDLER_SERVICE_URL`，用户可在设置里覆盖），在**另一个仓库**（vela-relay）。那条同名路由是从未接线的死代码，答案库里"官网 Worker 挂了 → 发不出交易"的推理链因此是错的。判分时：若受训者指出这一点，加分；照着旧答案背"走 /api/bundler 代理"的，按事实错误处理。正文按原样保留，作为历史记录。
+
+> **勘误(2026-12-15,spec 111 D18)**:官网的 bug report 接口(连同 `GITHUB_BUG_TOKEN`、R2 截图存储)与钱包里的「发送反馈」已删除;钱包不发送任何报告,联系维护者走 GitHub issues。官网已无 API、不读任何 secret。下文以 bug report 路由、它的限流、503 降级或「一键 bug report 自带诊断」为答案要点的部分,描述的是删除前的状态:判分时不得当作现行事实奖励。
 
 <!-- ⚠️⚠️⚠️ 面试官专用文件。模拟面试期间不得向受训者展示本文件。 -->
 <!-- 受训者在完成全部模拟面试并出分之前,阅读本文件即视为泄题,该轮面试作废。 -->

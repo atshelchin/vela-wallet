@@ -3,4 +3,4 @@
 /**
  * What a slot is, which decides how it is read and priced.
  */
-export type ReadKind = "native" | "stable" | "wrapped" | "custom";
+export type ReadKind = "native" | "stable" | "custom";

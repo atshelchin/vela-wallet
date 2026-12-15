@@ -9,16 +9,13 @@
  *
  * Run it after adding an export or a case, or after a core change that is meant
  * to move an answer (rebuild rust/pkg-web first: the file records what the web
- * ships). Then `cargo test -p vela-core-uniffi native_parity`, smoke-kotlin.sh
- * and smoke-swift.sh must still agree with it.
- *
- * The trusted-signer cases sign with a P-256 key generated per run and thrown
- * away, so a regeneration rewrites those cases' bytes; that is expected.
+ * ships). `verify-web.mjs` replays it. (The uniffi tests and the Kotlin/Swift
+ * smoke harnesses that also held to it went with the native apps, spec 111
+ * D8/D9.)
  */
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash, generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 
 const RUST = dirname(dirname(fileURLToPath(import.meta.url)));
 const { loadShippedCore } = await import('./load-wasm-node.mjs');
@@ -27,158 +24,49 @@ const wasm = await loadShippedCore();
 const D = nativeParityDispatch(wasm);
 
 const fx = (name) => readFileSync(join(RUST, 'crates/vela-core/tests/fixtures/spec102', name), 'utf8');
-const hex = (b) => Buffer.from(b).toString('hex');
-const b64u = (b) => Buffer.from(b).toString('base64url');
-const sha256 = (b) => createHash('sha256').update(b).digest();
-const keccak = (b) => Buffer.from(wasm.keccak256(Uint8Array.from(b)));
 const S = JSON.stringify;
-
-// --- a P-256 key that signs WebAuthn assertions --------------------------------
-function key(seedLabel) {
-  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
-  const jwk = publicKey.export({ format: 'jwk' });
-  const x = Buffer.from(jwk.x, 'base64url');
-  const y = Buffer.from(jwk.y, 'base64url');
-  return { privateKey, x, y, pubHex: '04' + hex(x) + hex(y), credId: hex(sha256(Buffer.from(seedLabel))).slice(0, 32) };
-}
-function assertion(k, digest, { uv = true } = {}) {
-  const authData = Buffer.concat([sha256(Buffer.from('getvela.app')), Buffer.from([uv ? 0x05 : 0x01]), Buffer.from([0, 0, 0, 7])]);
-  const clientData = Buffer.from(
-    `{"type":"webauthn.get","challenge":"${b64u(digest)}","origin":"https://sign.getvela.app","crossOrigin":false}`,
-  );
-  const sig = cryptoSign('sha256', Buffer.concat([authData, sha256(clientData)]), { key: k.privateKey, dsaEncoding: 'ieee-p1363' });
-  return {
-    credentialId: b64u(Buffer.from(k.credId, 'hex')),
-    signature: '0x' + hex(sig),
-    authenticatorData: '0x' + hex(authData),
-    clientDataJSON: '0x' + hex(clientData),
-  };
-}
-const safeOf = (k) => wasm.computeSafeAddressMulti(Uint8Array.from(Buffer.concat([k.x, k.y]))).address;
-function word(n) {
-  const b = Buffer.alloc(32);
-  b.writeBigUInt64BE(BigInt(n), 24);
-  return b;
-}
-function addrWord(a) {
-  return Buffer.concat([Buffer.alloc(12), Buffer.from(a.slice(2), 'hex')]);
-}
-function approvalChallenge(chainId, owner, safeTxHash) {
-  const domainType = keccak(Buffer.from('EIP712Domain(uint256 chainId,address verifyingContract)'));
-  const domain = keccak(Buffer.concat([domainType, word(chainId), addrWord(owner)]));
-  const struct = keccak(Buffer.concat([keccak(Buffer.from('SafeMessage(bytes message)')), Buffer.from(safeTxHash.slice(2), 'hex')]));
-  return keccak(Buffer.concat([Buffer.from([0x19, 0x01]), domain, struct]));
-}
 
 const cases = [];
 const add = (name, fn, input) => cases.push({ name, fn, input });
 
-// --- signing_route / multisig_approval_route / signing_venue_block -------------
+// --- signing_route (spec 111 B18, D15) ------------------------------------------
 const accounts = {
   official: fx('official-page-account.json'),
   app_only: fx('app-only-account.json'),
   custom: fx('custom-origin-account.json'),
   before_page: fx('before-sign-in-key-page.json'),
 };
+const ownEndpoint = JSON.parse(wasm.signThisEndpointAdd(undefined, 'https://sign.example.com')).ok;
 for (const [label, account] of Object.entries(accounts)) {
-  for (const method of ['', 'eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4', 'wallet_sendCalls', 'vela_multisigExecute', 'vela_multisigApprove', 'eth_sign']) {
-    add(`signing_route/${label}/${method || 'own_send'}`, 'signing_route', { account_json: account, method });
+  for (const method of ['', 'eth_sendTransaction', 'personal_sign', 'eth_signTypedData_v4', 'wallet_sendCalls', 'eth_sign']) {
+    add(`signing_route/${label}/${method || 'own_send'}`, 'signing_route', {
+      account_json: account, method, shell_rp_id: 'getvela.app', endpoints_raw: ownEndpoint,
+    });
   }
-  add(`multisig_approval_route/${label}`, 'multisig_approval_route', { account_json: account });
 }
-add('signing_route/unreadable', 'signing_route', { account_json: '{"id":1}', method: 'personal_sign' });
-add('multisig_approval_route/unreadable', 'multisig_approval_route', { account_json: 'not json' });
-for (const [domain, venue] of [
-  ['getvela.app', { type: 'in_vela' }],
-  ['getvela.app', { type: 'page', url: 'https://sign.getvela.app/' }],
-  ['getvela.app', { type: 'page', url: 'http://localhost:8140/' }],
-  ['localhost', { type: 'page', url: 'https://sign.getvela.app/' }],
-  ['localhost', { type: 'in_vela' }],
-  ['localhost', { type: 'page', url: 'http://localhost:8140/' }],
-]) {
-  add(`signing_venue_block/${domain}/${venue.type}/${venue.url ?? ''}`, 'signing_venue_block', { domain, venue_json: S(venue) });
-}
-add('signing_venue_block/unreadable', 'signing_venue_block', { domain: 'getvela.app', venue_json: '{"type":"elsewhere"}' });
+add('signing_route/development_host', 'signing_route', {
+  account_json: accounts.app_only, method: '', shell_rp_id: 'localhost', endpoints_raw: null,
+});
+add('signing_route/unreadable', 'signing_route', {
+  account_json: '{"id":1}', method: 'personal_sign', shell_rp_id: 'getvela.app', endpoints_raw: null,
+});
 
-// --- the trusted signing page: a message, accepted and refused -----------------
-const CHAIN = 100;
-const signer = key('vela-native-parity-signer');
-const other = key('vela-native-parity-other');
-const account = safeOf(signer);
-const keys = [{ credential_id: signer.credId, public_key_hex: signer.pubHex }];
-const params = S(['0x48656c6c6f2c2056656c61', account]);
-const requestInput = {
-  method: 'personal_sign',
-  params_json: params,
-  origin: 'https://app.example',
-  origin_seen_by_browser: true,
-  chain_id: CHAIN,
-  chain_name: 'Gnosis',
-  native_symbol: 'xDAI',
-  account,
-  account_name: 'Savings',
-  credential_ids_hex: [signer.credId],
-  key_route_json: S({ credential_id: signer.credId, method: 'trusted_signer', transports: 'internal,hybrid', hints: ['client-device'] }),
-};
-add('trusted_signer_signature_request/personal_sign', 'trusted_signer_signature_request', requestInput);
-add('trusted_signer_signature_request/no_route', 'trusted_signer_signature_request', { ...requestInput, key_route_json: null, origin_seen_by_browser: false });
-const request = S(D.trusted_signer_signature_request(requestInput));
-const original = Buffer.from(wasm.signMessageHash('personal_sign', params));
-const digest = Buffer.from(wasm.attestSafeMessageHash(Uint8Array.from(original), BigInt(CHAIN), account));
-const good = assertion(signer, digest);
-add('trusted_signer_signature_accept/accepted', 'trusted_signer_signature_accept', {
-  request_json: request, result_json: S(good), keys, digest_hex: '0x' + hex(digest),
-});
-add('trusted_signer_signature_accept/shell_signs_other_bytes', 'trusted_signer_signature_accept', {
-  request_json: request, result_json: S(good), keys, digest_hex: '0x' + hex(sha256(Buffer.from('other'))),
-});
-add('trusted_signer_signature_accept/foreign_key', 'trusted_signer_signature_accept', {
-  request_json: request, result_json: S(assertion(other, digest)), keys, digest_hex: '0x' + hex(digest),
-});
-add('trusted_signer_signature_accept/not_user_verified', 'trusted_signer_signature_accept', {
-  request_json: request, result_json: S(assertion(signer, digest, { uv: false })), keys, digest_hex: '0x' + hex(digest),
-});
+// --- the person's SignThis endpoints (spec 111 B18) -------------------------------
+for (const rp of ['getvela.app', 'example.com', 'other.org']) {
+  add(`signthis_endpoint_rows/${rp}`, 'signthis_endpoint_rows', { raw: ownEndpoint, rp_id: rp });
+}
+add('signthis_endpoint_check_urls/own', 'signthis_endpoint_check_urls', { origin: 'https://sign.example.com' });
+add('signthis_endpoint_check_urls/insecure', 'signthis_endpoint_check_urls', { origin: 'http://sign.example.com' });
 {
-  const tampered = { ...good, signature: good.signature.slice(0, -2) + (good.signature.endsWith('00') ? '01' : '00') };
-  add('trusted_signer_signature_accept/bad_signature', 'trusted_signer_signature_accept', {
-    request_json: request, result_json: S(tampered), keys, digest_hex: '0x' + hex(digest),
+  const [launchUrl] = JSON.parse(wasm.signThisEndpointCheckUrls('https://sign.example.com'));
+  const launchVersion = launchUrl.split('/b/')[1].split('/')[0];
+  add('signthis_endpoint_admit/verified', 'signthis_endpoint_admit', { url: launchUrl, observed: launchVersion });
+  add('signthis_endpoint_admit/modified', 'signthis_endpoint_admit', { url: launchUrl, observed: 'ab'.repeat(32) });
+  add('signthis_endpoint_admit/unreachable', 'signthis_endpoint_admit', { url: launchUrl, observed: null });
+  add('signthis_endpoint_admit/unpinned', 'signthis_endpoint_admit', {
+    url: `https://sign.example.com/b/${'0'.repeat(64)}/sign.html`, observed: '0'.repeat(64),
   });
 }
-add('trusted_signer_signature_accept/signed_another_challenge', 'trusted_signer_signature_accept', {
-  request_json: request, result_json: S(assertion(signer, sha256(Buffer.from('x')))), keys, digest_hex: '0x' + hex(digest),
-});
-
-// --- a member's approval -------------------------------------------------------
-const MULTISIG = '0x4c3FF6Bc7d1a4b7f4e0e93B4C61b8b1a7e5dF2A9';
-const tx = {
-  to: '0x6813Eb9362372EEF6200f3b1dbC3f819671cBA69', value: '0xde0b6b3a7640000', data: '0x', operation: 0,
-  safeTxGas: '0x0', baseGas: '0x0', gasPrice: '0x0', gasToken: '0x0000000000000000000000000000000000000000',
-  refundReceiver: '0x0000000000000000000000000000000000000000', nonce: '0x3',
-};
-const approvalInput = {
-  chain_id: CHAIN, chain_name: 'Gnosis', native_symbol: 'xDAI', multisig: MULTISIG, multisig_name: 'Team vault',
-  tx_json: S(tx), member: account, member_name: 'Savings', credential_ids_hex: [signer.credId],
-  key_route_json: S({ credential_id: signer.credId, method: 'trusted_signer', transports: 'internal', hints: [] }),
-};
-add('trusted_signer_approval_request/named', 'trusted_signer_approval_request', approvalInput);
-add('trusted_signer_approval_request/unnamed_no_route', 'trusted_signer_approval_request', {
-  ...approvalInput, multisig_name: null, member_name: null, key_route_json: null, chain_name: null, native_symbol: null,
-});
-const approvalRequest = D.trusted_signer_approval_request(approvalInput);
-const safeTxHash = JSON.stringify(approvalRequest).match(/"safeTxHash":"(0x[0-9a-fA-F]{64})"/)[1];
-const challenge = approvalChallenge(CHAIN, account, safeTxHash);
-add('trusted_signer_approval_accept/accepted', 'trusted_signer_approval_accept', {
-  result_json: S(assertion(signer, challenge)), chain_id: CHAIN, member: account, safe_tx_hash: safeTxHash, keys,
-});
-add('trusted_signer_approval_accept/another_tx', 'trusted_signer_approval_accept', {
-  result_json: S(assertion(signer, challenge)), chain_id: CHAIN, member: account, safe_tx_hash: '0x' + 'ab'.repeat(32), keys,
-});
-add('trusted_signer_approval_accept/foreign_key', 'trusted_signer_approval_accept', {
-  result_json: S(assertion(other, challenge)), chain_id: CHAIN, member: account, safe_tx_hash: safeTxHash, keys,
-});
-add('trusted_signer_approval_accept/not_user_verified', 'trusted_signer_approval_accept', {
-  result_json: S(assertion(signer, challenge, { uv: false })), chain_id: CHAIN, member: account, safe_tx_hash: safeTxHash, keys,
-});
 
 // --- a dApp request's answer ----------------------------------------------------
 for (const kind of ['user_rejected', 'wallet_switched_chains', 'unsupported_chain', 'unauthorized_account', 'invalid_params',
@@ -187,7 +75,6 @@ for (const kind of ['user_rejected', 'wallet_switched_chains', 'unsupported_chai
 }
 add('sign_error_words/submit_failed_detail', 'sign_error_words', { kind: 'submit_failed', detail: 'bundler said no' });
 add('sign_error_words/invalid_params_detail', 'sign_error_words', { kind: 'invalid_params', detail: 'missing to' });
-add('sign_not_confirmed_detail', 'sign_not_confirmed_detail', { user_op_hash: '0x' + '12'.repeat(32) });
 for (const [label, payload] of [
   ['hash', { type: 'ok', result: '0x' + '34'.repeat(32) }],
   ['batch_object', { type: 'ok', result: { id: '0x' + '56'.repeat(32) } }],
@@ -195,33 +82,6 @@ for (const [label, payload] of [
   ['error', { type: 'err', code: 4001, kind: 'user_rejected', message: 'User rejected the request.' }],
 ]) add(`sign_answered/${label}`, 'sign_answered', { payload_json: S(payload) });
 add('sign_answered/unreadable', 'sign_answered', { payload_json: '{' });
-add('sign_request_ttl_ms', 'sign_request_ttl_ms', {});
-
-// --- the agent ------------------------------------------------------------------
-const ME = '0x1111111111111111111111111111111111111111';
-const world = (allowed) => ({ session: { address: ME, accounts: [{ account: { address: ME } }] }, agent_wallets: allowed ? [ME] : [] });
-add('intent_agent_reads/review_allowed', 'intent_agent_reads', { world_json: S(world(true)), operation: null });
-add('intent_agent_reads/review_not_allowed', 'intent_agent_reads', { world_json: S(world(false)), operation: null });
-add('intent_agent_reads/wait_unknown_operation', 'intent_agent_reads', { world_json: S(world(true)), operation: 'op-1' });
-add('intent_agent_reads/unreadable_world', 'intent_agent_reads', { world_json: 'nope', operation: null });
-const fee = (raw) => ({ state: 'quoted', amount: '0.001', amount_raw: raw, decimals: 18, symbol: 'xDAI', token: null });
-const advice = (current, args, allowed = true, currentFee = null) => S({ world: world(allowed), current_digest: current, current_fee: currentFee, args });
-add('intent_advice/sanitized', 'intent_advice', { input_json: advice('0xabc', {
-  review_digest: '0xabc', verdict: 'danger', summary: '‮Drains​ your\n\nUSDC',
-  points: ['one', '', 'two\u0007', 'three', 'four', 'five', 'six'],
-  sources: ['https://user:pw@Etherscan.io:443/address/0x1?a=b', 'javascript:alert(1)', 'not a url'],
-}) });
-add('intent_advice/earlier_version', 'intent_advice', { input_json: advice('0xdef', { review_digest: '0xabc', verdict: 'looks_fine', summary: 'ok' }) });
-add('intent_advice/with_fee', 'intent_advice', { input_json: advice('0xabc', { review_digest: '0xabc', verdict: 'caution', summary: 'Check it' }, true, fee('1000000000000000')) });
-add('intent_advice/not_allowed', 'intent_advice', { input_json: advice('0xabc', { review_digest: '0xabc', verdict: 'caution', summary: 'Check it' }, false) });
-add('intent_advice/no_review', 'intent_advice', { input_json: advice(null, { review_digest: '0xabc', verdict: 'caution', summary: 'Check it' }) });
-add('intent_advice/bad_verdict', 'intent_advice', { input_json: advice('0xabc', { review_digest: '0xabc', verdict: 'approve_now', summary: 'x' }) });
-add('intent_advice/gate_only', 'intent_advice', { input_json: S({ world: world(true) }) });
-const given = D.intent_advice({ input_json: advice('0xabc', { review_digest: '0xabc', verdict: 'looks_fine', summary: 'ok' }, true, fee('1000000000000000')) }).advice;
-for (const [label, digest, raw] of [['current', '0xabc', '1200000000000000'], ['fee_changed', '0xabc', '2000000000000000'], ['earlier_version', '0xdef', '1000000000000000']]) {
-  add(`intent_advice_standing/${label}`, 'intent_advice_standing', { input_json: S({ advice: given, current_digest: digest, current_fee: fee(raw) }) });
-}
-add('intent_advice_standing/unreadable', 'intent_advice_standing', { input_json: '[]' });
 
 // --- the read path ----------------------------------------------------------------
 const seeds = [
@@ -248,7 +108,6 @@ for (const [label, kind, method, outcome] of [
   ['unknown_kind', 'ws', 'eth_call', { type: 'response', error: null }],
 ]) add(`rpc_early_verdict/${label}`, 'rpc_early_verdict', { kind, method, url: 'https://rpc.example', outcome_json: S(outcome) });
 add('rpc_early_verdict/unreadable_outcome', 'rpc_early_verdict', { kind: 'rpc', method: 'eth_call', url: 'https://rpc.example', outcome_json: '{"type":"weird"}' });
-for (const n of [0, 1, 2, 3, 4, 5, 10, 40]) add(`rpc_cooldown_ms/${n}`, 'rpc_cooldown_ms', { consecutive_failures: n });
 
 // --- fees and gas -----------------------------------------------------------------
 for (const chain of [1, 100, 8453, 5042002, 4217, 999999]) {
@@ -271,6 +130,7 @@ for (const [label, chain, deployed, sub, settlement, inner] of [
 }
 
 // --- dApp RPC -----------------------------------------------------------------------
+const ME = '0x1111111111111111111111111111111111111111';
 for (const method of ['eth_call', 'eth_chainId', 'eth_accounts', 'eth_requestAccounts', 'eth_sendTransaction', 'personal_sign',
   'eth_signTypedData_v4', 'wallet_sendCalls', 'wallet_getCallsStatus', 'wallet_getCapabilities', 'wallet_switchEthereumChain',
   'wallet_addEthereumChain', 'eth_getUserOperationReceipt', 'eth_sign', 'eth_subscribe', 'made_up_method']) {
@@ -392,17 +252,15 @@ add('builtin_network_ids', 'builtin_network_ids', {});
 
 // --- run through the shipped wasm ------------------------------------------------------
 const out = cases.map((c) => ({ ...c, expect: { value: D[c.fn](c.input) } }));
-const accepted = out.filter((c) => c.name.endsWith('/accepted'));
-for (const c of accepted) if (!c.expect.value.accepted) throw new Error(`${c.name} did not accept: ${S(c.expect.value)}`);
 const doc = {
   suite: 'native-parity',
   note:
-    'F0.2: the web exports the native apps need over uniffi. Generated by rust/scripts/gen-native-parity.mjs — ' +
-    'do not edit by hand. Inputs are as the uniffi export takes them ' +
+    'F0.2: web exports the native apps once took over uniffi (those apps are gone, spec 111 D8/D9; this is now a recorded ' +
+    'regression of the wasm exports). Generated by rust/scripts/gen-native-parity.mjs — do not edit by hand. Inputs are ' +
+    'as the uniffi export took them ' +
     '(`*_json` keys are JSON TEXT); every expectation is what the SHIPPED wasm answered (rust/scripts/native-parity-wasm.mjs ' +
     'reduces it: JSON text parsed, "" kept, undefined as null, a refusal as {refused: code}, an accepted assertion as hex). ' +
-    'verify-web.mjs replays it through the wasm; vela-core-uniffi tests, smoke-kotlin.sh and smoke-swift.sh through uniffi. ' +
-    'The P-256 keys behind the trusted-signer cases were generated once for this file and thrown away.',
+    'verify-web.mjs replays it through the wasm.',
   cases: out,
 };
 mkdirSync(join(RUST, 'crates/vela-core/tests/vectors/native-parity'), { recursive: true });

@@ -2,17 +2,18 @@
  * Adding a custom network, end to end (spec 028 Phase 8 — the e2e spec 024's
  * SC-001 named and did not have).
  *
- * The wizard is the core's (`network_admin`): the search index answers the
- * query, the chain document names the RPCs, the RPC race picks one, the
- * eleven required contracts and the P-256 precompile are probed on it, and
- * only a compatible verdict offers the add. Every one of those reads is
+ * The wizard is the core's (`network_admin`): nothing about a network is
+ * looked up (spec 111 B3) — the person describes it (chain ID, name, coin,
+ * RPC, explorer), the RPC race picks an endpoint, the eleven required
+ * contracts and the P-256 precompile are probed on it, and only a compatible
+ * verdict offers the add. Every one of those reads is
  * stubbed here, so the test drives the whole ladder without a network and
  * asserts what a person sees: the verdict, the row, its survival of a reload,
  * and its removal.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { en, seedSignedIn, zh } from './live-helpers';
-import { denyOffOrigin, readKv, stubChainRegistry, stubJsonRpc } from './stub-chain';
+import { denyOffOrigin, readKv, stubJsonRpc } from './stub-chain';
 import { aggregate3CallCount, encodeAggregate3Result, abiWord } from './stub-chain';
 import { isAggregate3 } from './stub-multicall';
 
@@ -51,46 +52,6 @@ async function stubEverything(
 ): Promise<void> {
 	await seedSignedIn(page);
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		},
-		[CHAIN_ID]: {
-			chainId: CHAIN_ID,
-			name: NAME,
-			shortName: 'linea',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/${CHAIN_ID}`],
-			explorers: [{ name: 'Explorer', url: EXPLORER }]
-		}
-	});
-	// The search index the wizard ranks (registered after the registry stub, so
-	// it wins): one entry, the chain under test.
-	await page.route(/\/index\/fuse-chains\.json$/, (route) =>
-		route.fulfill({
-			contentType: 'application/json',
-			body: JSON.stringify({
-				data: [
-					{
-						chainId: CHAIN_ID,
-						name: NAME,
-						shortName: 'linea',
-						nativeCurrencySymbol: 'ETH',
-						hasLogo: false
-					}
-				]
-			})
-		})
-	);
 	// The explorer's liveness probe is a `no-cors` GET; answer it.
 	await page.route(`${EXPLORER}/**`, (route) => route.fulfill({ status: 200, body: '' }));
 	await page.route(EXPLORER, (route) => route.fulfill({ status: 200, body: '' }));
@@ -131,20 +92,40 @@ async function openNetworks(page: Page): Promise<void> {
 	await page.getByText(en('settings.advanced.networksTitle'), { exact: true }).click();
 }
 
-/** Search for the chain under test and pick it: the wizard runs its ladder. */
+/**
+ * Describe the chain under test in the wizard's form and send it to be
+ * checked (spec 111 B3: nothing about a network is looked up). `rpc` '' gives
+ * none.
+ */
+async function describeChain(
+	scope: Page | Locator,
+	t: (key: string) => string = en,
+	over: { chainId?: number; name?: string; rpc?: string } = {}
+): Promise<void> {
+	const chainId = over.chainId ?? CHAIN_ID;
+	const form = scope.getByTestId('describe-network');
+	await form.getByRole('textbox', { name: t('addToken.labelChainId') }).fill(String(chainId));
+	await form.getByRole('textbox', { name: t('addToken.labelName') }).fill(over.name ?? NAME);
+	await form.getByRole('textbox', { name: t('addToken.labelSymbol') }).fill('ETH');
+	await form
+		.getByRole('textbox', { name: t('addToken.labelRpcUrl') })
+		.fill(over.rpc ?? `${STUB}/${chainId}`);
+	await form
+		.getByRole('textbox', { name: t('settingsModals.addNetwork.describe.explorerOptional') })
+		.fill(EXPLORER);
+	await form
+		.getByRole('button', { name: t('settingsModals.addNetwork.compatibilityCheck') })
+		.click();
+}
+
+/** Describe the chain under test: the wizard runs its ladder. */
 async function checkChain(page: Page, locale = 'en'): Promise<void> {
 	const t = (key: string) => (locale === 'en' ? en(key) : zh(key));
 	await page.goto(`/${locale}/settings`);
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 	await page.getByText(t('settings.sections.advanced'), { exact: true }).click();
 	await page.getByText(t('settings.advanced.addNetworkTitle'), { exact: true }).click();
-	await page
-		.getByPlaceholder(t('settingsModals.addNetwork.searchPlaceholder'))
-		.fill(String(CHAIN_ID));
-	await page
-		.getByRole('button', { name: new RegExp(NAME) })
-		.first()
-		.click();
+	await describeChain(page, t);
 	await expect(
 		page.getByText(t('settingsModals.addNetwork.incompatible'), { exact: true })
 	).toBeVisible({ timeout: 30_000 });
@@ -242,38 +223,11 @@ test.describe('a refused network says why', () => {
  * list and that was the whole answer.
  */
 test.describe('a wizard that stops says why', () => {
-	/** The search index, with `entries` beside the chain under test. */
-	async function indexAlso(
-		page: Page,
-		entries: { chainId: number; name: string; shortName: string }[]
-	): Promise<void> {
-		await page.route(/\/index\/fuse-chains\.json$/, (route) =>
-			route.fulfill({
-				contentType: 'application/json',
-				body: JSON.stringify({
-					data: entries.map((entry) => ({
-						...entry,
-						nativeCurrencySymbol: 'ETH',
-						hasLogo: false
-					}))
-				})
-			})
-		);
-	}
-
 	async function openWizard(page: Page): Promise<void> {
 		await page.goto('/en/settings');
 		await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 		await page.getByText(en('settings.sections.advanced'), { exact: true }).click();
 		await page.getByText(en('settings.advanced.addNetworkTitle'), { exact: true }).click();
-	}
-
-	async function pick(page: Page, query: string, name: string): Promise<void> {
-		await page.getByPlaceholder(en('settingsModals.addNetwork.searchPlaceholder')).fill(query);
-		await page
-			.getByRole('button', { name: new RegExp(name) })
-			.first()
-			.click();
 	}
 
 	const neverIncompatible = async (page: Page) =>
@@ -283,14 +237,14 @@ test.describe('a wizard that stops says why', () => {
 
 	test('a network the wallet already has: said under the search', async ({ page }, testInfo) => {
 		await stubEverything(page);
-		// Base is built in; the index offers it all the same.
-		await indexAlso(page, [{ chainId: 8453, name: 'Base', shortName: 'base' }]);
+		// Base is built in; described all the same.
 		await openWizard(page);
-		await pick(page, '8453', 'Base');
+		const search = page.getByPlaceholder(en('settingsModals.addNetwork.searchPlaceholder'));
+		await search.fill('8453');
+		await describeChain(page, en, { chainId: 8453, name: 'Base' });
 		await expect(page.getByText(en('addToken.errorAlreadyAdded'), { exact: true })).toBeVisible();
 		await neverIncompatible(page);
 		// The search is still there to try another name with, saying what was asked…
-		const search = page.getByPlaceholder(en('settingsModals.addNetwork.searchPlaceholder'));
 		await expect(search).toHaveValue('8453');
 		await page.screenshot({ path: testInfo.outputPath('stop-already-added.png') });
 		// …and typing again takes the sentence away.
@@ -298,46 +252,13 @@ test.describe('a wizard that stops says why', () => {
 		await expect(page.getByText(en('addToken.errorAlreadyAdded'), { exact: true })).toHaveCount(0);
 	});
 
-	test('a chain the registry has no document for: said under the search', async ({
+	test('no RPC endpoint given: the sentence, a field to enter one, and the re-check that reads it', async ({
 		page
 	}, testInfo) => {
 		await stubEverything(page);
-		// In the index, and its document answers 404.
-		await indexAlso(page, [{ chainId: 424242, name: 'Ghostnet', shortName: 'ghost' }]);
 		await openWizard(page);
-		await pick(page, '424242', 'Ghostnet');
-		await expect(page.getByText(en('addToken.errorChainNotFound'), { exact: true })).toBeVisible({
-			timeout: 30_000
-		});
-		await neverIncompatible(page);
-		// The sentence answers what was searched, and the field still says it:
-		// it came back from the resolving candidate EMPTY, over a placeholder.
-		await expect(
-			page.getByPlaceholder(en('settingsModals.addNetwork.searchPlaceholder'))
-		).toHaveValue('424242');
-		await page.screenshot({ path: testInfo.outputPath('stop-not-found.png') });
-	});
-
-	test('no RPC endpoint listed: the sentence, a field to enter one, and the re-check that reads it', async ({
-		page
-	}, testInfo) => {
-		await stubEverything(page);
-		// The chain's document, with no RPC in it. Registered last: it wins.
-		await page.route(new RegExp(`/chains/eip155-${CHAIN_ID}\\.json$`), (route) =>
-			route.fulfill({
-				contentType: 'application/json',
-				body: JSON.stringify({
-					chainId: CHAIN_ID,
-					name: NAME,
-					shortName: 'linea',
-					nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-					rpc: [],
-					explorers: []
-				})
-			})
-		);
-		await openWizard(page);
-		await pick(page, String(CHAIN_ID), NAME);
+		// Described with no RPC.
+		await describeChain(page, en, { rpc: '' });
 		await expect(page.getByText(en('settingsModals.addNetwork.noRpcEndpoint'))).toBeVisible({
 			timeout: 30_000
 		});
@@ -368,23 +289,10 @@ test.describe('a wizard that stops says why', () => {
  * enter it in. It has the field the core gives ("RPC URL") and the re-check
  * that reads it, and they do what Settings' do.
  */
-test('the add-token sheet’s network tab: no RPC listed → the field it asks for → re-check → compatible', async ({
+test('the add-token sheet’s network tab: no RPC given → the field it asks for → re-check → compatible', async ({
 	page
 }) => {
 	await stubEverything(page);
-	await page.route(new RegExp(`/chains/eip155-${CHAIN_ID}\\.json$`), (route) =>
-		route.fulfill({
-			contentType: 'application/json',
-			body: JSON.stringify({
-				chainId: CHAIN_ID,
-				name: NAME,
-				shortName: 'linea',
-				nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-				rpc: [],
-				explorers: []
-			})
-		})
-	);
 	await page.goto('/en/wallet');
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 
@@ -411,10 +319,8 @@ test('the add-token sheet’s network tab: no RPC listed → the field it asks f
 	await expect(sheet).toBeVisible();
 	await sheet.getByText(en('addToken.tabNative'), { exact: true }).click();
 	await sheet.getByRole('textbox', { name: en('addToken.netSearchLabel') }).fill(String(CHAIN_ID));
-	await sheet
-		.getByRole('button', { name: new RegExp(NAME) })
-		.first()
-		.click();
+	// Described with no RPC (spec 111 B3: nothing is looked up).
+	await describeChain(sheet, en, { rpc: '' });
 
 	// The stop, in the core's sentence — and what it asks for, under it.
 	await expect(sheet.getByText(en('settingsModals.addNetwork.noRpcEndpoint'))).toBeVisible({
@@ -446,36 +352,31 @@ test('the add-token sheet’s network tab: no RPC listed → the field it asks f
 	await expect(sheet.getByRole('button', { name: en('addToken.addNetworkBtn') })).toBeEnabled();
 });
 
-test('search → verdict → add → listed → survives a reload → removed', async ({ page }) => {
+test('describe → verdict → add → listed → survives a reload → removed', async ({ page }) => {
 	await stubEverything(page);
 	await page.goto('/en/settings');
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 	await page.getByText(en('settings.sections.advanced'), { exact: true }).click();
 	await page.getByText(en('settings.advanced.addNetworkTitle'), { exact: true }).click();
 
-	// The query: a chain id. The index answers; the suggestion is the chain.
-	await page
-		.getByPlaceholder(en('settingsModals.addNetwork.searchPlaceholder'))
-		.fill(String(CHAIN_ID));
-	await page
-		.getByRole('button', { name: new RegExp(NAME) })
-		.first()
-		.click();
+	// The chain as the person describes it — nothing is looked up.
+	await describeChain(page);
 
-	// The ladder: chain document, RPC race, eleven contracts, the precompile —
-	// and the verdict a person reads.
+	// The ladder: RPC race, eleven contracts, the precompile — and the verdict
+	// a person reads.
 	await expect(
 		page.getByText(en('settingsModals.addNetwork.compatible'), { exact: true })
 	).toBeVisible({ timeout: 30_000 });
-	// Spec 105: the space it goes to — preselected from what the registry says
-	// the chain is (set-5, the core's rule: SLIP-44 coin type 1 or a test
-	// network's word in its name is a testnet). Linea names neither: mainnet,
-	// and the person can still say otherwise — and back.
+	// Spec 105: the space it goes to. A network the person described says
+	// nothing of its own, so it starts as a testnet (the core's rule: no real
+	// value assumed) — and the person says otherwise, and back.
 	const space = page.getByTestId('add-network-space');
 	const mainnet = space.getByRole('radio', { name: en('networkSpace.wizardMainnet') });
 	const testnet = space.getByRole('radio', { name: en('networkSpace.wizardTestnet') });
+	await expect(testnet).toBeChecked();
+	await expect(mainnet).not.toBeChecked();
+	await mainnet.click();
 	await expect(mainnet).toBeChecked();
-	await expect(testnet).not.toBeChecked();
 	await testnet.click();
 	await expect(testnet).toBeChecked();
 	await mainnet.click();

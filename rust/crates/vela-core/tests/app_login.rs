@@ -1,52 +1,446 @@
-//! Rules of signing in and recovering, one test per rule.
+//! Rules of signing in — with a passkey this device knows, or address first on
+//! a new device (spec 111 D5, D6, B11) — one test per rule.
 //!
-//! The sign-in flow has no end-to-end coverage today, so these are the only
-//! automated tests that exercise its branches at all.
+//! The chain is a fake oracle answering the machine's `ReadChain` operations:
+//! a Safe on Ethereum whose owners and key configurations are encoded exactly
+//! as the deployed contracts return them, or the legacy registry contract on
+//! Gnosis. The keys are test keys whose private halves the test holds, so
+//! every assertion is genuine and verifies (or does not) for real.
 
 #![cfg(feature = "crux")]
 
 mod support;
 
-use support::{Driver, NOW};
-use vela_core::app::login::{Event, Login};
-use vela_core::app::shell::{CompletionMode, ProofPurpose, ShellOperation, ShellResult};
-use vela_core::app::{Assertion, FailureKind, KeyMethod, PromptKind, SignInKey};
-use vela_core::registry_resolve::VerifiedBy;
+use std::collections::HashMap;
 
-const CRED: &str = "credential-1";
+use alloy_dyn_abi::DynSolValue;
+use alloy_primitives::{FixedBytes, U256};
+
+use support::{Driver, NOW};
+use vela_core::app::activation::{ChainAnswer, ChainRead};
+use vela_core::app::login::{Event, Login};
+use vela_core::app::shell::{CompletionMode, ShellOperation, ShellResult};
+use vela_core::app::{
+    Account, Assertion, FailureKind, KeyMethod, PromptKind, SignInKey, SignInRefusal,
+};
+use vela_core::primitives;
+use vela_core::registry_chain::{self, REGISTRY, REGISTRY_CHAIN};
+use vela_core::safe::{self, WEBAUTHN_SIGNER};
+use vela_core::safe_config::{
+    get_modules_data, get_storage_at_data, FALLBACK_HANDLER_SLOT, GET_OWNERS_SELECTOR,
+    GET_THRESHOLD_SELECTOR, GUARD_SLOT, PROXY_CONFIGURATION_SELECTOR,
+    SHARED_SIGNER_CONFIGURATION_SELECTOR,
+};
+
+const CRED: &str = "c0ffee01";
+const CRED2: &str = "c0ffee02";
 
 type Sut = Driver<Login>;
+type Key = p256::ecdsa::SigningKey;
 
 // ---------------------------------------------------------------------------
-// Helpers
+// The fake chain
 // ---------------------------------------------------------------------------
 
-/// Mounted, with the health probe answered so it is out of the way.
-fn mounted() -> Sut {
-    let mut sut = Sut::new();
-    sut.dispatch(Event::Start);
-    sut.resolve(ShellResult::IndexHealth { ok: true });
-    sut
+const HAS_ENTRY: &str = "0x2776d098";
+const GROUPS_OF_KEY: &str = "0xcc7aae8e";
+
+/// What every chain read is answered with. Anything not set: no code at an
+/// address, a revert for an `eth_call` — except the registry, which answers
+/// "no record" for a key it has never heard of, as the contract does.
+#[derive(Default)]
+struct Chain {
+    code: HashMap<String, String>,
+    calls: HashMap<(u32, String, String), ChainAnswer>,
+    down: bool,
+    /// Every read the machine made, in order.
+    log: Vec<(u32, ChainRead)>,
+    /// The legacy registry: the units each key founded, oldest first.
+    groups: HashMap<String, Vec<u64>>,
 }
 
-/// …→ signed in with a genuine, Safe-compatible assertion, accounts loaded next.
-fn authenticated() -> Sut {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
+fn ok(result: impl Into<String>) -> ChainAnswer {
+    ChainAnswer::Ok {
+        result: result.into(),
+    }
+}
+
+fn abi(values: Vec<DynSolValue>) -> String {
+    primitives::to_hex(&DynSolValue::Tuple(values).abi_encode_params(), true)
+}
+
+impl Chain {
+    fn answer(&mut self, chain_id: u32, read: &ChainRead) -> ChainAnswer {
+        self.log.push((chain_id, read.clone()));
+        if self.down {
+            return ChainAnswer::Unreachable;
+        }
+        match read {
+            ChainRead::GetCode { address } => ok(self
+                .code
+                .get(&(address.to_ascii_lowercase()))
+                .filter(|_| chain_id == 1)
+                .cloned()
+                .unwrap_or_else(|| "0x".to_owned())),
+            ChainRead::Call { to, data } => {
+                let key = (chain_id, to.to_ascii_lowercase(), data.to_ascii_lowercase());
+                if let Some(answer) = self.calls.get(&key) {
+                    return answer.clone();
+                }
+                if to.eq_ignore_ascii_case(REGISTRY) && chain_id == REGISTRY_CHAIN {
+                    if data.starts_with(HAS_ENTRY) {
+                        return ok(abi(vec![DynSolValue::Bool(false)]));
+                    }
+                    if data.starts_with(GROUPS_OF_KEY) {
+                        return ok(abi(vec![
+                            DynSolValue::Uint(U256::ZERO, 256),
+                            DynSolValue::Array(vec![]),
+                        ]));
+                    }
+                }
+                ChainAnswer::Error {
+                    message: "execution reverted".to_owned(),
+                }
+            }
+        }
+    }
+
+    fn set_call(&mut self, chain_id: u32, to: &str, data: &str, answer: ChainAnswer) {
+        self.calls.insert(
+            (chain_id, to.to_ascii_lowercase(), data.to_ascii_lowercase()),
+            answer,
+        );
+    }
+
+    /// A Safe deployed on Ethereum at `address` whose owners are the shared
+    /// signer (configured with `keys[0]`) and one proxy per later key.
+    fn put_safe_at(&mut self, address: &str, keys: &[String]) {
+        let address = address.to_ascii_lowercase();
+        self.code.insert(address.clone(), "0x6080604052".to_owned());
+        let mut owners = vec![WEBAUTHN_SIGNER.to_owned()];
+        owners.extend(keys[1..].iter().map(|k| proxy_of(k)));
+        self.set_call(1, &address, GET_OWNERS_SELECTOR, ok(owners_result(&owners)));
+        self.set_threshold(&address, 1);
+        let storage = |word: &str| ok(format!("0x{:064x}{:064x}{:0>64}", 32, 32, word));
+        self.set_call(
+            1,
+            &address,
+            &get_storage_at_data("0x0"),
+            storage(&safe::SAFE_SINGLETON[2..].to_ascii_lowercase()),
+        );
+        self.set_call(1, &address, &get_storage_at_data(GUARD_SLOT), storage("0"));
+        self.set_call(
+            1,
+            &address,
+            &get_storage_at_data(FALLBACK_HANDLER_SLOT),
+            storage(&safe::SAFE_4337_MODULE[2..].to_ascii_lowercase()),
+        );
+        self.set_call(
+            1,
+            &address,
+            &get_modules_data(),
+            ok(format!(
+                "0x{:064x}{:064x}{:064x}{:0>64}",
+                64,
+                1,
+                1,
+                safe::SAFE_4337_MODULE[2..].to_ascii_lowercase()
+            )),
+        );
+        self.set_call(
+            1,
+            WEBAUTHN_SIGNER,
+            &format!(
+                "{SHARED_SIGNER_CONFIGURATION_SELECTOR}{:0>64}",
+                &address[2..]
+            ),
+            ok(config_result(&keys[0])),
+        );
+        for key in &keys[1..] {
+            self.set_call(
+                1,
+                &proxy_of(key),
+                PROXY_CONFIGURATION_SELECTOR,
+                ok(config_result(key)),
+            );
+        }
+    }
+
+    fn set_threshold(&mut self, address: &str, threshold: u64) {
+        self.set_call(
+            1,
+            address,
+            GET_THRESHOLD_SELECTOR,
+            ok(format!("0x{threshold:064x}")),
+        );
+    }
+
+    /// The Safe's owners on Ethereum, as `getOwners()` answers them now.
+    fn set_owners(&mut self, address: &str, owners: &[String]) {
+        self.set_call(1, address, GET_OWNERS_SELECTOR, ok(owners_result(owners)));
+    }
+
+    /// The honest Safe `keys` derive; returns its address.
+    fn put_safe(&mut self, keys: &[String]) -> String {
+        let address = support::address_of_keys(keys);
+        self.put_safe_at(&address, keys);
+        address
+    }
+
+    /// A legacy wallet recorded in the Gnosis registry as unit 7: `keys` in
+    /// founding order, their credential ids, `names` in its metadata.
+    fn put_legacy(&mut self, keys: &[String], credential_ids: &[&str], names: &[&str]) -> String {
+        let address = support::address_of_keys(keys);
+        self.put_legacy_unit(7, keys, credential_ids, names, &address);
+        address
+    }
+
+    /// Unit `unit_id` of the Gnosis registry: `keys` in founding order, and
+    /// metadata naming `named` (honestly, their derivation — or not).
+    fn put_legacy_unit(
+        &mut self,
+        unit_id: u64,
+        keys: &[String],
+        credential_ids: &[&str],
+        names: &[&str],
+        named: &str,
+    ) {
+        for key in keys {
+            let units = self.groups.entry(key.clone()).or_default();
+            units.push(unit_id);
+            // Newest first, as `getGroupsOfKey(…, true)` lists them.
+            let newest_first: Vec<DynSolValue> = units
+                .iter()
+                .rev()
+                .map(|id| DynSolValue::Uint(U256::from(*id), 256))
+                .collect();
+            let total = newest_first.len();
+            let calls = registry_chain::key_status_calls(key).expect("calls");
+            self.set_call(
+                REGISTRY_CHAIN,
+                &calls[0].to,
+                &calls[0].data,
+                ok(abi(vec![DynSolValue::Bool(true)])),
+            );
+            self.set_call(
+                REGISTRY_CHAIN,
+                &calls[1].to,
+                &calls[1].data,
+                ok(abi(vec![
+                    DynSolValue::Uint(U256::from(total), 256),
+                    DynSolValue::Array(newest_first),
+                ])),
+            );
+        }
+        let metadata = serde_json::json!({
+            "version": 1,
+            "address": named,
+            "wallet_version": "safe-1.4.1",
+            "key_names": names,
+            "created_at_iso": "2025-01-02T00:00:00Z",
+        })
+        .to_string();
+        let calls = registry_chain::unit_calls(unit_id).expect("calls");
+        self.set_call(
+            REGISTRY_CHAIN,
+            &calls[0].to,
+            &calls[0].data,
+            ok(abi(vec![DynSolValue::Tuple(vec![
+                DynSolValue::String("getvela.app".to_owned()),
+                DynSolValue::Bytes(metadata.into_bytes()),
+                DynSolValue::Bytes(vec![4; 65]),
+                DynSolValue::FixedBytes(FixedBytes::<32>::ZERO, 32),
+                DynSolValue::Uint(U256::from(keys.len()), 32),
+                DynSolValue::Uint(U256::from(1), 256),
+            ])])),
+        );
+        let entries = keys
+            .iter()
+            .zip(credential_ids)
+            .map(|(key, id)| {
+                DynSolValue::Tuple(vec![
+                    DynSolValue::Bytes(primitives::from_hex(key).expect("hex")),
+                    DynSolValue::Bytes(vec![1; 20]),
+                    DynSolValue::Bytes(primitives::from_hex(id).expect("hex")),
+                    DynSolValue::Bytes(b"platform".to_vec()),
+                    DynSolValue::Bytes(b"internal".to_vec()),
+                    DynSolValue::Uint(U256::from(1), 256),
+                ])
+            })
+            .collect();
+        let ids = (0..keys.len() as u64)
+            .map(|i| DynSolValue::Uint(U256::from(40 + i), 256))
+            .collect();
+        self.set_call(
+            REGISTRY_CHAIN,
+            &calls[1].to,
+            &calls[1].data,
+            ok(abi(vec![
+                DynSolValue::Uint(U256::from(keys.len()), 256),
+                DynSolValue::Array(ids),
+                DynSolValue::Array(entries),
+            ])),
+        );
+    }
+
+    fn passkey_reads(&self) -> usize {
+        self.log.len()
+    }
+}
+
+fn word(bytes: &[u8]) -> String {
+    format!("{:0>64}", primitives::to_hex(bytes, false))
+}
+
+fn owners_result(owners: &[String]) -> String {
+    let mut out = format!("0x{:064x}{:064x}", 32, owners.len());
+    for owner in owners {
+        out.push_str(&format!(
+            "{:0>64}",
+            owner.trim_start_matches("0x").to_ascii_lowercase()
+        ));
+    }
+    out
+}
+
+fn config_result(key_hex: &str) -> String {
+    let key = primitives::from_hex(key_hex).expect("hex");
+    format!(
+        "0x{}{}{:064x}",
+        word(&key[1..33]),
+        word(&key[33..65]),
+        0x100
+    )
+}
+
+fn proxy_of(key_hex: &str) -> String {
+    let key = primitives::from_hex(key_hex).expect("hex");
+    safe::compute_webauthn_signer_address(&key[1..33], &key[33..65])
+        .expect("derives")
+        .to_ascii_lowercase()
+}
+
+fn pk(key: &Key) -> String {
+    support::test_public_key_hex(key)
+}
+
+fn signed(key: &Key, credential_id: &str, user_name: &str) -> Assertion {
+    support::assertion_by(key, credential_id, user_name, "dmVsYS1zaWduaW4tMQ")
+}
+
+// ---------------------------------------------------------------------------
+// Driving
+// ---------------------------------------------------------------------------
+
+/// Answer every `ReadChain` from the chain until the machine asks something
+/// else; returns that.
+fn drive(sut: &mut Sut, chain: &mut Chain, mut next: Vec<ShellOperation>) -> Vec<ShellOperation> {
+    loop {
+        match next.as_slice() {
+            [ShellOperation::ReadChain { chain_id, read }] => {
+                let answer = chain.answer(*chain_id, read);
+                next = sut.resolve(ShellResult::ChainAnswered { answer });
+            }
+            _ => return next,
+        }
+    }
+}
+
+fn sign_in(sut: &mut Sut, method: KeyMethod, address: Option<&str>) -> Vec<ShellOperation> {
+    let first = sut.dispatch(Event::SignIn {
+        method,
+        address: address.map(str::to_owned),
     });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
+    assert_eq!(first, vec![ShellOperation::CheckPasskeySupport]);
+    sut.resolve(ShellResult::PasskeySupport { supported: true })
+}
+
+fn authenticate(sut: &mut Sut, assertion: Assertion) -> Vec<ShellOperation> {
     sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: support::assertion(CRED),
+        assertion,
         now_iso: NOW.to_owned(),
-    });
-    sut
+    })
+}
+
+fn is_passkey_prompt(op: &ShellOperation) -> bool {
+    matches!(op, ShellOperation::AuthenticatePasskey { .. })
+}
+
+/// Address first: reads, then the passkey, then the account list (`held`);
+/// returns what follows the account list.
+fn address_first(
+    sut: &mut Sut,
+    chain: &mut Chain,
+    address: &str,
+    assertion: Assertion,
+    held: Vec<Account>,
+) -> Vec<ShellOperation> {
+    let next = sign_in(sut, KeyMethod::Platform, Some(address));
+    let next = drive(sut, chain, next);
+    assert!(
+        matches!(next.as_slice(), [op] if is_passkey_prompt(op)),
+        "the keys are read before the passkey is asked: {next:?}"
+    );
+    let next = authenticate(sut, assertion);
+    assert_eq!(next, vec![ShellOperation::LoadAccounts]);
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: held });
+    drive(sut, chain, next)
+}
+
+/// Passkey first, no account here, and no wallet of this key in the legacy
+/// registry (asked by key, on Gnosis only): the machine waits for the address.
+fn passkey_first(sut: &mut Sut, chain: &mut Chain, assertion: Assertion) {
+    let next = sign_in(sut, KeyMethod::Platform, None);
+    assert!(matches!(next.as_slice(), [op] if is_passkey_prompt(op)));
+    let next = authenticate(sut, assertion);
+    assert_eq!(next, vec![ShellOperation::LoadAccounts]);
+    let before = chain.log.len();
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    let next = drive(sut, chain, next);
+    assert!(next.is_empty(), "nothing asked while waiting: {next:?}");
+    assert!(sut.view().needs_address);
+    assert!(
+        chain.log[before..]
+            .iter()
+            .all(|(id, read)| *id == REGISTRY_CHAIN
+                && matches!(read, ChainRead::Call { to, .. } if to.eq_ignore_ascii_case(REGISTRY))),
+        "only the registry, by key, before the address is asked"
+    );
+}
+
+fn saved(next: &[ShellOperation]) -> Account {
+    match next {
+        [ShellOperation::SaveAccount { account }] => account.clone(),
+        other => panic!("expected the account saved, got {other:?}"),
+    }
+}
+
+fn prompt(next: &[ShellOperation]) -> PromptKind {
+    match next {
+        [ShellOperation::Prompt { kind, .. }] => kind.clone(),
+        other => panic!("expected one prompt, got {other:?}"),
+    }
+}
+
+fn refused(next: &[ShellOperation]) -> SignInRefusal {
+    match prompt(next) {
+        PromptKind::SignInRefused {
+            refusal,
+            title_key,
+            body_key,
+            ..
+        } => {
+            let (title, body) = refusal.keys();
+            assert_eq!((title_key.as_str(), body_key.as_str()), (title, body));
+            assert!(title_key.starts_with("onboarding.login.refused."));
+            refusal
+        }
+        other => panic!("expected a refusal, got {other:?}"),
+    }
 }
 
 /// A wallet this device holds opens after its record is re-saved to name the
-/// key that just signed in (founder, 2026-09-26). Walks that local write — no
-/// server is involved — and returns what follows it.
+/// key that just signed in. Walks that local write and returns what follows.
 fn past_the_resave(sut: &mut Sut, next: Vec<ShellOperation>) -> Vec<ShellOperation> {
     match next.as_slice() {
         [ShellOperation::SaveAccount { .. }] => sut.resolve(ShellResult::AccountSaved),
@@ -55,98 +449,15 @@ fn past_the_resave(sut: &mut Sut, next: Vec<ShellOperation>) -> Vec<ShellOperati
 }
 
 // ---------------------------------------------------------------------------
-// Reachability probe (FR-023)
+// Local sign-in: unchanged, no chain
 // ---------------------------------------------------------------------------
 
-/// Spec 038: a probe that never left the machine is the person's network,
-/// not our service. The verdict carries that bit so the screen can say
-/// "check your network" and withhold the endpoint field.
+/// A credential this device already knows opens the wallet with no chain read.
 #[test]
-fn three_local_failures_say_this_machine_could_not_get_out() {
+fn a_locally_known_credential_opens_the_wallet_without_the_chain() {
     let mut sut = Sut::new();
-    sut.dispatch(Event::Start);
-    for _ in 0..3 {
-        if let [ShellOperation::Wait { .. }] =
-            sut.resolve(ShellResult::IndexTransportFailed).as_slice()
-        {
-            sut.resolve(ShellResult::Waited);
-        }
-    }
-    let view = sut.view();
-    assert!(view.endpoint_unreachable, "unreachable either way");
-    assert!(view.transport_failed, "and this time it is the machine");
-
-    // A remote failure on the LAST probe decides the sentence: the index was
-    // reached for by a route that existed, so no local claim.
-    let mut sut = Sut::new();
-    sut.dispatch(Event::Start);
-    sut.resolve(ShellResult::IndexTransportFailed);
-    sut.resolve(ShellResult::Waited);
-    sut.resolve(ShellResult::IndexTransportFailed);
-    sut.resolve(ShellResult::Waited);
-    sut.resolve(ShellResult::IndexHealth { ok: false });
-    let view = sut.view();
-    assert!(view.endpoint_unreachable);
-    assert!(!view.transport_failed);
-
-    // Reachable clears both, as a re-probe after a fixed network would.
-    let mut sut = Sut::new();
-    sut.dispatch(Event::Start);
-    sut.resolve(ShellResult::IndexTransportFailed);
-    sut.resolve(ShellResult::Waited);
-    sut.resolve(ShellResult::IndexHealth { ok: true });
-    assert!(!sut.view().transport_failed);
-}
-
-/// Three failed probes, spaced, before the endpoint settings are surfaced.
-#[test]
-fn three_failed_probes_declare_the_index_unreachable() {
-    let mut sut = Sut::new();
-    let first = sut.dispatch(Event::Start);
-    assert_eq!(first, vec![ShellOperation::ProbeIndexHealth]);
-
-    let mut waits = 0;
-    for _ in 0..3 {
-        match sut
-            .resolve(ShellResult::IndexHealth { ok: false })
-            .as_slice()
-        {
-            [ShellOperation::Wait { ms: 2000 }] => {
-                waits += 1;
-                sut.resolve(ShellResult::Waited);
-            }
-            [] => break,
-            other => panic!("unexpected operation while probing: {other:?}"),
-        }
-    }
-
-    assert_eq!(waits, 2, "two gaps between three probes");
-    assert!(sut.view().endpoint_unreachable);
-}
-
-/// A server that answers on the second try is not unreachable, and the user is
-/// never told anything.
-#[test]
-fn a_probe_that_succeeds_leaves_the_endpoint_alone() {
-    let mut sut = Sut::new();
-    sut.dispatch(Event::Start);
-    sut.resolve(ShellResult::IndexHealth { ok: false });
-    sut.resolve(ShellResult::Waited);
-    let next = sut.resolve(ShellResult::IndexHealth { ok: true });
-
-    assert!(next.is_empty(), "probing stops");
-    assert!(!sut.view().endpoint_unreachable);
-}
-
-// ---------------------------------------------------------------------------
-// Resolution order (FR-016, FR-017)
-// ---------------------------------------------------------------------------
-
-/// A credential this device already knows opens the wallet with no server call
-/// at all — the index is a cache, not a gate.
-#[test]
-fn a_locally_known_credential_opens_the_wallet_without_the_index() {
-    let mut sut = authenticated();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, support::assertion(CRED));
     let accounts = vec![
         support::account(
             "other",
@@ -155,10 +466,8 @@ fn a_locally_known_credential_opens_the_wallet_without_the_index() {
         ),
         support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222"),
     ];
-
     let next = sut.resolve(ShellResult::AccountsLoaded { accounts });
     let next = past_the_resave(&mut sut, next);
-
     match next.as_slice() {
         [ShellOperation::CompleteOnboarding {
             mode:
@@ -167,1257 +476,285 @@ fn a_locally_known_credential_opens_the_wallet_without_the_index() {
                     active_index,
                 },
         }] => {
-            assert_eq!(*active_index, 1, "the matching account is the active one");
-            assert_eq!(accounts.len(), 2, "the whole list is restored");
+            assert_eq!(*active_index, 1);
+            assert_eq!(accounts.len(), 2);
         }
         other => panic!("expected immediate completion, got {other:?}"),
     }
 }
 
-/// No local account: one signature yields two candidate keys, and the registry
-/// is asked which one it knows — no second signature yet.
+/// An address entered first is read first — even for a wallet this device
+/// holds; the local account then opens with no further question.
 #[test]
-fn no_local_account_queries_the_candidate_keys() {
-    let mut sut = authenticated();
-
-    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::RegistryQueryByPublicKey { .. }]
-        ),
-        "a candidate key is checked against the registry first; got {next:?}"
+fn an_address_for_a_held_wallet_still_opens_it() {
+    let key = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&key)]);
+    let held = support::account(CRED, "Ann", &address);
+    let mut sut = Sut::new();
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&key, CRED, "Ann"),
+        vec![held],
     );
+    let next = past_the_resave(&mut sut, next);
+    assert!(matches!(
+        next.as_slice(),
+        [ShellOperation::CompleteOnboarding {
+            mode: CompletionMode::SetWallet { .. }
+        }]
+    ));
 }
 
-/// A candidate the registry already knows IS the real key: enter with a single
-/// signature, no recovery prompt, no publish.
-#[test]
-fn a_registered_candidate_enters_with_one_signature() {
-    let mut sut = authenticated();
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+// ---------------------------------------------------------------------------
+// (1) Address first: Ethereum is read before any passkey prompt
+// ---------------------------------------------------------------------------
 
-    // The first candidate queried is the one the registry holds — a legacy
-    // entry with no group, so the historical single-key resolution applies.
-    let next = sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![],
-        verified_by: VerifiedBy::Gnosis,
-    });
-    assert!(
-        matches!(next.as_slice(), [ShellOperation::SaveAccount { .. }]),
-        "a known candidate is saved directly — one signature; got {next:?}"
+/// Spec 112 (K13): keys changed on Ethereum are the record, not a refusal —
+/// a key added since creation signs in, a removed one does not.
+#[test]
+fn sign_in_reads_the_current_keys() {
+    let (a, b, c) = (
+        support::test_key(3),
+        support::test_key(4),
+        support::test_key(5),
     );
-    let next = sut.resolve(ShellResult::AccountSaved);
-    assert!(
-        next.iter()
-            .any(|op| matches!(op, ShellOperation::CompleteOnboarding { .. })),
-        "the wallet opens"
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&a), pk(&b)]);
+    // C added, B removed, on Ethereum.
+    chain.set_call(
+        1,
+        &proxy_of(&pk(&c)),
+        PROXY_CONFIGURATION_SELECTOR,
+        ok(config_result(&pk(&c))),
     );
+    chain.set_owners(&address, &[proxy_of(&pk(&c)), WEBAUTHN_SIGNER.to_owned()]);
+    // C, added since, signs in.
+    let mut sut = Sut::new();
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&c, CRED, "Cat"),
+        vec![],
+    );
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(account.keys[0].public_key_hex, pk(&a), "key 0 first");
+    assert!(account.keys.iter().any(|k| k.public_key_hex == pk(&c)));
+    assert!(chain.log.iter().all(|(id, _)| *id == 1), "Ethereum only");
+    // B, removed, does not.
+    let mut sut = Sut::new();
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&b, CRED2, "Bob"),
+        vec![],
+    );
+    assert_eq!(refused(&next), SignInRefusal::NotOneOfKeys);
 }
 
-/// Walk the one-signature candidate checks with "not registered" until the
-/// two-signature recovery offer appears.
-fn walk_to_recover_offer(sut: &mut Sut) {
-    loop {
-        match sut
-            .resolve(ShellResult::RegistryKeyStatus {
-                registered: false,
-                unit_ids: vec![],
-                verified_by: VerifiedBy::Gnosis,
-            })
-            .as_slice()
-        {
-            [ShellOperation::RegistryQueryByPublicKey { .. }] => continue,
-            [ShellOperation::Prompt {
-                kind: PromptKind::RecoverOffer,
-                ..
-            }] => break,
-            other => panic!("unexpected operation while matching candidates: {other:?}"),
-        }
-    }
+/// An owner Vela cannot sign with is counted, never a refusal (K12): a key
+/// Vela can sign with still signs in.
+#[test]
+fn an_owner_vela_cannot_sign_with_does_not_block_sign_in() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&a)]);
+    let stranger = "0x1111111111111111111111111111111111111111";
+    chain.set_owners(&address, &[WEBAUTHN_SIGNER.to_owned(), stranger.to_owned()]);
+    let mut sut = Sut::new();
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&a, CRED, "Ann"),
+        vec![],
+    );
+    let account = saved(&next);
+    assert_eq!(account.keys.len(), 1);
 }
 
-/// FR-016 — compatibility is checked before anything is resolved or written.
+/// A Safe with a guard is not one Vela set up.
 #[test]
-fn an_incompatible_provider_stops_before_any_resolution() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
+fn a_safe_vela_did_not_set_up_is_refused_before_any_prompt() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&a)]);
+    chain.set_call(
+        1,
+        &address,
+        &get_storage_at_data(GUARD_SLOT),
+        ok(format!("0x{:064x}{:064x}{:0>64}", 32, 32, "22")),
+    );
+    let mut sut = Sut::new();
+    let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
+    let next = drive(&mut sut, &mut chain, next);
+    assert_eq!(refused(&next), SignInRefusal::NotVelaSetup);
+    assert!(!sut.view().busy);
+}
+
+/// Code that does not answer as a Safe: not a wallet.
+#[test]
+fn code_that_is_not_a_safe_is_refused() {
+    let mut chain = Chain::default();
+    let address = "0x3333333333333333333333333333333333333333";
+    chain.code.insert(address.to_owned(), "0x60".to_owned());
+    let mut sut = Sut::new();
+    let next = sign_in(&mut sut, KeyMethod::Platform, Some(address));
+    let next = drive(&mut sut, &mut chain, next);
+    assert_eq!(refused(&next), SignInRefusal::NotAWallet);
+}
+
+/// Something that is not an address starts nothing but the refusal.
+#[test]
+fn an_invalid_address_is_refused_at_once() {
+    let mut sut = Sut::new();
+    let next = sut.dispatch(Event::SignIn {
         method: KeyMethod::Platform,
-        page: None,
+        address: Some("0x1234".to_owned()),
     });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-
-    let next = sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: support::incompatible_assertion(CRED),
-        now_iso: NOW.to_owned(),
-    });
-
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::Prompt {
-                kind: PromptKind::IncompatibleLogin,
-                ..
-            }]
-        ),
-        "no accounts are loaded, no index is queried, nothing is saved"
-    );
+    assert_eq!(refused(&next), SignInRefusal::InvalidAddress);
     assert!(!sut.view().busy);
 }
 
 // ---------------------------------------------------------------------------
-// Recovery (FR-018, FR-019)
+// (2), (3) An active Safe
 // ---------------------------------------------------------------------------
 
-/// When neither candidate is known, declining the recovery offer leaves no
-/// trace.
+/// The passkey signs under one of the Safe's keys: every key is saved, the
+/// shared signer's first, the wallet named from the passkey's handle.
 #[test]
-fn declining_recovery_persists_nothing() {
-    let mut sut = authenticated();
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    walk_to_recover_offer(&mut sut);
-
-    let next = sut.resolve(ShellResult::PromptAnswered { accepted: false });
-    assert!(next.is_empty(), "declining asks for nothing");
-    assert!(!sut.view().busy);
-}
-
-/// …→ both candidates unknown → recovery accepted → the second signature
-/// requested.
-fn awaiting_second_signature(first: Assertion) -> Sut {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
-    });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-    sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: first,
-        now_iso: NOW.to_owned(),
-    });
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    walk_to_recover_offer(&mut sut);
-    let next = sut.resolve(ShellResult::PromptAnswered { accepted: true });
+fn an_active_safe_is_saved_with_every_key() {
+    let (a, b, c) = (
+        support::test_key(3),
+        support::test_key(4),
+        support::test_key(5),
+    );
+    let keys = vec![pk(&a), pk(&b), pk(&c)];
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&keys);
+    let mut sut = Sut::new();
+    // Sign with the shared signer's key.
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&a, CRED, "Ann"),
+        vec![],
+    );
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(account.id, CRED);
+    assert_eq!(account.name, "Ann");
+    assert!(account.activated, "the Safe has code on Ethereum");
+    assert_eq!(account.public_key_hex, keys[0]);
+    assert_eq!(account.keys.len(), 3);
     assert_eq!(
-        next,
-        vec![ShellOperation::SignProof {
+        account.keys[0].public_key_hex, keys[0],
+        "shared signer first"
+    );
+    let mut rest: Vec<String> = keys[1..].to_vec();
+    rest.sort();
+    let saved_rest: Vec<String> = account.keys[1..]
+        .iter()
+        .map(|k| k.public_key_hex.clone())
+        .collect();
+    assert_eq!(saved_rest, rest, "proxies in canonical order");
+    assert_eq!(account.keys[0].name, "Ann");
+    assert_eq!(account.keys[0].credential_id, CRED);
+    assert_eq!(account.keys[0].transports, "internal");
+    assert_eq!(account.keys[1].name, "Key 2");
+    assert_eq!(account.keys[2].name, "Key 3");
+    assert!(
+        account.keys[1].credential_id.is_empty(),
+        "the chain knows no ids"
+    );
+    assert_eq!(
+        account.sign_in_key,
+        Some(SignInKey {
             credential_id: CRED.to_owned(),
-            // Inferred from the assertion's attachment: the fixture reports
-            // "platform", so the shell is pointed at the device's own vault
-            // rather than left to guess (and Android guesses "security key").
+            method: KeyMethod::Platform,
             transports: "internal".to_owned(),
-            // The route carries the sign-in method through, so the second
-            // signature reaches the same authenticator the first did — here the
-            // platform vault this walk signed in with.
-            method: KeyMethod::Platform,
-            purpose: ProofPurpose::RecoverSecond,
-            page: None,
-        }],
-        "accepting asks for the disambiguating second signature"
+        })
     );
-    sut
-}
-
-/// Accepting rebuilds the key on-device, then — option B — publishes the group
-/// to the registry BEFORE entering, and only then opens the wallet.
-#[test]
-fn accepted_recovery_publishes_then_enters() {
-    let (first, second) = support::assertion_pair(CRED);
-    let mut sut = awaiting_second_signature(first);
-
-    // The second signature pins down the real key. Both candidates were
-    // already checked and unknown, so it publishes straight away — no query.
-    let next = sut.resolve(ShellResult::ProofSigned {
-        assertion: second,
-        now_iso: NOW.to_owned(),
-    });
-    assert!(
-        matches!(next.as_slice(), [ShellOperation::RegistryPublish { .. }]),
-        "an unpublished recovered key is registered before entry; got {next:?}"
-    );
-
-    // Published → save the account and enter.
-    let next = sut.resolve(ShellResult::RegistryPublished);
-    assert!(matches!(
-        next.as_slice(),
-        [ShellOperation::SaveAccount { .. }]
-    ));
-    let next = sut.resolve(ShellResult::AccountSaved);
-    assert!(
-        next.iter()
-            .any(|op| matches!(op, ShellOperation::CompleteOnboarding { .. })),
-        "the wallet opens"
-    );
-}
-
-/// A publish that fails must not trap the user out of a wallet they have
-/// already recovered: it still saves and enters.
-#[test]
-fn a_failed_publish_still_enters() {
-    let (first, second) = support::assertion_pair(CRED);
-    let mut sut = awaiting_second_signature(first);
-    sut.resolve(ShellResult::ProofSigned {
-        assertion: second,
-        now_iso: NOW.to_owned(),
-    });
-
-    let next = sut.resolve_matching(
-        |op| matches!(op, ShellOperation::RegistryPublish { .. }),
-        ShellResult::IndexFailed {
-            message: "still down".to_owned(),
-            network: true,
-            refused: None,
-        },
-    );
-    assert!(
-        matches!(next.as_slice(), [ShellOperation::SaveAccount { .. }]),
-        "a failed publish still saves and enters; got {next:?}"
-    );
-}
-
-/// Two signatures that do not pin down exactly one key must fail closed —
-/// never guess an address, never query or publish.
-#[test]
-fn an_unrecoverable_signature_pair_persists_nothing() {
-    let mut sut = awaiting_second_signature(support::assertion(CRED));
-
-    // The same signature twice: the candidate sets are ambiguous by design.
-    let next = sut.resolve(ShellResult::ProofSigned {
-        assertion: support::assertion(CRED),
-        now_iso: NOW.to_owned(),
-    });
-
-    assert!(matches!(
-        next.as_slice(),
-        [ShellOperation::Prompt {
-            kind: PromptKind::RecoverFailed,
-            ..
-        }]
-    ));
-}
-
-// ---------------------------------------------------------------------------
-// Failure classification (FR-021, FR-022)
-// ---------------------------------------------------------------------------
-
-/// A dismissed OS sheet is not an error and must not raise an alert.
-#[test]
-fn a_cancelled_ceremony_is_silent() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
-    });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-
-    let next = sut.resolve(ShellResult::PasskeyFailed {
-        kind: FailureKind::Cancelled,
-        message: None,
-        error: None,
-    });
-
-    assert!(next.is_empty(), "no prompt, no error state");
-    assert!(!sut.view().busy);
-}
-
-/// Issue #459: dismissing the "Scan a code" sheet is how a person changes
-/// their mind about signing in with a phone. The shell answers the phone
-/// ceremony with `cancelled`, and that is as silent as a dismissed OS sheet —
-/// even though every other failure on the phone route is the link's
-/// (`phone_link`, issue #446) — and it frees Welcome at once.
-#[test]
-fn a_cancelled_phone_ceremony_is_silent_too() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Hybrid,
-        page: None,
-    });
-    let next = sut.resolve(ShellResult::PasskeySupport { supported: true });
-    assert_eq!(
-        next,
-        vec![ShellOperation::AuthenticatePasskey {
-            method: KeyMethod::Hybrid,
-            page: None,
-        }],
-        "the phone route shows a code"
-    );
-    assert!(sut.view().busy, "busy while the code is up");
-
-    // Whatever words the shell attaches, a cancel is a cancel.
-    let next = sut.resolve(ShellResult::PasskeyFailed {
-        kind: FailureKind::Cancelled,
-        message: Some("The code was dismissed".to_owned()),
-        error: None,
-    });
-    assert!(
-        next.is_empty(),
-        "no phone_link prompt, no error state: {next:?}"
-    );
-    assert!(!sut.view().busy, "Welcome's buttons are live again");
-
-    // The cancel belonged to that ceremony: the next phone sign-in starts
-    // afresh and can still succeed.
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Hybrid,
-        page: None,
-    });
-    let next = sut.resolve(ShellResult::PasskeySupport { supported: true });
-    assert_eq!(
-        next,
-        vec![ShellOperation::AuthenticatePasskey {
-            method: KeyMethod::Hybrid,
-            page: None,
-        }]
-    );
-    let next = sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: support::assertion(CRED),
-        now_iso: NOW.to_owned(),
-    });
-    assert!(
-        matches!(next.as_slice(), [ShellOperation::LoadAccounts]),
-        "{next:?}"
-    );
-}
-
-/// The recovery's second signature rides the same phone route (issue #459):
-/// dismissing its code leaves the person where they were, with no
-/// "recovery failed" sheet.
-#[test]
-fn a_cancelled_phone_recovery_signature_is_silent() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Hybrid,
-        page: None,
-    });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-    sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: support::assertion(CRED),
-        now_iso: NOW.to_owned(),
-    });
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    walk_to_recover_offer(&mut sut);
-    let next = sut.resolve(ShellResult::PromptAnswered { accepted: true });
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::SignProof {
-                method: KeyMethod::Hybrid,
-                purpose: ProofPurpose::RecoverSecond,
-                ..
-            }]
-        ),
-        "the second signature asks the phone again: {next:?}"
-    );
-
-    let next = sut.resolve(ShellResult::PasskeyFailed {
-        kind: FailureKind::Cancelled,
-        message: None,
-        error: None,
-    });
-    assert!(next.is_empty(), "no RecoverFailed, no phone_link: {next:?}");
-    assert!(!sut.view().busy);
-}
-
-/// Issue #446: an iPad's sign-in with a phone failed because the tunnel was
-/// cancelled under it, and the sheet said to set up Face ID. A failure of the
-/// link to the other device — as `cable::conn` words it — is flagged so the
-/// sheet says to scan again; an authenticator's own failure is not.
-#[test]
-fn a_failed_link_to_the_phone_is_not_blamed_on_biometrics() {
-    let prompt_after = |method: KeyMethod, message: &str| {
-        let mut sut = mounted();
-        sut.dispatch(Event::SignIn { method, page: None });
-        sut.resolve(ShellResult::PasskeySupport { supported: true });
-        let next = sut.resolve(ShellResult::PasskeyFailed {
-            kind: FailureKind::Other,
-            message: Some(message.to_owned()),
-            error: None,
-        });
-        match next.as_slice() {
-            [ShellOperation::Prompt { kind, .. }] => kind.clone(),
-            other => panic!("expected one prompt, got {other:?}"),
-        }
-    };
-    let phone_link = |kind: &PromptKind| {
-        matches!(
-            kind,
-            PromptKind::SignInFailed {
-                phone_link: true,
-                ..
-            }
-        )
-    };
-    let tunnel = prompt_after(
-        KeyMethod::Hybrid,
-        "caBLE transport: Error Domain=NSURLErrorDomain Code=-999 \"cancelled\"",
-    );
-    assert!(
-        phone_link(&tunnel),
-        "the tunnel's failure is the link's: {tunnel:?}"
-    );
-    let handshake = prompt_after(KeyMethod::Hybrid, "caBLE Noise failure: BadMac");
-    assert!(phone_link(&handshake), "{handshake:?}");
-    // The platform's own words for a phone that never answered (Android's
-    // HybridCeremony timeout): still the link's — the fingerprint is on the
-    // OTHER device, so "set up Face ID here" is wrong (issue #446).
-    let unanswered = prompt_after(
-        KeyMethod::Hybrid,
-        "No phone answered the code. Scan it with the other device and try again.",
-    );
-    assert!(phone_link(&unanswered), "{unanswered:?}");
-    // A passkey on THIS device keeps the old sheet.
-    let local = prompt_after(KeyMethod::Platform, "The operation couldn't be completed.");
-    assert!(
-        matches!(
-            local,
-            PromptKind::SignInFailed {
-                phone_link: false,
-                ..
-            }
-        ),
-        "an authenticator's failure keeps the old sheet: {local:?}"
-    );
-}
-
-/// The flag is additive: a prompt from a core that predates it still reads.
-/// Round 10 (real-device S3): Android drew "[50152] RP ID cannot be
-/// validated" inside a Chinese sheet. With the error's facts the core names
-/// the sentence (`words_key`), and the raw words stay the detail for the
-/// report; without them the sheet is the old one, and the wire omits the key.
-#[test]
-fn a_failed_sign_in_with_the_platform_facts_names_its_sentence() {
-    use vela_core::app::passkey_error::PasskeyErrorFacts;
-    let prompt_after = |error: Option<PasskeyErrorFacts>| {
-        let mut sut = mounted();
-        sut.dispatch(Event::SignIn {
-            method: KeyMethod::Platform,
-            page: None,
-        });
-        sut.resolve(ShellResult::PasskeySupport { supported: true });
-        let next = sut.resolve(ShellResult::PasskeyFailed {
-            kind: FailureKind::Other,
-            message: Some("[50152] RP ID cannot be validated.".to_owned()),
-            error,
-        });
-        match next.as_slice() {
-            [ShellOperation::Prompt { kind, .. }] => kind.clone(),
-            other => panic!("expected one prompt, got {other:?}"),
-        }
-    };
-    let said = prompt_after(Some(PasskeyErrorFacts {
-        platform: "android".to_owned(),
-        domain: "androidx.credentials.exceptions.GetCredentialUnknownException".to_owned(),
-        code: None,
-        message: "[50152] RP ID cannot be validated.".to_owned(),
-        test_build: None,
-    }));
-    assert_eq!(
-        said,
-        PromptKind::SignInFailed {
-            detail: "[50152] RP ID cannot be validated.".to_owned(),
-            phone_link: false,
-            words_key: Some("onboarding.common.passkeyError.appNotAssociated".to_owned()),
-        }
-    );
-    let old = prompt_after(None);
-    assert!(
-        matches!(
-            old,
-            PromptKind::SignInFailed {
-                words_key: None,
-                ..
-            }
-        ),
-        "{old:?}"
-    );
-    let wire = serde_json::to_value(&old).expect("serializes");
-    assert!(
-        wire.get("words_key").is_none(),
-        "omitted when absent: {wire}"
-    );
-    // A shell that predates the field sends no `error` and still decodes.
-    let result: ShellResult =
-        serde_json::from_str(r#"{"type":"passkey_failed","kind":"other","message":"x"}"#)
-            .expect("decodes");
-    assert!(matches!(
-        result,
-        ShellResult::PasskeyFailed { error: None, .. }
-    ));
-}
-
-#[test]
-fn a_sign_in_failure_without_the_flag_still_decodes() {
-    let kind: PromptKind =
-        serde_json::from_str(r#"{"type":"sign_in_failed","detail":"x"}"#).unwrap();
-    assert!(matches!(
-        kind,
-        PromptKind::SignInFailed {
-            phone_link: false,
-            ..
-        }
-    ));
-    assert!(vela_core::cable::conn::is_link_failure(
-        "caBLE transport: closed"
-    ));
-    assert!(!vela_core::cable::conn::is_link_failure("transport: caBLE"));
-}
-
-// Resolution no longer performs a credential-id index query, so the old
-// "transport failure surfaces settings" and "server error is reported"
-// branches at resolution time no longer exist. Endpoint reachability is now
-// surfaced solely by the health probe (see the reachability tests above); a
-// publish/query failure after recovery degrades to entry (a_failed_publish…).
-
-// ---------------------------------------------------------------------------
-// Races (FR-033)
-// ---------------------------------------------------------------------------
-
-/// FR-025 — a result belonging to a superseded attempt cannot move the machine.
-///
-/// The realistic shape: an alert from a failed attempt is still on screen when
-/// the user starts a fresh sign-in. Its dismissal arrives late, and must not be
-/// mistaken for an answer the *new* attempt is waiting for.
-#[test]
-fn late_result_after_supersede_cannot_overwrite() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
-    });
-    let stale_prompt = sut.resolve(ShellResult::PasskeySupport { supported: false });
-    assert!(matches!(
-        stale_prompt.as_slice(),
-        [ShellOperation::Prompt { .. }]
-    ));
-
-    // A new attempt starts while the alert is still up.
-    let fresh = sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
-    });
-    assert_eq!(fresh, vec![ShellOperation::CheckPasskeySupport]);
-
-    // The old alert is dismissed now.
-    let next = sut.resolve_matching(
-        |op| matches!(op, ShellOperation::Prompt { .. }),
-        ShellResult::PromptAnswered { accepted: true },
-    );
-
-    assert!(next.is_empty(), "the stale answer is dropped");
-    assert!(sut.view().busy, "the new attempt is still in flight");
-
-    // …and the new attempt proceeds normally.
-    let next = sut.resolve_matching(
-        |op| matches!(op, ShellOperation::CheckPasskeySupport),
-        ShellResult::PasskeySupport { supported: true },
-    );
-    assert_eq!(
-        next,
-        vec![ShellOperation::AuthenticatePasskey {
-            method: KeyMethod::Platform,
-            page: None,
-        }]
-    );
-}
-
-/// The sign-in method choice reaches the ceremony. Signing in with a security
-/// key on a device that ALSO has a platform passkey must run the app-owned
-/// route, not let the system pick the platform credential silently — the only
-/// way to reach a wallet that lives on a hardware key there.
-#[test]
-fn the_sign_in_method_choice_reaches_the_ceremony() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::SecurityKey,
-        page: None,
-    });
-    let next = sut.resolve(ShellResult::PasskeySupport { supported: true });
-    assert_eq!(
-        next,
-        vec![ShellOperation::AuthenticatePasskey {
-            method: KeyMethod::SecurityKey,
-            page: None,
-        }],
-        "the who-are-you ceremony must run on the chosen route"
-    );
-}
-
-/// FR-024 — one ceremony at a time on the welcome screen too.
-#[test]
-fn sign_in_while_busy_is_a_no_op() {
-    let mut sut = mounted();
-    let first = sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
-    });
-    let second = sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
-    });
-
-    assert_eq!(first.len(), 1);
-    assert!(second.is_empty());
-}
-
-// ---------------------------------------------------------------------------
-// Multi-key group reconstruction
-// ---------------------------------------------------------------------------
-
-use vela_core::app::RegistryUnitMember;
-use vela_core::registry_metadata::{RegistryMetadata, REGISTRY_METADATA_VERSION};
-use vela_core::registry_resolve::Identity;
-
-const CRED2: &str = "credential-2";
-
-/// The founding members of the two-key fixture wallet, founding order.
-fn unit_members() -> Vec<RegistryUnitMember> {
-    vec![
-        RegistryUnitMember {
-            credential_id: CRED.to_owned(),
-            public_key_hex: support::expected_public_key_hex(),
-            authenticator_attachment: "platform".to_owned(),
-            transports: "hybrid,internal".to_owned(),
-        },
-        RegistryUnitMember {
-            credential_id: CRED2.to_owned(),
-            public_key_hex: support::second_public_key_hex(),
-            authenticator_attachment: String::new(),
-            transports: String::new(),
-        },
-    ]
-}
-
-fn multi_address() -> String {
-    let keys = [
-        vela_core::safe::parse_public_key(&support::expected_public_key_hex()).unwrap(),
-        vela_core::safe::parse_public_key(&support::second_public_key_hex()).unwrap(),
-    ];
-    vela_core::safe::compute_safe_address_multi(&keys)
-        .unwrap()
-        .address
-}
-
-fn unit_metadata_hex() -> String {
-    RegistryMetadata {
-        version: REGISTRY_METADATA_VERSION,
-        address: multi_address(),
-        wallet_version: "safe-1.4.1".to_owned(),
-        key_names: vec!["Ann".to_owned(), "Backup".to_owned()],
-        created_at_iso: NOW.to_owned(),
-    }
-    .encode_hex()
-    .unwrap()
-}
-
-/// …→ the registered candidate belongs to a group: the unit fetch is next.
-fn fetching_unit() -> Sut {
-    let mut sut = authenticated();
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    let next = sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![7, 3], // the lowest id is the founding group
-        verified_by: VerifiedBy::None,
-    });
-    match next.as_slice() {
-        [ShellOperation::RegistryQueryUnit { unit_id }] => {
-            assert_eq!(*unit_id, 3, "the lowest unit id is the founding group");
-        }
-        other => panic!("expected the unit fetch, got {other:?}"),
-    }
-    sut
-}
-
-/// A grouped key is reconstructed from the FULL founding set: all members,
-/// the recorded multi-key address, names from the metadata blob.
-#[test]
-fn a_grouped_candidate_reconstructs_the_full_key_set() {
-    let mut sut = fetching_unit();
-    let next = sut.resolve(ShellResult::RegistryUnit {
-        verified_by: VerifiedBy::Gnosis,
-        metadata_hex: unit_metadata_hex(),
-        members: unit_members(),
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.address, multi_address());
-            assert_eq!(account.keys.len(), 2);
-            assert_eq!(account.id, CRED, "identity is the pinned first key");
-            assert_eq!(account.keys[1].credential_id, CRED2);
-            assert_eq!(account.keys[1].name, "Backup");
-            assert_eq!(account.public_key_hex, support::expected_public_key_hex());
-        }
-        other => panic!("expected the reconstructed save, got {other:?}"),
-    }
-}
-
-/// §37 (review 1-7): a multi-key group only the index vouched for (no chain
-/// could confirm it) still signs the person in — refusing would make the
-/// wallet depend on RPC health — but the account is saved UNCONFIRMED: no
-/// receive address, no deposit, until a chain says so.
-#[test]
-fn an_unverified_multi_key_group_is_saved_unconfirmed() {
-    let mut sut = fetching_unit();
-    let next = sut.resolve(ShellResult::RegistryUnit {
-        metadata_hex: unit_metadata_hex(),
-        members: unit_members(),
-        verified_by: VerifiedBy::None,
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.address, multi_address());
-            assert_eq!(account.identity, Identity::Unconfirmed);
-            let standing = vela_core::app::receive_standing(account);
-            assert!(!standing.receivable, "no address to receive at");
-            assert!(standing.check_first);
-            assert_eq!(
-                standing.title_key.as_deref(),
-                Some("receive.unconfirmed.title")
-            );
-            // Written, and read back the same.
-            let json = serde_json::to_string(account).unwrap();
-            assert!(json.contains(r#""identity":"unconfirmed""#), "{json}");
-            let back: vela_core::app::Account = serde_json::from_str(&json).unwrap();
-            assert_eq!(back.identity, Identity::Unconfirmed);
-        }
-        other => panic!("expected the save, got {other:?}"),
-    }
-}
-
-/// A group a chain proved is confirmed, and `confirmed` is not written.
-#[test]
-fn a_verified_group_is_confirmed() {
-    let mut sut = fetching_unit();
-    let next = sut.resolve(ShellResult::RegistryUnit {
-        metadata_hex: unit_metadata_hex(),
-        members: unit_members(),
-        verified_by: VerifiedBy::Ethereum,
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.identity, Identity::Confirmed);
-            assert!(vela_core::app::receive_standing(account).receivable);
-            let json = serde_json::to_string(account).unwrap();
-            assert!(!json.contains("identity"), "{json}");
-        }
-        other => panic!("expected the save, got {other:?}"),
-    }
-}
-
-/// §37 (review 1-7), the lying-index fixture: the index hands back the
-/// person's real CREDENTIAL ID under an attacker's PUBLIC KEY (the address
-/// computed accordingly). Matched by credential id alone it would be
-/// entered; matched by the key the signature recovers, it is refused —
-/// whoever vouched for it.
-#[test]
-fn a_member_whose_key_is_not_the_signers_is_refused() {
-    let attacker = support::second_public_key_hex();
-    let forged = vec![RegistryUnitMember {
-        credential_id: CRED.to_owned(),
-        public_key_hex: attacker.clone(),
-        authenticator_attachment: "platform".to_owned(),
-        transports: String::new(),
-    }];
-    let keys = [vela_core::safe::parse_public_key(&attacker).unwrap()];
-    let address = vela_core::safe::compute_safe_address_multi(&keys)
-        .unwrap()
-        .address;
-    let metadata_hex = RegistryMetadata {
-        version: REGISTRY_METADATA_VERSION,
-        address,
-        wallet_version: "safe-1.4.1".to_owned(),
-        key_names: vec!["Ann".to_owned()],
-        created_at_iso: NOW.to_owned(),
-    }
-    .encode_hex()
-    .unwrap();
-    for verified_by in [VerifiedBy::None, VerifiedBy::Gnosis] {
-        let mut sut = fetching_unit();
-        let next = sut.resolve(ShellResult::RegistryUnit {
-            metadata_hex: metadata_hex.clone(),
-            members: forged.clone(),
-            verified_by,
-        });
-        assert!(
-            matches!(
-                next.as_slice(),
-                [ShellOperation::Prompt {
-                    kind: PromptKind::SignInFailed { .. },
-                    ..
-                }]
-            ),
-            "a credential id under another key is never this wallet; got {next:?}"
-        );
-    }
-}
-
-/// A server that reorders members cannot move the wallet: the pin is re-found
-/// by derivation against the recorded address.
-#[test]
-fn reconstruction_survives_shuffled_member_order() {
-    let mut sut = fetching_unit();
-    let mut shuffled = unit_members();
-    shuffled.reverse();
-    let next = sut.resolve(ShellResult::RegistryUnit {
-        verified_by: VerifiedBy::Gnosis,
-        metadata_hex: unit_metadata_hex(),
-        members: shuffled,
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.address, multi_address());
-            assert_eq!(
-                account.keys[0].credential_id, CRED,
-                "the pin is recovered by derivation, not trusted from fetch order"
-            );
-        }
-        other => panic!("expected the reconstructed save, got {other:?}"),
-    }
-}
-
-/// A unit whose members cannot recompute the recorded address is never
-/// persisted — nothing enters on a guess.
-#[test]
-fn a_group_that_does_not_derive_its_address_is_refused() {
-    let mut sut = fetching_unit();
-    let metadata_hex = RegistryMetadata {
-        version: REGISTRY_METADATA_VERSION,
-        address: "0x000000000000000000000000000000000000dEaD".to_owned(),
-        wallet_version: "safe-1.4.1".to_owned(),
-        key_names: vec!["Ann".to_owned(), "Backup".to_owned()],
-        created_at_iso: NOW.to_owned(),
-    }
-    .encode_hex()
-    .unwrap();
-    let next = sut.resolve(ShellResult::RegistryUnit {
-        verified_by: VerifiedBy::Gnosis,
-        metadata_hex,
-        members: unit_members(),
-    });
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::Prompt {
-                kind: PromptKind::SignInFailed { .. },
-                ..
-            }]
-        ),
-        "a non-deriving group is a sign-in failure, never a save; got {next:?}"
-    );
-    // §39 (r22-8): said in the catalog's words, never the core's English
-    // nor the biometric advice.
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::Prompt {
-                kind: PromptKind::SignInFailed { words_key: Some(key), phone_link: false, .. },
-                ..
-            }] if key == "onboarding.login.registryUnreachableBody"
-        ),
-        "{next:?}"
-    );
-    assert!(!sut.view().busy);
-}
-
-/// The unit exists but could not be read: a multi-key address cannot be
-/// derived from one key, so nothing is guessed — the registry could not be
-/// reached, and the person may ask again from the same signature.
-#[test]
-fn a_failed_unit_fetch_says_the_registry_is_unreachable_instead_of_guessing() {
-    let mut sut = fetching_unit();
-    let next = sut.resolve(ShellResult::IndexFailed {
-        message: "offline".to_owned(),
-        network: true,
-        refused: None,
-    });
-    assert_eq!(
-        next,
-        vec![ShellOperation::Prompt {
-            kind: PromptKind::RegistryUnreachable { local: true },
-            confirmable: true,
-        }],
-        "no single-key fallback exists for a known group"
-    );
-    // "Try again" starts over from the signature already made.
-    let next = sut.resolve(ShellResult::PromptAnswered { accepted: true });
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::RegistryQueryByPublicKey { .. }]
-        ),
-        "a retry re-asks the registry, with no new ceremony; got {next:?}"
-    );
-}
-
-/// A sibling credential of a locally stored multi-key wallet opens it
-/// directly — any founding key matches, not just the first.
-#[test]
-fn a_sibling_credential_matches_the_local_multikey_account() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
-    });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-    // Authenticated with the SECOND founding key's credential.
-    sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: support::assertion(CRED2),
-        now_iso: NOW.to_owned(),
-    });
-
-    let account = vela_core::app::Account {
-        keys: vec![
-            vela_core::app::AccountKey {
-                credential_id: CRED.to_owned(),
-                public_key_hex: support::expected_public_key_hex(),
-                name: "Ann".to_owned(),
-                transports: "internal".to_owned(),
-                signer_origin: None,
-            },
-            vela_core::app::AccountKey {
-                credential_id: CRED2.to_owned(),
-                public_key_hex: support::second_public_key_hex(),
-                name: "Backup".to_owned(),
-                transports: "usb,nfc".to_owned(),
-                signer_origin: None,
-            },
-        ],
-        ..support::account(CRED, "Ann", &multi_address())
-    };
-    let next = sut.resolve(ShellResult::AccountsLoaded {
-        accounts: vec![account],
-    });
-    let next = past_the_resave(&mut sut, next);
-    match next.as_slice() {
+    assert!(chain.log.iter().all(|(id, _)| *id == 1));
+    // Saved, then handed over.
+    match sut.resolve(ShellResult::AccountSaved).as_slice() {
         [ShellOperation::CompleteOnboarding {
-            mode: CompletionMode::SetWallet { active_index, .. },
-        }] => {
-            assert_eq!(*active_index, 0, "the sibling key opens the wallet locally");
-        }
-        other => panic!("expected immediate completion, got {other:?}"),
+            mode: CompletionMode::AddAccount { account: added },
+        }] => assert_eq!(added.id, CRED),
+        other => panic!("expected the hand-over, got {other:?}"),
     }
 }
 
-// ---------------------------------------------------------------------------
-// Legacy name recovery (v1-era wallets whose handle yields no name)
-// ---------------------------------------------------------------------------
-
-/// …→ signed in with a handle-LESS assertion (a v1-era passkey whose
-/// userHandle yields no name): the resolved name falls to the fallback.
-fn authenticated_nameless() -> Sut {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
-    });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-    sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: Assertion {
-            user_id_hex: None,
-            ..support::assertion(CRED)
-        },
-        now_iso: NOW.to_owned(),
-    });
-    sut
-}
-
-/// The conformance assertion carries no decodable user handle, so the
-/// resolved name falls to the fallback — exactly the v1-era shape.
+/// A later key signs: the wallet's name is the handle's part before " · ",
+/// that key keeps its own label.
 #[test]
-fn a_fallback_name_asks_the_legacy_index_before_entering() {
-    let mut sut = authenticated_nameless();
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    // Legacy v2 entry, no group: the historical single-key resolution.
-    let next = sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![],
-        verified_by: VerifiedBy::Gnosis,
-    });
-    match next.as_slice() {
-        [ShellOperation::LookupLegacyName { credential_id }] => {
-            assert_eq!(credential_id, CRED);
-        }
-        other => panic!("a fallback name is worth one legacy lookup; got {other:?}"),
-    }
-    let next = sut.resolve(ShellResult::LegacyName {
-        name: Some("大表哥".to_owned()),
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.name, "大表哥");
-            assert_eq!(
-                account.keys[0].name, "大表哥",
-                "keys[0] carries the wallet name"
-            );
-        }
-        other => panic!("expected the save with the recovered name, got {other:?}"),
-    }
-}
-
-/// No legacy record (or the index is offline): the fallback stands and the
-/// login is never blocked.
-#[test]
-fn a_missing_legacy_name_keeps_the_fallback_and_enters() {
-    let mut sut = authenticated_nameless();
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![],
-        verified_by: VerifiedBy::Gnosis,
-    });
-    let next = sut.resolve(ShellResult::LegacyName { name: None });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.name, "Wallet");
-        }
-        other => panic!("expected the save, got {other:?}"),
-    }
-}
-
-/// The recovery PUBLISH freezes the name into the group metadata — the one
-/// write that made this bug permanent — so it too resolves first.
-#[test]
-fn recovery_resolves_the_name_before_freezing_it_into_the_publish() {
-    let mut sut = authenticated_nameless();
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    walk_to_recover_offer(&mut sut);
-    sut.resolve(ShellResult::PromptAnswered { accepted: true });
-    let (_, second) = support::assertion_pair(CRED);
-    let next = sut.resolve(ShellResult::ProofSigned {
-        assertion: second,
-        now_iso: NOW.to_owned(),
-    });
-    assert!(
-        matches!(next.as_slice(), [ShellOperation::LookupLegacyName { .. }]),
-        "the publish would freeze the fallback; got {next:?}"
+fn a_later_key_names_the_wallet_and_itself() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let keys = vec![pk(&a), pk(&b)];
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&keys);
+    let mut sut = Sut::new();
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&b, CRED2, "Ann · Phone"),
+        vec![],
     );
-    let next = sut.resolve(ShellResult::LegacyName {
-        name: Some("大表哥".to_owned()),
-    });
-    match next.as_slice() {
-        [ShellOperation::RegistryPublish {
-            members,
-            metadata_hex,
-            ..
-        }] => {
-            assert_eq!(members.len(), 1);
-            let metadata =
-                vela_core::registry_metadata::RegistryMetadata::decode_hex(metadata_hex).unwrap();
-            assert_eq!(metadata.key_names, vec!["大表哥".to_owned()]);
-        }
-        other => panic!("expected the publish, got {other:?}"),
-    }
+    let account = saved(&next);
+    assert_eq!(account.name, "Ann");
+    assert_eq!(account.keys[0].name, "Ann");
+    assert!(account.keys[0].credential_id.is_empty());
+    assert_eq!(account.keys[1].name, "Phone");
+    assert_eq!(account.keys[1].credential_id, CRED2);
+    assert_eq!(account.id, CRED2);
 }
 
-/// An unprintable or oversized server name is refused — the same bar the
-/// handle is held to; the fallback stands instead.
+/// A passkey that is not one of the Safe's keys is refused.
 #[test]
-fn a_malformed_legacy_name_is_refused() {
-    let mut sut = authenticated_nameless();
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![],
-        verified_by: VerifiedBy::Gnosis,
-    });
-    let next = sut.resolve(ShellResult::LegacyName {
-        name: Some("bad\u{7}name".to_owned()),
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.name, "Wallet");
-        }
-        other => panic!("expected the save, got {other:?}"),
-    }
-}
-
-/// An UPPERCASE uuid tail (iOS `UUID().uuidString`) no longer discards the
-/// handle's name — uuid shape is case-insensitive now.
-#[test]
-fn an_uppercase_uuid_handle_still_yields_its_name() {
-    use vela_core::app::Assertion;
-    let assertion = Assertion {
-        credential_id: CRED.to_owned(),
-        signature_der_hex: String::new(),
-        authenticator_data_hex: String::new(),
-        client_data_json_hex: String::new(),
-        user_id_hex: Some(
-            "大表哥\u{0}0F8FAD5B-D9CB-469F-A165-70867728950E"
-                .bytes()
-                .map(|b| format!("{b:02x}"))
-                .collect(),
-        ),
-        authenticator_attachment: String::new(),
-        signer_origin: None,
-    };
-    // user_name() is pub(crate); observe through the machine instead: a
-    // local account match is not needed — the name only matters on save, so
-    // assert via the matched-candidate path with a crafted assertion.
-    // (Direct: the mod-level unit test covers the decode; this pins the
-    // login-visible behavior.)
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
-    });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-    sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: Assertion {
-            // A REAL, Safe-compatible assertion body with the crafted handle.
-            user_id_hex: assertion.user_id_hex.clone(),
-            ..support::assertion(CRED)
-        },
-        now_iso: NOW.to_owned(),
-    });
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    let next = sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![],
-        verified_by: VerifiedBy::Gnosis,
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(
-                account.name, "大表哥",
-                "no legacy lookup needed — the handle decodes"
-            );
-        }
-        other => panic!("expected a direct save, got {other:?}"),
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Spec 048: the retired client's records (camelCase, at the same web origin)
-// ---------------------------------------------------------------------------
-
-/// The same list `support::account` builds, re-spelt the way the retired
-/// client wrote it: `publicKeyHex`, `createdAt`, `keys[].credentialId`.
-/// `drop_keys` = a wallet from before the multi-key change (no `keys` at all).
-fn expo_spelling(accounts: Vec<vela_core::app::Account>, drop_keys: bool) -> ShellResult {
-    let mut value = serde_json::to_value(ShellResult::AccountsLoaded { accounts }).unwrap();
-    let list = value["accounts"].as_array_mut().unwrap();
-    for account in list.iter_mut() {
-        let object = account.as_object_mut().unwrap();
-        let pk = object.remove("public_key_hex").unwrap();
-        object.insert("publicKeyHex".into(), pk);
-        let created = object.remove("created_at_iso").unwrap();
-        object.insert("createdAt".into(), created);
-        let keys = object.remove("keys").unwrap();
-        if !drop_keys {
-            let keys: Vec<serde_json::Value> = keys
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|key| {
-                    let k = key.as_object().unwrap();
-                    serde_json::json!({
-                        "credentialId": k["credential_id"],
-                        "publicKeyHex": k["public_key_hex"],
-                        "name": k["name"],
-                    })
-                })
-                .collect();
-            object.insert("keys".into(), serde_json::Value::Array(keys));
-        }
-    }
-    let json = serde_json::to_string(&value).unwrap();
-    assert!(
-        json.contains("publicKeyHex") && !json.contains("public_key_hex"),
-        "{json}"
+fn a_passkey_that_is_not_one_of_the_keys_is_refused() {
+    let (a, stranger) = (support::test_key(3), support::test_key(9));
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&a)]);
+    let mut sut = Sut::new();
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&stranger, CRED, "Mallory"),
+        vec![],
     );
-    serde_json::from_str(&json).expect("the core reads the retired client's spelling")
+    assert_eq!(refused(&next), SignInRefusal::NotOneOfKeys);
 }
 
-#[test]
-fn an_expo_era_record_still_opens_the_wallet() {
-    let mut sut = authenticated();
-    let stored = support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222");
-    let next = sut.resolve(expo_spelling(vec![stored.clone()], false));
-    let next = past_the_resave(&mut sut, next);
-    match next.as_slice() {
-        [ShellOperation::CompleteOnboarding {
-            mode:
-                CompletionMode::SetWallet {
-                    accounts,
-                    active_index,
-                },
-        }] => {
-            assert_eq!(*active_index, 0);
-            assert_eq!(accounts[0].public_key_hex, stored.public_key_hex);
-            assert_eq!(accounts[0].created_at_iso, stored.created_at_iso);
-            assert_eq!(accounts[0].keys.len(), stored.keys.len());
-            if let Some(key) = accounts[0].keys.first() {
-                assert_eq!(key.credential_id, CRED);
-                assert_eq!(
-                    key.transports, "",
-                    "the old client never recorded where the key lives"
-                );
-            }
-        }
-        other => panic!("expected the wallet to open, got {other:?}"),
-    }
-}
-
-#[test]
-fn an_expo_era_record_without_keys_still_opens_the_wallet() {
-    let mut sut = authenticated();
-    let stored = support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222");
-    let next = sut.resolve(expo_spelling(vec![stored.clone()], true));
-    let next = past_the_resave(&mut sut, next);
-    match next.as_slice() {
-        [ShellOperation::CompleteOnboarding {
-            mode:
-                CompletionMode::SetWallet {
-                    accounts,
-                    active_index,
-                },
-        }] => {
-            assert_eq!(*active_index, 0);
-            assert!(
-                accounts[0].keys.is_empty(),
-                "no keys list: the scalar fields are the key"
-            );
-            assert_eq!(accounts[0].public_key_hex, stored.public_key_hex);
-        }
-        other => panic!("expected the wallet to open, got {other:?}"),
-    }
-}
-
-// ---------------------------------------------------------------------------
-// One wallet, one record
-// ---------------------------------------------------------------------------
-
-/// Signing in with a SECOND passkey of a wallet this device already holds is
-/// a sign-in, not an addition.
-///
-/// The credential match above cannot see it: the stored record was written
-/// before this key joined, so it lists neither the credential nor its key —
-/// the recovery path runs and rebuilds the wallet from the registry. What
-/// comes back has the same ADDRESS, because the address derives from the
-/// whole founding set, and `SaveAccount` upserts by `id`. So the rebuild used
-/// to be stored under the new credential's id: one wallet, two records, two
-/// rows in every switcher, and both opening the same Safe (founder-reported,
-/// 2026-09-16).
+/// One wallet, one record: a verified wallet already held under another
+/// credential is entered as that record, never saved again.
 #[test]
 fn a_wallet_already_held_is_entered_not_saved_again() {
-    let mut sut = authenticated();
-    let held = support::account("some-earlier-credential", "Ann", &multi_address());
-    sut.resolve(ShellResult::AccountsLoaded {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&a), pk(&b)]);
+    // Held in another casing, under the other key's credential.
+    let shouted = format!("0x{}", address[2..].to_uppercase());
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&b, CRED2, "Ann · Phone"));
+    let held = support::account("some-earlier-credential", "Mine", &shouted);
+    let next = sut.resolve(ShellResult::AccountsLoaded {
         accounts: vec![held.clone()],
     });
-    sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![3],
-        verified_by: VerifiedBy::None,
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(next.is_empty());
+    let next = sut.dispatch(Event::AddressEntered {
+        address: address.clone(),
     });
-
-    let next = sut.resolve(ShellResult::RegistryUnit {
-        verified_by: VerifiedBy::Gnosis,
-        metadata_hex: unit_metadata_hex(),
-        members: unit_members(),
-    });
-
+    let next = drive(&mut sut, &mut chain, next);
     match next.as_slice() {
         [ShellOperation::CompleteOnboarding {
             mode:
@@ -1427,108 +764,1061 @@ fn a_wallet_already_held_is_entered_not_saved_again() {
                 },
         }] => {
             assert_eq!(accounts.len(), 1, "nothing was added");
-            assert_eq!(
-                accounts[0].id, held.id,
-                "the record already here is the one kept"
-            );
-            assert_eq!(*active_index, 0, "and it is the one entered");
+            assert_eq!(accounts[0].id, held.id);
+            assert_eq!(*active_index, 0);
         }
         other => panic!("expected a sign-in, not a save; got {other:?}"),
     }
 }
 
-/// The address is the identity, not its casing.
+// ---------------------------------------------------------------------------
+// (4), (5), (6) No Safe on Ethereum
+// ---------------------------------------------------------------------------
+
+/// A one-key wallet not yet active: its key's own Safe is the address. One
+/// assertion is enough.
 #[test]
-fn a_wallet_held_in_another_casing_is_still_the_same_wallet() {
-    let mut sut = authenticated();
-    let shouted = multi_address().to_uppercase().replace("0X", "0x");
-    sut.resolve(ShellResult::AccountsLoaded {
-        accounts: vec![support::account("some-earlier-credential", "Ann", &shouted)],
-    });
-    sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![3],
-        verified_by: VerifiedBy::None,
-    });
-    let next = sut.resolve(ShellResult::RegistryUnit {
-        verified_by: VerifiedBy::Gnosis,
-        metadata_hex: unit_metadata_hex(),
-        members: unit_members(),
-    });
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::CompleteOnboarding {
-                mode: CompletionMode::SetWallet { .. }
-            }]
-        ),
-        "expected a sign-in; got {next:?}"
+fn a_one_key_wallet_not_yet_active_is_saved_from_one_signature() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = support::address_of_keys(&[pk(&a)]);
+    let mut sut = Sut::new();
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&a, CRED, "Ann"),
+        vec![],
+    );
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert!(!account.activated);
+    assert_eq!(account.keys.len(), 1);
+    assert_eq!(account.keys[0].public_key_hex, pk(&a));
+    assert_eq!(account.name, "Ann");
+    assert_eq!(
+        chain.passkey_reads(),
+        1,
+        "only the code read: no registry asked"
     );
 }
 
-/// A wallet this device does NOT hold is still saved and still added — the
-/// recovery path is untouched for everything that is genuinely new.
+/// A wallet made before spec 111: the Gnosis registry contract, read-only.
 #[test]
-fn an_unheld_wallet_is_still_saved_and_added() {
-    let mut sut = authenticated();
-    sut.resolve(ShellResult::AccountsLoaded {
-        accounts: vec![support::account(
-            "unrelated",
-            "Bo",
-            "0x1111111111111111111111111111111111111111",
-        )],
+fn a_legacy_wallet_is_found_on_the_gnosis_registry() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let keys = vec![pk(&a), pk(&b)];
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&keys, &[CRED, CRED2], &["Family", "Phone"]);
+    let mut sut = Sut::new();
+    let next = address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&b, CRED2, "Family · Phone"),
+        vec![],
+    );
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(account.name, "Family", "the registry's name");
+    assert_eq!(account.keys.len(), 2);
+    assert_eq!(account.keys[0].public_key_hex, keys[0]);
+    assert_eq!(account.keys[0].name, "Family");
+    assert_eq!(account.keys[0].credential_id, CRED);
+    assert_eq!(account.keys[1].name, "Phone");
+    assert_eq!(account.keys[1].credential_id, CRED2);
+    assert_eq!(account.created_at_iso, "2025-01-02T00:00:00Z");
+    assert!(!account.activated);
+    assert!(chain.log.iter().any(|(id, _)| *id == REGISTRY_CHAIN));
+    assert!(
+        chain.log.iter().all(|(id, read)| *id == 1
+            || matches!(read, ChainRead::Call { to, .. } if to.eq_ignore_ascii_case(REGISTRY))),
+        "only the registry contract on Gnosis"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// (6b) A multi-key wallet not yet active: each of its passkeys (spec 111 B14)
+// ---------------------------------------------------------------------------
+
+const CRED3: &str = "c0ffee03";
+const CRED4: &str = "c0ffee04";
+
+/// Address first, the first passkey signed, Ethereum and Gnosis said nothing:
+/// the machine now collects the wallet's passkeys. Returns the view's state.
+fn collecting(sut: &mut Sut, chain: &mut Chain, address: &str, first: Assertion) {
+    let next = address_first(sut, chain, address, first, vec![]);
+    assert!(next.is_empty(), "no refusal, no prompt: {next:?}");
+    let view = sut.view();
+    assert!(!view.busy, "waiting for the person");
+    let keys = view.collecting_keys.expect("collecting");
+    assert_eq!((keys.used, keys.max), (1, 7));
+}
+
+/// One more passkey: the ceremony is asked, the assertion answers it.
+fn another(sut: &mut Sut, assertion: Assertion) -> Vec<ShellOperation> {
+    let next = sut.dispatch(Event::AddWalletKey {
+        method: KeyMethod::Platform,
     });
-    sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![3],
-        verified_by: VerifiedBy::None,
+    assert!(
+        matches!(next.as_slice(), [op] if is_passkey_prompt(op)),
+        "{next:?}"
+    );
+    assert!(sut.view().busy);
+    authenticate(sut, assertion)
+}
+
+/// Sign in first (no address): the registry, asked by key, holds nothing of
+/// this signature; the address then reads Ethereum (no Safe) and goes straight
+/// to the key collection — the registry is not asked the same thing again by
+/// address. Both passkeys then add the wallet.
+#[test]
+fn sign_in_first_a_wallet_not_yet_active_collects_without_asking_the_registry_twice() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Family"));
+    let before = chain.log.len();
+    let next = sut.dispatch(Event::AddressEntered {
+        address: address.clone(),
     });
-    let next = sut.resolve(ShellResult::RegistryUnit {
-        verified_by: VerifiedBy::Gnosis,
-        metadata_hex: unit_metadata_hex(),
-        members: unit_members(),
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.address, multi_address());
-        }
-        other => panic!("expected the reconstructed save, got {other:?}"),
-    }
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(next.is_empty(), "{next:?}");
+    assert!(
+        chain.log[before..].iter().all(|(id, _)| *id == 1),
+        "Ethereum only, after the address"
+    );
+    assert_eq!(sut.view().collecting_keys.map(|k| k.used), Some(1));
+    let account = saved(&another(&mut sut, signed(&b, CRED2, "Family · Phone")));
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(account.keys.len(), 2);
+}
+
+/// Two passkeys of a two-key wallet, key 0 first: saved with both, not active,
+/// each key under its own credential and name.
+#[test]
+fn a_multi_key_wallet_not_yet_active_is_added_from_each_of_its_passkeys() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Family"));
+    let reads = chain.passkey_reads();
+    let next = another(&mut sut, signed(&b, CRED2, "Family · Phone"));
+    assert_eq!(
+        chain.passkey_reads(),
+        reads,
+        "no read: the passkeys are the proof"
+    );
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert!(!account.activated);
+    assert_eq!(account.name, "Family");
+    assert_eq!(account.id, CRED, "the first passkey used signs in");
+    assert_eq!(account.keys.len(), 2);
+    assert_eq!(account.keys[0].public_key_hex, pk(&a));
+    assert_eq!(account.keys[0].credential_id, CRED);
+    assert_eq!(account.keys[0].name, "Family");
+    assert_eq!(account.keys[1].public_key_hex, pk(&b));
+    assert_eq!(account.keys[1].credential_id, CRED2);
+    assert_eq!(account.keys[1].name, "Phone");
+    assert_eq!(
+        account
+            .sign_in_key
+            .as_ref()
+            .map(|k| k.credential_id.as_str()),
+        Some(CRED)
+    );
+    // The save completes as any added wallet does.
     let next = sut.resolve(ShellResult::AccountSaved);
+    assert!(matches!(
+        next.as_slice(),
+        [ShellOperation::CompleteOnboarding {
+            mode: CompletionMode::AddAccount { .. }
+        }]
+    ));
+}
+
+/// The order the passkeys are used in does not matter: key 0 is found, and
+/// the derivation orders the rest itself.
+#[test]
+fn the_passkeys_may_be_used_in_any_order() {
+    let (a, b, c) = (
+        support::test_key(3),
+        support::test_key(4),
+        support::test_key(5),
+    );
+    let keys = vec![pk(&a), pk(&b), pk(&c)];
+    let address = support::address_of_keys(&keys);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&c, CRED3, "Trip · Key"),
+    );
+    let next = another(&mut sut, signed(&b, CRED2, "Trip · Laptop"));
+    assert!(next.is_empty(), "two of three make nothing: {next:?}");
+    assert_eq!(sut.view().collecting_keys.map(|k| k.used), Some(2));
+    let next = another(&mut sut, signed(&a, CRED, "Trip"));
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(
+        account.keys[0].public_key_hex,
+        pk(&a),
+        "key 0 is the shared signer's"
+    );
+    assert_eq!(account.name, "Trip");
+    assert_eq!(
+        account.id, CRED3,
+        "the first passkey used that is the wallet's"
+    );
+    assert!(vela_core::safe_config::keys_make_address(
+        &account
+            .keys
+            .iter()
+            .map(|k| k.public_key_hex.clone())
+            .collect::<Vec<_>>(),
+        &address
+    ));
+}
+
+/// A passkey of another wallet used by mistake does not spoil the rest.
+#[test]
+fn a_strangers_passkey_does_not_spoil_the_collection() {
+    let (a, b, stranger) = (
+        support::test_key(3),
+        support::test_key(4),
+        support::test_key(9),
+    );
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&stranger, CRED4, "Other"),
+    );
+    assert!(another(&mut sut, signed(&b, CRED2, "Family · Phone")).is_empty());
+    let account = saved(&another(&mut sut, signed(&a, CRED, "Family")));
+    assert_eq!(account.keys.len(), 2);
+    assert_eq!(
+        account.id, CRED2,
+        "the stranger's passkey is not the sign-in key"
+    );
+    assert!(account.keys.iter().all(|k| k.credential_id != CRED4));
+}
+
+/// The same passkey twice: said, and the collection keeps waiting.
+#[test]
+fn a_passkey_already_used_is_refused_and_collecting_goes_on() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Family"));
+    let next = another(&mut sut, signed(&a, CRED, "Family"));
+    assert_eq!(refused(&next), SignInRefusal::KeyAlreadyUsed);
+    let view = sut.view();
+    assert!(!view.busy);
+    assert_eq!(view.collecting_keys.map(|k| k.used), Some(1));
+    assert!(sut
+        .resolve(ShellResult::PromptAnswered { accepted: false })
+        .is_empty());
     assert!(
-        next.iter().any(|op| matches!(
-            op,
-            ShellOperation::CompleteOnboarding {
-                mode: CompletionMode::AddAccount { .. }
-            }
-        )),
-        "a genuinely new wallet is still ADDED; got {next:?}"
+        saved(&another(&mut sut, signed(&b, CRED2, "Family · Phone")))
+            .address
+            .eq_ignore_ascii_case(&address)
+    );
+}
+
+/// Stop: the refusal says the passkeys used don't make this address; idle.
+#[test]
+fn stopping_refuses_with_what_it_means() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Ann"));
+    let next = sut.dispatch(Event::StopCollecting);
+    assert_eq!(refused(&next), SignInRefusal::MultiKeyNotActive);
+    let view = sut.view();
+    assert!(!view.busy);
+    assert!(view.collecting_keys.is_none());
+    // A passkey now is not an answer to anything.
+    assert!(sut
+        .dispatch(Event::AddWalletKey {
+            method: KeyMethod::Platform
+        })
+        .is_empty());
+}
+
+/// A closed passkey sheet, or a failed ceremony, keeps the collection.
+#[test]
+fn a_cancelled_or_failed_passkey_keeps_collecting() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Ann"));
+    sut.dispatch(Event::AddWalletKey {
+        method: KeyMethod::SecurityKey,
+    });
+    let next = sut.resolve(ShellResult::PasskeyFailed {
+        kind: FailureKind::Cancelled,
+        message: None,
+        error: None,
+    });
+    assert!(next.is_empty(), "{next:?}");
+    assert_eq!(sut.view().collecting_keys.map(|k| k.used), Some(1));
+    sut.dispatch(Event::AddWalletKey {
+        method: KeyMethod::Platform,
+    });
+    let next = sut.resolve(ShellResult::PasskeyFailed {
+        kind: FailureKind::Other,
+        message: Some("boom".to_owned()),
+        error: None,
+    });
+    assert!(matches!(prompt(&next), PromptKind::SignInFailed { .. }));
+    assert!(sut.view().collecting_keys.is_some());
+    assert!(saved(&another(&mut sut, signed(&b, CRED2, "Ann · Phone")))
+        .address
+        .eq_ignore_ascii_case(&address));
+}
+
+/// Cancel ends the collection; nothing is saved.
+#[test]
+fn cancel_ends_the_collection() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Ann"));
+    assert!(sut.dispatch(Event::Cancel).is_empty());
+    let view = sut.view();
+    assert!(!view.busy && view.collecting_keys.is_none());
+}
+
+/// Bounded: seven passkeys that make nothing end in the refusal.
+#[test]
+fn seven_passkeys_that_make_nothing_are_refused() {
+    let wallet: Vec<String> = (20..22).map(|i| pk(&support::test_key(i))).collect();
+    let address = support::address_of_keys(&wallet);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    let first = support::test_key(30);
+    collecting(&mut sut, &mut chain, &address, signed(&first, "aa00", "X"));
+    for i in 1..6u8 {
+        let key = support::test_key(30 + i);
+        let next = another(&mut sut, signed(&key, &format!("aa{i:02}"), "X"));
+        assert!(next.is_empty(), "{i}: {next:?}");
+    }
+    let last = support::test_key(37);
+    let next = another(&mut sut, signed(&last, "aa07", "X"));
+    assert_eq!(refused(&next), SignInRefusal::MultiKeyNotActive);
+    assert!(!sut.view().busy);
+    assert!(sut.view().collecting_keys.is_none());
+}
+
+/// The screen names each passkey used, from its handle ("" when none).
+#[test]
+fn the_collection_names_the_passkeys_used() {
+    let (a, b, c) = (
+        support::test_key(3),
+        support::test_key(4),
+        support::test_key(5),
+    );
+    let address = support::address_of_keys(&[pk(&a), pk(&b), pk(&c)]);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    collecting(&mut sut, &mut chain, &address, signed(&a, CRED, "Trip"));
+    let mut foreign = signed(&b, CRED2, "x");
+    foreign.user_id_hex = Some("00ff".to_owned());
+    another(&mut sut, foreign);
+    let names = sut.view().collecting_keys.map(|k| k.names);
+    assert_eq!(names, Some(vec!["Trip".to_owned(), String::new()]));
+}
+
+// ---------------------------------------------------------------------------
+// D6 by key: a wallet made before spec 111 needs no address on a new device
+// ---------------------------------------------------------------------------
+
+/// Passkey first, nothing here: the key that signed names its wallet in the
+/// Gnosis registry, which is entered with no address asked — as it always was
+/// before spec 111. Its address is the members' derivation; Ethereum is read
+/// for it (no Safe), and it is saved as the registry recorded it.
+#[test]
+fn a_legacy_wallet_signs_in_by_its_key_alone() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let keys = vec![pk(&a), pk(&b)];
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&keys, &[CRED, CRED2], &["Family", "Phone"]);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&b, CRED2, "Family · Phone"));
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(!sut.view().needs_address, "no address asked");
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(account.name, "Family", "the registry's name");
+    assert_eq!(account.keys.len(), 2);
+    assert_eq!(account.keys[0].public_key_hex, keys[0]);
+    assert_eq!(account.keys[0].credential_id, CRED);
+    assert_eq!(account.keys[1].name, "Phone");
+    assert_eq!(account.keys[1].credential_id, CRED2);
+    assert_eq!(account.created_at_iso, "2025-01-02T00:00:00Z");
+    assert!(!account.activated);
+    // The registry by key first, then Ethereum for the address it derived.
+    let first_eth = chain.log.iter().position(|(id, _)| *id == 1);
+    assert!(chain.log[..first_eth.expect("Ethereum read")]
+        .iter()
+        .all(|(id, _)| *id == REGISTRY_CHAIN));
+    assert!(chain.log.iter().any(|(id, read)| *id == 1
+        && matches!(read, ChainRead::GetCode { address: at } if at.eq_ignore_ascii_case(&address))));
+}
+
+/// Found by key, but the wallet is ACTIVE on Ethereum: its key set there
+/// decides, as for any address.
+#[test]
+fn a_legacy_wallet_found_by_key_that_is_active_follows_ethereum() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let keys = vec![pk(&a), pk(&b)];
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&keys, &[CRED, CRED2], &["Family", "Phone"]);
+    chain.put_safe_at(&address, &keys);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Family"));
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    let account = saved(&drive(&mut sut, &mut chain, next));
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert!(account.activated);
+    assert_eq!(account.keys.len(), 2);
+}
+
+/// Found by key under a credential this device's record does not list: the
+/// record it holds for that address is entered, never saved twice.
+#[test]
+fn a_legacy_wallet_found_by_key_and_held_here_is_entered() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&[pk(&a), pk(&b)], &[CRED, CRED2], &["Family", "Phone"]);
+    let held = support::account(CRED, "Mine", &address);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&b, CRED2, "Family · Phone"));
+    let next = sut.resolve(ShellResult::AccountsLoaded {
+        accounts: vec![held.clone()],
+    });
+    match drive(&mut sut, &mut chain, next).as_slice() {
+        [ShellOperation::CompleteOnboarding {
+            mode:
+                CompletionMode::SetWallet {
+                    accounts,
+                    active_index,
+                },
+        }] => {
+            assert_eq!(accounts.len(), 1);
+            assert_eq!(accounts[0].id, held.id);
+            assert_eq!(*active_index, 0);
+        }
+        other => panic!("expected the held wallet entered, got {other:?}"),
+    }
+}
+
+/// A key that founded two wallets: the person picks one from a list — each
+/// wallet's recorded name and short address — and types no address. The
+/// one picked is read on Ethereum like any address, then saved as recorded.
+#[test]
+fn a_key_in_two_legacy_wallets_offers_a_pick() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let solo = support::address_of_keys(&[pk(&a)]);
+    chain.put_legacy_unit(3, &[pk(&a)], &[CRED], &["Solo"], &solo);
+    let pair = support::address_of_keys(&[pk(&a), pk(&b)]);
+    chain.put_legacy_unit(
+        9,
+        &[pk(&a), pk(&b)],
+        &[CRED, CRED2],
+        &["Pair", "Phone"],
+        &pair,
+    );
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Pair"));
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(
+        next.is_empty(),
+        "nothing asked while the person picks: {next:?}"
+    );
+    let view = sut.view();
+    assert!(!view.busy);
+    assert!(!view.needs_address, "no address typed");
+    let choices = view.choosing_wallet.expect("the wallets to pick from");
+    // Newest unit first, as the registry lists them.
+    let names: Vec<&str> = choices.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(names, ["Pair", "Solo"]);
+    assert!(choices[0].address.eq_ignore_ascii_case(&pair));
+    assert!(choices[1].address.eq_ignore_ascii_case(&solo));
+    assert_eq!(
+        choices[0].short_address,
+        vela_core::primitives::short_address(&pair)
+    );
+    assert!(
+        !chain.log.iter().any(|(id, _)| *id == 1),
+        "Ethereum is read for the one picked, not before"
+    );
+    // Something not on the list is ignored.
+    assert!(sut
+        .dispatch(Event::WalletChosen {
+            address: "0x1111111111111111111111111111111111111111".to_owned(),
+        })
+        .is_empty());
+    assert!(sut.view().choosing_wallet.is_some());
+    let next = sut.dispatch(Event::WalletChosen {
+        address: choices[0].address.clone(),
+    });
+    let account = saved(&drive(&mut sut, &mut chain, next));
+    assert!(account.address.eq_ignore_ascii_case(&pair));
+    assert_eq!(account.name, "Pair");
+    assert_eq!(account.keys.len(), 2);
+    assert!(chain.log.iter().any(|(id, read)| *id == 1
+        && matches!(read, ChainRead::GetCode { address: at } if at.eq_ignore_ascii_case(&pair))));
+}
+
+/// Cancel at the pick: nothing saved, idle.
+#[test]
+fn cancel_backs_out_of_the_wallet_pick() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let solo = support::address_of_keys(&[pk(&a)]);
+    chain.put_legacy_unit(3, &[pk(&a)], &[CRED], &["Solo"], &solo);
+    let pair = support::address_of_keys(&[pk(&a), pk(&b)]);
+    chain.put_legacy_unit(
+        9,
+        &[pk(&a), pk(&b)],
+        &[CRED, CRED2],
+        &["Pair", "Phone"],
+        &pair,
+    );
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Pair"));
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    drive(&mut sut, &mut chain, next);
+    assert!(sut.dispatch(Event::Cancel).is_empty());
+    assert!(sut.view().choosing_wallet.is_none());
+    assert!(!sut.view().busy);
+    assert!(sut
+        .dispatch(Event::WalletChosen { address: pair })
+        .is_empty());
+}
+
+/// The by-key read says "Reading the wallet setup…", not "from Ethereum": the
+/// view says which chain is being read.
+#[test]
+fn the_view_says_which_chain_is_read() {
+    let a = support::test_key(3);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Ann"));
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    assert!(matches!(
+        next.as_slice(),
+        [ShellOperation::ReadChain { chain_id, .. }] if *chain_id == REGISTRY_CHAIN
+    ));
+    let view = sut.view();
+    assert!(view.reading_chain && view.reading_registry);
+
+    let address = support::address_of_keys(&[pk(&a)]);
+    let mut sut = Sut::new();
+    let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
+    assert!(matches!(
+        next.as_slice(),
+        [ShellOperation::ReadChain { chain_id: 1, .. }]
+    ));
+    let view = sut.view();
+    assert!(view.reading_chain && !view.reading_registry);
+}
+
+/// A unit whose members do not derive the address its metadata names is
+/// nobody's: the metadata is never believed. The address is asked.
+#[test]
+fn a_registry_unit_that_does_not_make_its_address_is_ignored() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let elsewhere = "0x1111111111111111111111111111111111111111";
+    chain.put_legacy_unit(
+        5,
+        &[pk(&a), pk(&b)],
+        &[CRED, CRED2],
+        &["Liar", "x"],
+        elsewhere,
+    );
+    let mut sut = Sut::new();
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
+    assert!(
+        !chain.log.iter().any(|(id, _)| *id == 1),
+        "no address believed"
+    );
+}
+
+/// The registry unreachable while asked by key is "can't read" — never a
+/// silent fall to the address question. Try again asks again, from the same
+/// signature.
+#[test]
+fn an_unreachable_registry_by_key_offers_to_read_again() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&[pk(&a), pk(&b)], &[CRED, CRED2], &["Family", "Phone"]);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Family"));
+    chain.down = true;
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    let next = drive(&mut sut, &mut chain, next);
+    match next.as_slice() {
+        [ShellOperation::Prompt {
+            kind:
+                PromptKind::ChainUnreachable {
+                    address_instead: true,
+                },
+            confirmable: true,
+        }] => {}
+        other => panic!("expected the retry prompt, got {other:?}"),
+    }
+    assert!(!sut.view().needs_address);
+    chain.down = false;
+    let next = sut.resolve(ShellResult::PromptAnswered { accepted: true });
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(!next.iter().any(is_passkey_prompt), "no second prompt");
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+
+    // Declined: nothing saved, idle.
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Family"));
+    chain.down = true;
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    drive(&mut sut, &mut chain, next);
+    assert!(sut
+        .resolve(ShellResult::PromptAnswered { accepted: false })
+        .is_empty());
+    assert!(!sut.view().busy);
+    assert!(!sut.view().needs_address);
+}
+
+/// The registry unreachable by key, and the person chooses "Enter the address
+/// instead": the address question, with the same signature; the registry is
+/// then asked by that address (its by-key answer never came).
+#[test]
+fn enter_the_address_instead_of_waiting_for_the_registry() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let mut chain = Chain::default();
+    let address = chain.put_legacy(&[pk(&a), pk(&b)], &[CRED, CRED2], &["Family", "Phone"]);
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    authenticate(&mut sut, signed(&a, CRED, "Family"));
+    chain.down = true;
+    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    drive(&mut sut, &mut chain, next);
+    let next = sut.resolve(ShellResult::PromptAlternative);
+    assert!(next.is_empty(), "nothing asked while waiting: {next:?}");
+    assert!(sut.view().needs_address);
+    assert!(!sut.view().busy);
+    chain.down = false;
+    let next = sut.dispatch(Event::AddressEntered {
+        address: address.clone(),
+    });
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(!next.iter().any(is_passkey_prompt), "no second prompt");
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+    assert_eq!(account.name, "Family");
+    assert_eq!(account.keys.len(), 2);
+}
+
+/// Any other prompt's alternative (an Ethereum read unanswered) changes
+/// nothing: it is not offered there.
+#[test]
+fn the_alternative_is_only_the_by_key_reads() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&a)]);
+    let mut sut = Sut::new();
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
+    chain.down = true;
+    let next = sut.dispatch(Event::AddressEntered { address });
+    drive(&mut sut, &mut chain, next);
+    assert!(sut.resolve(ShellResult::PromptAlternative).is_empty());
+    assert!(!sut.view().needs_address);
+    assert!(sut.view().busy, "still waiting for Try again or Cancel");
+}
+
+// ---------------------------------------------------------------------------
+// (7) Nobody answered
+// ---------------------------------------------------------------------------
+
+/// An unanswered read is never a verdict: "can't read", Try again re-reads
+/// — from the signature already made — and Cancel ends it.
+#[test]
+fn an_unreachable_chain_offers_to_read_again_without_a_new_prompt() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&a)]);
+    let mut sut = Sut::new();
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
+    chain.down = true;
+    let next = sut.dispatch(Event::AddressEntered {
+        address: address.clone(),
+    });
+    let next = drive(&mut sut, &mut chain, next);
+    match next.as_slice() {
+        [ShellOperation::Prompt {
+            kind:
+                PromptKind::ChainUnreachable {
+                    address_instead: false,
+                },
+            confirmable: true,
+        }] => {}
+        other => panic!("expected the retry prompt, got {other:?}"),
+    }
+    assert!(sut.view().busy);
+    chain.down = false;
+    let next = sut.resolve(ShellResult::PromptAnswered { accepted: true });
+    let next = drive(&mut sut, &mut chain, next);
+    assert!(!next.iter().any(is_passkey_prompt), "no second prompt");
+    let account = saved(&next);
+    assert!(account.activated);
+
+    // Declined: nothing saved, idle.
+    let mut sut = Sut::new();
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
+    chain.down = true;
+    let next = sut.dispatch(Event::AddressEntered { address });
+    drive(&mut sut, &mut chain, next);
+    let next = sut.resolve(ShellResult::PromptAnswered { accepted: false });
+    assert!(next.is_empty());
+    assert!(!sut.view().busy);
+}
+
+/// The legacy registry unreachable is the same "can't read".
+#[test]
+fn an_unreachable_registry_is_not_a_refusal() {
+    let (a, b) = (support::test_key(3), support::test_key(4));
+    let address = support::address_of_keys(&[pk(&a), pk(&b)]);
+    let mut chain = Chain::default();
+    // Ethereum answers (no code); Gnosis does not.
+    let mut sut = Sut::new();
+    let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
+    drive(&mut sut, &mut chain, next);
+    authenticate(&mut sut, signed(&a, CRED, "Ann"));
+    let mut next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
+    while let [ShellOperation::ReadChain { chain_id, read }] = next.as_slice() {
+        let answer = if *chain_id == REGISTRY_CHAIN {
+            ChainAnswer::Unreachable
+        } else {
+            chain.answer(*chain_id, read)
+        };
+        next = sut.resolve(ShellResult::ChainAnswered { answer });
+    }
+    assert_eq!(
+        prompt(&next),
+        PromptKind::ChainUnreachable {
+            address_instead: false
+        }
     );
 }
 
 // ---------------------------------------------------------------------------
-// The key this device signs with (founder, 2026-09-26)
+// (8), (9) Passkey first; the address question; Cancel
 // ---------------------------------------------------------------------------
 
-/// Signed in with `method`, holding `stored`, and past the account load.
+/// A passkey with no account here asks for the address; the answer continues
+/// with the signature already made.
+#[test]
+fn a_new_passkey_asks_for_the_address_and_continues_with_the_same_signature() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = support::address_of_keys(&[pk(&a)]);
+    let mut sut = Sut::new();
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
+    assert!(!sut.view().busy);
+    // Not an address: said, and still waiting.
+    let next = sut.dispatch(Event::AddressEntered {
+        address: "not an address".to_owned(),
+    });
+    assert_eq!(refused(&next), SignInRefusal::InvalidAddress);
+    assert!(sut.view().needs_address);
+    // The answer to that prompt changes nothing.
+    assert!(sut
+        .resolve(ShellResult::PromptAnswered { accepted: false })
+        .is_empty());
+    assert!(sut.view().needs_address);
+    let next = sut.dispatch(Event::AddressEntered {
+        address: format!("  {address}  "),
+    });
+    assert!(sut.view().reading_chain);
+    let next = drive(&mut sut, &mut chain, next);
+    let account = saved(&next);
+    assert!(account.address.eq_ignore_ascii_case(&address));
+}
+
+/// The address question can be backed out of; nothing is saved.
+#[test]
+fn cancel_backs_out_of_the_address_question() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let mut sut = Sut::new();
+    passkey_first(&mut sut, &mut chain, signed(&a, CRED, "Ann"));
+    let next = sut.dispatch(Event::Cancel);
+    assert!(next.is_empty());
+    assert!(!sut.view().needs_address);
+    assert!(!sut.view().busy);
+    // An address now is not an answer to anything.
+    let next = sut.dispatch(Event::AddressEntered {
+        address: "0x1111111111111111111111111111111111111111".to_owned(),
+    });
+    assert!(next.is_empty());
+}
+
+/// Cancel during a read: its late answer moves nothing; idle at once.
+#[test]
+fn cancel_during_a_read_drops_its_answer() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = chain.put_safe(&[pk(&a)]);
+    let mut sut = Sut::new();
+    let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
+    assert!(matches!(
+        next.as_slice(),
+        [ShellOperation::ReadChain { .. }]
+    ));
+    sut.dispatch(Event::Cancel);
+    assert!(!sut.view().busy);
+    let late = sut.resolve(ShellResult::ChainAnswered {
+        answer: ok("0x6080"),
+    });
+    assert!(late.is_empty(), "{late:?}");
+    // A cancel while idle is nothing.
+    assert!(sut.dispatch(Event::Cancel).is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// Failure classification
+// ---------------------------------------------------------------------------
+
+/// A dismissed OS sheet is not an error and must not raise an alert.
+#[test]
+fn a_cancelled_ceremony_is_silent() {
+    for method in [KeyMethod::Platform, KeyMethod::Hybrid] {
+        let mut sut = Sut::new();
+        sign_in(&mut sut, method, None);
+        let next = sut.resolve(ShellResult::PasskeyFailed {
+            kind: FailureKind::Cancelled,
+            message: Some("The code was dismissed".to_owned()),
+            error: None,
+        });
+        assert!(next.is_empty(), "no prompt, no error state: {next:?}");
+        assert!(!sut.view().busy);
+    }
+}
+
+/// Before any resolution: can this provider's signatures ever satisfy the Safe?
+#[test]
+fn an_incompatible_provider_stops_before_any_resolution() {
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    let next = authenticate(&mut sut, support::incompatible_assertion(CRED));
+    assert_eq!(prompt(&next), PromptKind::IncompatibleLogin);
+    assert!(!sut.view().busy);
+}
+
+/// No passkey authenticator: the device's sheet, or the key's.
+#[test]
+fn not_supported_is_said_for_the_route() {
+    let mut sut = Sut::new();
+    sut.dispatch(Event::SignIn {
+        method: KeyMethod::Platform,
+        address: None,
+    });
+    let next = sut.resolve(ShellResult::PasskeySupport { supported: false });
+    assert_eq!(
+        prompt(&next),
+        PromptKind::NotSupportedLogin {
+            security_key: false
+        }
+    );
+    let prompt_after = |method: KeyMethod| {
+        let mut sut = Sut::new();
+        sign_in(&mut sut, method, None);
+        let next = sut.resolve(ShellResult::PasskeyFailed {
+            kind: FailureKind::NotSupported,
+            message: Some("Smart-card access is unavailable".to_owned()),
+            error: None,
+        });
+        prompt(&next)
+    };
+    assert_eq!(
+        prompt_after(KeyMethod::SecurityKey),
+        PromptKind::NotSupportedLogin { security_key: true }
+    );
+}
+
+/// A failed link to the phone is the link's, not the biometrics'.
+#[test]
+fn a_failed_link_to_the_phone_is_not_blamed_on_biometrics() {
+    let prompt_after = |method: KeyMethod, message: &str| {
+        let mut sut = Sut::new();
+        sign_in(&mut sut, method, None);
+        let next = sut.resolve(ShellResult::PasskeyFailed {
+            kind: FailureKind::Other,
+            message: Some(message.to_owned()),
+            error: None,
+        });
+        prompt(&next)
+    };
+    assert!(matches!(
+        prompt_after(KeyMethod::Hybrid, "caBLE Noise failure: BadMac"),
+        PromptKind::SignInFailed {
+            phone_link: true,
+            ..
+        }
+    ));
+    assert!(matches!(
+        prompt_after(KeyMethod::Platform, "The operation couldn't be completed."),
+        PromptKind::SignInFailed {
+            phone_link: false,
+            ..
+        }
+    ));
+}
+
+/// With the platform's error facts the core names the sheet's sentence.
+#[test]
+fn a_failed_sign_in_with_the_platform_facts_names_its_sentence() {
+    use vela_core::app::passkey_error::PasskeyErrorFacts;
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
+    let next = sut.resolve(ShellResult::PasskeyFailed {
+        kind: FailureKind::Other,
+        message: Some("[50152] RP ID cannot be validated.".to_owned()),
+        error: Some(PasskeyErrorFacts {
+            platform: "android".to_owned(),
+            domain: "androidx.credentials.exceptions.GetCredentialUnknownException".to_owned(),
+            code: None,
+            message: "[50152] RP ID cannot be validated.".to_owned(),
+            test_build: None,
+        }),
+    });
+    assert_eq!(
+        prompt(&next),
+        PromptKind::SignInFailed {
+            detail: "[50152] RP ID cannot be validated.".to_owned(),
+            phone_link: false,
+            words_key: Some("onboarding.common.passkeyError.appNotAssociated".to_owned()),
+        }
+    );
+}
+
+/// A failed write of a new account is said; nothing is entered.
+#[test]
+fn a_failed_save_is_said() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = support::address_of_keys(&[pk(&a)]);
+    let mut sut = Sut::new();
+    address_first(
+        &mut sut,
+        &mut chain,
+        &address,
+        signed(&a, CRED, "Ann"),
+        vec![],
+    );
+    let next = sut.resolve(ShellResult::StorageFailed {
+        message: "disk full".to_owned(),
+    });
+    assert!(matches!(prompt(&next), PromptKind::SignInFailed { .. }));
+    assert!(!sut.view().busy);
+}
+
+// ---------------------------------------------------------------------------
+// Races
+// ---------------------------------------------------------------------------
+
+/// A result belonging to a superseded attempt cannot move the machine.
+#[test]
+fn late_result_after_supersede_cannot_overwrite() {
+    let mut sut = Sut::new();
+    sut.dispatch(Event::SignIn {
+        method: KeyMethod::Platform,
+        address: None,
+    });
+    let stale = sut.resolve(ShellResult::PasskeySupport { supported: false });
+    assert!(matches!(stale.as_slice(), [ShellOperation::Prompt { .. }]));
+    let fresh = sut.dispatch(Event::SignIn {
+        method: KeyMethod::Platform,
+        address: None,
+    });
+    assert_eq!(fresh, vec![ShellOperation::CheckPasskeySupport]);
+    let next = sut.resolve_matching(
+        |op| matches!(op, ShellOperation::Prompt { .. }),
+        ShellResult::PromptAnswered { accepted: true },
+    );
+    assert!(next.is_empty(), "the stale answer is dropped");
+    assert!(sut.view().busy);
+    let next = sut.resolve_matching(
+        |op| matches!(op, ShellOperation::CheckPasskeySupport),
+        ShellResult::PasskeySupport { supported: true },
+    );
+    assert_eq!(
+        next,
+        vec![ShellOperation::AuthenticatePasskey {
+            method: KeyMethod::Platform,
+        }]
+    );
+}
+
+/// The method choice reaches the ceremony; one ceremony at a time.
+#[test]
+fn the_sign_in_method_choice_reaches_the_ceremony_and_one_runs_at_a_time() {
+    let mut sut = Sut::new();
+    let next = sign_in(&mut sut, KeyMethod::SecurityKey, None);
+    assert_eq!(
+        next,
+        vec![ShellOperation::AuthenticatePasskey {
+            method: KeyMethod::SecurityKey,
+        }]
+    );
+    let again = sut.dispatch(Event::SignIn {
+        method: KeyMethod::Platform,
+        address: None,
+    });
+    assert!(again.is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// The key this device signs with
+// ---------------------------------------------------------------------------
+
 fn signed_in_holding(
     credential: &str,
     method: KeyMethod,
-    stored: Vec<vela_core::app::Account>,
+    stored: Vec<Account>,
 ) -> (Sut, Vec<ShellOperation>) {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn { method, page: None });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-    sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: support::assertion(credential),
-        now_iso: NOW.to_owned(),
-    });
+    let mut sut = Sut::new();
+    sign_in(&mut sut, method, None);
+    authenticate(&mut sut, support::assertion(credential));
     let next = sut.resolve(ShellResult::AccountsLoaded { accounts: stored });
     (sut, next)
 }
 
-/// The key as the sign-in records it. The fixture assertions report a
-/// `platform` attachment, so the key was found on this device.
 fn named(credential: &str, method: KeyMethod) -> Option<SignInKey> {
     Some(SignInKey {
         credential_id: credential.to_owned(),
@@ -1537,19 +1827,14 @@ fn named(credential: &str, method: KeyMethod) -> Option<SignInKey> {
     })
 }
 
-/// The sign-in says which key and which route; the record keeps both, and the
-/// wallet opens holding them — no per-signature choice is left to make.
+/// The sign-in says which key and which route; the record keeps both.
 #[test]
 fn the_sign_in_names_the_key_this_device_signs_with() {
     let stored = support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222");
     let (mut sut, next) = signed_in_holding(CRED, KeyMethod::Hybrid, vec![stored.clone()]);
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.id, stored.id, "the held record, updated in place");
-            assert_eq!(account.sign_in_key, named(CRED, KeyMethod::Hybrid));
-        }
-        other => panic!("expected the record re-saved first, got {other:?}"),
-    }
+    let account = saved(&next);
+    assert_eq!(account.id, stored.id);
+    assert_eq!(account.sign_in_key, named(CRED, KeyMethod::Hybrid));
     match sut.resolve(ShellResult::AccountSaved).as_slice() {
         [ShellOperation::CompleteOnboarding {
             mode: CompletionMode::SetWallet { accounts, .. },
@@ -1561,27 +1846,23 @@ fn the_sign_in_names_the_key_this_device_signs_with() {
 /// The same key over the same route again: nothing to write.
 #[test]
 fn signing_in_the_same_way_again_writes_nothing() {
-    let stored = vela_core::app::Account {
+    let stored = Account {
         sign_in_key: named(CRED, KeyMethod::Platform),
         ..support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222")
     };
     let (_, next) = signed_in_holding(CRED, KeyMethod::Platform, vec![stored]);
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::CompleteOnboarding {
-                mode: CompletionMode::SetWallet { .. }
-            }]
-        ),
-        "expected an immediate sign-in; got {next:?}"
-    );
+    assert!(matches!(
+        next.as_slice(),
+        [ShellOperation::CompleteOnboarding {
+            mode: CompletionMode::SetWallet { .. }
+        }]
+    ));
 }
 
-/// There is no switching at signing time: signing in with ANOTHER key of the
-/// wallet is how a person changes the one it signs with.
+/// Signing in with another key of the wallet changes the one it signs with.
 #[test]
 fn signing_in_with_another_key_changes_the_one_it_signs_with() {
-    let stored = vela_core::app::Account {
+    let stored = Account {
         keys: vec![
             vela_core::app::AccountKey {
                 credential_id: CRED.to_owned(),
@@ -1599,20 +1880,14 @@ fn signing_in_with_another_key_changes_the_one_it_signs_with() {
             },
         ],
         sign_in_key: named(CRED, KeyMethod::Platform),
-        ..support::account(CRED, "Ann", &multi_address())
+        ..support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222")
     };
     let (_, next) = signed_in_holding(CRED2, KeyMethod::SecurityKey, vec![stored]);
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.sign_in_key, named(CRED2, KeyMethod::SecurityKey));
-            let route = account.key_route().unwrap_or_else(|| unreachable!());
-            assert_eq!(route.credential_id, CRED2, "the second key signs now");
-        }
-        other => panic!("expected the record re-saved, got {other:?}"),
-    }
+    let account = saved(&next);
+    assert_eq!(account.sign_in_key, named(CRED2, KeyMethod::SecurityKey));
 }
 
-/// The sign-in succeeded; a failed write of the record must not undo it.
+/// A failed write of the held record still opens the wallet.
 #[test]
 fn a_failed_resave_still_opens_the_wallet() {
     let stored = support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222");
@@ -1620,615 +1895,172 @@ fn a_failed_resave_still_opens_the_wallet() {
     let next = sut.resolve(ShellResult::StorageFailed {
         message: "disk full".to_owned(),
     });
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::CompleteOnboarding {
-                mode: CompletionMode::SetWallet { .. }
-            }]
-        ),
-        "expected the wallet to open anyway; got {next:?}"
-    );
-}
-
-/// A wallet new to this device is saved naming its sign-in key — the place
-/// the person chose, never the page (spec 102).
-#[test]
-fn a_recovered_wallet_is_saved_naming_its_sign_in_key() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::SecurityKey,
-        page: None,
-    });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
-    sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: support::assertion(CRED),
-        now_iso: NOW.to_owned(),
-    });
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    let next = sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![],
-        verified_by: VerifiedBy::Gnosis,
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(
-                account.sign_in_key,
-                Some(SignInKey {
-                    credential_id: CRED.to_owned(),
-                    method: KeyMethod::SecurityKey,
-                    transports: "internal".to_owned(),
-                })
-            );
-            assert_eq!(account.signing_domain, "getvela.app");
-            assert_eq!(
-                account.signing_venue,
-                vela_core::signing_venue::SigningVenue::InVela
-            );
-        }
-        other => panic!("expected the recovered save, got {other:?}"),
-    }
-}
-
-/// An address no browser would run a passkey ceremony on is not a page to
-/// sign in on: nothing starts.
-#[test]
-fn an_address_no_browser_signs_on_starts_nothing() {
-    let mut sut = mounted();
-    let next = sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: Some("http://192.168.1.4:8140/".to_owned()),
-    });
-    assert!(next.is_empty(), "{next:?}");
-}
-
-/// Spec 102 R3: "Sign in on my own signing page" on a custom domain runs the
-/// ceremony on that page — its keys answer nowhere else — and the account is
-/// saved on that domain, locked to that page (R2), every key naming the page
-/// for older builds.
-#[test]
-fn a_custom_page_sign_in_is_saved_on_its_domain() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Hybrid,
-        page: Some("http://localhost:8140".to_owned()),
-    });
-    let next = sut.resolve(ShellResult::PasskeySupport { supported: true });
-    assert_eq!(
-        next,
-        vec![ShellOperation::AuthenticatePasskey {
-            method: KeyMethod::Hybrid,
-            page: Some("http://localhost:8140/".to_owned()),
+    assert!(matches!(
+        next.as_slice(),
+        [ShellOperation::CompleteOnboarding {
+            mode: CompletionMode::SetWallet { .. }
         }]
-    );
-    let mut assertion = support::assertion(CRED);
-    assertion.signer_origin = Some("http://localhost:8140".to_owned());
-    sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion,
-        now_iso: NOW.to_owned(),
-    });
-    sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    let next = sut.resolve(ShellResult::RegistryKeyStatus {
-        registered: true,
-        unit_ids: vec![],
-        verified_by: VerifiedBy::Gnosis,
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.signing_domain, "localhost");
-            assert_eq!(
-                account.signing_venue,
-                vela_core::signing_venue::SigningVenue::Page {
-                    url: "http://localhost:8140/".to_owned()
-                }
-            );
-            assert_eq!(
-                account.sign_in_key.as_ref().map(|key| key.method),
-                Some(KeyMethod::Hybrid),
-                "where the key lives, never the page"
-            );
-            assert!(account
-                .keys
-                .iter()
-                .all(|key| key.signer_origin.as_deref() == Some("http://localhost:8140")));
-            assert!(account.signing_plan().blocked.is_none());
-        }
-        other => panic!("expected the save, got {other:?}"),
-    }
+    ));
 }
 
-/// Spec 102 R3: a `getvela.app` page signs in in the app — there is nothing to
-/// preview — and becomes the account's venue.
-#[test]
-fn signing_in_on_the_official_page_runs_in_the_app_and_keeps_the_page() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: Some("https://sign.getvela.app".to_owned()),
-    });
-    let next = sut.resolve(ShellResult::PasskeySupport { supported: true });
-    assert_eq!(
-        next,
-        vec![ShellOperation::AuthenticatePasskey {
-            method: KeyMethod::Platform,
-            page: None,
-        }]
-    );
-    let stored = support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222");
-    sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion: support::assertion(CRED),
-        now_iso: NOW.to_owned(),
-    });
-    match sut
-        .resolve(ShellResult::AccountsLoaded {
-            accounts: vec![stored],
-        })
-        .as_slice()
-    {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(
-                account.signing_venue,
-                vela_core::signing_venue::SigningVenue::official()
-            );
-            assert_eq!(account.signing_domain, "getvela.app");
-        }
-        other => panic!("expected the record re-saved, got {other:?}"),
-    }
-}
-
-/// "This device" picked, a phone or a key on the desk answered: the record
-/// keeps the choice and where the key was actually found.
+/// "This device" picked, a key elsewhere answered: the record keeps both.
 #[test]
 fn the_sign_in_records_where_the_key_answered_from() {
-    let mut sut = mounted();
-    sut.dispatch(Event::SignIn {
-        method: KeyMethod::Platform,
-        page: None,
-    });
-    sut.resolve(ShellResult::PasskeySupport { supported: true });
+    let mut sut = Sut::new();
+    sign_in(&mut sut, KeyMethod::Platform, None);
     let mut assertion = support::assertion(CRED);
     assertion.authenticator_attachment = "cross-platform".to_owned();
-    sut.resolve(ShellResult::PasskeyAuthenticated {
-        assertion,
-        now_iso: NOW.to_owned(),
-    });
+    authenticate(&mut sut, assertion);
     let stored = support::account(CRED, "Ann", "0x2222222222222222222222222222222222222222");
-    match sut
-        .resolve(ShellResult::AccountsLoaded {
-            accounts: vec![stored],
-        })
-        .as_slice()
-    {
-        [ShellOperation::SaveAccount { account }] => {
-            let key = account
-                .sign_in_key
-                .clone()
-                .unwrap_or_else(|| unreachable!());
-            assert_eq!(key.method, KeyMethod::Platform);
-            assert_eq!(key.transports, "usb,nfc,ble,hybrid");
-            let route = account.key_route().unwrap_or_else(|| unreachable!());
-            assert_eq!(route.transports, "internal,usb,nfc,ble,hybrid");
+    let account = saved(&sut.resolve(ShellResult::AccountsLoaded {
+        accounts: vec![stored],
+    }));
+    let key = account.sign_in_key.clone().expect("named");
+    assert_eq!(key.method, KeyMethod::Platform);
+    assert_eq!(key.transports, "usb,nfc,ble,hybrid");
+}
+
+// ---------------------------------------------------------------------------
+// Pages and Recovery mode
+// ---------------------------------------------------------------------------
+
+/// A new wallet is saved naming its sign-in key, in Vela, on `getvela.app`.
+#[test]
+fn a_new_wallet_is_saved_naming_its_sign_in_key() {
+    let a = support::test_key(3);
+    let mut chain = Chain::default();
+    let address = support::address_of_keys(&[pk(&a)]);
+    let mut sut = Sut::new();
+    let next = sign_in(&mut sut, KeyMethod::SecurityKey, Some(&address));
+    drive(&mut sut, &mut chain, next);
+    authenticate(&mut sut, signed(&a, CRED, "Ann"));
+    let account = saved(&sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] }));
+    assert_eq!(account.sign_in_key, named(CRED, KeyMethod::SecurityKey));
+    // No Vela rpId in its assertion (a development host's own passkey): the
+    // new default (spec 114 C1).
+    assert_eq!(account.signing_domain, "signthis.getvela.app");
+    assert_eq!(
+        account.signing_venue,
+        vela_core::signing_venue::SigningVenue::InVela
+    );
+}
+
+/// Spec 114 (C2): the account records the rpId of the key that signed in —
+/// read from its assertion — and a legacy key signs in the extension (C4).
+#[test]
+fn a_sign_in_records_the_rp_id_of_its_key() {
+    use vela_core::signing_venue::{SignThisChannel, SigningVenue};
+    for (rp, legacy) in [("getvela.app", true), ("signthis.getvela.app", false)] {
+        let a = support::test_key(3);
+        let mut chain = Chain::default();
+        let address = support::address_of_keys(&[pk(&a)]);
+        let mut sut = Sut::new();
+        let next = sign_in(&mut sut, KeyMethod::Platform, Some(&address));
+        drive(&mut sut, &mut chain, next);
+        authenticate(
+            &mut sut,
+            support::assertion_by_rp(&a, CRED, "Ann", "dmVsYS1zaWduaW4tMQ", Some(rp)),
+        );
+        let account = saved(&sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] }));
+        assert_eq!(account.signing_domain, rp);
+        assert_eq!(account.is_legacy(), legacy);
+        if legacy {
+            assert_eq!(
+                account.signing_venue,
+                SigningVenue::SignThis {
+                    channel: SignThisChannel::Extension
+                }
+            );
+        } else {
+            assert_eq!(account.signing_venue, SigningVenue::InVela);
         }
-        other => panic!("expected the record re-saved, got {other:?}"),
     }
 }
 
-/// Issue #450 — a security key this device could not use is said as the
-/// key's problem. "Biometric authentication is not available on this device"
-/// sent an iPad owner holding a YubiKey off to look for Face ID.
+/// The refusal travels with its corpus keys; the retry prompt is a bare tag.
 #[test]
-fn a_security_key_that_cannot_run_is_not_blamed_on_biometrics() {
-    let prompt_after = |method: KeyMethod| {
-        let mut sut = mounted();
-        sut.dispatch(Event::SignIn { method, page: None });
-        sut.resolve(ShellResult::PasskeySupport { supported: true });
-        let next = sut.resolve(ShellResult::PasskeyFailed {
-            kind: FailureKind::NotSupported,
-            message: Some("Smart-card access is unavailable".to_owned()),
-            error: None,
-        });
-        match next.as_slice() {
-            [ShellOperation::Prompt { kind, .. }] => kind.clone(),
-            other => panic!("expected one prompt, got {other:?}"),
-        }
+fn the_new_prompts_wire_shape() {
+    let refused = PromptKind::sign_in_refused(SignInRefusal::NotVelaSetup, None);
+    let wire = serde_json::to_value(&refused).expect("serializes");
+    assert_eq!(wire["type"], "sign_in_refused");
+    assert_eq!(wire["refusal"], "not_vela_setup");
+    assert_eq!(
+        wire["title_key"],
+        "onboarding.login.refused.notVelaSetupTitle"
+    );
+    let wire = serde_json::to_value(PromptKind::sign_in_refused(
+        SignInRefusal::MultiKeyNotActive,
+        None,
+    ))
+    .expect("serializes");
+    assert!(wire.get("owner").is_none());
+    assert_eq!(
+        serde_json::to_value(PromptKind::ChainUnreachable {
+            address_instead: false
+        })
+        .expect("serializes"),
+        serde_json::json!({ "type": "chain_unreachable" })
+    );
+    assert_eq!(
+        serde_json::to_value(PromptKind::ChainUnreachable {
+            address_instead: true
+        })
+        .expect("serializes"),
+        serde_json::json!({ "type": "chain_unreachable", "address_instead": true })
+    );
+    let op = ShellOperation::ReadChain {
+        chain_id: 1,
+        read: ChainRead::GetCode {
+            address: "0x11".to_owned(),
+        },
     };
     assert_eq!(
-        prompt_after(KeyMethod::SecurityKey),
-        PromptKind::NotSupportedLogin { security_key: true }
+        serde_json::to_value(op).expect("serializes"),
+        serde_json::json!({
+            "type": "read_chain",
+            "chain_id": 1,
+            "read": { "type": "get_code", "address": "0x11" }
+        })
     );
-    assert_eq!(
-        prompt_after(KeyMethod::Platform),
-        PromptKind::NotSupportedLogin {
-            security_key: false
-        },
-        "a passkey on this device keeps the biometrics sheet"
-    );
+    let result: ShellResult =
+        serde_json::from_str(r#"{"type":"chain_answered","answer":{"type":"ok","result":"0x"}}"#)
+            .expect("decodes");
+    assert!(matches!(result, ShellResult::ChainAnswered { .. }));
 }
 
-/// The flag is additive: a not-supported prompt from a core that predates it
-/// still reads, as the device's.
+/// Every sentence the address-first sign-in is said in is in the corpus.
 #[test]
-fn a_not_supported_prompt_without_the_flag_still_decodes() {
-    let kind: PromptKind = serde_json::from_str(r#"{"type":"not_supported_login"}"#).unwrap();
-    assert_eq!(
-        kind,
-        PromptKind::NotSupportedLogin {
-            security_key: false
-        }
-    );
-}
-
-// ---------------------------------------------------------------------------
-// The rebuild is offered only on Gnosis's verdict (two-signature rebuild of a
-// multi-key wallet's key, 2026-10-09)
-// ---------------------------------------------------------------------------
-
-/// What one candidate's lookup answered, for the walks below.
-#[derive(Clone, Copy, Debug)]
-enum Answer {
-    /// The lookup failed (`local`: it never left this device).
-    Failed { local: bool },
-    /// "No record", vouched for by `by`.
-    NoRecord(VerifiedBy),
-    /// "Registered, no groups", vouched for by `by`.
-    NoGroups(VerifiedBy),
-    /// A member of the two-key fixture wallet's group, listed by the index.
-    Grouped,
-}
-
-fn result_of(answer: Answer) -> ShellResult {
-    match answer {
-        Answer::Failed { local } => ShellResult::IndexFailed {
-            message: "registry unreachable".to_owned(),
-            network: local,
-            refused: None,
-        },
-        Answer::NoRecord(verified_by) => ShellResult::RegistryKeyStatus {
-            registered: false,
-            unit_ids: vec![],
-            verified_by,
-        },
-        Answer::NoGroups(verified_by) => ShellResult::RegistryKeyStatus {
-            registered: true,
-            unit_ids: vec![],
-            verified_by,
-        },
-        Answer::Grouped => ShellResult::RegistryKeyStatus {
-            registered: true,
-            unit_ids: vec![3],
-            verified_by: VerifiedBy::None,
-        },
-    }
-}
-
-/// Signed in on a device holding nothing; the first candidate is being asked.
-fn matching() -> Sut {
-    let mut sut = authenticated();
-    let next = sut.resolve(ShellResult::AccountsLoaded { accounts: vec![] });
-    assert!(matches!(
-        next.as_slice(),
-        [ShellOperation::RegistryQueryByPublicKey { .. }]
-    ));
-    sut
-}
-
-/// Answer both candidates in order; returns what followed the second.
-fn answer_both(sut: &mut Sut, first: Answer, second: Answer) -> Vec<ShellOperation> {
-    let next = sut.resolve(result_of(first));
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::RegistryQueryByPublicKey { .. }]
-        ),
-        "after {first:?} the other candidate is asked; got {next:?}"
-    );
-    sut.resolve(result_of(second))
-}
-
-fn unreachable_prompt(local: bool) -> Vec<ShellOperation> {
-    vec![ShellOperation::Prompt {
-        kind: PromptKind::RegistryUnreachable { local },
-        confirmable: true,
-    }]
-}
-
-/// Nothing that rebuilds, publishes or saves.
-fn assert_nothing_rebuilt(ops: &[ShellOperation]) {
-    for op in ops {
-        assert!(
-            !matches!(
-                op,
-                ShellOperation::Prompt {
-                    kind: PromptKind::RecoverOffer,
-                    ..
-                } | ShellOperation::SignProof { .. }
-                    | ShellOperation::RegistryPublish { .. }
-                    | ShellOperation::SaveAccount { .. }
-                    | ShellOperation::CompleteOnboarding { .. }
-            ),
-            "nothing may be rebuilt, published or saved on an answer nobody vouched for; got {op:?}"
-        );
-    }
-}
-
-/// The reported case: the index and both chains unreachable. Both candidates
-/// are asked, and the person is told the registry cannot be reached — never
-/// offered the rebuild, which would make a one-key address.
-#[test]
-fn an_unreachable_registry_never_offers_the_rebuild() {
-    let mut sut = matching();
-    let next = answer_both(
-        &mut sut,
-        Answer::Failed { local: false },
-        Answer::Failed { local: false },
-    );
-    assert_eq!(next, unreachable_prompt(false));
-    assert_nothing_rebuilt(&next);
-    assert!(sut.view().busy, "the flow waits on the person's answer");
-}
-
-/// Every lookup that failed never left this device: the sheet may say "check
-/// your connection".
-#[test]
-fn lookups_that_never_left_the_device_say_so() {
-    let mut sut = matching();
-    let next = answer_both(
-        &mut sut,
-        Answer::Failed { local: true },
-        Answer::Failed { local: true },
-    );
-    assert_eq!(next, unreachable_prompt(true));
-
-    // One of them reached somebody: no claim about this device.
-    let mut sut = matching();
-    let next = answer_both(
-        &mut sut,
-        Answer::Failed { local: true },
-        Answer::NoRecord(VerifiedBy::None),
-    );
-    assert_eq!(next, unreachable_prompt(false));
-}
-
-/// "No record" from the index alone (Gnosis silent), or from Ethereum (which
-/// holds only what somebody copied there), is not a verdict.
-#[test]
-fn an_unverified_no_is_not_a_verdict() {
-    for by in [VerifiedBy::None, VerifiedBy::Ethereum] {
-        let mut sut = matching();
-        let next = answer_both(&mut sut, Answer::NoRecord(by), Answer::NoRecord(by));
-        assert_eq!(next, unreachable_prompt(false), "{by:?}");
-        assert_nothing_rebuilt(&next);
-    }
-}
-
-/// Gnosis saying neither key has a record IS the verdict — the one-key wallet
-/// whose record never landed — and the rebuild is still offered.
-#[test]
-fn a_gnosis_verdict_still_offers_the_rebuild() {
-    let mut sut = matching();
-    let next = answer_both(
-        &mut sut,
-        Answer::NoRecord(VerifiedBy::Gnosis),
-        Answer::NoRecord(VerifiedBy::Gnosis),
-    );
-    assert_eq!(
-        next,
-        vec![ShellOperation::Prompt {
-            kind: PromptKind::RecoverOffer,
-            confirmable: true,
-        }]
-    );
-}
-
-/// One candidate nobody could vouch for spoils the round, in either order:
-/// it may be the real key, and it may belong to a group.
-#[test]
-fn one_unknown_candidate_poisons_the_verdict() {
-    for (first, second) in [
-        (
-            Answer::NoRecord(VerifiedBy::Gnosis),
-            Answer::Failed { local: false },
-        ),
-        (
-            Answer::Failed { local: false },
-            Answer::NoRecord(VerifiedBy::Gnosis),
-        ),
-        (
-            Answer::NoRecord(VerifiedBy::Gnosis),
-            Answer::NoRecord(VerifiedBy::None),
-        ),
-        (
-            Answer::NoRecord(VerifiedBy::None),
-            Answer::NoRecord(VerifiedBy::Gnosis),
-        ),
-    ] {
-        let mut sut = matching();
-        let next = answer_both(&mut sut, first, second);
-        assert_eq!(next, unreachable_prompt(false), "{first:?} then {second:?}");
-    }
-}
-
-/// A failed lookup on the first candidate does not end the round: the other
-/// may resolve to the wallet's group, and then the multi-key wallet opens.
-#[test]
-fn an_index_failure_still_tries_the_other_candidate() {
-    let mut sut = matching();
-    let next = answer_both(&mut sut, Answer::Failed { local: true }, Answer::Grouped);
-    assert_eq!(next, vec![ShellOperation::RegistryQueryUnit { unit_id: 3 }]);
-    let next = sut.resolve(ShellResult::RegistryUnit {
-        verified_by: VerifiedBy::Gnosis,
-        metadata_hex: unit_metadata_hex(),
-        members: unit_members(),
-    });
-    match next.as_slice() {
-        [ShellOperation::SaveAccount { account }] => {
-            assert_eq!(account.address, multi_address());
-        }
-        other => panic!("expected the multi-key wallet's save, got {other:?}"),
-    }
-}
-
-/// "Try again" re-asks the registry from the signature already made: no new
-/// passkey prompt. A verdict this time behaves as it always did.
-#[test]
-fn retry_requeries_without_a_new_signature() {
-    let mut sut = matching();
-    answer_both(
-        &mut sut,
-        Answer::Failed { local: false },
-        Answer::Failed { local: false },
-    );
-    let next = sut.resolve(ShellResult::PromptAnswered { accepted: true });
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::RegistryQueryByPublicKey { .. }]
-        ),
-        "the retry asks the registry again; got {next:?}"
-    );
-    for op in &next {
-        assert!(
-            !matches!(
-                op,
-                ShellOperation::AuthenticatePasskey { .. } | ShellOperation::SignProof { .. }
-            ),
-            "a retry never asks for a new signature"
-        );
-    }
-    // The second round reaches Gnosis: the verdict decides, as before.
-    let next = sut.resolve(result_of(Answer::NoRecord(VerifiedBy::Gnosis)));
-    assert!(matches!(
-        next.as_slice(),
-        [ShellOperation::RegistryQueryByPublicKey { .. }]
-    ));
-    let next = sut.resolve(result_of(Answer::NoRecord(VerifiedBy::Gnosis)));
-    assert!(
-        matches!(
-            next.as_slice(),
-            [ShellOperation::Prompt {
-                kind: PromptKind::RecoverOffer,
-                ..
-            }]
-        ),
-        "a failure in the first round does not poison the second; got {next:?}"
-    );
-}
-
-/// "Cancel" ends the attempt with nothing saved.
-#[test]
-fn declining_the_retry_persists_nothing() {
-    let mut sut = matching();
-    answer_both(
-        &mut sut,
-        Answer::Failed { local: false },
-        Answer::Failed { local: false },
-    );
-    let next = sut.resolve(ShellResult::PromptAnswered { accepted: false });
-    assert_nothing_rebuilt(&next);
-    assert!(!sut.view().busy, "back to the welcome screen");
-    assert!(sut.outstanding().is_empty());
-}
-
-/// The sibling hole: an index answering "registered, no groups" while no chain
-/// can confirm it must not open a one-key wallet after ONE signature. Vela
-/// never writes an entry without a group, so only Gnosis may say it.
-#[test]
-fn an_unverified_entry_without_groups_does_not_enter_single_key() {
-    for by in [VerifiedBy::None, VerifiedBy::Ethereum] {
-        let mut sut = matching();
-        let next = answer_both(&mut sut, Answer::NoGroups(by), Answer::NoRecord(by));
-        assert_eq!(next, unreachable_prompt(false), "{by:?}");
-        assert_nothing_rebuilt(&next);
-    }
-    // On Gnosis's word it is the historical single-key wallet, as before.
-    let mut sut = matching();
-    let next = sut.resolve(result_of(Answer::NoGroups(VerifiedBy::Gnosis)));
-    assert!(
-        matches!(next.as_slice(), [ShellOperation::SaveAccount { .. }]),
-        "got {next:?}"
-    );
-}
-
-/// The harm the fix exists for, as a property: a member of a two-key wallet
-/// signing in on a new device while the registry is down — in any mix of
-/// failures and unvouched answers, retried as often as the person likes —
-/// never saves any address but the wallet's own.
-#[test]
-fn a_multikey_member_offline_never_saves_another_address() {
-    let degraded = [
-        Answer::Failed { local: true },
-        Answer::Failed { local: false },
-        Answer::NoRecord(VerifiedBy::None),
-        Answer::NoRecord(VerifiedBy::Ethereum),
-        Answer::NoGroups(VerifiedBy::None),
-        Answer::NoGroups(VerifiedBy::Ethereum),
+fn every_sign_in_word_is_in_the_corpus() {
+    use vela_core::app::SignInRefusal;
+    let i18n = vela_core::i18n::I18n::embedded().expect("embedded corpus");
+    let opts = vela_core::i18n::Options::default();
+    let mut keys: Vec<&str> = vec![
+        "onboarding.login.addressTitle",
+        "onboarding.login.addressBody",
+        "onboarding.login.addressPlaceholder",
+        "onboarding.login.addressContinue",
+        "onboarding.login.chainUnreachableTitle",
+        "onboarding.login.chainUnreachableBody",
+        "onboarding.login.collect.title",
+        "onboarding.login.collect.body",
+        "onboarding.login.collect.count",
+        "onboarding.login.collect.next",
+        "onboarding.login.collect.stop",
+        "onboarding.login.collect.unnamed",
     ];
-    for first in degraded {
-        for second in degraded {
-            let mut sut = matching();
-            let mut next = answer_both(&mut sut, first, second);
-            // Retry twice more under the same outage…
-            for _ in 0..2 {
-                assert_eq!(
-                    next.len(),
-                    1,
-                    "{first:?}/{second:?}: one prompt, got {next:?}"
-                );
-                assert_nothing_rebuilt(&next);
-                let asked = sut.resolve(ShellResult::PromptAnswered { accepted: true });
-                assert!(matches!(
-                    asked.as_slice(),
-                    [ShellOperation::RegistryQueryByPublicKey { .. }]
-                ));
-                next = answer_both(&mut sut, first, second);
-            }
-            // …then the registry comes back and lists the group.
-            sut.resolve(ShellResult::PromptAnswered { accepted: true });
-            let next = sut.resolve(result_of(Answer::Grouped));
-            assert_eq!(next, vec![ShellOperation::RegistryQueryUnit { unit_id: 3 }]);
-            let next = sut.resolve(ShellResult::RegistryUnit {
-                verified_by: VerifiedBy::Gnosis,
-                metadata_hex: unit_metadata_hex(),
-                members: unit_members(),
-            });
-            match next.as_slice() {
-                [ShellOperation::SaveAccount { account }] => {
-                    assert_eq!(account.address, multi_address(), "{first:?}/{second:?}");
-                }
-                other => panic!("{first:?}/{second:?}: expected the save, got {other:?}"),
-            }
-        }
+    for refusal in [
+        SignInRefusal::InvalidAddress,
+        SignInRefusal::NotAWallet,
+        SignInRefusal::NotVelaSetup,
+        SignInRefusal::NotOneOfKeys,
+        SignInRefusal::MultiKeyNotActive,
+        SignInRefusal::KeyAlreadyUsed,
+    ] {
+        let (title, body) = refusal.keys();
+        keys.push(title);
+        keys.push(body);
     }
-}
-
-/// A shell that predates `verified_by` still decodes — and fails closed: its
-/// "no record" is nobody's verdict.
-#[test]
-fn a_key_status_without_the_verifier_reads_as_unverified() {
-    let decoded: ShellResult =
-        serde_json::from_str(r#"{"type":"registry_key_status","registered":false,"unit_ids":[]}"#)
-            .unwrap();
-    assert_eq!(
-        decoded,
-        ShellResult::RegistryKeyStatus {
-            registered: false,
-            unit_ids: vec![],
-            verified_by: VerifiedBy::None,
-        }
-    );
-    let decoded: ShellResult = serde_json::from_str(
-        r#"{"type":"registry_key_status","registered":false,"unit_ids":[],"verified_by":"gnosis"}"#,
-    )
-    .unwrap();
-    assert!(matches!(
-        decoded,
-        ShellResult::RegistryKeyStatus {
-            verified_by: VerifiedBy::Gnosis,
-            ..
-        }
-    ));
-    // And the new prompt's wire shape, `local` defaulting for an old reader.
-    let prompt: PromptKind = serde_json::from_str(r#"{"type":"registry_unreachable"}"#).unwrap();
-    assert_eq!(prompt, PromptKind::RegistryUnreachable { local: false });
+    for key in keys {
+        assert!(i18n.exists(key, &opts), "{key}");
+    }
 }

@@ -13,6 +13,11 @@ The WalletPair Ethereum protocol requires (normative MUST):
 > exceed a few minutes… A liveness check that discards the returned chain does
 > not satisfy this requirement.
 
+> **Spec 111 (2026-12-06):** the `ethereum-data` registry below is gone; the tier it fed is now
+> built into the core (`rust/crates/vela-core/src/app/chain_rpcs.rs`, `RpcSource::Builtin`). A
+> wrong-chain endpoint can still come from a person's own typed RPC or a network a dApp adds, so the
+> read-path check still matters.
+
 `rpc-pool.ts` builds a per-chain endpoint pool from a registry
 (`ethereum-data`, treated as untrusted) plus built-ins. A poisoned/misconfigured
 registry entry — a valid node that actually serves a **different** chain — would

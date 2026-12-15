@@ -1,26 +1,27 @@
-# How to verify Vela's web core and signing page yourself
+# How to verify Vela's web core and the SignThis it opens yourself
 
 *Last verified against commit `dff291256` (2026-11-12), with the final review's docs and CI fixes. A one-page summary of every check, with what each proves and does not, is [How to verify Vela yourself](review-pack.md#how-to-verify-vela-yourself); the threat model is [`SECURITY-MODEL.md`](../SECURITY-MODEL.md).*
 
-Two things Vela ships to browsers are built bytes committed to this repository, not code a
-browser compiles from source:
+Vela ships one thing to browsers as built bytes committed to this repository, not code a
+browser compiles from source, and opens one more that it checks by its hash:
 
 - **the web core**: `assets/wasm/vela_core_bg.<source>.wasm` and its glue `rust/pkg-web/`, the
-  Rust core (`rust/crates/vela-core`) compiled to WebAssembly. The web wallet, the Chrome
-  extension and the Safari extension run it, and it makes every decision the native apps'
+  Rust core (`rust/crates/vela-core`) compiled to WebAssembly. The web wallet runs it, and it
+  makes every decision the native apps'
   core makes;
-- **the signing page**: `app-web/trusted-signer/dist/b/<sha256>/sign.html`, one file with its
-  own `default-src 'none'` CSP, published at `https://sign.getvela.app/b/<sha256>/sign`.
+- **SignThis**, the signing page every signature is confirmed in (spec 111 B18; the trusted
+  page `sign.getvela.app` is retired). Its source and reproducible build live in the SignThis
+  repository; the wallet pins its release versions (`rust/crates/vela-core/src/signthis/pins.rs`).
 
 This page says how to rebuild both from a commit and check them against what is committed and
 what is served, what each check proves, and what it does not. Each step here is also a CI job
-(`.github/workflows/ci.yml`: `web-core-reproducible`, `signing-page`, `supply-chain`), so
+(`.github/workflows/ci.yml`: `web-core-reproducible`, `supply-chain`), so
 "the committed bytes are what this commit builds" is checked on every pull request. A red job
 stops a merge only if branch protection requires it; that is an owner setting this repository
 cannot show ([hardening go-live](hardening.md#round-22-go-live-the-owner), item 2). The
 decisions behind this are in [`hardening.md`](hardening.md), Round 22.
 
-You need `git`, Docker (or Podman) for the web core, and Bun 1.4.2 or Node 22 for the page.
+You need `git` and Docker (or Podman) for the web core, and `curl` for SignThis.
 Nothing here needs an account, a key or a Vela service.
 
 ---
@@ -30,7 +31,7 @@ Nothing here needs an account, a key or a Vela service.
 ### Rebuild it and compare
 
 ```sh
-git clone https://github.com/mondaylabsltd/vela-wallet && cd vela-wallet
+git clone https://github.com/atshelchin/vela-wallet && cd vela-wallet
 git checkout <commit or tag>
 rust/scripts/reproduce-web.sh            # or: rust/scripts/reproduce-web.sh <commit>
 ```
@@ -115,8 +116,11 @@ container (GitHub build provenance, Sigstore-signed, bound to the workflow run a
 compare, so a run whose container build differs attests nothing.
 
 ```sh
-gh attestation verify "assets/wasm/$name" --repo mondaylabsltd/vela-wallet
+gh attestation verify "assets/wasm/$name" --repo atshelchin/vela-wallet
 ```
+
+A module attested before the repository moved (spec 111, D13) names its old name: use
+`--repo mondaylabsltd/vela-wallet` for it.
 
 **This does not work yet.** `main` is v0.9.8, which predates the job, so no module served by
 wallet.getvela.app has an attestation, and the command above fails for it. It can succeed only
@@ -141,83 +145,43 @@ reproducible build only removes the question "is the binary the source?".
 
 ---
 
-## 2. The signing page
+## 2. SignThis
 
-### Rebuild it and compare
+### Check what an endpoint serves
 
-```sh
-cd app-web/trusted-signer
-bun samples/build-single.mjs --check      # or: node samples/build-single.mjs --check
-```
-
-`--check` rebuilds the page from `src/` (concatenation only: no minifier, no timestamp, no
-environment) and fails if any of these hold:
-
-- the page it builds is not committed at `dist/b/<its sha256>/sign.html`;
-- a published version does not hash to its own path;
-- `dist/index.json`, `dist/_headers` or `dist/sw.js` is not what this build writes;
-- two builds of the same sources disagree.
-
-Bun and Node produce the same bytes. CI runs both on every pull request (the `signing-page`
-job).
-
-### Check what sign.getvela.app serves
+Every SignThis endpoint the wallet opens — Vela's own at `https://signthis.getvela.app`, or one
+the person added — must serve a release the wallet pins, at `<origin>/b/<H>/sign.html`, where
+`H` is the SHA-256 of sign.html:
 
 ```sh
-h=<a version>     # e.g. the first entry of BUILD_ALLOWED in
-                  # rust/crates/vela-core/src/trusted_signer/integrity.rs
-curl -s "https://sign.getvela.app/b/$h/sign" | shasum -a 256     # must print $h
+h=<a version>     # an entry of WEB_VERSIONS in rust/crates/vela-core/src/signthis/pins.rs
+curl -s "https://signthis.getvela.app/b/$h/sign.html" | shasum -a 256     # must print $h
 ```
 
-The page's version is its sha256. A wallet accepts only the versions its own build lists
-(`BUILD_ALLOWED`, newest first), so the list in the app's source is the trust root. No
-signature or index is needed: `dist/index.json` only says which versions the host still serves,
-and a wallet ignores any version it does not already know.
+The wallet does the same before every signature: it fetches the pinned addresses in order,
+hashes the first body that comes back, and the core opens only bytes that are the release their
+address names (`signthis::endpoints::admit`). An answer is accepted only from that endpoint's
+origin, at a pinned version (`signthis::answer`).
 
-### How each wallet makes sure the page it opens is the page it checked
+### What this proves, and what it does not
 
-| Where | How the page is opened | What stops a host swapping it after the check |
-| --- | --- | --- |
-| Web wallet (`wallet.getvela.app`), official page | **from the bytes it hashed**, as a `blob:` URL (`CheckedPage::opens_from_bytes`) | the window never asks the host |
-| Web wallet, a self-hosted page; Chrome and Safari extensions | at the checked address | the page's Service Worker pin, after the first visit |
-| iOS, Android, desktop | at the checked address, in the system browser | the Service Worker pin, after the first visit; a check at most 10 minutes old |
-
-The Service Worker (`dist/sw.js`, registered by the page at `b/<h>/`) serves each version only
-as bytes whose sha256 is the version in its address. It pins the version it was first opened
-as. You can watch it work: `node samples/sw-pin-test.mjs` (`CHROME_BIN` set to a Chrome for
-Testing) serves the page from a host that later swaps it.
-
-### What the page guarantees, and what it does not
-
-This depends on the account (see `hardening.md`, Round 22, §3):
-
-- **A `getvela.app` account** (made in the apps or on the official page). The page gives
-  *display assurance*: it decodes the request with its own code, from bytes that match a
-  published version, and signs only the digest it computed itself. A wallet whose interface is
-  wrong or tampered with cannot make the page show one thing and sign another. **It is not an
-  authority boundary.** The wallet's own origin, the extension and the apps can all ask the
-  same passkey for a signature directly. A fully compromised wallet does not need the page.
-- **An account on its own domain** (made on a self-hosted page). Only pages on that domain can
-  use its keys. The wallet cannot sign without the page. The page is the boundary, as long as
-  the page's host is honest, or the Service Worker has pinned it.
+- **Proves**: the page opened is byte for byte a SignThis release this build lists; sign.html
+  pins its script and stylesheet by Subresource Integrity, so one hash fixes every byte that runs.
+- **Does not prove**: that the host serves the window the same bytes it served the check (two
+  requests); SignThis's own extension is not exposed to this. Rebuilding a release from its
+  commit is SignThis's documented check (its DEPLOY.md §1.4).
 
 ---
 
 ## 3. The vendored PeerConnect client
 
-`app-web/vela-wallet/src/lib/vendor/peerconnect/` is PeerConnect's built JavaScript client
-(multisig pairing). `VENDOR.json` records its source commit, toolchain and file hashes.
-
-```sh
-node scripts/check-peerconnect-vendor.mjs             # the hashes
-node scripts/check-peerconnect-vendor.mjs --rebuild   # clone the commit, build, compare byte for byte
-```
+Removed in spec 111 (2026-12-06). The vendored client existed for multisig pairing and went with
+multisig; there is nothing left to check.
 
 ## 4. Dependencies
 
 ```sh
 cargo deny --manifest-path rust/Cargo.toml --config deny.toml check
-cargo deny --manifest-path app-desktop/vela-wallet/Cargo.toml --config deny.toml check
 (cd app-web/vela-wallet && bun audit --prod --audit-level high && bun audit --audit-level critical)
 (cd app-web/getvela.app && bun audit --prod --audit-level=high)
 ```
@@ -225,10 +189,13 @@ cargo deny --manifest-path app-desktop/vela-wallet/Cargo.toml --config deny.toml
 Every advisory, licence or source this tree allows is in `deny.toml`, each with its reason and
 the way out.
 
-## 5. Native releases
+## 5. Releases
 
-Release files (APK/AAB, IPA, DMG, MSI, Linux packages, the extension zips) carry GitHub build
-provenance: `gh attestation verify <file> --repo mondaylabsltd/vela-wallet` (see
-[`docs/RELEASING.md`](../RELEASING.md)). Those builds are attested, not yet reproducible
-byte for byte. The native apps link the same Rust core as the web, built from the same
-`rust/Cargo.lock`.
+Release files (SignThis's extension zip and `SHA256SUMS`) carry GitHub build provenance:
+`gh attestation verify <file> --repo atshelchin/vela-wallet` (see
+[`docs/RELEASING.md`](../RELEASING.md)). The zip is also reproducible byte for byte: build it
+from the release commit with `bun run build:extension` in `services/signthis` and compare. (Up to
+v0.9.12 the zip was Vela's own extension, attested but not reproducible as a whole.) Releases up to v0.9.12 were attested as
+`mondaylabsltd/vela-wallet`, the repository's name before it moved (spec 111, D13): check those
+with that `--repo`. (Vela has no iOS, Android or desktop apps since spec 111, D8 and D9;
+earlier releases also carried desktop packages.)

@@ -34,11 +34,10 @@ import {
 	type RpcProbe
 } from './rpc';
 import { ARACHNID_PROXY, SAFE_SINGLETON_FACTORY, requiredContract } from './required-contracts';
-import { loadIndex, search, type ChainHit } from './search';
+import { BUILTIN_HITS, search, type ChainHit } from './search';
+import { builtinChain } from '../networks.ts';
 import { estimatedFundingWei, plan as makePlan, type Plan, type Step } from './verdict';
 import { loadEvm } from '../evm/wasm';
-
-const CHAIN_DATA = 'https://ethereum-data.getvela.app/chains/eip155-';
 
 export type Phase = 'idle' | 'resolving' | 'checking' | 'done' | 'error';
 
@@ -58,30 +57,11 @@ export interface StepRun {
 	error?: string;
 }
 
-interface ChainDataFile {
-	name?: string;
-	rpc?: string[];
-	nativeCurrency?: { symbol?: string; decimals?: number };
-	explorers?: { url?: string }[];
-}
-
-async function fetchChainData(chainId: number): Promise<ChainDataFile | null> {
-	try {
-		const res = await fetch(`${CHAIN_DATA}${chainId}.json`, {
-			headers: { accept: 'application/json' }
-		});
-		if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) return null;
-		return (await res.json()) as ChainDataFile;
-	} catch {
-		return null;
-	}
-}
-
 function looksLikeUrl(s: string): boolean {
 	return /^https?:\/\//i.test(s);
 }
 
-/** A chain nobody but this machine can reach: the directory's name for its id is a coincidence. */
+/** A chain nobody but this machine can reach: a built-in name for its id is a coincidence. */
 function isLocalUrl(s: string): boolean {
 	try {
 		const h = new URL(s).hostname;
@@ -123,7 +103,7 @@ export class ChainSetup {
 	private poll: ReturnType<typeof setInterval> | null = null;
 	private suggestTimer: ReturnType<typeof setTimeout> | null = null;
 
-	/** Suggest chains from the directory as the person types — by id, name or gas-coin symbol. */
+	/** Suggest networks Vela ships as the person types — by id, name or gas-coin symbol. */
 	suggest(query = this.input): void {
 		if (this.suggestTimer) clearTimeout(this.suggestTimer);
 		const q = query.trim();
@@ -131,10 +111,9 @@ export class ChainSetup {
 			this.suggestions = [];
 			return;
 		}
-		this.suggestTimer = setTimeout(async () => {
-			const index = await loadIndex();
+		this.suggestTimer = setTimeout(() => {
 			if (this.input.trim() !== q) return; // superseded by a later keystroke
-			this.suggestions = search(index, q);
+			this.suggestions = search(BUILTIN_HITS, q);
 		}, 180);
 	}
 
@@ -170,24 +149,23 @@ export class ChainSetup {
 			} else {
 				throw new Error('not-a-chain');
 			}
-			const data = await fetchChainData(chainId);
-			const fromData = (data?.rpc ?? []).filter(
-				(u) => u.startsWith('https://') && !u.includes('${')
-			);
-			for (const u of fromData) if (!rpcs.includes(u)) rpcs.push(u);
+			// What the wallet itself knows about this chain id: its built-in
+			// table (spec 111 B3), nothing fetched. A chain Vela does not ship
+			// is known only by the RPC URL given for it.
+			const known = builtinChain(chainId);
+			if (known && !rpcs.includes(known.rpcUrl)) rpcs.push(known.rpcUrl);
 			if (rpcs.length === 0) throw new Error('no-rpc');
 
-			// A local RPC's chain id usually collides with some registered chain
-			// (31337 is "GoChain Testnet" in the directory). Its name, explorer and
-			// coin would all be confident wrong guesses; a dev chain is ETH-denominated
-			// in every tool that ships one.
+			// A local RPC's chain id may collide with a built-in network's. Its
+			// name, explorer and coin would all be confident wrong guesses; a dev
+			// chain is ETH-denominated in every tool that ships one.
 			const local = looksLikeUrl(q) && isLocalUrl(q);
 			this.chain = {
 				chainId,
-				name: local ? null : (data?.name ?? null),
-				nativeSymbol: local ? 'ETH' : (data?.nativeCurrency?.symbol ?? 'coin'),
-				nativeDecimals: local ? 18 : (data?.nativeCurrency?.decimals ?? 18),
-				explorer: local ? null : (data?.explorers?.[0]?.url?.replace(/\/$/, '') ?? null),
+				name: local ? null : (known?.name ?? null),
+				nativeSymbol: local ? 'ETH' : (known?.nativeSymbol ?? 'coin'),
+				nativeDecimals: 18,
+				explorer: local ? null : (known?.explorerUrl.replace(/\/$/, '') ?? null),
 				rpcs
 			};
 			if (gen !== this.generation) return;

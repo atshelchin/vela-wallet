@@ -10,8 +10,21 @@
 > were not all re-checked in that sweep; treat their claims as history until you have read the
 > code they cite.
 
+> **Spec 111 (2026-12-06) — the slim product.** Read every document below against
+> [`specs/111-slim-vela/spec.md`](../../specs/111-slim-vela/spec.md). Vela ships as **two surfaces**:
+> the web wallet and the browser extension built from it (distributed by Vela itself — a release
+> download loaded unpacked, never through a store). The iOS and Android apps are gone (D8), the
+> desktop app too (D9), and so are multisig, the address book, the in-app dApp browser, the chain-data
+> service (networks and the USDC/USDT/USDT0/DAI table are built in), the exchange-rate service (prices
+> come only from Chainlink feeds on Ethereum mainnet) and the public-key index (a wallet's first
+> transaction on Ethereum is its record; sign-in on a new device is address first). Languages:
+> English and Simplified Chinese. Five documents that were wholly about removed features were
+> deleted — **B08** (public-key index), **E02** (DEX price adapters), **H05** (contacts), **H06**
+> (contact groups), **O03** (store launch) — and the documents spec 111 contradicts carry a
+> "Spec 111" note under their title (⚠️ where the whole document no longer describes the product).
+
 > **Purpose.** This directory decomposes the *entire* Vela Wallet product into **100 independent
-> requirement documents (PRDs)**, ordered so that each doc's dependencies come before it
+> requirement documents (PRDs)** (95 remain after spec 111), ordered so that each doc's dependencies come before it
 > (foundations → identity → money movement → dApp → polish → ops). Read top-to-bottom and the
 > product assembles itself; read any single file and it stands alone.
 >
@@ -44,7 +57,7 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 | | Meaning |
 |---|---|
 | ✅ | Shipped (in `main` / alpha build) |
-| 🚧 | In progress (roadmap "now"). *A 🚧 tag left over from the `feat/contacts-groups-payroll-batch` branch is stale — contacts, groups and payroll batch all landed; the rules are in `rust/crates/vela-core/src/app/{contacts,contacts_io,batch_import}.rs`.* |
+| 🚧 | In progress (roadmap "now"). *A 🚧 tag left over from the `feat/contacts-groups-payroll-batch` branch is stale — the payroll batch import landed (`rust/crates/vela-core/src/app/batch_import.rs`); contacts and groups landed and were removed in spec 111.* |
 | 🔜 | Next (planned, roadmap "next") |
 | 🧭 | Exploring (roadmap "later" — directional, not committed) |
 | ⚠️ | Superseded: the code contradicts the document; its note says what is true |
@@ -53,16 +66,17 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 > anchors under the repo-root `src/`, `modules/`, `e2e/`, `plugins/` or `targets/` — the Expo tree,
 > deleted in spec 039. **About 135 of those paths now resolve to nothing.** The requirement is still
 > the requirement; only the address is dead. The living implementation is `rust/crates/vela-core`
-> (every money, signing, RPC and contacts rule) plus the shell that renders it:
-> `app-web/vela-wallet`, `app-desktop/vela-wallet`, `app-ios/VelaWallet`, `app-android/vela-wallet`.
+> (every money, signing and RPC rule) plus the shell that renders it:
+> `app-web/vela-wallet` (also built as the browser extension). (`app-desktop/vela-wallet` was
+> removed in spec 111 D9.)
 
 ### Accuracy guardrails (inherited from the fact bank — do not violate)
 
-- **No Bluetooth in the dApp path.** A dApp reaches the wallet through an injected EIP-1193/6963
-  provider — the Chrome extension, or the in-app browser on iOS, Android and desktop (macOS and
-  Windows). WalletPair was specified but never built (founder decision; see Epic K). Do **not**
-  write "no Bluetooth" flatly: the "another phone" key method rides the platform's hybrid/caBLE
-  transport, which does use BLE, and the Android manifest declares the Bluetooth permissions.
+- **No Bluetooth in the dApp path.** A dApp reaches the wallet through the browser extension's
+  injected EIP-1193/6963 provider or through Vela Connect (`docs/vela-connect/PROTOCOL.md`); the
+  in-app dApp browsers are gone (spec 111, B7). See Epic K for WalletPair. Do **not** write "no
+  Bluetooth" flatly: the "another phone" key method rides the platform's hybrid/caBLE transport,
+  which does use BLE.
 - **Audit posture:** Safe contracts are independently audited; **Vela's own integration is not, and none is scheduled.** Never write "audit planned."
 - **No token, ever.** No airdrop, no farming.
 - **Alpha, stated honestly** — no scary "tolerate bugs" banners (trust > disclaimers).
@@ -73,7 +87,7 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 
 ---
 
-## The 100 requirements
+## The requirements (100 written; 95 remain after spec 111)
 
 ### Epic A — Product Foundations & Cross-Cutting (6)
 | ID | Title | Status | Deps |
@@ -85,7 +99,7 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 | A05 | App Bootstrap, Splash & Font-Boot Gate | ✅ | A04 |
 | A06 | Local Persistence & Storage Model | ✅ | A04 |
 
-### Epic B — Identity: Passkeys & Account Model (9)
+### Epic B — Identity: Passkeys & Account Model (8)
 | ID | Title | Status | Deps |
 |---|---|---|---|
 | B01 | Seedless Thesis & WebAuthn P-256 Passkey Registration | ✅ | A04 |
@@ -95,7 +109,6 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 | B05 | Incompatible Passkey Provider Rejection | ✅ | B01 |
 | B06 | Safe v1.4.1 Account Model & Canonical Contract Set | ✅ | B01 |
 | B07 | Counterfactual CREATE2 Address Derivation (Same Address Every Chain) | ✅ | B01, B06 |
-| B08 | Public-Key Index: Upload + On-Chain Publish (Gnosis) | ✅ | B07 |
 | B09 | Recovery Model (OS Passkey Sync) & Honest Limits | ⚠️ superseded | B01 |
 
 ### Epic C — Onboarding & Wallet Lifecycle (5)
@@ -103,7 +116,7 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 |---|---|---|---|
 | C01 | Welcome & Value-Prop Onboarding | ✅ | A01 |
 | C02 | Create Wallet (Passkey Enrollment → Address) | ✅ | B01, B07 |
-| C03 | Account Naming & On-Chain Name Publish | ✅ | B08 |
+| C03 | Account Naming & On-Chain Name Publish | ⚠️ superseded | — |
 | C04 | Restore Existing Wallet via Passkey Sync | ⚠️ superseded | B09 |
 | C05 | Multiple Accounts & Account Switcher | ✅ | C02 |
 
@@ -119,14 +132,13 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 | D07 | Token Detail Screen | ✅ | D02 |
 | D08 | Activity Feed & Transaction Reconciliation | ✅ | G09 |
 
-### Epic E — Pricing & Fiat (7)
+### Epic E — Pricing & Fiat (6)
 | ID | Title | Status | Deps |
 |---|---|---|---|
-| E01 | On-Chain USD Pricing Engine (DEX → Chainlink → null) | ✅ | F03 |
-| E02 | DEX Price Adapters (Uniswap / Pancake / Aerodrome / Sushi) | ✅ | E01 |
-| E03 | Native Price 3-Tier Fallback + Chainlink Sanity Guard | ✅ | E01, E04 |
-| E04 | Per-Chain Chainlink Feed Registry | ✅ | F01 |
-| E05 | Fiat FX Conversion (Configurable Endpoint + Optional Chainlink ENS) | ✅ | A06 |
+| E01 | On-Chain USD Pricing Engine (DEX → Chainlink → null) | ⚠️ superseded | F03 |
+| E03 | Native Price 3-Tier Fallback + Chainlink Sanity Guard | ⚠️ superseded | E01, E04 |
+| E04 | Per-Chain Chainlink Feed Registry | ⚠️ superseded | F01 |
+| E05 | Fiat FX Conversion (Configurable Endpoint + Optional Chainlink ENS) | ⚠️ superseded | A06 |
 | E06 | Display-Currency Selection & Formatting Rules | ✅ | E05 |
 | E07 | Fiat-Denominated Amount Entry | 🚧 | E05, E06 |
 
@@ -156,17 +168,15 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 | G09 | Receipt Polling (Unconfirmed vs Bundler-Unreachable) | ✅ | G01 |
 | G10 | Tempo Stablecoin-Gas Transaction Path | ✅ | G01, F07 |
 
-### Epic H — Send & Receive (9)
+### Epic H — Send & Receive (7)
 | ID | Title | Status | Deps |
 |---|---|---|---|
 | H01 | Send Flow & Max-Send (Recipient → Token → Amount → Review) | ✅ | G01, G03 |
 | H02 | Recipient Identity Resolution (Name Services) | ✅ | F03 |
 | H03 | Recipient Risk Checks (Address-Poisoning Defense) | ✅ | F03 |
 | H04 | Address Input, QR Scan & EIP-681 Parsing | ✅ | A04 |
-| H05 | Contacts (On-Device Address Book) & Known-Contact Badge | 🚧 | A06 |
-| H06 | Contact Groups (e.g. Payroll) | 🚧 | H05 |
 | H07 | Advanced Send: Split (1→N) & Sweep (N→1) | ✅ | G01, K07 |
-| H08 | Payroll Batch Importer (Recipient Table Paste / CSV) | 🚧 | H06, H07 |
+| H08 | Payroll Batch Importer (Recipient Table Paste / CSV) | ✅ | H07 |
 | H09 | Receive Screen, QR & Share Card | ✅ | B07 |
 
 ### Epic I — Clear Signing & Decoding (8)
@@ -192,10 +202,13 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 
 ### Epic K — dApp Connect (8)
 
-> **WalletPair was never built.** The founder decided against it (spec 027 for web, 2026-09-08
-> for desktop), so K01/K02/K08 describe a transport that does not exist. What shipped instead is an
-> injected EIP-1193/6963 provider — the Chrome extension, and the in-app browser on iOS, Android and
-> desktop. K04–K07 (method map, EIP-1271, SIWE, EIP-5792) did ship, over that transport.
+> **WalletPair was never built** as of the R23 sweep. The founder decided against it (spec 027 for
+> web, 2026-09-08 for desktop), so K01/K02/K08 describe a transport no shell exposed then. What
+> shipped instead is an injected EIP-1193/6963 provider — the browser extension, and the in-app
+> browsers on iOS, Android and desktop, which spec 111 removed with those apps (D8, D9) — and later
+> Vela Connect (`docs/vela-connect/PROTOCOL.md`). K04–K07 (method map, EIP-1271, SIWE, EIP-5792)
+> ship over those transports. Spec 111 (B2, B7) lists WalletPair among the dApp connections that
+> stay; the core machine is `rust/crates/vela-core/src/app/dapp_session.rs`.
 
 | ID | Title | Status | Deps |
 |---|---|---|---|
@@ -222,7 +235,7 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 | M02 | 6-Level Text Scale & Intl-Free Locale Formatting | ✅ | M01 |
 | M03 | `AmountText` Atomic-Number Display | ✅ | M02 |
 | M04 | Bespoke UI Primitives & Semantic Haptics | ✅ | M01 |
-| M05 | i18n: 15 Locales, Typed Keys, Restart-Free Switch | ✅ | A04 |
+| M05 | i18n: 15 Locales, Typed Keys, Restart-Free Switch (en + zh-Hans since spec 111) | ✅ | A04 |
 
 ### Epic N — Settings, Self-Host & Diagnostics (5)
 | ID | Title | Status | Deps |
@@ -230,15 +243,14 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 | N01 | Settings Screen & About | ✅ | A01 |
 | N02 | Service Endpoints Configuration & On-Entry Validation | ✅ | A06 |
 | N03 | Fault-Injection Harness (`vela.*` Console) | ✅ | A04 |
-| N04 | One-Click Bug Report with Sanitized Diagnostics | ✅ | N05 |
+| N04 | One-Click Bug Report with Sanitized Diagnostics | 🗑 removed 2026-12-15 (spec 111 D18) | N05 |
 | N05 | In-Memory Metrics & Failure Ring Buffer (No Telemetry Backend) | ✅ | A03 |
 
-### Epic O — Ops, Testing, Store & Meta (4)
+### Epic O — Ops, Testing & Meta (3)
 | ID | Title | Status | Deps |
 |---|---|---|---|
 | O01 | Parallel-Space Test Environment | ✅ | — |
 | O02 | Engineering Rules & AI-Coding Accountability (`docs/agent-rules/`) | ✅ | — |
-| O03 | Store Launch Readiness (iOS / Android Submission) | 🚧 | — |
 | O04 | Roadmap, Alpha Status & Public On-Chain Verification | ✅ | A02 |
 
 ---
@@ -250,11 +262,11 @@ These appear on `getvela.app/roadmap` and are captured as *forward requirements*
 
 - **"See every coin you receive"** (🚧 now) — internal-call / native deposit tracing → forward FR in **D05**.
 - **Wider clear-signing coverage** (🚧 now) → forward FR in **I02**.
-- **iOS & Android in the App Store / Google Play** (🔜 next) → **O03**. The apps themselves are
-  built, wired to the core and device-tested (specs 040–058); only store publication is pending.
-- **Cross-device sync + saved address book** (🔜 next) → forward FR in **H05 / C04 / E06**.
+- ~~iOS & Android in the App Store / Google Play~~ — dropped (spec 111, D8): the phone apps are gone
+  and Vela is listed in no store; O03 was deleted.
+- **Cross-device sync** (🔜 next) → forward FR in **C04 / E06**. (The saved address book was removed in spec 111.)
 - **Independent audit, non-precompile-chain signing** (🧭 exploring) → **A02 / F02**.
-  (Desktop dApp connect shipped — `app-desktop/vela-wallet/src/webview.rs`, specs 030–038.)
+  (Desktop dApp connect through an in-app browser shipped in specs 030–038; the desktop app was removed in spec 111 D9.)
 
 ## Conventions
 

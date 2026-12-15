@@ -11,7 +11,7 @@ Yes. Your wallet is a Safe smart account controlled only by your keys, which sta
 in your devices, your password manager or your security keys. Vela holds no key
 and no role on it, so it can't move, freeze or recover your funds by itself. It
 does write the software that asks your keys to sign — see the
-[threat model](/docs/whitepaper).
+[threat model](https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md).
 
 ## Is there really no seed phrase?
 
@@ -22,31 +22,30 @@ type. See [how passkeys work](/docs/passkeys).
 
 A device that supports passkeys (a recent phone or computer with Face ID,
 fingerprint or Windows Hello), or two hardware security keys. No email, no
-account, no starting balance. You can create the wallet with up to seven keys; they can't
-be added later. See [create your wallet](/docs/create-wallet).
+account, no starting balance. You can create the wallet with up to seven keys, and
+add, remove or replace keys once it is saved to Ethereum. See
+[create your wallet](/docs/create-wallet).
 
 ## What happens if I lose my phone?
 
 Sign in on a new device with any other key: the same passkey synced through
 iCloud Keychain or Google Password Manager, another phone, or your security key.
 If the phone held your only key and that key wasn't synced, the wallet can't be
-recovered. See [recovery & sign-in](/docs/recovery).
+recovered. A wallet left with fewer keys than the signatures it needs can't sign
+either. See [recovery & sign-in](/docs/recovery).
 
 ## Which networks and tokens are supported?
 
-20 EVM networks shown by default — Ethereum, BNB Chain, Base, Polygon, Arbitrum,
-Avalanche, Optimism, Monad, Robinhood Chain, Arc, X Layer, Mantle, Gnosis, Tempo,
-World Chain, Celo, Unichain, Ink, Soneium and Kaia — plus any EVM network you add
-that meets the requirements. Stable, MegaETH, Plume and XRPL EVM are still
-supported and can be added back in Settings → Add network. Native coins and
-ERC-20 tokens. The address is the same on every
+Six EVM networks are built in — Ethereum, BNB Chain, Base, Polygon, Arbitrum and
+Arc, with their testnets — plus any EVM network you add that meets the
+requirements. A network Vela no longer ships that you used stays in your list as
+one you added. Native coins and ERC-20 tokens. The address is the same on every
 network. See [networks & fees](/docs/networks-and-fees).
 
 ## What does it cost?
 
-- **The apps:** the web wallet, the browser extension and the desktop apps are
-  free. The iOS and Android apps will be a one-time purchase in the stores; you
-  can also build any app from source for free.
+- **The wallet:** the web wallet is free, and comes from no app store. You can
+  also build it from source.
 - **Each transaction:** a fee paid from your wallet to the relay that submits it
   — Vela's, unless you point the wallet at another relay or run your own. It
   covers the gas plus the relay's margin, with a minimum of about $0.01. The exact
@@ -57,26 +56,35 @@ network. See [networks & fees](/docs/networks-and-fees).
 
 ## Can I use Vela with dApps?
 
-Yes, through the Vela browser extension (Chrome, Edge, Brave) and the browser
-built into the desktop (macOS, Windows), iOS and Android apps. The web wallet at
-wallet.getvela.app doesn't connect to dApps. See [install](/docs/install#dapps).
+Yes, on a site that supports Vela Connect: it opens the web wallet at
+wallet.getvela.app in a window and asks it to sign there. Vela has no browser of
+its own inside the wallet and no browser extension. See
+[install](/docs/install#dapps).
+
+## I installed the Vela browser extension. What now?
+
+It is retired. Use [wallet.getvela.app](https://wallet.getvela.app/) and sign in
+with the same passkey: the same keys open the same wallet, at the same address.
+Then you can remove the extension. [More, including a wallet made under a domain
+of your own](/docs/vela-extension).
 
 ## What can Vela see or do?
 
-Vela can't read your keys or move your funds by itself. Its services see your IP
-address and what the app asks them: the index sees your public keys and wallet
-name when it registers a new wallet, and the addresses you look up; the relay sees
-your address, the operations you submit and the RPC endpoint your app uses; the
-chain-data service sees which tokens and contracts your app asks about. What becomes public on-chain
+Vela can't read your keys or move your funds by itself. The one service the
+wallet uses for every transaction, the relay, sees your IP address, your
+address, the operations you submit and the RPC endpoint your wallet uses. On the
+web, every signature is confirmed in SignThis, a page loaded from
+signthis.getvela.app unless you add a deployment of your own, so that server sees
+your IP address too. Prices and your wallet's keys are read from Ethereum through
+RPC nodes, not from a Vela service. What becomes public on-chain
 is listed on [create your wallet](/docs/create-wallet#what-is-public). The
 [privacy policy](/privacy) is the full, authoritative version.
 
 ## Is Vela open source?
 
-Yes, all of it, under the MIT licence: the wallet apps and the core, the relay,
-the public-key index, the exchange-rate service and the chain-data directory, on
-[GitHub](https://github.com/orgs/mondaylabsltd/repositories). Each service can be
-run by you — see the
+Yes, all of it, under the MIT licence: the web wallet and its core, SignThis
+and its extension, and the relay, on [GitHub](https://github.com/atshelchin/vela-wallet). You can
+run your own relay — see the
 [self-hosting guide](/docs/self-hosting).
 
 ## Is Vela audited?
@@ -87,13 +95,14 @@ EntryPoint — are audited. Vela's own code is not, and no audit is scheduled. S
 
 ## What if Vela shuts down?
 
-Your funds stay in your Safe on-chain. For an existing wallet, the Vela browser
-extension and apps you build yourself keep working without getvela.app, and every
-service is open source for someone else to run. The
+Your funds stay in your Safe on-chain. For an existing wallet, SignThis's own
+extension, including one you build yourself, signs with your Vela passkey
+(`signthis.getvela.app`, or `getvela.app` for an older wallet) without getvela.app, when a copy of the web wallet you run asks it; every service
+is open source for someone else to run. The
 [self-hosting guide](/docs/self-hosting#if-getvela-app-disappears) lists the
 paths and their limits.
 
 ## I have a question that's not here.
 
-Open an issue on [GitHub](https://github.com/mondaylabsltd/vela-wallet/issues), or
+Open an issue on [GitHub](https://github.com/atshelchin/vela-wallet/issues), or
 reach us on [X](https://x.com/realvelawallet) or [Telegram](https://t.me/velawallet).

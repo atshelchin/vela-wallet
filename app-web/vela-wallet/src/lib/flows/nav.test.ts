@@ -162,10 +162,9 @@ describe('a sheet a home row opened closes back onto the home', () => {
 });
 
 describe('sendBackStep (send-10)', () => {
-	const send = (stage: string, over: Partial<{ scanner: boolean; picker: boolean }> = {}) => ({
+	const send = (stage: string, over: Partial<{ scanner: boolean }> = {}) => ({
 		stage,
-		show_scanner: over.scanner ?? false,
-		show_contact_picker: over.picker ?? false
+		show_scanner: over.scanner ?? false
 	});
 	const closed = { feeSheet: false, batch: false };
 
@@ -176,9 +175,6 @@ describe('sendBackStep (send-10)', () => {
 	it('a sheet or overlay on top closes first — never the flow under it', () => {
 		expect(sendBackStep(send('confirm'), { feeSheet: true, batch: false })).toBe('close_fee_sheet');
 		expect(sendBackStep(send('enter_details', { scanner: true }), closed)).toBe('close_scanner');
-		expect(sendBackStep(send('enter_details', { picker: true }), closed)).toBe(
-			'close_contact_picker'
-		);
 		expect(sendBackStep(send('enter_details'), { feeSheet: false, batch: true })).toBe(
 			'close_batch_import'
 		);

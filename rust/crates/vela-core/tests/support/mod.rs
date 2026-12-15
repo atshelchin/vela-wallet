@@ -232,19 +232,6 @@ pub fn second_registration(credential_id: &str) -> Registration {
     }
 }
 
-/// A creation-time membership proof. The core transports it opaquely (the
-/// registry verifies it), so a shaped dummy is faithful.
-pub fn member_proof(tag: &str) -> vela_core::registry_proof::RegistryProof {
-    vela_core::registry_proof::RegistryProof {
-        authenticator_data: format!("aa{}", hex_of(tag)),
-        client_data_json: hex_of(&format!("{{\"tag\":\"{tag}\"}}")),
-        challenge_index: 9,
-        type_index: 1,
-        r: "11".repeat(32),
-        s: "22".repeat(32),
-    }
-}
-
 /// Two genuine assertions from one credential over different challenges — the
 /// exact input two-signature recovery needs.
 pub fn assertion_pair(credential_id: &str) -> (Assertion, Assertion) {
@@ -297,9 +284,13 @@ pub fn account(id: &str, name: &str, address: &str) -> Account {
         created_at_iso: "2026-08-05T00:00:00.000Z".to_owned(),
         keys: Vec::new(),
         sign_in_key: None,
-        signing_domain: "getvela.app".to_owned(),
+        signing_domain: "signthis.getvela.app".to_owned(),
         signing_venue: vela_core::signing_venue::SigningVenue::InVela,
         identity: Default::default(),
+        activated: false,
+        founding: None,
+        current: None,
+        deployment_block: None,
     }
 }
 
@@ -485,6 +476,141 @@ pub fn plain_review() -> vela_core::app::sign_request::ApproveReview {
         clear,
         guard: DomainDriver::<ApprovalGuard>::new().view(),
         sim: Some(sim),
-        refuse_blind: false,
     }
+}
+
+// ---------------------------------------------------------------------------
+// Spec 111 (B8): the activation gate, for rules that are not about it
+// ---------------------------------------------------------------------------
+
+impl DomainDriver<vela_core::app::sign_request::SignRequest> {
+    /// Answer every outstanding activation read `active` — a shell answering
+    /// from the account record's cache — and hand back what that asked for.
+    /// A transaction off Ethereum asks it on arrival; rules about something
+    /// else call this right after the arrival.
+    pub fn active_on_ethereum(&mut self) -> Vec<vela_core::app::sign_request::SignOperation> {
+        use vela_core::app::sign_request::{SignOperation, SignShellResult};
+        let mut out = Vec::new();
+        while let Some(id) = self.outstanding().into_iter().find_map(|op| match op {
+            SignOperation::ReadActivation { id, .. } => Some(id),
+            _ => None,
+        }) {
+            let wanted = id.clone();
+            out.extend(self.resolve_matching(
+                |op| matches!(op, SignOperation::ReadActivation { id, .. } if *id == wanted),
+                SignShellResult::ActivationRead {
+                    id,
+                    activation: vela_core::app::activation::Activation::Active,
+                    basis: None,
+                },
+            ));
+        }
+        out
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Spec 111: keys this test holds the private half of
+// ---------------------------------------------------------------------------
+
+/// A P-256 key the test can sign with, from a one-byte seed (deterministic).
+pub fn test_key(seed: u8) -> p256::ecdsa::SigningKey {
+    let mut bytes = [0u8; 32];
+    bytes[31] = seed.max(1);
+    bytes[0] = 0x42;
+    p256::ecdsa::SigningKey::from_bytes(&bytes.into()).expect("a valid scalar")
+}
+
+/// `04‖x‖y` of a test key.
+pub fn test_public_key_hex(key: &p256::ecdsa::SigningKey) -> String {
+    let point = key.verifying_key().to_sec1_point(false);
+    hex_bytes(point.as_bytes())
+}
+
+fn hex_bytes(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A CTAP2 attestation object (the conformance shape, flags with BE|BS — a
+/// synced passkey) whose COSE key is `key`'s.
+pub fn attestation_object_for(key: &p256::ecdsa::SigningKey) -> String {
+    let hex = test_public_key_hex(key);
+    let (x, y) = (&hex[2..66], &hex[66..130]);
+    format!(
+        "a363666d74646e6f6e656761747453746d74a0686175746844617461590094\
+         a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df349\
+         5d00000001000000000000000000000000000000000010\
+         cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd\
+         a5010203262001215820{x}225820{y}"
+    )
+    .replace(char::is_whitespace, "")
+}
+
+/// A registration whose credential is `key`.
+pub fn registration_for(key: &p256::ecdsa::SigningKey, credential_id: &str) -> Registration {
+    Registration {
+        attestation_object_hex: attestation_object_for(key),
+        ..registration(credential_id)
+    }
+}
+
+/// A genuine, Safe-compatible assertion by `key` for `credential_id`, its
+/// `user.id` naming `user_name` (`name\0uuid`), over `challenge`.
+pub fn assertion_by(
+    key: &p256::ecdsa::SigningKey,
+    credential_id: &str,
+    user_name: &str,
+    challenge: &str,
+) -> Assertion {
+    assertion_by_rp(key, credential_id, user_name, challenge, None)
+}
+
+/// [`assertion_by`] for a passkey of `rp_id` (its `authenticatorData` starts
+/// with SHA-256 of it); `None`: a hash of no Vela rpId (a development host's
+/// own passkey).
+pub fn assertion_by_rp(
+    key: &p256::ecdsa::SigningKey,
+    credential_id: &str,
+    user_name: &str,
+    challenge: &str,
+    rp_id: Option<&str>,
+) -> Assertion {
+    use p256::ecdsa::signature::Signer;
+    use sha2::Digest;
+    let mut authenticator_data = match rp_id {
+        Some(rp) => sha2::Sha256::digest(rp.as_bytes()).to_vec(),
+        None => vec![0x11u8; 32],
+    };
+    authenticator_data.push(0x05); // UP | UV
+    authenticator_data.extend_from_slice(&[0, 0, 0, 1]);
+    let client_data = format!(
+        r#"{{"type":"webauthn.get","challenge":"{challenge}","origin":"https://getvela.app","crossOrigin":false}}"#
+    );
+    let mut message = authenticator_data.clone();
+    message.extend_from_slice(&sha2::Sha256::digest(client_data.as_bytes()));
+    let signature: p256::ecdsa::Signature = key.sign(&message);
+    let signature = signature.normalize_s();
+    Assertion {
+        credential_id: credential_id.to_owned(),
+        signature_der_hex: hex_bytes(signature.to_der().as_bytes()),
+        authenticator_data_hex: hex_bytes(&authenticator_data),
+        client_data_json_hex: hex_of(&client_data),
+        user_id_hex: Some(hex_of(&format!(
+            "{user_name}\0{}",
+            "0f8fad5b-d9cb-469f-a165-70867728950e"
+        ))),
+        authenticator_attachment: "platform".to_owned(),
+        signer_origin: None,
+    }
+}
+
+/// The Safe address a key set derives (`keys[0]` the shared signer's).
+pub fn address_of_keys(keys: &[String]) -> String {
+    let parsed: Vec<_> = keys
+        .iter()
+        .map(|k| vela_core::safe::parse_public_key(k).expect("a key"))
+        .collect();
+    vela_core::safe::compute_safe_address_multi(&parsed)
+        .expect("derives")
+        .address
 }

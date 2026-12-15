@@ -19,7 +19,7 @@
 	 * here reads as a control bolted to the side of the page; a mono numeral at
 	 * display size carries the same fact and is part of it.
 	 *
-	 * The desktop app renders the same rail from `ui/rail.rs`.
+	 * (The desktop app drew the same rail; it is gone, spec 111 D9.)
 	 */
 	import BrandMark from '#lib/ui/BrandMark.svelte';
 	import type { RailSlot } from './rail';
@@ -99,17 +99,8 @@
 		font-weight: var(--weight-bold);
 		line-height: var(--leading-tight);
 		letter-spacing: -0.015em;
-		/* vis-21: near-even lines, and CJK broken where a reader would — ja
-		   read "あなたの鍵、あなた / の資産", a word cut in two. */
+		/* vis-21: near-even lines rather than one word left alone. */
 		text-wrap: balance;
-	}
-
-	:global(html[lang='ja']) .tagline {
-		word-break: auto-phrase;
-	}
-
-	:global(html[lang='ko']) .tagline {
-		word-break: keep-all;
 	}
 
 	.rule {

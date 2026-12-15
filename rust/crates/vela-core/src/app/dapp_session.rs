@@ -97,7 +97,6 @@ use crux_core::capability::Operation;
 use crux_core::macros::effect;
 use crux_core::{render::render, render::RenderOperation, App, Command};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
@@ -127,10 +126,6 @@ pub const RECOVER_THROTTLE_MS: f64 = 3_000.0;
 /// Backgrounded at least this long ⇒ the relay has almost certainly
 /// idle-closed the socket.
 pub const STALE_AFTER_MS: f64 = 20_000.0;
-
-/// `Number.MAX_SAFE_INTEGER` — the JS `isSafeInteger` bound the chain-id
-/// guards mirror.
-const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 // ---------------------------------------------------------------------------
 // Wire value types
@@ -1834,109 +1829,6 @@ fn hex_digit(byte: u8) -> Option<u8> {
 // ---------------------------------------------------------------------------
 // Pure policy — plaintext chainId vs encrypted CAIP-2 context (invariant ⑧)
 // ---------------------------------------------------------------------------
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum DsessChainContextError {
-    /// The CAIP-2 context itself is unusable.
-    InvalidCaip2,
-    /// A declared plaintext chain id disagrees with the encrypted context.
-    ChainMismatch,
-}
-
-/// `caip2ToChainId` — ported verbatim: slices 7 chars WITHOUT checking the
-/// `eip155:` prefix (upstream `validateCaip2` guarantees it), and uses
-/// `parseInt` leading-digit semantics (`"eip155:5x"` → 5). Requires a safe
-/// integer ≥ 1.
-pub fn caip2_to_chain_id(caip2: &str) -> Option<u64> {
-    let rest = caip2.get(7..)?;
-    let end = rest
-        .bytes()
-        .position(|b| !b.is_ascii_digit())
-        .unwrap_or(rest.len());
-    if end == 0 {
-        return None;
-    }
-    let value: u64 = rest[..end].parse().ok()?;
-    if !(1..=MAX_SAFE_INTEGER).contains(&value) {
-        return None;
-    }
-    Some(value)
-}
-
-/// `declaredChainId` — number (safe non-negative integer), `0x…` hex string,
-/// or decimal string. A numeric string too large for u128 collapses to a
-/// sentinel that can never equal a safe-integer expectation — the same
-/// reject-by-mismatch outcome as the imprecise JS float.
-pub fn declared_chain_id(value: &Value) -> Option<u128> {
-    if let Some(number) = value.as_u64() {
-        if number <= MAX_SAFE_INTEGER {
-            return Some(u128::from(number));
-        }
-        return None;
-    }
-    if let Some(float) = value.as_f64() {
-        // Negative, fractional, or beyond 2^53: not a safe non-negative int.
-        if float >= 0.0 && float.fract() == 0.0 && float <= MAX_SAFE_INTEGER as f64 {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            return Some(float as u128);
-        }
-        return None;
-    }
-    let text = value.as_str()?;
-    if let Some(hex) = text.strip_prefix("0x") {
-        if hex.is_empty() || !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
-            return None;
-        }
-        return Some(u128::from_str_radix(hex, 16).unwrap_or(u128::MAX));
-    }
-    if !text.is_empty() && text.bytes().all(|b| b.is_ascii_digit()) {
-        return Some(text.parse::<u128>().unwrap_or(u128::MAX));
-    }
-    None
-}
-
-/// `assertRequestChainContext` — the encrypted CAIP-2 suffix is the
-/// authoritative chain context; a plaintext `chainId` embedded in the request
-/// body that disagrees is rejected (invariant ⑧). A typed-data STRING that
-/// fails to parse as JSON passes here — the signing validator owns that
-/// rejection (ported verbatim).
-pub fn assert_request_chain_context(
-    method: &str,
-    params: &Value,
-    caip2: &str,
-) -> Result<(), DsessChainContextError> {
-    let expected = caip2_to_chain_id(caip2).ok_or(DsessChainContextError::InvalidCaip2)?;
-    let mut candidate: Option<Value> = None;
-    if method == "eth_sendTransaction" || method == "wallet_sendCalls" {
-        candidate = params
-            .get(0)
-            .and_then(|first| first.get("chainId"))
-            .cloned();
-    }
-    if crate::typed_data_request::looks_like_typed_data(method) {
-        // The request's ONE document (audit 2026-10-01). A request that is not
-        // one is refused -32602 by the signing validator, so it is let past
-        // here rather than answered twice.
-        let Ok(read) = crate::typed_data_request::canonical(method, params) else {
-            return Ok(());
-        };
-        candidate = read
-            .document
-            .get("domain")
-            .and_then(|domain| domain.get("chainId"))
-            .cloned();
-    }
-    match candidate {
-        None | Some(Value::Null) => Ok(()),
-        Some(value) => {
-            if declared_chain_id(&value) == Some(u128::from(expected)) {
-                Ok(())
-            } else {
-                Err(DsessChainContextError::ChainMismatch)
-            }
-        }
-    }
-}
 
 impl super::SplitEffect for DsessEffect {
     type Op = DsessOperation;

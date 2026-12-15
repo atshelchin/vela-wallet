@@ -17,12 +17,18 @@ import { en } from './live-helpers';
 import {
 	denyOffOrigin,
 	happyRelay,
+	PRICE_FEEDS,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc,
 	stubRelay
 } from './stub-chain';
-import { answerAggregate3, isAggregate3, MULTICALL_SEL as SEL, word } from './stub-multicall';
+import {
+	answerAggregate3,
+	isAggregate3,
+	MULTICALL_SEL as SEL,
+	roundData,
+	word
+} from './stub-multicall';
 
 test.use({ viewport: { width: 390, height: 844 } });
 test.setTimeout(120_000);
@@ -31,7 +37,8 @@ const STUB = 'https://stub-rpc.test/rpc';
 // The app asks the Cloudflare relay (`vela-relay-cf`, endpoints.ts since spec 060);
 // the older host is kept so a stub written against either still intercepts.
 const RELAY = /vela-relay(-cf)?\.getvela\.app/;
-const USDC = '0x' + 'cc'.repeat(20);
+// Ethereum's built-in USDC (spec 111 B4): the stablecoin every read covers.
+const USDC = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
 const HUNDRED_USDC = 100_000_000n;
 const RECIPIENT = '0x' + 'ab'.repeat(20);
 const USER_OP_HASH = '0x' + 'a1'.repeat(32);
@@ -40,17 +47,6 @@ const TX_HASH = '0x' + 'b2'.repeat(32);
 /** Ethereum with 100 USDC held and not one wei of the native coin. */
 async function stubChain(page: Page): Promise<void> {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [{ symbol: 'USDC', type: 'native', contract: USDC }],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);
@@ -77,6 +73,11 @@ async function stubChain(page: Page): Promise<void> {
 							: { success: true, data: '0x' + word(0) };
 					case SEL.decimals:
 						return { success: true, data: '0x' + word(6) };
+					// USDC's own feed at $1 (spec 111 B5: prices come only from feeds).
+					case SEL.latestRoundData:
+						return inner.target === PRICE_FEEDS.USDC.address
+							? { success: true, data: roundData(100_000_000n) }
+							: undefined;
 					default:
 						return undefined;
 				}

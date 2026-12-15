@@ -4,14 +4,13 @@
  * Where the description of this request came from (spec 081 FR-008).
  *
  * The wallet used to call a description "verified" whenever it was
- * contract-specific, and a contract-specific descriptor is usually one the
- * chain-data server just handed us over plain HTTP, with no signature, from
- * a base URL the person can edit in Settings. Nobody authenticated it. This
- * enum is the honest answer to "who said so", and `verified` is nothing more
- * than a name for its top two values.
+ * contract-specific. This enum is the honest answer to "who said so", and
+ * `verified` is nothing more than a name for its top value. (Descriptors
+ * fetched from Vela's chain-data service, and their `pinned_match` /
+ * `fetched` grades, went with that service — spec 111.)
  *
  * It grades the SOURCE OF THE BYTES, not how well they fit: `partial` and
  * `to_own_token` still say their own piece about a built-in descriptor that
  * resolved badly.
  */
-export type ClearProvenance = "built_in" | "pinned_match" | "fetched" | "standard" | "selector_db" | "none";
+export type ClearProvenance = "built_in" | "standard" | "selector_db" | "none";

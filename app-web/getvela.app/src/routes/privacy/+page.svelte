@@ -16,16 +16,17 @@
 
 <main class="container">
 	<h1>Privacy Policy</h1>
-	<p class="updated">Last updated: 12 November 2026</p>
+	<p class="updated">Last updated: 15 December 2026</p>
 
 	<section>
 		<h2>Who we are</h2>
 		<p>
-			Vela Wallet is made by MONDAY LABS LTD, a company registered in England and Wales (company
-			number 16988118), 61 Bridge Street, Kington, HR5 3DJ, United Kingdom. We are the data
-			controller for this website, the Vela apps and browser extension, and the backend services we
-			run for them. For privacy questions or requests, email
-			<a href="mailto:hello@mondaylabs.ltd">hello@mondaylabs.ltd</a>.
+			Vela Wallet is made and run by Shelchin ("we"), an individual developer. We are the data
+			controller for this website, the Vela web wallet, and the backend services we run for it. For
+			privacy questions or requests, open an issue at
+			<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
+				>github.com/atshelchin/vela-wallet/issues</a
+			>. Issues are public, so put in one only what the request needs.
 		</p>
 		<p>
 			Vela is a self-custodial wallet: we never hold your keys or your funds. This policy says what
@@ -48,44 +49,46 @@
 				<strong>Your identity.</strong> We don't ask for your name, email, phone number or any ID, and
 				the website has no sign-up or newsletter.
 			</li>
+			<li>
+				<strong>How you use Vela.</strong> The web wallet collects no usage statistics: which screens
+				you open and what you do in them is never sent anywhere.
+			</li>
 		</ul>
 	</section>
 
 	<section>
 		<h2>What becomes public on-chain</h2>
 		<p>
-			Creating a wallet writes a record to a <strong>public registry contract</strong> on Gnosis
-			Chain. It is readable by anyone, permanent, and cannot be edited or deleted by us or anyone
-			else. You can browse the records on the <a href={resolve('registry')}>registry page</a>. For
-			each wallet it contains:
+			Your wallet is a Safe contract. Its first transaction on a network deploys it there, and on
+			Ethereum that first transaction <strong>saves the wallet to Ethereum</strong>: Vela asks you
+			to save a wallet to Ethereum before it sends anything on another network, because the other
+			networks read the wallet's keys from Ethereum. What a deployment records is readable by
+			anyone, permanent, and cannot be edited or deleted by us or anyone else:
 		</p>
 		<ul>
 			<li>
-				each key's <strong>public key</strong> (never the private key) and its
-				<strong>credential ID</strong>;
+				each key's <strong>public key</strong> (never the private key), as the Safe's own owner configuration
+				— the first key in the standard WebAuthn signer's settings for your Safe, every other key in a
+				small signer contract deployed for it;
 			</li>
-			<li>
-				each key's <strong>authenticator model</strong> (its AAGUID, which identifies the password manager
-				or security key that made it) and flags showing whether you were verified and whether the key
-				is synced;
-			</li>
-			<li>the transports the browser reported (for example "internal", "hybrid", "usb");</li>
-			<li>
-				the <strong>wallet name</strong> you chose and a <strong>label for each key</strong> — anyone
-				can look these up from your address, and other Vela users see your wallet name when they send
-				to you, so choose a name you're happy to make public;
-			</li>
-			<li>the <strong>wallet address</strong>, its Safe version and its creation time;</li>
-			<li>
-				the complete <strong>signed registration data</strong>, including each key's WebAuthn client
-				data, which shows where the key was created (getvela.app, or our Android app's package and
-				signing identity).
-			</li>
+			<li>the <strong>wallet address</strong> and how its Safe was set up.</li>
 		</ul>
 		<p>
-			The same record is written if you sign in on a new device to a wallet that has none yet. You
-			(or anyone) can copy it to the same contract on Ethereum or Base. Older wallets may also
-			appear in the earlier index contracts this registry replaced. None of this can move your
+			Nothing else about your keys is published. Your <strong>wallet name</strong> is not written on-chain:
+			it is kept in your passkeys and on your devices. Signing in on a new device reads your wallet's
+			keys from Ethereum through public RPC nodes; no Vela service is asked.
+		</p>
+		<p>
+			<strong>Wallets created before December 2026</strong> also have a record in a
+			<strong>public registry contract</strong> on Gnosis Chain (and, where someone copied it, on
+			Ethereum or Base). You can browse those records on the
+			<a href={resolve('registry')}>registry page</a>. Each holds, for every key, its public key,
+			credential ID, authenticator model (its AAGUID) and flags and the transports the browser
+			reported, plus the wallet name and key labels, the wallet address, its Safe version and
+			creation time, and the complete signed registration data (including each key's WebAuthn client
+			data, which shows where the key was created). Older wallets may also appear in the earlier
+			index contracts that registry replaced. Vela no longer writes to the registry; the apps only
+			read it, so an older wallet can still be added to a new device. None of this can move your
 			funds.
 		</p>
 	</section>
@@ -96,17 +99,9 @@
 			The apps talk to the services below by default. You can point the apps at your own copies
 			instead (see the <a href={resolve('docs/self-hosting')}>self-hosting guide</a>); then these
 			servers receive nothing from you. All of them run on Cloudflare, which processes your IP
-			address and may do so outside the United Kingdom.
+			address and may do so in other countries.
 		</p>
 		<ul>
-			<li>
-				<strong>Public-key index</strong> (<code>p256-index-v2.getvela.app</code>) — receives your
-				registration record and your IP address before submitting the record on-chain (it pays the
-				gas), and keeps the submission record for 7 days after it lands, or 30 days if it fails.
-				When you sign in on a new device, it is asked which wallet your key belongs to. When you
-				enter or save an address, it may be asked for that address's Vela wallet name. Your IP
-				address is used, in a salted hashed form, to limit request rates.
-			</li>
 			<li>
 				<strong>Relay</strong> (<code>vela-relay-cf.getvela.app</code>) — receives your wallet
 				address and each transaction you send, both before you sign (to quote the fee) and after,
@@ -122,25 +117,18 @@
 				use an address without one, or point the apps at your own relay.
 			</li>
 			<li>
-				<strong>Chain data</strong> (<code>ethereum-data.getvela.app</code>) — serves network
-				details, token lists, logos and transaction descriptors. Requests for logos and descriptors
-				include the token or contract address being displayed or signed (never your wallet address).
-			</li>
-			<li>
-				<strong>Exchange rates</strong> (<code>vela-currency.getvela.app</code>) — receives no
-				wallet data; its request logs include IP addresses.
-			</li>
-			<li>
 				<strong>Authenticator directory</strong> (<code>aaguid-explorer.awesometools.dev</code>, run
 				by Vela's founder) — receives only an authenticator model ID, to show the name of your
 				security key or password manager.
 			</li>
 			<li>
-				<strong>Trusted Signer</strong> (<code>sign.getvela.app</code>), if you chose it as the way
-				you sign — a single static page. Our server receives only the request for the page itself:
-				the signing request travels in the part of the link after "#", which browsers never send to
-				a server, and the page's own security policy stops it from making any network request. Its
-				answer goes straight back to the Vela app on your device.
+				<strong>SignThis</strong> (<code>signthis.getvela.app</code>, or a deployment you add) —
+				where you confirm a signature, a static page. The wallet fetches the page to check it by its
+				hash; the signing request is handed to the page inside your browser, never sent to the host,
+				and the page's own security policy stops it from making any network request. Its answer goes
+				straight back to the web wallet on your device. SignThis's own Chrome extension, if you
+				install it, is the same page from your browser's extensions: it is not fetched from any
+				host, and it makes no network request either.
 			</li>
 		</ul>
 		<p>We do not sell or share this data, build profiles from it, or use it for advertising.</p>
@@ -152,7 +140,10 @@
 			<li>
 				<strong>RPC node providers</strong> for each network — see your address, your IP address and the
 				transactions the app simulates. Built-in public endpoints are used unless you set your own or
-				add a provider key.
+				add a provider key. Prices are read the same way, from Chainlink's price-feed contracts on Ethereum:
+				the request names the feed, never your wallet. Signing in on a new device reads the wallet you
+				entered from Ethereum (and, for an older wallet, from the registry on Gnosis Chain) through these
+				nodes too.
 			</li>
 			<li>
 				<strong>Public function-selector databases</strong> (sourcify, openchain, 4byte) — receive a 4-byte
@@ -170,50 +161,20 @@
 				<strong>dApp sites</strong> you connect to — see your wallet address once you connect; the signing
 				screen also loads the site's icon from the site itself.
 			</li>
-			<li>
-				<strong
-					>Usage statistics, in the web wallet and the browser extension, only if you turn them on</strong
-				>
-				(never in the iPhone, Android or desktop apps). They are off until you switch on
-				<strong>Share anonymous usage statistics</strong>
-				(Settings → Advanced on a phone-sized screen, Settings → Privacy on a wide one); a browser that
-				never chose is off, and switching it off again stops them at once. When on, they are sent to Rybbit,
-				the cookieless analytics tool the website uses, at
-				<code>tj.appsdata.org</code>, by the wallet's own code: no outside script runs in it. What
-				is sent: which screen is open, as its path with anything that could identify you masked;
-				named moments such as "wallet created", "send screen opened" or "network added", with only
-				coarse details — the network's chain ID, which kind of passkey, whether it worked or why
-				not; the campaign tags of the link you arrived by (<code>utm_source</code> and the like, never
-				any other part of the address — a payment link's recipient and amount stay out); your screen size,
-				your browser's language and the domain of the site that linked you there. Nothing about a transaction
-				is ever sent: no event says that a transaction was sent, confirmed or failed, and a site's request
-				to send one is not counted. When you approve a site's other requests (a signature, for example,
-				which the site may later use on chain itself), only the approval is counted: not what kind of
-				request it was, and not its network. Never your addresses, amounts, transaction hashes, contact
-				names or ENS names. Like any web request it reaches Rybbit with your IP address and browser type,
-				which it uses to count visits and tell countries and devices apart. It sets no cookies and stores
-				no identifier on your device, and we don't use it for advertising or share it.
-			</li>
 		</ul>
 	</section>
 
 	<section>
 		<h2>What stays on your device</h2>
 		<p>
-			Your account list, contacts, transaction history, settings, RPC provider keys, and the
-			permissions you've given dApps are stored in the app's storage on your device (in the browser
-			for the web wallet and extension). On iPhone, app storage can be included in your iCloud
-			device backup. The apps' built-in browsers keep site cookies and your browsing history
-			locally.
+			Your account list, transaction history, settings, RPC provider keys, and the permissions
+			you've given dApps are stored in the web wallet's storage in your browser.
 		</p>
 		<p>
-			<strong>Signing out</strong> removes your accounts from the app but keeps your history,
-			contacts and settings. <strong>Settings → Erase This Device</strong> deletes them in every
-			Vela app — iPhone, Android, desktop and the web wallet — and the iPhone, Android and desktop
-			apps also clear their in-app browser's cookies and site data. It keeps one record until its
-			job is done: a new wallet's public keys that have not yet reached the public-key index,
-			retried on the next launch. On the desktop app for Mac, the in-app browser's site data is
-			cleared when the browser has been opened since the app started.
+			<strong>Signing out</strong> removes your accounts from the app but keeps your history and
+			settings. <strong>Settings → Device storage</strong> clears your history, custom tokens and
+			networks, caches and dApp permissions; the browser's own setting for the site's data deletes
+			everything Vela stored there.
 			<a href={resolve('delete')}>Delete your data</a> gives the steps, what our services keep and for
 			how long, and how to ask us to delete it sooner.
 		</p>
@@ -222,25 +183,8 @@
 	<section>
 		<h2>Bug reports</h2>
 		<p>
-			When you send feedback from the apps, the report goes to our bug-report service (<code
-				>getvela.app/api/bug-report</code
-			>), which files it as a <strong>public</strong> issue in our GitHub repository. A report contains
-			what you type, the device details the form shows you before you send — app version, system, language,
-			the names of networks the app couldn't reach and, where the app records them, recent error messages
-			— and any screenshots you attach. Wallet addresses and web addresses in those device details are
-			replaced before the issue is filed, and a report never includes your keys.
-		</p>
-		<p>
-			<strong>Screenshots are public.</strong> The app re-encodes each one on your device first, which
-			removes location and other photo metadata; our service then stores it on Cloudflare R2 and shows
-			it in the issue, where anyone can see it — crop out anything you'd rather keep private. We keep
-			reports and screenshots until we delete them; email us and we will.
-		</p>
-		<p>
-			The service uses your IP address, held only in memory, to limit how many reports can be sent;
-			it is not stored or passed to GitHub. If the service can't file a report, the app opens a
-			pre-filled GitHub form in your browser instead, and nothing is sent until you submit it there
-			yourself.
+			The web wallet sends no bug or crash reports. To reach us, you open a GitHub issue yourself:
+			it is public, and GitHub's terms apply.
 		</p>
 	</section>
 
@@ -251,12 +195,10 @@
 				<strong>Analytics:</strong> we use Rybbit, a cookieless analytics tool, served from
 				<code>tj.appsdata.org</code>, to count page views and clicks on some buttons and which
 				sections of the home page are viewed. It sets no cookies and we don't use it for advertising
-				or share it. Links from the website to the web wallet and to the app stores carry campaign
-				tags that name the website and the button, so a visit can be counted as coming from here.
+				or share it. This is the website only: the web wallet loads no analytics and sends none.
 			</li>
 			<li>
-				<strong>Fonts:</strong> pages load fonts from Google Fonts, so Google receives your IP address
-				when you visit.
+				<strong>Fonts:</strong> the site loads no web fonts; it uses your device's own fonts.
 			</li>
 			<li>
 				<strong>Registry page:</strong> reads the registry contract from your browser through public Gnosis
@@ -270,82 +212,42 @@
 	</section>
 
 	<section>
-		<h2>The browser extension</h2>
+		<h2>The retired browser extension</h2>
 		<p>
-			The extension is the Vela wallet packaged for Chrome, so what this page says about the apps
-			applies to it too, including bug reports. To let dApps find the wallet, it adds a wallet
-			provider (EIP-1193 and EIP-6963) to every web page you open, in the page's main frame only.
-			The provider does not read the page's text, forms or anything else on it; it only receives the
-			requests a site sends to the wallet.
-		</p>
-		<ul>
-			<li>
-				<strong>Requests that need no signature</strong> — such as reading a balance, a contract or the
-				latest block, or passing on a transaction that is already signed — are sent on to the RPC nodes
-				and relay set in your wallet, for the network that site is on. This happens for any site that
-				asks, whether or not you have connected it. The extension sends them, not the site, and the node
-				or relay receives the request and your IP address.
-			</li>
-			<li>
-				<strong>Connecting and signing</strong> — a site learns your address only after you approve a
-				connection, and your wallet signs or sends nothing until you approve it in Vela's side panel or
-				window with one of your keys.
-			</li>
-			<li>
-				<strong>What it keeps in your browser</strong> — the sites you connected and the address each
-				may see; the network each site switched to (a site can ask to switch before you connect it, so
-				this can include sites you never connected); and, in your activity, each request you approved,
-				with the site's address, the message or transaction, and its status. While the browser is open
-				it also keeps the requests waiting for your answer and a short log of the sites that asked to
-				connect or sign; these are cleared when the browser closes.
-			</li>
-			<li>
-				<strong>Feedback</strong> sent from the extension works as described under Bug reports. Its device
-				details also include counts of the extension's own errors, never site names.
-			</li>
-			<li>
-				<strong>Usage statistics</strong> — off unless you turn them on in the extension's Settings. When
-				on, the extension's wallet reports which of its screens are opened and how its steps end, as described
-				under Third parties the apps contact directly, including whether you approved or declined a site's
-				request to connect, sign a message or add a network (by kind and network, never the site or the
-				message). A site's request to send a transaction is never counted.
-			</li>
-		</ul>
-		<p>
-			The extension does not keep a list of the pages you visit. To tell a site's open tabs about a
-			change, such as a disconnect, it checks which of your open tabs belong to that site, without
-			storing their addresses; when it is first installed it counts the pages already open, only to
-			say whether they need a reload. It cannot be turned on in Incognito windows. Apart from the
-			requests and the services described on this page, it sends nothing. Removing the extension, or
-			Settings → Erase This Device, deletes what it stored in your browser; your passkeys stay with
-			your passkey provider.
-		</p>
-		<p>
-			The use of information received from Google APIs will adhere to the Chrome Web Store User Data
-			Policy, including the Limited Use requirements.
+			Vela used to come as a Chrome extension too. It was retired in December 2026: Vela is the web
+			wallet. If it is still installed, it keeps what it stored in your browser until you remove it,
+			and its update check (a GET of <code>getvela.app/extension/latest.json</code>, which carried
+			nothing about you or your wallet) is now answered that there is no newer version. Removing the
+			extension deletes what it stored in your browser; your passkeys stay with your passkey
+			provider.
 		</p>
 	</section>
 
 	<section>
 		<h2>Retention</h2>
 		<ul>
-			<li>On-chain registry records: permanent, by design.</li>
-			<li>Index submission records: 7 days after landing on-chain, 30 days if they fail.</li>
+			<li>
+				On-chain records (your Safe's deployment, and an older wallet's registry record): permanent,
+				by design.
+			</li>
 			<li>
 				Relay operation records: between one hour and 14 days; logs as kept by our hosting provider.
 			</li>
-			<li>On your device: until you erase them or uninstall the app.</li>
+			<li>On your device: until you clear them.</li>
 		</ul>
 	</section>
 
 	<section>
 		<h2>Your rights</h2>
 		<p>
-			You can ask what personal data our services hold about you, and ask us to delete it, at
-			<a href="mailto:hello@mondaylabs.ltd">hello@mondaylabs.ltd</a>;
+			You can ask what personal data our services hold about you, and ask us to delete it, in an
+			issue at
+			<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
+				>github.com/atshelchin/vela-wallet/issues</a
+			>;
 			<a href={resolve('delete')}>Delete your data</a> says what to include. We keep very little, and
-			we cannot delete data written on-chain. You can also complain to the UK Information Commissioner's
-			Office.
+			we cannot delete data written on-chain. You can also complain to the data protection authority where
+			you live.
 		</p>
 	</section>
 
@@ -353,9 +255,8 @@
 		<h2>Open source</h2>
 		<p>
 			The apps and services are public on
-			<a href="https://github.com/orgs/mondaylabsltd/repositories" target="_blank" rel="noopener"
-				>GitHub</a
-			>, so you can check what they do. When this policy changes, the date at the top changes too.
+			<a href="https://github.com/atshelchin/vela-wallet" target="_blank" rel="noopener">GitHub</a>,
+			so you can check what they do. When this policy changes, the date at the top changes too.
 		</p>
 	</section>
 </main>

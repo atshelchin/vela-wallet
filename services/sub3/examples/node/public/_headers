@@ -1,0 +1,4 @@
+# Response headers for the pages when Cloudflare Workers serves them (../../cloudflare). The Node server sets the same.
+/*
+  Content-Security-Policy: default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'
+  Cross-Origin-Opener-Policy: same-origin-allow-popups

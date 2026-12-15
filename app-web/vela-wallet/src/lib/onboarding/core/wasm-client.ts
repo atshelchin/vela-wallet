@@ -5,10 +5,7 @@
  * `#lib/core/client.ts` directly.
  */
 export {
-	buildGroupProof,
-	buildMemberProof,
 	CreateWalletCore,
-	groupPublicKeyFromSeed,
 	identiconNormalizeSeed,
 	identiconSvgCircular,
 	loadCore as loadOnboardingCore,

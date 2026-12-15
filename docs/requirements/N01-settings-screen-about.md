@@ -1,5 +1,9 @@
 # N01 · Settings Screen & About
 
+> **Spec 111 D18 (2026-12-15):** there is no Feedback row and no bug report (N04 removed). FR-3 and
+> AC-3 are history; the way to reach the maintainers is GitHub issues, a plain link with nothing
+> prefilled or sent.
+
 | | |
 |---|---|
 | **Epic** | N — Settings, Self-Host & Diagnostics |
@@ -18,7 +22,7 @@ A02/O04). No scary banners; trust is conveyed through candor.
 ## 2. Background & context
 
 Settings is where the product's honesty stance becomes tangible: advanced self-host options are
-available but unobtrusive, and About states the real story (solo founder, MONDAY LABS LTD, MIT license)
+available but unobtrusive, and About states the real story (one developer, Shelchin, MIT license)
 rather than marketing gloss.
 
 ## 3. Users & stories

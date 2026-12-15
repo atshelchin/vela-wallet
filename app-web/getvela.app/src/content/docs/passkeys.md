@@ -18,7 +18,7 @@ if a password manager syncs it, the manager holds it, encrypted, on your behalf.
 ## What a passkey is
 
 A passkey is a public/private key pair made for one website — for Vela,
-`getvela.app`. An app never receives the private key; it can only ask the
+`signthis.getvela.app` (wallets created before 15 December 2026: `getvela.app`). An app never receives the private key; it can only ask the
 authenticator to sign something, and the authenticator asks you first.
 
 Where the private key lives depends on the kind of key:
@@ -38,7 +38,9 @@ Phishing works by getting you to hand over a secret. A seed phrase is twelve
 words you can be talked into typing somewhere. A passkey has **no secret you can
 type**: there is nothing to reveal, nothing to paste, and a fake site cannot ask
 for it. And because a passkey is made for one website, your browser offers a
-`getvela.app` passkey only to pages on getvela.app and its subdomains.
+Vela passkey only to Vela's signing page, `signthis.getvela.app` — not even to
+the wallet's own pages. An older `getvela.app` passkey is used only in the
+SignThis extension for Chrome on a computer.
 
 That removes a whole class of loss — the stolen recovery phrase — which is
 common in self-custody.
@@ -61,17 +63,19 @@ hardware security key that syncs nowhere.
 
 ## What signing feels like
 
-1. You confirm a transaction in Vela, after reading what it does.
+1. You confirm a transaction after reading what it does — in SignThis: its web
+   page, or its own extension if you chose that for the wallet.
 2. Your device or security key asks for Face ID, a fingerprint, your PIN, or a
    touch plus PIN.
-3. It signs, and only the signature comes back to the app.
-4. The app hands the signed operation to the relay, which submits it; your
+3. It signs, and only the signature comes back to the wallet.
+4. The wallet hands the signed operation to the relay, which submits it; your
    wallet contract checks the passkey signature on-chain before doing anything.
 
 ## Where the public key goes
 
-Your keys' **public** halves are recorded in a public registry on Gnosis Chain,
-so a new device can find your wallet. That is the subject of
+Your keys' **public** halves are recorded on Ethereum when the wallet is saved
+there: they are its Safe's owner configuration, so a new device can read them
+from the address you enter. That is the subject of
 [recovery & sign-in](/docs/recovery).
 
 Next: [signers & security keys](/docs/signers).

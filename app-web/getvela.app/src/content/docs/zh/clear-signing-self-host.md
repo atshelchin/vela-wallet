@@ -1,70 +1,50 @@
 ---
-title: 可信签名器
-description: 'sign.getvela.app 上的一个单文件页面，会自己解码请求、再用你的通行密钥签名——它核对什么、哪些 App 会用它，以及怎么重新构建它或运行你自己的副本。'
-source: fcfb268d3492
+title: SignThis，以及运行你自己的部署
+description: Vela 在哪里让你确认交易和消息、每个 SignThis 页面打开前如何校验，以及怎样让 Vela 使用你自己的部署。
+source: b2ec441b5506
 ---
 
 <script>
 	import Callout from '#lib/components/Callout.svelte';
 </script>
 
-# 可信签名器
+# SignThis，以及运行你自己的部署
 
-<!-- r23-translation-banner -->
-<Callout type="warning" title="This translation is out of date">
-This translation predates the English page's revision of 9 November 2026. The <a href="https://getvela.app/docs/clear-signing-self-host">English page</a> is authoritative for security statements.
+Vela 会在你批准前解码每一笔交易，但解码和构建交易的是同一个应用。如果应用本身、或分发它的服务器被篡改，它可以给你看一样东西、签另一样东西。[Bybit](/zh/docs/bybit-attack) 就是这样出的事。
+
+所以 Vela 让你在 **SignThis** 中确认：一个独立的单页签名器，它自己读取请求、展示每一部分，只签它展示过的内容。每次签名前都会逐字节校验这个页面。
+
+<Callout type="info" title="最后核实于 2026 年 12 月">
+Spec 111 B18。旧的可信签名页（sign.getvela.app）已停用；完整的威胁模型见 <a href="https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md">SECURITY-MODEL.md</a>。
 </Callout>
 
-Vela 在你批准每一笔交易之前都会先解码，这份解码是实打实的活——但干这活的，是构造这笔交易的同一个应用。如果这个应用、或者它送到你手上的那条路被动了手脚，它就能给你看一样东西、却签下另一样。[Bybit](/zh/docs/bybit-attack) 遇到的正是这件事。
+## 在哪里确认
 
-可信签名器存在的意义，就是把这件事一分为二：App 只负责把请求交出去，核对和签名则发生在另一个页面上——一个你可以从头读到尾、逐字节重新构建、或者自己运行的页面。
+- **网页钱包只在 SignThis 中确认。** 它的代码每次访问都从服务器重新加载，所以它从不作为你确认的地方。
+- **SignThis 有两种形态：**它的网页，或它自己的 Chrome 扩展——安装在你的电脑上，不是每次加载，并且不依赖 getvela.app 也能为它签名（[SignThis 扩展](/zh/docs/signthis-extension)）。扩展是按钱包选择的，适用于 getvela.app 钱包。
 
-## 它在哪里运行
+## SignThis 页面如何校验
 
-官方页面由 **sign.getvela.app** 提供。桌面版（macOS、Windows、Linux）、iPhone 和 Android App 都可以把请求发给它：App 在浏览器标签页里打开这个页面，请求就放在链接里；你在那里核对，并用通行密钥签名，页面再通过一个 `velawallet://` 链接把签名交回 App。网页版钱包不能用它。
+SignThis 只有一种构建：同一版本的每个部署提供完全相同的文件。Vela 打开 SignThis 页面之前，会从版本地址 `https://<host>/b/<version>/sign.html` 下载页面、计算 SHA-256，只有当哈希是这个版本的 Vela 列出的发布版本时才打开。之后 Vela 只接受来自这个主机、这个版本的回复。页面不符的部署会被拒绝并说明原因，绝不打开。你自己的部署也按完全相同的方式校验。
 
-它需要你主动选择。你在创建钱包或登录时把它选为签名方式，从那以后，这个钱包在那台设备上的每一次签名都经过它。它也可以创建钱包的钥匙。在 `sign.getvela.app` 上，它用的是与各个 App 相同的 `getvela.app` 通行密钥。
+## 哪个 SignThis 能为你的钱包签名
 
-<Callout type="info" title="目前的测试情况">
-针对已发布页面、有记录的端到端运行：Android，以及 Windows 11（创建钱包和登录）。macOS、Linux 和 iPhone App 用的是同一套接线，但都还没有完整运行的记录。
-</Callout>
+通行密钥属于一个域名。SignThis 页面只能使用它的主机所在域名的通行密钥——`signthis.getvela.app` 为 getvela.app 钱包签名。通行密钥属于你自己域名的钱包，需要部署在那个域名上的 SignThis。
 
-## 它在签名之前会做什么
+## 运行你自己的部署
 
-- **它自己解码请求。** 这个调用做什么、给谁、多少钱，全部从 calldata 里读出来——包括批量交易里嵌套的调用。
-- **它只签自己算出来的摘要。** EIP-191、EIP-712、SafeOp 和 SafeMessage 的摘要都在页面里计算，从不采用请求方给的；测试会把 SafeOp 和 SafeMessage 摘要与 `vela-core`——钱包用的那份代码——对拍，而 App 只接受对它自己算出的那个摘要的签名，其他摘要上的签名一律拒收。
-- **它检查这笔交易就是被请求的那一笔。** 站点请求的那个调用，必须真的在被签的操作里面，否则页面拒签。
-- **它会指出无限授权。** 它改不了金额——要么签收到的那些字节，要么什么都不签——所以无限的授权或 permit（2^200 及以上，Permit2 为 2^152 及以上，与 App 同一条线）会以红色显示并注明这个原因，可以原样签署；链上授权的上限，要在请求到达这里之前，在钱包自己的授权界面上选定。对整个 NFT 合集的授权会被拒绝。
-- **它拒绝自己担保不了的东西：** `eth_sign`、它不认识的方法、转给该代币自身合约的代币、它读不懂的操作，以及挑战由请求方提供的登录。
-- **它拒绝会交出你账户的请求**，规则与 App 相同：账户对自己的所有者、模块、guard 或 fallback 函数发起调用（放在批量交易里也一样）；`delegatecall`，除非目标是 Safe 的 MultiSend 合约（它把一个操作里的各个调用打包在一起）；以及 `SafeTx` 签名。它检查的是 App 组装的操作里的每一个调用，而不只是网站请求的那几个。
-- **它显示账户的地址，以及在页面上算出的身份图标。** 收款方和合约的名字从不取自请求——只有页面自己那份经过审核的表才能给合约命名。账户自己的名字（由 App 发过来，好让你挑对通行密钥）会显示在它的地址旁边。
-- **每一次签名都要求用户验证**（你的指纹、面容或 PIN）。
+1. 在你掌控的主机上部署 SignThis 的官方发布版本（方法见 SignThis 自己的 DEPLOY.md；文件原样提供，路径保持不变）。
+2. 在 Vela 中打开**设置 → 服务节点 → 签名**，添加它的地址，例如 `https://signthis.example.com`。
+3. 如果希望 Vela 优先使用它，设为默认。Vela 会在默认节点能为钱包签名时使用它，否则使用第一个能签名的。
 
-## 它故意没有什么
+每一行都会显示它是否已校验、能否为你当前的钱包签名。Vela 自己的部署始终在列表中，不能移除。
 
-- **没有任何编辑器。** 请求一到就定死了：你要么签，要么不签。费用选择器或者额度编辑器都会重写 calldata，而那正是这个页面要防的病。
-- **不联网。** 这个页面是一个文件，它的内容安全策略（`default-src 'none'`）就写在它自己的字节里，所以它取不了任何东西、开不了任何连接，也加载不了图片。唯一离开它的是它的回答——它会跟随请求里的回调链接发出（由 Vela App 发起时是 `velawallet://`）。代币图标用字母画出来。
+## 请求解释
 
-## App 反过来核对什么
+解释请求是 SignThis 的事：它可以链接到 **Elume**，由 Elume 在你签名前解释请求的作用。Vela 自己从不调用 Elume，也没有相关设置。
 
-App 也不信任这个页面。只有在以下条件全部满足时，它才接受一个签名：被签的挑战就是 **App 自己算出的**摘要、做过用户验证、钥匙是你钱包的钥匙之一，并且这个 P-256 签名在那把钥匙下验证通过。
+## 它不能防范什么
 
-## 每一个已发布的版本，都可以核对
-
-每个版本都从 `app-web/trusted-signer/src/` 构建成一个单文件，并且可复现——Bun 和 Node 构建出的字节完全相同——再发布在它自己的地址 `sign.getvela.app/b/<sha256>/sign.html`，与之前的每一个版本并列。版本列表在 `sign.getvela.app/index.json`。
-
-```sh
-cd app-web/trusted-signer
-node samples/build-single.mjs --check   # rebuilds a version listed in dist/
-curl -sL https://sign.getvela.app/b/<sha256>/sign.html | shasum -a 256
-```
-
-桌面版启动时，会取回它将要打开的那个已发布版本，计算哈希，再与自带的版本比对。比对结果只写进日志，不匹配的页面照样会打开。手机端还不做这项检查。
-
-## 运行你自己的副本
-
-设置里保存着各个 App 打开的那个页面的地址，所以你可以把它指向你自己的部署：任何 HTTPS 地址，或者用于测试的 `localhost`。用 `bun samples/build-single.mjs`（或 `node`）构建，再把 `dist/` 复制到你的主机上。
-
-部署在你自己域名上的副本，用的是为**那个**域名创建的通行密钥签名，而不是 `getvela.app` 的通行密钥——所以它是创建并使用一个钥匙归属你域名的钱包的方式，而不是替已有的 `getvela.app` 钱包签名的方式。一个钱包的所有钥匙都属于同一个域名。
-
-代码，以及构建和核对它的脚本，都在 `app-web/trusted-signer/` 里。
+- 校验和你看到的页面是从同一主机的两次下载。如果主机给校验一份页面、给窗口另一份，这无法被发现。SignThis 自己的浏览器扩展不受此影响。
+- 你允许访问 SignThis 主机的浏览器扩展可以修改页面。
+- 掌控通行密钥域名的人可以放一个页面来请求它签名。高价值钱包请使用你自己掌控的域名。

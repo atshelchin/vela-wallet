@@ -170,7 +170,8 @@ fn require_coords(x: &[u8], y: &[u8]) -> Result<(), CoreError> {
 }
 
 /// Safe.setup() calldata: owners=[WEBAUTHN_SIGNER, one factory signer per
-/// extra key], threshold=1, `to`=MultiSend delegatecall packing (1)
+/// extra key], `_threshold` = `threshold` (m, spec 112 K2: the address commits
+/// to it; m = 1 is every account made before m-of-n, byte for byte), `to`=MultiSend delegatecall packing (1)
 /// SAFE_MODULE_SETUP.enableModules([SAFE_4337_MODULE]), (2)
 /// WEBAUTHN_SIGNER.configure((x,y,verifiers=0x100 — the RIP-7212 precompile
 /// address)) and (3) one FACTORY.createSigner per extra key;
@@ -189,7 +190,9 @@ fn encode_setup_data(
     x: &[u8],
     y: &[u8],
     extra_keys: &[&P256PublicKey],
+    threshold: usize,
 ) -> Result<Vec<u8>, CoreError> {
+    check_threshold(threshold, 1 + extra_keys.len())?;
     let enable_modules = {
         let mut d = primitives::function_selector("enableModules(address[])")?;
         d.extend_from_slice(&primitives::abi_encode_uint256("0x20")?);
@@ -248,7 +251,7 @@ fn encode_setup_data(
         "setup(address[],uint256,address,bytes,address,address,uint256,address)",
     )?;
     out.extend_from_slice(&primitives::abi_encode_uint256("0x100")?); // owners offset (8 head words)
-    out.extend_from_slice(&primitives::abi_encode_uint256("0x1")?); // threshold (1-of-N)
+    out.extend_from_slice(&primitives::abi_encode_uint256(&format!("{threshold:x}"))?); // threshold (m-of-N)
     out.extend_from_slice(&primitives::abi_encode_address(MULTI_SEND)?);
     // data offset = owners offset + owners.length word + N address words
     out.extend_from_slice(&primitives::abi_encode_uint256(&format!(
@@ -287,8 +290,23 @@ pub fn compute_safe_address(x: &[u8], y: &[u8]) -> Result<SafeAddressInfo, CoreE
     let mut xy = primitives::abi_encode_bytes32(x)?;
     xy.extend_from_slice(&primitives::abi_encode_bytes32(y)?);
     let salt_nonce = keccak256(&xy);
-    let setup_data = encode_setup_data(x, y, &[])?;
+    let setup_data = encode_setup_data(x, y, &[], 1)?;
     assemble_safe_address(salt_nonce.to_vec(), setup_data)
+}
+
+/// Spec 112 (D1, K2): an account's threshold m must satisfy 1 ≤ m ≤ n ≤
+/// [`MAX_MULTI_KEYS`]. A setup with m > n reverts (GS201) while CREATE2 still
+/// commits to it — an address nothing can deploy — so it is refused here.
+///
+/// # Errors
+/// [`CoreError::InvalidQuantity`] outside that range.
+pub fn check_threshold(threshold: usize, key_count: usize) -> Result<(), CoreError> {
+    if threshold == 0 || threshold > key_count || key_count > MAX_MULTI_KEYS {
+        return Err(CoreError::InvalidQuantity(format!(
+            "threshold {threshold} of {key_count} keys: it must be 1 to the number of keys, at most {MAX_MULTI_KEYS} keys"
+        )));
+    }
+    Ok(())
 }
 
 /// Multi-device wallet identity: one Safe owned by N passkeys, threshold 1.
@@ -310,6 +328,21 @@ pub fn compute_safe_address(x: &[u8], y: &[u8]) -> Result<SafeAddressInfo, CoreE
 /// keys. saltNonce generalizes to keccak256(x₀‖y₀‖…‖xₙ‖yₙ) over the
 /// canonical order.
 pub fn compute_safe_address_multi(keys: &[P256PublicKey]) -> Result<SafeAddressInfo, CoreError> {
+    compute_safe_address_m_of_n(keys, 1)
+}
+
+/// Spec 112 (K2): the account of `keys` with threshold `threshold` (m). The
+/// same derivation as [`compute_safe_address_multi`] — key 0 pinned, the rest
+/// sorted, `saltNonce` over the keys alone — with `_threshold = m` in the
+/// setup data, so the address commits to m. `threshold = 1` is
+/// [`compute_safe_address_multi`] byte for byte.
+///
+/// # Errors
+/// As [`compute_safe_address_multi`], and [`check_threshold`].
+pub fn compute_safe_address_m_of_n(
+    keys: &[P256PublicKey],
+    threshold: usize,
+) -> Result<SafeAddressInfo, CoreError> {
     if keys.len() > MAX_MULTI_KEYS {
         return Err(CoreError::InvalidPublicKey(format!(
             "at most {MAX_MULTI_KEYS} keys per wallet, got {}",
@@ -339,8 +372,37 @@ pub fn compute_safe_address_multi(keys: &[P256PublicKey]) -> Result<SafeAddressI
         all_xy.extend_from_slice(&primitives::abi_encode_bytes32(&key.y)?);
     }
     let salt_nonce = keccak256(&all_xy);
-    let setup_data = encode_setup_data(&first.x, &first.y, &rest)?;
+    let setup_data = encode_setup_data(&first.x, &first.y, &rest, threshold)?;
     assemble_safe_address(salt_nonce.to_vec(), setup_data)
+}
+
+/// The same account with threshold `threshold`: `info`'s setup with only its
+/// `_threshold` word changed, and the address that makes — what
+/// [`compute_safe_address_m_of_n`] gives for the same keys, without deriving
+/// every signer proxy again (the searches over m).
+///
+/// # Errors
+/// A threshold outside 1..=n (n read from the setup's owners).
+pub fn with_threshold(
+    info: &SafeAddressInfo,
+    threshold: usize,
+) -> Result<SafeAddressInfo, CoreError> {
+    const OWNERS_LENGTH_AT: usize = 4 + 0x100;
+    let word_at = |at: usize| -> Option<usize> {
+        let w = info.setup_data.get(at..at + 32)?;
+        w[..24]
+            .iter()
+            .all(|b| *b == 0)
+            .then(|| usize::try_from(u64::from_be_bytes(w[24..].try_into().ok()?)).ok())
+            .flatten()
+    };
+    let owners = word_at(OWNERS_LENGTH_AT)
+        .ok_or_else(|| CoreError::Internal("not a Vela setup".to_owned()))?;
+    check_threshold(threshold, owners)?;
+    let mut setup_data = info.setup_data.clone();
+    setup_data[4 + 32..4 + 64]
+        .copy_from_slice(&primitives::abi_encode_uint256(&format!("{threshold:x}"))?);
+    assemble_safe_address(info.salt_nonce.clone(), setup_data)
 }
 
 /// Shared CREATE2 tail: salt derivation + proxy init-code hash + address.
@@ -734,6 +796,52 @@ mod tests {
         assert!(compute_safe_address_multi(&[bad, k1, k2]).is_err());
         // The standalone signer-address entry point validates too.
         assert!(compute_webauthn_signer_address(&[1u8; 31], &[2u8; 32]).is_err());
+        Ok(())
+    }
+
+    /// Spec 112 (K2): the address commits to m. m = 1 is the multi path byte
+    /// for byte; another m moves only the threshold word of the setup, and so
+    /// the address; m outside 1..=n is refused.
+    #[test]
+    fn the_threshold_is_in_the_setup_and_the_address() -> Result<(), CoreError> {
+        let keys = [
+            key(
+                "8f9b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff0",
+                "7a8b9cadbecfd0e1f20314253647586970818293a4b5c6d7e8f9010203040506",
+            )?,
+            key(
+                "0000000000000000000000000000000000000000000000000000000000000001",
+                "0000000000000000000000000000000000000000000000000000000000000002",
+            )?,
+            key(
+                "04d2163f5c2c9a5a3f0e1d2c3b4a59687766554433221100ffeeddccbbaa9988",
+                "1122334455667788990a0b0c0d0e0f102132435465768798a9bacbdcedfe0f21",
+            )?,
+        ];
+        let one = compute_safe_address_m_of_n(&keys, 1)?;
+        assert_eq!(one, compute_safe_address_multi(&keys)?);
+        assert_eq!(one.address, "0x5AF6Cd8689C013192e157826f7C4574d7C2f9446");
+        let two = compute_safe_address_m_of_n(&keys, 2)?;
+        assert_eq!(
+            word(&two.setup_data, 1),
+            primitives::abi_encode_uint256("0x2")?
+        );
+        assert_eq!(
+            two.salt_nonce, one.salt_nonce,
+            "the salt nonce is the keys'"
+        );
+        let differing: Vec<usize> = (0..one.setup_data.len())
+            .filter(|i| one.setup_data[*i] != two.setup_data[*i])
+            .collect();
+        assert_eq!(differing, vec![4 + 32 + 31], "only the threshold word");
+        assert_ne!(two.address, one.address);
+        assert_eq!(two.address, "0x7A363B50Bfb32A4bcCAdf917b8379D5249b38e94");
+        assert_eq!(with_threshold(&one, 2)?, two);
+        assert_eq!(with_threshold(&two, 1)?, one);
+        assert!(with_threshold(&one, 4).is_err());
+        assert!(compute_safe_address_m_of_n(&keys, 0).is_err());
+        assert!(compute_safe_address_m_of_n(&keys, 4).is_err());
+        assert!(compute_safe_address_m_of_n(&keys[..1], 2).is_err());
         Ok(())
     }
 

@@ -1,0 +1,415 @@
+{
+	"$comment": "VELA-ACCOUNT-001, machine-readable. The whitepaper's Appendix A states these values in prose; rust/crates/vela-core/tests/spec_account_001.rs and app-web/vela-wallet/src/lib/services/spec-account-001.test.ts fail when the code uses any other value; scripts/spec/verify-account-001-onchain.mjs re-reads the chain-side values from public RPCs.",
+	"spec": "VELA-ACCOUNT-001",
+	"safeVersion": "1.4.1",
+	"entryPointVersion": "0.7",
+	"cryptography": {
+		"curve": "secp256r1 (NIST P-256)",
+		"coseAlgorithm": -7,
+		"publicKeyEncoding": "uncompressed SEC1 04||x||y, x and y 32-byte big-endian",
+		"signatureEncoding": "DER from the authenticator, converted by the client to r||s (32+32 bytes) with s normalised to s <= n/2",
+		"curveOrderN": "0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+		"p256Verifiers": "0x100",
+		"p256VerifierAddress": "0x0000000000000000000000000000000000000100",
+		"clientNormalisesLowS": true,
+		"contractAcceptsHighS": true,
+		"onchainVerification": "WebAuthn.verifySignature (safe-modules passkey v0.2.1): rebuild clientDataJSON from the challenge and clientDataFields, require the UV flag (0x04), STATICCALL 0x100 with sha256(authenticatorData || sha256(clientDataJSON)) || r || s || x || y via P256.verifySignatureAllowMalleability; rpIdHash, origin and signCount are not checked"
+	},
+	"webauthn": {
+		"rpId": "signthis.getvela.app",
+		"legacyRpIds": [
+			"getvela.app"
+		],
+		"rpIdRule": "spec 114: every new passkey is created under rpId signthis.getvela.app (SignThis's own host; no other page can use it). getvela.app passkeys are legacy credentials: still accepted, never created again, asked for only in SignThis's Chrome extension. All keys of a wallet are of one rpId; the rpId belongs to a key set (the current set and the founding set each have one; they differ after a migration). The chain checks neither rpIdHash nor origin: one-rpId-per-wallet is a client rule.",
+		"userVerification": "required",
+		"residentKey": "required",
+		"requireResidentKey": true,
+		"attestation": "direct",
+		"pubKeyCredParams": [
+			{
+				"type": "public-key",
+				"alg": -7
+			}
+		],
+		"userIdFormat": "UTF8(name) || 0x00 || UTF8(uuid-v4)",
+		"userIdMaxBytes": 64,
+		"maxNameBytes": 27,
+		"clientDataGetPrefix": "{\"type\":\"webauthn.get\",\"challenge\":\"",
+		"authenticatorDataFlagsRequired": "0x04 (UV)",
+		"signedMessage": "sha256(authenticatorData || sha256(clientDataJSON))",
+		"challengeEncoding": "base64url without padding of the 32-byte hash"
+	},
+	"account": {
+		"minKeys": 1,
+		"maxKeys": 7,
+		"threshold": {
+			"min": 1,
+			"max": 7,
+			"default": 1,
+			"rule": "1 <= m <= n <= 7, chosen at creation; Safe.setup's _threshold = m, so the address commits to m (m = 1: every address made before m-of-n, unchanged)"
+		},
+		"fallbackHandler": "Safe4337Module",
+		"modules": [
+			"Safe4337Module"
+		],
+		"guard": "0x0000000000000000000000000000000000000000",
+		"paymentToken": "0x0000000000000000000000000000000000000000",
+		"payment": 0,
+		"paymentReceiver": "0x0000000000000000000000000000000000000000",
+		"saltNonce": "keccak256(x0||y0||x1||y1||...) over the founding order",
+		"foundingOrder": "key 0 as created first; keys 1..n-1 sorted ascending by x||y (32-byte big-endian each); duplicates refused",
+		"proxyCreationCodeKeccak": "0x1856e0ee08399d74e0ea0b03adca210aeade6f748969ac023cdcb4dd62dcaf5f",
+		"proxyCreationCode": "0x608060405234801561001057600080fd5b506040516101e63803806101e68339818101604052602081101561003357600080fd5b8101908080519060200190929190505050600073ffffffffffffffffffffffffffffffffffffffff168173ffffffffffffffffffffffffffffffffffffffff1614156100ca576040517f08c379a00000000000000000000000000000000000000000000000000000000081526004018080602001828103825260228152602001806101c46022913960400191505060405180910390fd5b806000806101000a81548173ffffffffffffffffffffffffffffffffffffffff021916908373ffffffffffffffffffffffffffffffffffffffff1602179055505060ab806101196000396000f3fe608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033496e76616c69642073696e676c65746f6e20616464726573732070726f7669646564",
+		"proxyCreationCodeSource": "SafeProxyFactory.proxyCreationCode() (selector 0x53e5d935): eth_call on any network of A.6 returns these bytes",
+		"proxyRuntimeCodeKeccak": "0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c",
+		"signerProxyCreationCodeKeccak": "0x0d5fd9a924d7d85f619f05d25772216efaf637e818a5ac0dfea06c4373eabbcc",
+		"signerProxyCreationCode": "0x610100346100ad57601f6101b538819003918201601f19168301916001600160401b038311848410176100b2578084926080946040528339810103126100ad578051906001600160a01b03821682036100ad5760208101516040820151606090920151926001600160b01b03841684036100ad5760805260a05260c05260e05260405160ec90816100c98239608051816082015260a05181604d015260c051816027015260e0518160010152f35b600080fd5b634e487b7160e01b600052604160045260246000fdfe7f000000000000000000000000000000000000000000000000000000000000000060b63601527f000000000000000000000000000000000000000000000000000000000000000060a03601527f000000000000000000000000000000000000000000000000000000000000000036608001523660006080376000806056360160807f00000000000000000000000000000000000000000000000000000000000000005af43d600060803e60b1573d6080fd5b3d6080f3fea26469706673582212201660515548d15702d720bbc046b457ca85e941a4559ab9f9518488e4c82e5ee964736f6c634300081a0033",
+		"signerProxyCreationCodeSource": "SafeWebAuthnSignerFactory's runtime code, bytes [0x675, 0x675 + 437)",
+		"signerProxySalt": "0x0000000000000000000000000000000000000000000000000000000000000000",
+		"configChainId": 1,
+		"record": {
+			"safeSetupEvent": "SafeSetup(address indexed initiator, address[] owners, uint256 threshold, address initializer, address fallbackHandler)",
+			"safeSetupTopic": "0x141df868a6331af528e38c83b7aa03edc19be66e37ae67f9285bf4f8e3c6a1a8",
+			"guardSlot": "0x4a204f620c8c5ccdca3fd54d003badd85ba500436a431f0cbda4f558c93c34c8",
+			"fallbackHandlerSlot": "0x6c9a6c4a39284e37ed1cf53d337577d14212a4870fb976a4366c693b939918d5",
+			"sentinel": "0x0000000000000000000000000000000000000001",
+			"foundingSet": "key 0 from SafeWebAuthnSharedSigner.getConfiguration(account) (never written after setup); the other founding keys and m: a subset of the current signer proxies' keys and an m that derive the address, else the SafeSetup event at the deployment block, each owner's key read from its proxy; either MUST derive the address",
+			"currentSet": "getOwners() (linked-list order) and getThreshold() on chain 1, each owner resolved: the shared signer -> key 0; a proxy whose getConfiguration() under 0x100 makes its own address -> its key; anything else -> an owner Vela can't sign with (counted, never signed with)"
+		},
+		"keyChange": {
+			"chainFirst": 1,
+			"calls": "CALL only (operation 0), value 0: to the account itself (addOwnerWithThreshold, removeOwner, swapOwner, changeThreshold) and to SafeWebAuthnSignerFactory (createSigner) for a new key's proxy; never the shared signer, never DELEGATECALL",
+			"checks": "after the change: 1 <= m <= n <= 7, and at least m owners Vela can sign with",
+			"prevOwner": "the owner before it in getOwners() order, the sentinel 0x…01 for the first; addOwnerWithThreshold puts the new owner first",
+			"networkDiff": "from a network's owners to Ethereum's current set: each missing owner added (its proxy created first), in reverse of the target order, with the network's threshold; then each extra owner removed in list order with min(threshold, owners left); then changeThreshold if m still differs"
+		}
+	},
+	"selectors": {
+		"setup(address[],uint256,address,bytes,address,address,uint256,address)": "0xb63e800d",
+		"createProxyWithNonce(address,bytes,uint256)": "0x1688f0b9",
+		"enableModules(address[])": "0x8d0dc49f",
+		"configure((uint256,uint256,uint176))": "0x0dd9692f",
+		"createSigner(uint256,uint256,uint176)": "0x0d2f0489",
+		"multiSend(bytes)": "0x8d80ff0a",
+		"executeUserOp(address,uint256,bytes,uint8)": "0x7bb37428",
+		"getOwners()": "0xa0e67e2b",
+		"getConfiguration(address)": "0xc44b11f7",
+		"getConfiguration()": "0x6bd50cef",
+		"getNonce(address,uint192)": "0x35567e1a",
+		"transfer(address,uint256)": "0xa9059cbb",
+		"proxyCreationCode()": "0x53e5d935",
+		"isValidSignature(bytes32,bytes)": "0x1626ba7e",
+		"getThreshold()": "0xe75235b8",
+		"getStorageAt(uint256,uint256)": "0x5624b25b",
+		"getModulesPaginated(address,uint256)": "0xcc2f8452",
+		"addOwnerWithThreshold(address,uint256)": "0x0d582f13",
+		"removeOwner(address,address,uint256)": "0xf8dc5dd9",
+		"swapOwner(address,address,address)": "0xe318b52b",
+		"changeThreshold(uint256)": "0x694e80c3"
+	},
+	"userOperation": {
+		"safeOpType": "SafeOp(address safe,uint256 nonce,bytes initCode,bytes callData,uint128 verificationGasLimit,uint128 callGasLimit,uint256 preVerificationGas,uint128 maxPriorityFeePerGas,uint128 maxFeePerGas,bytes paymasterAndData,uint48 validAfter,uint48 validUntil,address entryPoint)",
+		"domainType": "EIP712Domain(uint256 chainId,address verifyingContract)",
+		"domainVerifyingContract": "Safe4337Module",
+		"safeMessageType": "SafeMessage(bytes message)",
+		"nonceKey": 0,
+		"validAfter": 0,
+		"lifetimeSeconds": 1800,
+		"multiSignatureLifetimeMaxSeconds": 86400,
+		"signatureLayout": "validAfter(6) || validUntil(6) || m static parts sorted by verifier ascending, each r(32)=verifier || s(32)=offset of its dynamic part from the first static part (65*m for the first) || v(1)=0 || then the m dynamic parts in the same order, each len(32) || abi.encode(bytes authenticatorData, string clientDataFields, uint256 r, uint256 s); m = 1: s = 65",
+		"userOperationEventTopic": "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+		"accountDeployedTopic": "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+		"inBandFee": "maxFeePerGas = maxPriorityFeePerGas = 0; the fee is one CALL leg of the MultiSend batch to the relay quote recipient (native value, or ERC-20 transfer)"
+	},
+	"services": {
+		"relayDefault": "https://vela-relay-cf.getvela.app",
+		"relayJsonRpcPath": "/{chainId}",
+		"relayRpcUrlHeader": "x-vela-rpc-url",
+		"relayMethods": [
+			"eth_estimateUserOperationGas",
+			"eth_sendUserOperation",
+			"eth_getUserOperationReceipt",
+			"pimlico_getUserOperationGasPrice",
+			"pimlico_getUserOperationStatus",
+			"vela_getInBandGasQuote"
+		],
+		"relayRest": [
+			"GET /v1/treasury/{chainId}",
+			"GET /v1/account/{chainId}/{safe}"
+		],
+		"signThisOrigin": "https://signthis.getvela.app",
+		"signThisWebVersions": [
+			"0x0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6",
+			"0x624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f",
+			"0x3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895"
+		],
+		"signThisVersionFormat": "H = SHA-256 of sign.html, 32 bytes: written here and in an answer's signer.version as 0x + 64 lowercase hex digits; in a URL path (<origin>/b/<H>/sign.html) as the same 64 digits without 0x",
+		"signThisExtensionId": "akjipodoldpmankbgdefhiljmfjeemhl",
+		"signThisExtensionVersions": [
+			"0x0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6",
+			"0x624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f",
+			"0x3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895"
+		]
+	},
+	"contracts": {
+		"SafeProxyFactory": {
+			"address": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+			"version": "1.4.1",
+			"codehash": "0x50c3cdc4074750a7a974204a716c999edd37482f907608d960b2b025ee0b3317",
+			"officialName": "SafeProxyFactory"
+		},
+		"SafeL2": {
+			"address": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
+			"version": "1.4.1",
+			"codehash": "0xb1f926978a0f44a2c0ec8fe822418ae969bd8c3f18d61e5103100339894f81ff",
+			"officialName": "SafeL2"
+		},
+		"MultiSend": {
+			"address": "0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526",
+			"version": "1.4.1",
+			"codehash": "0x0e4f7fc66550a322d1e7688e181b75e217e662a4f3f4d6a29b22bc61217c4b77",
+			"officialName": "MultiSend"
+		},
+		"Safe4337Module": {
+			"address": "0x75cf11467937ce3F2f357CE24ffc3DBF8fD5c226",
+			"version": "0.3.0",
+			"codehash": "0x2aea997c4e3cf0e2f333025372e219abcfde81c21fc2f8fb066414a5685dd3e0",
+			"officialName": "Safe4337Module"
+		},
+		"SafeModuleSetup": {
+			"address": "0x2dd68b007B46fBe91B9A7c3EDa5A7a1063cB5b47",
+			"version": "0.3.0",
+			"codehash": "0xaf2d170bb766d2773c3fa88717f5b3599827478074d3767d1dee55e5c2f3fbcb",
+			"officialName": "SafeModuleSetup"
+		},
+		"EntryPoint": {
+			"address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+			"version": "0.7.0",
+			"codehash": "0x8db5ff695839d655407cc8490bb7a5d82337a86a6b39c3f0258aa6c3b582fc58",
+			"officialName": "EntryPoint"
+		},
+		"SafeWebAuthnSharedSigner": {
+			"address": "0x94a4F6affBd8975951142c3999aEAB7ecee555c2",
+			"version": "0.2.1",
+			"codehash": "0xeaa32d0280053e2feea48a7c3fa15a535cd07c23ff60c9469cfa1999533e9332",
+			"officialName": "SafeWebAuthnSharedSigner"
+		},
+		"SafeWebAuthnSignerFactory": {
+			"address": "0x1d31F259eE307358a26dFb23EB365939E8641195",
+			"version": "0.2.1",
+			"codehash": "0x655b1f71eedf5aa223c8a7f5fc70f140a6475259a030829bc731642e181e4853",
+			"officialName": "SafeWebAuthnSignerFactory"
+		},
+		"SafeWebAuthnSignerSingleton": {
+			"address": "0x4E27b51350e6c2083EE19011120F50DAfEc5CA50",
+			"version": "0.2.1",
+			"codehash": "0x2f10c1deb6dc4c1756da418188d9a5c46ebb9c63080bc7906512f5e8539b2aff",
+			"officialName": "SafeWebAuthnSignerSingleton"
+		}
+	},
+	"tokens": {
+		"$comment": "The stablecoins the Vela client names by itself (rust/crates/vela-core/src/app/token_registry/table.rs, generated by scripts/gen-token-registry.mjs with each contract's decimals() and symbol() read on chain); spec_account_001 fails when this list is not that table. A token is (chainId, address), never the address alone: USDC has 6 decimals on Ethereum and 18 on BNB Chain. Addresses lowercase; compare in any case. Fee assets are not chosen from here: they are the rows of the relay's vela_getInBandGasQuote.",
+		"list": [
+			{
+				"chainId": 1,
+				"symbol": "DAI",
+				"address": "0x6b175474e89094c44da98b954eedeac495271d0f",
+				"decimals": 18
+			},
+			{
+				"chainId": 1,
+				"symbol": "USDC",
+				"address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+				"decimals": 6
+			},
+			{
+				"chainId": 1,
+				"symbol": "USDT",
+				"address": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+				"decimals": 6
+			},
+			{
+				"chainId": 56,
+				"symbol": "DAI",
+				"address": "0x1af3f329e8be154074d8769d1ffa4ee058b1dbc3",
+				"decimals": 18
+			},
+			{
+				"chainId": 56,
+				"symbol": "USDT",
+				"address": "0x55d398326f99059ff775485246999027b3197955",
+				"decimals": 18
+			},
+			{
+				"chainId": 56,
+				"symbol": "USDC",
+				"address": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d",
+				"decimals": 18
+			},
+			{
+				"chainId": 137,
+				"symbol": "USDC",
+				"address": "0x3c499c542cef5e3811e1192ce70d8cc03d5c3359",
+				"decimals": 6
+			},
+			{
+				"chainId": 137,
+				"symbol": "DAI",
+				"address": "0x8f3cf7ad23cd3cadbd9735aff958023239c6a063",
+				"decimals": 18
+			},
+			{
+				"chainId": 137,
+				"symbol": "USDT",
+				"address": "0xc2132d05d31c914a87c6611c10748aeb04b58e8f",
+				"decimals": 6
+			},
+			{
+				"chainId": 8453,
+				"symbol": "DAI",
+				"address": "0x50c5725949a6f0c72e6c4a641f24049a917db0cb",
+				"decimals": 18
+			},
+			{
+				"chainId": 8453,
+				"symbol": "USDC",
+				"address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+				"decimals": 6
+			},
+			{
+				"chainId": 8453,
+				"symbol": "USDT",
+				"address": "0xfde4c96c8593536e31f229ea8f37b2ada2699bb2",
+				"decimals": 6
+			},
+			{
+				"chainId": 42161,
+				"symbol": "USDC",
+				"address": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+				"decimals": 6
+			},
+			{
+				"chainId": 42161,
+				"symbol": "DAI",
+				"address": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+				"decimals": 18
+			},
+			{
+				"chainId": 42161,
+				"symbol": "USDT",
+				"address": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+				"decimals": 6
+			},
+			{
+				"chainId": 5042002,
+				"symbol": "USDC",
+				"address": "0x3600000000000000000000000000000000000000",
+				"decimals": 6
+			}
+		]
+	},
+	"legacyRegistry": {
+		"name": "WebAuthnP256PublicKeyRegistry",
+		"address": "0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9",
+		"chainId": 100
+	},
+	"networks": [
+		{
+			"chainId": 1,
+			"name": "Ethereum",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 56,
+			"name": "BNB Chain",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 8453,
+			"name": "Base",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 137,
+			"name": "Polygon",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 42161,
+			"name": "Arbitrum",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 5042,
+			"name": "Arc",
+			"testnet": false,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 11155111,
+			"name": "Sepolia",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 84532,
+			"name": "Base Sepolia",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 421614,
+			"name": "Arbitrum Sepolia",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 80002,
+			"name": "Polygon Amoy",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 97,
+			"name": "BNB Chain Testnet",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		},
+		{
+			"chainId": 5042002,
+			"name": "Arc Testnet",
+			"testnet": true,
+			"contracts": "all",
+			"p256Verifier": true,
+			"codehashesMatchEthereum": true
+		}
+	],
+	"networksVerifiedAt": "2026-12-14"
+}

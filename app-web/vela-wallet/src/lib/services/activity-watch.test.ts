@@ -59,26 +59,4 @@ describe('the networks an idle home watches (r4a-17)', () => {
 		// No mainnet asked in the testnet space.
 		expect(seen.scanned[0].some((id) => [1, 56, 137, 42161, 8453, 100].includes(id))).toBe(false);
 	});
-
-	// r9-17: the networks are the core's, from facts — a multisig this
-	// browser added hands the networks it lives on, so its first receipt on
-	// Arc is looked for though it holds nothing there yet (the apps missed
-	// "Received +0.6" for three rounds).
-	it('a multisig holding nothing scans the network it lives on', async () => {
-		const MULTISIG = '0x710311C8d71cc405c5b7782be1367eafa3d78937';
-		vi.stubGlobal('localStorage', {
-			getItem: (key: string) =>
-				key === 'vela.multisigAccounts'
-					? JSON.stringify([{ address: MULTISIG.toLowerCase(), chainIds: [5042002] }])
-					: null
-		});
-		await syncReceivedTransfers(MULTISIG);
-		expect(seen.scanned[0]).toEqual([5042002]);
-		expect(seen.facts[0]).toEqual({
-			held_chain_ids: [],
-			account_networks: [{ chain_id: 5042002, deploy_block: null }],
-			space_chain_ids: SPACE,
-			added_chain_ids: [5042002]
-		});
-	});
 });

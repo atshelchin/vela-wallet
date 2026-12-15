@@ -12,11 +12,7 @@ import { FeeSpeedCore } from '#lib/core/client.ts';
 import type { SendToken } from '#lib/core/generated/SendToken.ts';
 import type { SendView } from '#lib/core/generated/SendView.ts';
 import type { BalanceView } from '#lib/core/generated/BalanceView.ts';
-import {
-	resolveMultisigMessages,
-	resolveWalletFlowMessages,
-	resolveWalletMessages
-} from '#lib/i18n/engine.server.ts';
+import { resolveWalletFlowMessages, resolveWalletMessages } from '#lib/i18n/engine.server.ts';
 import type { WalletIdentity } from '#lib/wallet/identity.ts';
 import { shortenAddress } from '#lib/wallet/identity.ts';
 import { chainName } from '#lib/services/networks.ts';
@@ -90,7 +86,6 @@ const USDT: SendToken = {
 	decimals: 6,
 	token_address: '0x' + 'dd'.repeat(20),
 	price_usd: 1,
-	logo_urls: [],
 	spam: false
 };
 
@@ -140,7 +135,6 @@ const EMPTY_SEND: SendView = {
 	multi_chain_id: null,
 	multi_specs: [],
 	show_scanner: false,
-	show_contact_picker: false,
 	show_batch_import: false,
 	estimating_gas: false,
 	fee_busy: false,
@@ -169,14 +163,12 @@ const EMPTY_SEND: SendView = {
 	receipt: null,
 	treasury_bootstrap: null,
 	relay_unreachable: null,
-	relay_report: null,
 	recipient_identity: null,
 	payees: [],
 	recipient_risk: null,
 	recipient_is_token_contract: false,
 	sim_json: null,
-	multisig: null,
-	proposed: null
+	activating: false
 };
 
 const IDLE_FEE: FeeView = {
@@ -442,14 +434,12 @@ describe('the form', () => {
 		expect(liveSendForm(formModel(), inputs({})).recipient?.note).toBeUndefined();
 	});
 
-	// Issue 468: the board's single form and the live one have the same two
-	// doors on the recipient row — the book and the scanner.
-	it('draws the same recipient doors as its board', () => {
+	// Issue 468: the board's single form and the live one have the same
+	// scan door on the recipient row.
+	it('draws the same recipient door as its board', () => {
 		const board = formModel().recipient;
 		const live = liveSendForm(formModel(), inputs({})).recipient;
-		expect(live?.pickLabel).toBe(m['send.recipientPickAria']);
 		expect(live?.scanLabel).toBe(m['send.scanAria']);
-		expect(board?.pickLabel).toBe(live?.pickLabel);
 		expect(board?.scanLabel).toBe(live?.scanLabel);
 	});
 
@@ -857,7 +847,6 @@ describe('one figure for one balance (spec 078)', () => {
 						{
 							amount: MAXED,
 							symbol: 'ETH',
-							logo_urls: [],
 							token_address: null,
 							usd_value: 110.45
 						}
@@ -871,6 +860,58 @@ describe('one figure for one balance (spec 078)', () => {
 		);
 		expect(receipt.title).toContain('0.04379');
 		expect(receipt.title).not.toContain(MAXED);
+	});
+});
+
+describe('the confirm screen, spec 110 D14', () => {
+	const send = {
+		selected_token: ETH,
+		confirm_amount: '0.5',
+		recipient: '0x' + 'ab'.repeat(20),
+		fee: QUOTE
+	};
+	it('a failed check: what failed, and the way to check again', () => {
+		const plain = liveSendConfirm(confirmModel(), {
+			...inputs(send),
+			signthis: { state: 'failed', failure: 'unreachable' }
+		});
+		expect(plain.signthis?.failure).toBe(m['componentsUi.signing.signthis.unreachable']);
+		const modified = liveSendConfirm(confirmModel(), {
+			...inputs(send),
+			signthis: { state: 'failed', failure: 'not_accepted' }
+		});
+		expect(modified.signthis?.failure).toBe(m['componentsUi.signing.signthis.notAccepted']);
+	});
+
+	it('refused for an account with no readable record here: its own sentence, not the raw error', () => {
+		const failed = { ...send, tx_status: 'error' as const, tx_error: 'generic' as const };
+		const model = liveSendConfirm(confirmModel(), { ...inputs(failed), accountNotHere: true });
+		expect(model.error?.text).toBe(m['componentsUi.signing.signthis.accountNotHere']);
+		const plain = liveSendConfirm(confirmModel(), inputs(failed));
+		expect(plain.error?.text).not.toBe(m['componentsUi.signing.signthis.accountNotHere']);
+	});
+
+	/**
+	 * §28 (r18-8): a submit this test build's guard refused before it left.
+	 * The core's classification is unchanged (`generic`, with Try again); the
+	 * line says why, in the onboarding path's sentence.
+	 */
+	it('refused by this test build: the test build’s sentence, and Try again stays', () => {
+		const failed = { ...send, tx_status: 'error' as const, tx_error: 'generic' as const };
+		const model = liveSendConfirm(confirmModel(), {
+			...inputs(failed),
+			productionWriteRefused: true
+		});
+		expect(model.error?.text).toBe(m['common.testBuild.productionWriteRefused']);
+		expect(model.error?.text).toMatch(/test build/);
+		expect(model.error?.retry).toBe(m['send.txRetryBtn']);
+		const plain = liveSendConfirm(confirmModel(), inputs(failed));
+		expect(plain.error?.text).toBe(m['send.txErrorGeneric']);
+		// Only a generic failure is the guard's to explain: another kind keeps its words.
+		const held = { ...send, tx_status: 'error' as const, tx_error: 'nonce_used' as const };
+		expect(
+			liveSendConfirm(confirmModel(), { ...inputs(held), productionWriteRefused: true }).error?.text
+		).toBe(m['componentsUi.signing.wentFirst']);
 	});
 });
 
@@ -890,7 +931,7 @@ describe('the confirm screen', () => {
 		expect(model.subline).toBe('≈ $1,500.00');
 		const byLabel = new Map(model.facts.map((f) => [f.label, f.value]));
 		expect(byLabel.get(m['send.fromLabel'])).toBe('My Wallet');
-		expect(byLabel.get(m['send.toLabel'])).toMatch(/^0xabab/);
+		expect(byLabel.get(m['send.toLabel'])).toMatch(/^0xabab/i);
 		expect(byLabel.get(m['send.estFeeLabel'])).toBe('0.0021 ETH · ≈$6.30');
 		expect(model.breakdown).toBeUndefined();
 	});
@@ -1202,13 +1243,6 @@ describe('a failed fee on Send, in the core’s one state', () => {
 		).toBeUndefined();
 	});
 
-	it('is marked as the AI agent’s draft when the agent drafted it, and only then', () => {
-		const single = { selected_token: ETH, confirm_amount: '1' };
-		expect(liveSendConfirm(confirmModel(), inputs(single)).drafted).toBeUndefined();
-		const drafted = liveSendConfirm(confirmModel(), { ...inputs(single), draftedByAgent: true });
-		expect(drafted.drafted).toBe(m['send.draftedByAgent']);
-	});
-
 	it('Continue’s alert is worded by its cause, the chain named (note 13)', () => {
 		const said = (kind: Parameters<typeof alertWords>[0]) => alertWords(kind, m, 1);
 		expect(said({ type: 'estimate_failed', kind: down })).toBe(
@@ -1298,14 +1332,12 @@ describe('the core’s refusals reach the screen (spec 038 #D4)', () => {
 				})
 			);
 
-		// Issue 471: every split row has the same two doors the single field
-		// has — the book and the scanner — each for THAT row. Scanning into a
-		// split used to be a row inside the contact picker and nowhere else.
-		it('gives every row the book and the scanner, named as the single field names them', () => {
+		// Issue 471: every split row has the same scan door the single field
+		// has, for THAT row.
+		it('gives every row the scanner, named as the single field names it', () => {
 			const rows = split({}).recipients ?? [];
 			expect(rows.map((row) => row.id)).toEqual(['a', 'b']);
 			for (const row of rows) {
-				expect(row.pickLabel).toBe(m['send.recipientPickAria']);
 				expect(row.scanLabel).toBe(m['send.scanAria']);
 			}
 			expect(liveSendForm(formModel(), inputs({})).recipient?.scanLabel).toBe(m['send.scanAria']);
@@ -1618,7 +1650,7 @@ describe('the receipt', () => {
 		still_unknown: false,
 		kind: null,
 		transfers: [],
-		coins: [{ amount: '0.5', symbol: 'ETH', logo_urls: [], token_address: null, usd_value: 1500 }],
+		coins: [{ amount: '0.5', symbol: 'ETH', token_address: null, usd_value: 1500 }],
 		amount: '0.5',
 		usd_value: 1500,
 		submitted_at_ms: null,
@@ -1714,10 +1746,9 @@ describe('the receipt', () => {
 							to_name: 'Alice',
 							amount: '0.2',
 							symbol: 'ETH',
-							logo_urls: [],
 							usd_value: 600
 						},
-						{ to: bob, to_name: null, amount: '0.3', symbol: 'ETH', logo_urls: [], usd_value: 900 }
+						{ to: bob, to_name: null, amount: '0.3', symbol: 'ETH', usd_value: 900 }
 					]
 				}
 			})
@@ -1725,7 +1756,7 @@ describe('the receipt', () => {
 		expect(model.breakdownTitle).toContain('2');
 		expect(model.breakdown?.map((row) => row.label)).toEqual([
 			'Alice',
-			expect.stringMatching(/^0xef/)
+			expect.stringMatching(/^0xef/i)
 		]);
 		expect(model.breakdown?.map((row) => row.value)).toEqual(['0.2 ETH', '0.3 ETH']);
 		expect(model.breakdown?.[0].identiconSvg).toBeTruthy();
@@ -1841,33 +1872,24 @@ describe('the receipt', () => {
 	 * network, not the relay — so not "couldn't be submitted… try again": the
 	 * core's reason (`tx_venue_block`), in the person's language.
 	 */
-	it('a venue the web cannot use says the core’s reason, and no "try again"', () => {
+	it('an account no SignThis here can sign for says the core’s reason, and no "try again"', () => {
 		for (const locale of ['en', 'zh'] as const) {
 			const words = resolveWalletFlowMessages(locale);
 			const failed = liveSendReceipt(receiptModel(), {
 				...inputs({
 					tx_status: 'error',
 					tx_error: 'venue_blocked',
-					tx_venue_block: { type: 'not_on_web' }
+					tx_venue_block: { type: 'no_sign_this', domain: 'example.com' }
 				}),
 				m: words
 			});
 			expect(failed.stage, locale).toBe('failed');
 			expect(failed.title, locale).toBe(words['componentsTx.receipt.statusFailed']);
-			expect(failed.captions, locale).toEqual([words['settings.venue.blockedWeb']]);
+			expect(failed.captions, locale).toEqual([
+				words['settings.signthis.noEndpoint'].replaceAll('{{domain}}', 'example.com')
+			]);
 			expect(failed.cta, locale).toBe(words['componentsTx.receipt.done']);
 		}
-		const own = liveSendReceipt(
-			receiptModel(),
-			inputs({
-				tx_status: 'error',
-				tx_error: 'venue_blocked',
-				tx_venue_block: { type: 'app_cannot_reach', domain: 'sign.example.com' }
-			})
-		);
-		expect(own.captions).toEqual([
-			"This account's passkeys sign only for sign.example.com, so Vela can't use them here."
-		]);
 	});
 });
 
@@ -2202,63 +2224,65 @@ describe('the fee-coin sheet', () => {
 // ---------------------------------------------------------------------------
 
 describe('the picker narrows to the sidebar chain and the class chips', () => {
-	const XDAI: SendToken = {
+	const POL_COIN: SendToken = {
 		...ETH,
-		network: 'gnosis-mainnet',
-		chain_id: 100,
-		symbol: 'XDAI',
+		network: 'matic-mainnet',
+		chain_id: 137,
+		symbol: 'POL',
 		balance: '71.39',
 		price_usd: 1
 	};
-	const send = { tokens: [USDT, ETH, XDAI], stage: 'select_token' as const };
+	const send = { tokens: [USDT, ETH, POL_COIN], stage: 'select_token' as const };
 
 	it('classes a chain coin as gas, a stable by symbol, the rest as other', () => {
 		expect(sendTokenClass(ETH)).toBe('gas');
-		expect(sendTokenClass(XDAI)).toBe('gas');
+		expect(sendTokenClass(POL_COIN)).toBe('gas');
 		expect(sendTokenClass(USDT)).toBe('stable');
 		expect(sendTokenClass({ ...USDT, symbol: 'LINK' })).toBe('other');
 	});
 
 	it('shows every token with no filter, and the chips read "all" selected', () => {
 		const model = liveSendPick(pickModel(), inputs(send));
-		expect(model.rows.map((r) => r.ticker)).toEqual(['USDT', 'ETH', 'XDAI']);
+		expect(model.rows.map((r) => r.ticker)).toEqual(['USDT', 'ETH', 'POL']);
 		expect(model.filters.find((f) => f.selected)?.id).toBe('all');
 		expect(model.header.pill?.label).toBe(m['componentsUi.networkFilter.pillAll']);
 	});
 
 	it('narrows to the chosen chain and names it on the pill', () => {
-		const model = liveSendPick(pickModel(), { ...inputs(send), chainFilter: 100 });
-		expect(model.rows.map((r) => r.ticker)).toEqual(['XDAI']);
-		expect(model.header.pill?.label).toBe('Gnosis');
+		const model = liveSendPick(pickModel(), { ...inputs(send), chainFilter: 137 });
+		expect(model.rows.map((r) => r.ticker)).toEqual(['POL']);
+		expect(model.header.pill?.label).toBe('Polygon');
 		expect(model.header.pill?.dots).toHaveLength(1);
 	});
 
 	it('narrows to a class, and the index a tap emits is into the same list', () => {
 		const filters = { classFilter: 'gas' as const };
 		const model = liveSendPick(pickModel(), { ...inputs(send), ...filters });
-		expect(model.rows.map((r) => r.ticker)).toEqual(['ETH', 'XDAI']);
+		expect(model.rows.map((r) => r.ticker)).toEqual(['ETH', 'POL']);
 		expect(model.filters.find((f) => f.selected)?.id).toBe('gas');
-		// The page resolves the row the same way, so row 1 IS XDAI.
-		expect(visibleSendTokens({ ...EMPTY_SEND, ...send }, filters)[1]).toBe(XDAI);
+		// The page resolves the row the same way, so row 1 IS POL.
+		expect(visibleSendTokens({ ...EMPTY_SEND, ...send }, filters)[1]).toBe(POL_COIN);
 	});
 
 	// Issue 312: a code that named a network. The core has already narrowed
 	// `tokens` to it; the picker says which network, and a sidebar filter left
 	// on another one must not hide the payer's holdings there.
 	it('says which network a scanned code named, and no sidebar filter hides it', () => {
-		const named = { tokens: [XDAI], stage: 'select_token' as const, request_chain_id: 100 };
+		const named = { tokens: [POL_COIN], stage: 'select_token' as const, request_chain_id: 137 };
 		const model = liveSendPick(pickModel(), { ...inputs(named), chainFilter: 1 });
-		expect(model.rows.map((r) => r.ticker)).toEqual(['XDAI']);
+		expect(model.rows.map((r) => r.ticker)).toEqual(['POL']);
 		// No pill: a network sheet could choose nothing the list would follow.
 		expect(model.header.pill).toBeUndefined();
-		expect(model.notice?.text).toBe(fill(m['receive.shareCardNetworkNote'], { network: 'Gnosis' }));
-		expect(visibleSendTokens({ ...EMPTY_SEND, ...named }, { chainFilter: 1 })).toEqual([XDAI]);
+		expect(model.notice?.text).toBe(
+			fill(m['receive.shareCardNetworkNote'], { network: 'Polygon' })
+		);
+		expect(visibleSendTokens({ ...EMPTY_SEND, ...named }, { chainFilter: 1 })).toEqual([POL_COIN]);
 
 		// Nothing held there: the notice is why the list is empty.
 		const nothing = liveSendPick(pickModel(), inputs({ ...named, tokens: [] }));
 		expect(nothing.rows).toHaveLength(0);
 		expect(nothing.empty).toBe(m['send.noTokensWithBalance']);
-		expect(nothing.notice?.text).toContain('Gnosis');
+		expect(nothing.notice?.text).toContain('Polygon');
 
 		// No network named, no notice.
 		expect(liveSendPick(pickModel(), inputs(send)).notice).toBeUndefined();
@@ -2266,11 +2290,11 @@ describe('the picker narrows to the sidebar chain and the class chips', () => {
 
 	it('keeps the sweep ticks aligned to the narrowed rows', () => {
 		const model = liveSendPick(pickModel(), {
-			...inputs({ ...send, multi_selected_ids: [sendTokenId(XDAI)], multi_chain_id: 100 }),
+			...inputs({ ...send, multi_selected_ids: [sendTokenId(POL_COIN)], multi_chain_id: 137 }),
 			sweepPicking: true,
 			classFilter: 'gas'
 		});
-		expect(model.rows.map((r) => r.ticker)).toEqual(['ETH', 'XDAI']);
+		expect(model.rows.map((r) => r.ticker)).toEqual(['ETH', 'POL']);
 		expect(model.selection?.selected).toEqual([false, true]);
 		expect(model.selection?.dimmed).toEqual([true, false]);
 	});
@@ -2814,7 +2838,8 @@ describe('the folded speed control (spec 068)', () => {
 	 * card's own options say.
 	 */
 	it('keeps the paying coin’s mark while a newly picked speed is measured', () => {
-		const usdc = '0x' + 'cc'.repeat(20);
+		// Ethereum's built-in USDC: the token that wears USDC's bundled logo.
+		const usdc = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
 		const paidInUsdc = {
 			...QUOTE,
 			total_wei: '0',
@@ -2886,9 +2911,8 @@ describe('the folded speed control (spec 068)', () => {
 		).toEqual(tokenMarkFor(1, 'ETH', null));
 	});
 
-	// The promise the picker makes, in words, before the tap that would
-	// otherwise look like it rewrote a setting.
-	it('says out loud that a pick here is one-shot', () => {
+	// What the picker does, in words: the pick is remembered (spec 111 B17).
+	it('says out loud that a pick here is remembered', () => {
 		const model = liveSendForm(formModel(), speedInputs(true, 'slow', THREE));
 		expect(model.speed?.onceNote).toBe(m['send.feeSpeedOnce']);
 		expect(model.speed?.label).toBe(m['send.feeSpeedLabel']);
@@ -3504,114 +3528,6 @@ describe('no fiat figure before the display currency commits — Send', () => {
 	});
 });
 
-describe('a multisig send', () => {
-	const words = resolveMultisigMessages('en');
-	const multisig = (send: Partial<SendView>): SendLiveInputs => ({
-		...inputs({ multisig: { threshold: 2, owners: 3 }, ...send }),
-		multisig: {
-			label: words.proposal.approvals,
-			rule: words.panel.title,
-			feeNote: words.proposal.feeNote,
-			confirm: words.send.propose
-		}
-	});
-
-	it('the form says who must approve where the fee would be, calmly', () => {
-		const fee = liveSendForm(formModel(), multisig({ selected_token: ETH, fee: QUOTE })).fee;
-		expect(fee.label).toBe('Approvals');
-		expect(fee.value).toBe('Needs 2 of 3 members');
-		expect(fee.staleNote).toBe(words.proposal.feeNote);
-		expect(fee.reason).toBeUndefined();
-		expect(fee.plain).toBe(true);
-		expect(fee.tap).toBe('none');
-	});
-
-	it('r4D-13: a multisig of one needs its one member — never "Needs 1 of 1 members"', () => {
-		const solo: SendLiveInputs = {
-			...inputs({ multisig: { threshold: 1, owners: 1 }, selected_token: ETH, fee: QUOTE }),
-			multisig: {
-				label: words.proposal.approvals,
-				rule: words.panel.title,
-				ruleSolo: words.panel.titleSolo,
-				feeNote: words.proposal.feeNote,
-				confirm: words.send.propose
-			}
-		};
-		const value = liveSendForm(formModel(), solo).fee.value;
-		expect(value).toBe("Needs its only member's approval");
-		expect(value).not.toContain('1 of 1');
-	});
-
-	it('the confirm swaps the fee fact for the approvals and proposes', () => {
-		const confirm = liveSendConfirm(
-			confirmModel(),
-			multisig({ selected_token: ETH, confirm_amount: '0.5', recipient: '0x' + 'ab'.repeat(20) })
-		);
-		expect(confirm.cta).toBe('Propose and approve');
-		const approvals = confirm.facts.find((fact) => fact.label === 'Approvals');
-		expect(approvals?.value).toBe('Needs 2 of 3 members');
-		expect(confirm.facts.some((fact) => fact.label === m['send.estFeeLabel'])).toBe(false);
-	});
-
-	it("says the rule of the send's network, as its members are there now", () => {
-		const base = multisig({ selected_token: ETH, fee: QUOTE });
-		const chain = ETH.chain_id;
-		const on = (members: { threshold: number; owners: number } | null) => ({
-			...base,
-			multisig: { ...base.multisig!, membersOn: (id: number) => (id === chain ? members : null) }
-		});
-		// A member added and the threshold lowered on this network.
-		expect(liveSendForm(formModel(), on({ threshold: 1, owners: 4 })).fee.value).toBe(
-			'Needs 1 of 4 members'
-		);
-		// Nothing read there: the multisig's own rule (what it starts with).
-		expect(liveSendForm(formModel(), on(null)).fee.value).toBe('Needs 2 of 3 members');
-	});
-
-	// r4a-6: while the network's members are being read, no rule is said —
-	// never the genesis's standing in for a chain whose members changed.
-	it("says no rule while the send's network is still being read", () => {
-		const base = multisig({ selected_token: ETH, fee: QUOTE });
-		const reading = {
-			...base,
-			multisig: { ...base.multisig!, membersOn: () => 'reading' as const }
-		};
-		expect(liveSendForm(formModel(), reading).fee.value).toBe('…');
-		expect(
-			liveSendConfirm(confirmModel(), {
-				...reading,
-				send: { ...reading.send, confirm_amount: '1' }
-			}).facts.find((f) => f.label === reading.multisig.label)?.value
-		).toBe('…');
-	});
-
-	it('a Vela account send is untouched', () => {
-		const fee = liveSendForm(formModel(), inputs({ selected_token: ETH, fee: QUOTE })).fee;
-		expect(fee.plain).toBeUndefined();
-		expect(fee.value).toBe('0.0021 ETH');
-	});
-
-	// r4D-10: one cause, one message, one button — the proposal's own words,
-	// and the confirm (Propose and approve) is the way to try again.
-	it('a proposal the mailbox or the network stopped says which, once, with no second button', () => {
-		const said = (tx_error: SendView['tx_error']) => {
-			const base = multisig({ selected_token: ETH, tx_status: 'error', tx_error });
-			return liveSendConfirm(confirmModel(), {
-				...base,
-				multisig: {
-					...base.multisig!,
-					mailboxDown: words.proposal.mailboxDown,
-					offline: words.proposal.reason.offline
-				}
-			});
-		};
-		expect(said('proposal_mailbox_down').error).toEqual({ text: words.proposal.mailboxDown });
-		expect(said('proposal_offline').error).toEqual({ text: words.proposal.reason.offline });
-		expect(said('generic').error?.retry).toBeUndefined();
-		expect(said('proposal_mailbox_down').cta).toBe(words.send.propose);
-	});
-});
-
 describe('entered addresses and amounts, as the core read them', () => {
 	const TO = '0x' + 'ab'.repeat(20);
 
@@ -3731,9 +3647,7 @@ describe('an amount sent reads the same everywhere, never rounded up', () => {
 					still_unknown: false,
 					kind: null,
 					transfers: [],
-					coins: [
-						{ amount: SENT, symbol: 'ETH', logo_urls: [], token_address: null, usd_value: 1 }
-					],
+					coins: [{ amount: SENT, symbol: 'ETH', token_address: null, usd_value: 1 }],
 					amount: SENT,
 					usd_value: 1,
 					submitted_at_ms: null,
@@ -3822,12 +3736,6 @@ describe('the send flow’s round-2 findings', () => {
 			expect(model.error?.text).toContain(network);
 			expect(model.error?.text).not.toBe(m['componentsUi.signing.passkeyTimedOut']);
 		}
-	});
-
-	it('a proposal a shell cannot make yet is said as that, with no retry', () => {
-		const model = confirm({ tx_status: 'error', tx_error: 'proposal_not_supported' });
-		expect(model.error).toEqual({ text: m['send.txErrorProposalNotSupported'] });
-		expect(model.error?.text).not.toBe(m['send.txErrorGeneric']);
 	});
 
 	it('r5reg-3: a Max filled again from a newer quote says so before the confirm', () => {
@@ -3972,22 +3880,22 @@ describe('a token nobody vouches for', () => {
 		expect(fake.ticker).toBe(native.ticker);
 		expect(fake.provenance).toMatchObject({
 			tone: 'danger',
-			text: fill(m['home.multisig.token.lookalike'], { symbol: 'USDC' }),
+			text: fill(m['tokenDetail.lookalike'], { symbol: 'USDC' }),
 			contract: FAKE.token_address,
 			short: shortenAddress(FAKE.token_address!)
 		});
 		expect(other.provenance).toMatchObject({
 			tone: 'caution',
-			text: m['home.multisig.token.unverified']
+			text: m['tokenDetail.unverified']
 		});
 	});
 
 	it('the form and the confirm say which contract it is, with its copy and explorer', () => {
 		const form = liveSendForm(formModel(), inputs({ selected_token: FAKE }));
 		expect(form.token?.provenance).toMatchObject({
-			contractLabel: m['home.multisig.token.contract'],
-			copyLabel: m['home.multisig.proposal.copy'],
-			explorerLabel: m['home.multisig.proposal.explorer'],
+			contractLabel: m['tokenDetail.tokenContract'],
+			copyLabel: m['tokenDetail.copy'],
+			explorerLabel: m['tokenDetail.explorer'],
 			note: { tone: 'danger', contract: FAKE.token_address }
 		});
 		expect(form.token?.provenance?.note.explorerUrl).toContain(FAKE.token_address);
@@ -4008,5 +3916,92 @@ describe('a token nobody vouches for', () => {
 			liveSendConfirm(confirmModel(), inputs({ selected_token: ARC_USDC, confirm_amount: '1' }))
 				.provenance
 		).toBeUndefined();
+	});
+});
+
+/**
+ * Spec 111 (B8): the activation gate refused this network at Continue — the
+ * form says the reason and the way forward in the core's keys, and Try again
+ * when Ethereum did not answer. "Activate" is the ordinary send, titled and
+ * explained as what it is.
+ */
+describe('the activation gate and the activation, on the send form (spec 111)', () => {
+	it('not active: the reason and the way forward, and Continue as it was', () => {
+		const form = liveSendForm(
+			formModel(),
+			inputs({
+				selected_token: USDT,
+				gate: {
+					refusal: 'not_active',
+					reason_key: 'activation.gate.notActiveReason',
+					way_forward_key: 'activation.gate.notActiveWay',
+					retry: false
+				}
+			})
+		);
+		expect(form.gate).toEqual({
+			reason: m['activation.gate.notActiveReason'],
+			way: m['activation.gate.notActiveWay'],
+			retry: false
+		});
+		expect(form.gate?.reason).toBe('Save this wallet to Ethereum first');
+		expect(form.cta).toBe(m['send.continueBtn']);
+	});
+
+	it('Ethereum did not answer: its own words, and the button says Try again', () => {
+		const form = liveSendForm(
+			formModel(),
+			inputs({
+				selected_token: USDT,
+				gate: {
+					refusal: 'unknown',
+					reason_key: 'activation.gate.unknownReason',
+					way_forward_key: 'activation.gate.unknownWay',
+					retry: true
+				}
+			})
+		);
+		expect(form.gate?.reason).toBe(m['activation.gate.unknownReason']);
+		expect(form.gate?.retry).toBe(true);
+		expect(form.cta).toBe(m['common.tryAgain']);
+	});
+
+	it('its own Save still confirming: said so, not "Ethereum didn’t answer"; Try again', () => {
+		const form = liveSendForm(
+			formModel(),
+			inputs({
+				selected_token: USDT,
+				gate: {
+					refusal: 'deployment_pending',
+					reason_key: 'activation.gate.deploymentPendingReason',
+					way_forward_key: 'activation.gate.deploymentPendingWay',
+					retry: true
+				}
+			})
+		);
+		expect(form.gate).toEqual({
+			reason: "This wallet's save to Ethereum is still confirming",
+			way: "Try again once it's confirmed on Ethereum.",
+			retry: true
+		});
+		expect(form.cta).toBe(m['common.tryAgain']);
+	});
+
+	it('nothing refused: no gate drawn', () => {
+		const form = liveSendForm(formModel(), inputs({ selected_token: USDT }));
+		expect(form.gate).toBeUndefined();
+		expect(form.activationNote).toBeUndefined();
+	});
+
+	it('the activation: titled "Save to Ethereum", and says what it does — on the form and the confirm', () => {
+		const form = liveSendForm(formModel(), inputs({ selected_token: ETH, activating: true }));
+		expect(form.header.title).toBe(m['activation.send.title']);
+		expect(form.activationNote).toBe(m['activation.send.note']);
+		const confirm = liveSendConfirm(
+			confirmModel(),
+			inputs({ stage: 'confirm', selected_token: ETH, activating: true, confirm_amount: '0' })
+		);
+		expect(confirm.header.title).toBe(m['activation.send.title']);
+		expect(confirm.subline).toBe(m['activation.send.note']);
 	});
 });

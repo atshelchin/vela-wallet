@@ -1,0 +1,20 @@
+{
+ "method": "eth_sendTransaction",
+ "params": [
+  {
+   "from": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+   "value": "0x0",
+   "data": "0x",
+   "chainId": "0x1",
+   "to": "0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045",
+   "type": "0x4",
+   "authorizationList": [
+    {
+     "chainId": "0x1",
+     "address": "0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B",
+     "nonce": "0x1753"
+    }
+   ]
+  }
+ ]
+}

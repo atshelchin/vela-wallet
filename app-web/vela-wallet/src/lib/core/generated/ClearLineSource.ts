@@ -6,9 +6,8 @@
  * for the older shells; this names the source of every line, so a sheet can
  * say "read by Vela" beside one row and "a description says" beside the next.
  *
- * A descriptor — built in or fetched — is an interpretation: it decides which
- * parameter is "the amount" and what the call is called. It can be wrong, and
- * a fetched one can be anybody's. Only [`Self::Vela`] is a reading of the
- * bytes themselves.
+ * A descriptor is an interpretation: it decides which parameter is "the
+ * amount" and what the call is called, and it can be wrong. Only
+ * [`Self::Vela`] is a reading of the bytes themselves.
  */
-export type ClearLineSource = "vela" | "built_in" | "fetched" | "selector_db" | "shape";
+export type ClearLineSource = "vela" | "built_in" | "selector_db";

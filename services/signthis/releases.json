@@ -1,0 +1,41 @@
+{
+  "releases": [
+    {
+      "H": "3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895",
+      "files": [
+        "sign.html",
+        "sign.828247b298ba03ad7788db48af978a47e62599d28254923951ae18bd1e97ce75.js",
+        "sign.ead6788c2b91d6b2fbbb9f1170939804aaf5bba4337bf2a8759629015cd53c95.css"
+      ],
+      "commit": "d405c3416eb632baf076d043aeecf75d7d43b511",
+      "dirty": false,
+      "date": "2026-11-28T10:41:28+08:00",
+      "revoked": false
+    },
+    {
+      "H": "624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f",
+      "files": [
+        "sign.html",
+        "sign.c26d25b9889a2fc2d257704f64812188c1e2d17b65b2d77d5d4abfdcb89cc144.js",
+        "sign.642ead18c744457d2757f858f8a96f474f57944aad40f8b1fedbcc5ca84f4809.css"
+      ],
+      "commit": "25768ce946f65fb90702575f41602e19cf3c51bc",
+      "dirty": false,
+      "date": "2026-11-29T23:30:40+08:00",
+      "revoked": false
+    },
+    {
+      "H": "0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6",
+      "files": [
+        "sign.html",
+        "sign.17cd769b7a38a38366b7fca36c6f37f59b61df7d87794564aa300f011306f4d5.js",
+        "sign.09cd31b28ab1f28a17c7fed3b548d63a67e58aeb3b79835846526bc23d7d8cfd.css"
+      ],
+      "commit": "3fca7917e9414ce51969c85f388018f92c259eaa",
+      "dirty": false,
+      "date": "2026-12-15T16:15:58+08:00",
+      "revoked": false,
+      "protocol": "SIGNTHIS-PROTOCOL-002"
+    }
+  ]
+}

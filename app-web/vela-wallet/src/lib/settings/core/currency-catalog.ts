@@ -1,33 +1,23 @@
 /**
- * The display currencies a person can choose (spec 028 Phase 9, T491).
+ * The display currencies a person can choose (spec 028 Phase 9, T491; spec
+ * 111 B5).
  *
- * The settings sheet listed eight drawn currencies since 023, whatever the
- * rate sources could actually price. The list is now the union of what the
- * two sources cover — the Chainlink fiat feeds (`fiat-rates`) and the
- * configured endpoint (`fiat-fx`, the self-hosted Frankfurter by default,
- * replaceable in 服务端点) — with the drawn eight as the floor while nothing
- * has answered yet, so the sheet is never empty on a cold start.
+ * Exactly the core's list (`app::price_feeds`'s `display_currencies`): USD
+ * and every fiat currency with a Chainlink feed on Ethereum mainnet — a
+ * currency the wallet cannot price from a feed is not offered. Read from the
+ * core, so the wasm is loaded first.
  *
  * Names come from the browser's own currency display names, in the page's
  * locale: a wallet that ships fifteen locales does not want fifteen copies of
  * "US Dollar" in its corpus when every browser already carries them.
  */
-import { FIAT_FEED_CODES } from '#lib/services/fiat-rates.ts';
-import { getSupportedFxCodes } from '#lib/services/fiat-fx.ts';
-import { DRAWN_CURRENCY_CODES } from '../messages';
+import { loadCore } from '#lib/core/client.ts';
+import { displayCurrencyCodes } from '#lib/services/chainlink-feeds.ts';
 
-/** The drawn eight (settings/fixtures.ts) — the floor, never the ceiling. */
-export const DEFAULT_CURRENCY_CODES: readonly string[] = DRAWN_CURRENCY_CODES;
-
-/** USD first, then everything either source prices, alphabetically. */
+/** USD first, then the rest of the core's list, alphabetically. */
 export async function loadCurrencyCodes(): Promise<string[]> {
-	const fx = await getSupportedFxCodes().catch((): string[] => []);
-	const codes = new Set<string>();
-	for (const code of [...FIAT_FEED_CODES, ...fx]) {
-		const upper = code.toUpperCase();
-		if (/^[A-Z]{3}$/.test(upper)) codes.add(upper);
-	}
-	if (codes.size === 0) for (const code of DEFAULT_CURRENCY_CODES) codes.add(code);
+	await loadCore();
+	const codes = new Set(displayCurrencyCodes().map((code) => code.toUpperCase()));
 	codes.delete('USD');
 	return ['USD', ...[...codes].sort()];
 }

@@ -10,9 +10,9 @@
 //!   Activity row (G: `activity_feed`, RG4) until the tracker ends it —
 //!   failed when the relay never had it, confirmed when the chain shows it;
 //! - the record vocabularies the shells copy through unchanged line up;
-//! - the browser bar (EF) and the Activity row (G) name a site the same way;
+//! - a sheet's host line and the Activity row (G) name a site the same way;
 //! - the plain-send card (C) and the Activity row (G) state the same amount;
-//! - every corpus key these modules hand a shell is in all 15 locales.
+//! - every corpus key these modules hand a shell is in every shipped locale.
 
 #![cfg(feature = "crux")]
 
@@ -23,11 +23,10 @@ use serde::Serialize;
 use serde_json::Value;
 use support::DomainDriver;
 use vela_core::app::activity_feed::{
-    self, dapp_site, native_amount, ActivityFeed, FeedItem, FeedOperation as FeedOp, FeedRow,
+    self, dapp_site, ActivityFeed, FeedItem, FeedOperation as FeedOp, FeedRow,
     FeedShellResult as FeedRes, FeedTxKind, FeedTxRecord, FeedTxStatus,
 };
-use vela_core::app::browser_load::{self, address_bar, LoadFailureClass};
-use vela_core::app::clear_signing::{plain_send_of, ClearLocale};
+use vela_core::app::dapp_rpc;
 use vela_core::app::sign_request::{
     ending_of, ending_state, not_confirmed_detail, reverted_detail, Event as SignEvent,
     SignAccountRef, SignEndingState, SignErrorKind, SignOperation as SignOp, SignRecord,
@@ -84,7 +83,6 @@ fn stored(record: &SignRecord) -> FeedTxRecord {
         value: tx["value"].as_str().unwrap_or("0x0").to_owned(),
         symbol: "xDAI".to_owned(),
         decimals: 18,
-        logo_urls: None,
         chain_id: record.chain_id,
         timestamp,
         day_start_ms: (timestamp / 86_400.0).floor() * 86_400_000.0,
@@ -170,6 +168,7 @@ fn approved() -> DomainDriver<SignRequest> {
         now_ms: NOW,
         first_party: false,
     });
+    sign.active_on_ethereum();
     sign.dispatch(SignEvent::ApproveTapped {
         opts: support::reviewed_opts(),
     });
@@ -705,10 +704,10 @@ fn record_words_read_the_same_in_every_module() {
 // One site, one amount, wherever it is shown (EF ↔ G, C ↔ G)
 // ---------------------------------------------------------------------------
 
-/// The browser bar and the Activity row name a site with the same
+/// A sheet's host line and the Activity row name a site with the same
 /// `host[:port]`: lower case, a non-default port kept, a default one dropped.
 #[test]
-fn the_bar_and_the_activity_row_name_a_site_alike() {
+fn the_sheet_and_the_activity_row_name_a_site_alike() {
     for origin in [
         "https://app.uniswap.org",
         "https://App.Uniswap.ORG:443",
@@ -717,31 +716,9 @@ fn the_bar_and_the_activity_row_name_a_site_alike() {
         "https://app.example:8443",
         "http://192.168.1.20:3000",
     ] {
-        let bar = address_bar(Some(&format!("{origin}/swap?x=1")), None, None);
-        assert_eq!(dapp_site(origin), Some(bar.host), "{origin}");
+        let host = dapp_rpc::url_host(&format!("{origin}/swap?x=1"));
+        assert_eq!(dapp_site(origin), host, "{origin}");
     }
-}
-
-/// A dApp's plain send: the card on the sheet and the row in Activity state
-/// the same exact amount of the native coin (the card adds the locale's
-/// grouping marks; the row's number is the same one). A zero send has a card
-/// that says "0" and a row with no amount.
-#[test]
-fn the_plain_send_card_and_the_activity_row_state_one_amount() {
-    let locale = ClearLocale::default();
-    for (value, amount) in [
-        ("0x38d7ea4c68000", "0.001"),
-        ("0x1", "0.000000000000000001"),
-        ("0xde0b6b3a7640000", "1"),
-        ("0x1056e0f39c37a5c9b8000", "1234567.891"),
-    ] {
-        let card = plain_send_of(Some(TO), Some(value), &locale).expect("a card");
-        assert_eq!(card.amount.replace(',', ""), amount, "{value}");
-        assert_eq!(native_amount(value).as_deref(), Some(amount), "{value}");
-    }
-    let card = plain_send_of(Some(TO), Some("0x0"), &locale).expect("a card");
-    assert!(card.no_value);
-    assert_eq!(native_amount("0x0"), None);
 }
 
 // ---------------------------------------------------------------------------
@@ -786,40 +763,26 @@ fn catalogs() -> Vec<(String, Value)> {
     out
 }
 
-/// The keys `browser_load`, `sim_outcome` and `activity_feed` hand a shell
-/// to draw — each a sentence in every one of the 15 locales, not an echo.
+/// The keys `sim_outcome` and `activity_feed` hand a shell
+/// to draw — each a sentence in every shipped locale, not an echo.
 #[test]
-fn every_key_the_082_core_hands_a_shell_is_in_all_15_locales() {
-    let mut keys: Vec<String> = [
-        LoadFailureClass::Offline,
-        LoadFailureClass::Timeout,
-        LoadFailureClass::NotFound,
-        LoadFailureClass::Refused,
-        LoadFailureClass::Certificate,
-        LoadFailureClass::Other,
-        LoadFailureClass::Proxy,
-    ]
-    .into_iter()
-    .map(|class| browser_load::reason_key(class).to_owned())
-    .collect();
-    keys.push(browser_load::stalled().reason_key);
-    keys.extend(
-        [
-            sim_outcome::KEY_WILL_FAIL_REASON,
-            sim_outcome::KEY_WILL_FAIL,
-            sim_outcome::KEY_UNAVAILABLE,
-            activity_feed::HISTORY_EMPTY_ALL,
-            activity_feed::HISTORY_EMPTY_FILTERED,
-            activity_feed::HOME_EMPTY_ALL,
-            activity_feed::HOME_EMPTY_FILTERED,
-            // A proposal a shell cannot make yet, said as that.
-            vela_core::app::send::PROPOSAL_NOT_SUPPORTED_KEY,
-        ]
-        .map(str::to_owned),
-    );
+fn every_key_the_082_core_hands_a_shell_is_in_every_locale() {
+    let keys = [
+        sim_outcome::KEY_WILL_FAIL_REASON,
+        sim_outcome::KEY_WILL_FAIL,
+        sim_outcome::KEY_UNAVAILABLE,
+        activity_feed::HISTORY_EMPTY_ALL,
+        activity_feed::HISTORY_EMPTY_FILTERED,
+        activity_feed::HOME_EMPTY_ALL,
+        activity_feed::HOME_EMPTY_FILTERED,
+    ];
 
     let catalogs = catalogs();
-    assert_eq!(catalogs.len(), 15, "the 15 locales");
+    assert_eq!(
+        catalogs.len(),
+        vela_core::i18n::SUPPORTED.len(),
+        "the shipped locales"
+    );
     for (locale, catalog) in &catalogs {
         for key in &keys {
             let leaf = key
@@ -840,5 +803,9 @@ fn every_key_the_082_core_hands_a_shell_is_in_all_15_locales() {
         })
         .filter(|sentence| sentence.contains("{{reason}}"))
         .count();
-    assert_eq!(reason, 15, "every locale fills the revert reason in");
+    assert_eq!(
+        reason,
+        vela_core::i18n::SUPPORTED.len(),
+        "every locale fills the revert reason in"
+    );
 }

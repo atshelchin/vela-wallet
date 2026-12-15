@@ -16,9 +16,9 @@ fn engine(lang: &str) -> I18n {
 
 #[test]
 fn t_many_answers_what_t_answers_in_order() {
-    let engine = engine("ja");
+    let engine = engine("zh");
     let opts = Options::default();
-    let keys = ["about.footer", "no.such.key", "about.debugMode"];
+    let keys = ["about.footer", "no.such.key", "about.linkGitHub"];
     let many = engine.t_many(&keys, &opts).expect("t_many");
     let one: Vec<String> = keys
         .iter()
@@ -30,7 +30,7 @@ fn t_many_answers_what_t_answers_in_order() {
 
 #[test]
 fn a_language_snapshot_is_every_plain_label_as_t_says_it() {
-    for lang in ["en", "ja", "de"] {
+    for lang in vela_core::i18n::SUPPORTED {
         let engine = engine(lang);
         let snapshot = engine.plain_strings("");
         assert!(snapshot.len() > 1_000, "{lang}: {} strings", snapshot.len());

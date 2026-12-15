@@ -31,6 +31,7 @@ export const CHAIN_COLORS = {
 	gnosis: '#21BCA5',
 	base: '#0052FF',
 	polygon: '#8247E5',
+	arc: '#2775CA',
 	// Spec 021: the receive list is the first screen to draw all eight
 	// supported networks, not just the six the home screen holds balances on.
 	optimism: '#FF0420',
@@ -78,6 +79,7 @@ const CHAINS_BY_ID: Record<number, string> = {
 	137: 'polygon',
 	42161: 'arbitrum',
 	8453: 'base',
+	5042: 'arc',
 	100: 'gnosis'
 };
 
@@ -608,8 +610,6 @@ export function buildDesktopState(
 			header: header(m, identicon),
 			nav: [
 				{ id: 'wallet', label: m.nav.wallet, selected: true },
-				{ id: 'contacts', label: m.nav.contacts, selected: false },
-				{ id: 'explore', label: m.nav.explore, selected: false },
 				{ id: 'settings', label: m.nav.settings, selected: false }
 			],
 			networksTitle: m.sidebar.networks,

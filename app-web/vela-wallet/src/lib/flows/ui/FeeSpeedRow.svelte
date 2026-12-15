@@ -6,8 +6,7 @@
 	 * speed, and a picker sitting open on the send form would ask everybody to
 	 * make one. Folded it is a single quiet line — the word "Speed" and the
 	 * tier THIS send is running at — and what it shows is the person's own
-	 * stored default, never a hardcoded one, so this line and the Settings row
-	 * can never say different things.
+	 * remembered speed (their last pick, spec 111 B17), never a hardcoded one.
 	 *
 	 * Opened, each option carries its OWN fee. That is the whole point: the
 	 * trade between cost and speed has to be visible at the moment of choosing,
@@ -51,7 +50,7 @@
 		speed: FeeSpeedModel;
 		/** Fold / unfold. Absent ⇒ the drawn control, with nothing behind it. */
 		ontoggle?: () => void;
-		/** A tier id — one-shot, for this send only. */
+		/** A tier id — this send's, and remembered for the next (spec 111 B17). */
 		onselect?: (id: string) => void;
 	}
 

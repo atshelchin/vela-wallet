@@ -4,16 +4,7 @@
 /** Every production service default: the core's, the one spelling (§28). */
 export const SERVICE_DEFAULTS = {
 	aaguidDirectoryUrl: "https://aaguid-explorer.awesometools.dev",
-	bugReportUrl: "https://getvela.app/api/bug-report",
 	bundlerServiceUrl: "https://vela-relay-cf.getvela.app",
-	ethereumDataUrl: "https://ethereum-data.getvela.app",
-	fiatRatesUrl: "https://vela-currency.getvela.app/v2/rates?base=USD",
-	genesisServiceUrl: "https://safe-genesis.getvela.app",
-	passkeyIndexUrl: "https://p256-index-v2.getvela.app",
-	peerconnectRelayUrl: "wss://relay.peerconnect.dev",
-	peerconnectTokenUrl: "https://getvela.app/api/peerconnect-token",
-	peerconnectTrialUrl: "https://peerconnect.dev/api/trial",
-	signingPageUrl: "https://sign.getvela.app/",
 } as const;
 
 /** `getvela.app` and every host under it are production hosts. */

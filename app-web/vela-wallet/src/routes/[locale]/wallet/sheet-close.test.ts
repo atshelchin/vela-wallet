@@ -18,7 +18,6 @@ describe('a closed flow sheet, on the wallet page', () => {
 		const body = handler![1].replace(/^\s*\/\/.*$/gm, '');
 		expect(body).toMatch(/nav\.sheetClosed\(flowState\)/);
 		expect(body).toMatch(/closeAddToken\(\)/);
-		expect(body).toMatch(/close_contact_picker/);
 		expect(body).toMatch(/feeSheetOpen = false/);
 		expect(body).toMatch(/closeBatch\(\)/);
 	});

@@ -2,7 +2,7 @@
 
 > **Superseded (R23): the code contradicts the whole document. There is no WebSocket dApp transport and no heartbeat. The reconnect constants survive only in the unwired `app/dapp_session.rs` machine (its join timeout is 120 s, not 30 s).**
 >
-> **What is true:** `rust/crates/vela-core/src/app/dapp_browser.rs`; the Epic K note in this directory's `README.md`. Checked against the code at commit `fa6083c87` (R23, 2026-11-09). This document is kept as history; it does not describe the product.
+> **What is true:** `rust/crates/vela-core/src/app/dapp_permissions.rs` (the R23 note cited `app/dapp_browser.rs`, removed with the in-app dApp browser in spec 111); the Epic K note in this directory's `README.md`. Checked against the code at commit `fa6083c87` (R23, 2026-11-09). This document is kept as history; it does not describe the product.
 
 | | |
 |---|---|

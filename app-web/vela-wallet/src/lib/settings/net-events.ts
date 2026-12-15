@@ -12,6 +12,15 @@ import type { NetOverrideField } from '#lib/core/generated/NetOverrideField.ts';
 
 import type { SettingsPageId } from './model';
 
+/** A network the person described (spec 111 B3) — the `chain_described` event's fields. */
+export interface NetworkDescribed {
+	chain_id: number;
+	name: string;
+	native_symbol: string;
+	rpc_url: string;
+	explorer_url: string;
+}
+
 export type SettingsNetEvent =
 	// Networks list + per-network editor
 	| { kind: 'select-network'; id: string }
@@ -29,6 +38,7 @@ export type SettingsNetEvent =
 	| { kind: 'discard-add' }
 	| { kind: 'search'; query: string }
 	| { kind: 'pick-suggestion'; chainId: number }
+	| { kind: 'describe'; network: NetworkDescribed }
 	| { kind: 'custom-rpc'; value: string }
 	| { kind: 'confirm-add' }
 	| { kind: 'recheck' }
@@ -48,5 +58,6 @@ export type OnNetEvent = (event: SettingsNetEvent) => void;
  */
 export const OPENED_EVENT: Partial<Record<SettingsPageId, SettingsNetEvent>> = {
 	endpoints: { kind: 'endpoints-open' },
+	'service-relay': { kind: 'endpoints-open' },
 	'add-network': { kind: 'open-add' }
 };

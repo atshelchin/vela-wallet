@@ -18,8 +18,7 @@
  *
  * Web deltas from the Expo module (spec 026 D19): accounts live in
  * localStorage through the onboarding storage (the same `vela.accounts` key
- * and the generated `Account` shape); contacts live in the IndexedDB KV; the
- * active flag is a rune in `parallel-flag.svelte.ts` rather than a `globalThis`
+ * and the generated `Account` shape); the active flag is a rune in `parallel-flag.svelte.ts` rather than a `globalThis`
  * property (Metro's double-bundle hazard has no counterpart here); and the
  * gate is the RUNTIME dev gate, because the web e2e runs the production
  * artifact (D18).
@@ -29,7 +28,6 @@ import { loadCore } from '#lib/core/client.ts';
 import { restoreSites, setSitesAside } from '#lib/dapp/space-sites.ts';
 import { setPasskeyOverride, relyingPartyId } from '#lib/onboarding/core/passkey.ts';
 import { STORAGE_KEYS } from '#lib/onboarding/core/storage.ts';
-import { getItem, setItem } from '#lib/services/storage.ts';
 import { PARALLEL_FLAG_KEY, setParallelActive } from './parallel-flag.svelte';
 import {
 	buildMockAssertion,
@@ -46,21 +44,8 @@ const K_ACCOUNTS = STORAGE_KEYS.accounts;
 const K_ACTIVE_INDEX = STORAGE_KEYS.activeAccountIndex;
 const K_FLAG = PARALLEL_FLAG_KEY;
 const K_BACKUP = 'vela.parallelSpace.realWalletBackup';
-/** The address book lives in the KV (024), not localStorage. */
-const K_CONTACTS = 'vela.contacts';
 
 const FIXTURE_CREATED_AT = '2025-01-01T00:00:00.000Z';
-
-/**
- * A fixture address-book entry so "send to a saved contact" resolves a name.
- * Seeded on enter/boot, removed by EXACT address on exit — the person's own
- * contacts are never touched.
- */
-const FIXTURE_CONTACT = {
-	address: '0x1234567890abcdef1234567890abcdef12345678',
-	name: 'Alice Chen',
-	kind: 'eoa' as const
-};
 
 // ---------------------------------------------------------------------------
 // Fixture accounts as wallet records
@@ -165,32 +150,6 @@ function removeLocal(key: string): void {
 	}
 }
 
-async function seedFixtureContact(): Promise<void> {
-	try {
-		const raw = await getItem(K_CONTACTS);
-		const list = raw ? (JSON.parse(raw) as { address?: string }[]) : [];
-		if (!Array.isArray(list)) return;
-		if (list.some((c) => c?.address === FIXTURE_CONTACT.address)) return;
-		list.push(FIXTURE_CONTACT);
-		await setItem(K_CONTACTS, JSON.stringify(list));
-	} catch {
-		/* storage unavailable */
-	}
-}
-
-async function removeFixtureContact(): Promise<void> {
-	try {
-		const raw = await getItem(K_CONTACTS);
-		if (!raw) return;
-		const list = JSON.parse(raw) as { address?: string }[];
-		if (!Array.isArray(list)) return;
-		const next = list.filter((c) => c?.address !== FIXTURE_CONTACT.address);
-		if (next.length !== list.length) await setItem(K_CONTACTS, JSON.stringify(next));
-	} catch {
-		/* storage unavailable */
-	}
-}
-
 /**
  * Enter: install the fixed-key signer and swap the fixture wallet into
  * storage. The real wallet cache is backed up on FIRST entry (re-entering must
@@ -228,12 +187,11 @@ export async function enterParallelSpace(): Promise<void> {
 
 	writeLocal(K_ACCOUNTS, JSON.stringify(fixtureStoredAccounts()));
 	writeLocal(K_ACTIVE_INDEX, '0');
-	await seedFixtureContact();
 }
 
 /**
  * Exit: put the person's sites back, remove the signer, restore the real
- * wallet cache, drop the fixture contact.
+ * wallet cache.
  *
  * The sites come back BEFORE the accounts and the flag goes LAST, for the
  * reason the entry gives: a document that reads the restored accounts must
@@ -274,7 +232,6 @@ export async function exitParallelSpace(): Promise<boolean> {
 
 	removeLocal(K_BACKUP);
 	removeLocal(K_FLAG);
-	await removeFixtureContact();
 	return true;
 }
 
@@ -289,7 +246,6 @@ export async function applyParallelSpaceOnBoot(): Promise<void> {
 	if (readLocal(K_FLAG) !== '1') return;
 	await loadCore();
 	installFixtureSigner();
-	await seedFixtureContact();
 }
 
 /**

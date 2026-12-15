@@ -1,6 +1,6 @@
 # 字体选用原则
 
-> 适用范围：Web（含浏览器扩展）、可信签名页（`sign.getvela.app`）、iOS / iPadOS、Android、桌面端（macOS / Windows / Linux），以及应用生成的图片（分享卡片、商店截图）。
+> 适用范围：Web（含浏览器扩展，以及手机浏览器里的网页钱包），以及应用生成的图片（分享卡片、宣传图）。iOS / Android 应用已在 spec 111（D8）删除，桌面应用已在 D9 删除。
 >
 > 本文是字体的唯一依据。`docs/design-system.md` 的排版章节、`docs/design-tokens.json` 的 `font.*` 与它冲突时，以本文为准。
 
@@ -29,17 +29,6 @@
 | 平台 | UI 无衬线 | CJK | 等宽 |
 | --- | --- | --- | --- |
 | Web | `--font-ui`，见第 3 节 | 由 `<html lang>` 交给系统回退 | `--font-mono`，见第 3 节 |
-| iOS / iPadOS | `Font.system(size:weight:)`（SF Pro） | 系统自动回退（PingFang / Hiragino / Apple SD Gothic） | `Font.system(size:weight:design: .monospaced)`（SF Mono） |
-| Android | `FontFamily.Default`（Roboto 或 OEM 系统字体） | 系统自动回退（Noto Sans CJK） | `FontFamily.Monospace`（Droid Sans Mono 等） |
-| macOS 桌面 | gpui `.SystemUIFont`（SF Pro） | 系统回退 | Menlo |
-| Windows 桌面 | gpui `.SystemUIFont`（Segoe UI） | 系统回退（Microsoft YaHei / JhengHei、Yu Gothic、Malgun Gothic） | Consolas |
-| Linux 桌面 | 已安装的系统字体（见下文） | fontconfig 回退（Noto Sans CJK / 文泉驿等） | DejaVu Sans Mono |
-
-桌面端（gpui）的注意事项：
-
-- **等宽字体必须写真实存在的字体名。** 字体名写错时，gpui 会静默回退到 UI 字体，结果地址变成了比例字体（Windows 上就出现过）。
-- **Linux 上 gpui 的 `.SystemUIFont` 不跟随桌面环境。** 它固定指向 "IBM Plex Sans"，普通发行版没有装这款字体，而走回退时会丢掉字重和 `calt` 设置。所以桌面端启动时由 `theme::settle_ui_family` 检查：如果 IBM Plex Sans 不存在，就改用第一个已安装的系统字体（Ubuntu Sans、Ubuntu、Adwaita Sans、Cantarell、Noto Sans、DejaVu Sans）。macOS 和 Windows 不受影响。
-- **桌面分享卡片用 resvg 渲染。** resvg 0.45 不支持可变字体，而 SF Pro 只以可变字体形式提供，粗体会画成常规字重。所以卡片的字体栈以 Helvetica Neue、Segoe UI 等静态字体开头。
 
 ## 3. Web 字体栈
 
@@ -58,13 +47,13 @@
 
 - **地址和哈希一律用等宽字体。** 每个字符宽度固定，逐字比对时位置能对齐。上表所列的系统等宽字体都能区分 0 / O 和 1 / l / I。
 - **关闭上下文替换（`calt`）。** 有的字体会在数字后把 `x` 替换成 `×`、把 `-` 替换成 `−`，地址就会显示成 "0×14fB…"。凡是可能显示十六进制的文本（含 UI 字体），都要关闭 `calt`。这条规则成本为零，换了字体也继续保留。
-- **金额、余额和数字列使用等宽数字**，不必换成等宽字体：Web 用 `font-variant-numeric: tabular-nums`，iOS 用 `.monospacedDigit()`，Android 用 `fontFeatureSettings = "tnum"`。
+- **金额、余额和数字列使用等宽数字**，不必换成等宽字体：Web 用 `font-variant-numeric: tabular-nums`。
 - **字体不承担安全保证。** 地址必须能完整查看、完整复制、独立校验，不能只靠"看起来像"。安全敏感界面中，文本的完整性和可核对性优先于视觉一致性。
 
 ## 5. 生成的图片
 
 - **分享卡片**用当前系统的字体渲染。卡片文档没有 `lang`，所以字体栈在拉丁字体之后点名各语言的 CJK 字体。不同平台保存出的图片字形会略有不同，这是允许的；但版式不能依赖某款字体的精确宽度，长文本必须能换行或截断。
-- **商店截图和宣传图**同样用系统字体（生成机器是 macOS，因此是 SF Pro 和 PingFang）。
+- **宣传图**同样用系统字体（生成机器是 macOS，因此是 SF Pro 和 PingFang）。
 
 ## 6. 例外
 
@@ -85,7 +74,7 @@
 ## 7. 测试与验收
 
 - **测试不能写死文本的绝对宽度或高度。** 系统字体在各操作系统上的度量不同，一台机器上量出的数值，换一台就会失败。测试应断言相对关系：不换行、不溢出、不重叠、与另一段同字体文本等宽。
-- **人工验收覆盖：** macOS、iOS、Windows、Android 以及一个主流 Linux 发行版；英文、中文（简 / 繁）、日文、韩文，以及中英混排；标题换行、按钮宽度、表单布局、文字截断；地址、哈希、数字列对齐；缺少 CJK 字体的环境（如精简 Linux）下的回退表现。
+- **人工验收覆盖：** macOS、Windows 以及一个主流 Linux 发行版上的桌面浏览器，外加 iOS / Android 手机浏览器里的网页钱包；英文、简体中文，以及中英混排（繁体、日文、韩文只会出现在代币名、dApp 名等外来文本里，仍要看回退）；标题换行、按钮宽度、表单布局、文字截断；地址、哈希、数字列对齐；缺少 CJK 字体的环境（如精简 Linux）下的回退表现。
 - **依赖清单：** Web 的 `package.json` 中不应出现 `@fontsource/*`；各原生端的工程里不应打包字体文件，例外表中登记的除外。
 - **运行时强制：** Web 的 CSP 设为 `font-src 'none'`（`src/lib/security-headers.ts`，有测试锁定），任何混进来的 `@font-face` 都会被浏览器拒绝加载。可信签名页的 CSP 不写 `font-src`，由 `default-src 'none'` 拒绝所有字体，`single-file-test` 会检查页面里一个字体都没有。登记例外时，要同时放开对应的规则。
 
@@ -94,3 +83,5 @@
 | 日期 | 变更 |
 | --- | --- |
 | 2026-11-13 | 采用本原则。移除 Plus Jakarta Sans（Web、可信签名页、iOS、Android、桌面端，以及仓库里的 `assets/fonts/`）、IBM Plex Mono（Web）和 Noto Sans SC（Web）。iOS、Android、桌面端此前已经在用系统等宽字体和系统 CJK 字体。可信签名页因此出了新构建 `e8ce5134`，已加入 `BUILD_ALLOWED` 和 `FROM_BYTES`，但还不是 `LAUNCH`：要等 `dist/` 部署之后才能切换。 |
+| 2026-12-06 | spec 111：iOS / Android 应用删除（D8），删去两端的映射行；界面语言只剩英文和简体中文（D7）。 |
+| 2026-12-06 | spec 111 D9：桌面应用删除，删去 macOS / Windows / Linux 桌面的映射行与 gpui 注意事项。 |

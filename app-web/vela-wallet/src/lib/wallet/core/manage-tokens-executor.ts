@@ -45,7 +45,7 @@ function asU32(value: number): number | null {
  * is dropped — the same silence the TS loader's `catch {}` gives a corrupt
  * `vela.customTokens` file.
  */
-function toWireToken(token: CustomToken): MtokCustomToken | null {
+export function toWireToken(token: CustomToken): MtokCustomToken | null {
 	const chainId = asU32(token.chainId);
 	const decimals = asU8(token.decimals);
 	if (chainId === null || decimals === null) return null;
@@ -61,7 +61,7 @@ function toWireToken(token: CustomToken): MtokCustomToken | null {
 }
 
 /** The core's token, in the shape `services/storage.ts` persists. */
-function fromWireToken(token: MtokCustomToken): CustomToken {
+export function fromWireToken(token: MtokCustomToken): CustomToken {
 	return {
 		id: token.id,
 		chainId: token.chain_id,

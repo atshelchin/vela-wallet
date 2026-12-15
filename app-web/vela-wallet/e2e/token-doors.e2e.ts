@@ -16,7 +16,6 @@ import {
 	denyOffOrigin,
 	encodeAggregate3Result,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc
 } from './stub-chain';
 
@@ -27,17 +26,6 @@ const THREE_THOUSAND_USD_8DP = 3000n * 100_000_000n;
 test.beforeEach(async ({ page }) => {
 	await seedSignedIn(page);
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);

@@ -45,14 +45,6 @@
 	{#if panel.providers !== undefined}
 		<LinkChips label={panel.providersLabel} links={panel.providers} />
 	{/if}
-	{#if panel.report !== undefined}
-		<a
-			class="report"
-			href="https://github.com/mondaylabsltd/vela-wallet/issues/new"
-			target="_blank"
-			rel="noreferrer noopener">{panel.report}</a
-		>
-	{/if}
 </div>
 
 <style>
@@ -87,13 +79,5 @@
 		font-family: var(--font-mono);
 		font-size: calc(var(--text-sm) * var(--text-scale, 1));
 		color: var(--color-fg-subtle);
-	}
-
-	.report {
-		font-size: calc(var(--text-base) * var(--text-scale, 1));
-		/* vis-21: the neutral ink every link and text action carries. */
-		color: var(--color-fg-base);
-		text-decoration: underline;
-		text-underline-offset: var(--space-xs);
 	}
 </style>

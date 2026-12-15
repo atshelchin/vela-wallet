@@ -40,17 +40,6 @@
  */
 
 import {
-	MailboxUnreadableError,
-	ProposalUnreadError,
-	proposeTransfers
-} from '#lib/multisig/core/proposals.svelte.ts';
-import {
-	SigningBlockedError,
-	SigningRefusedError,
-	SigningUncheckedError
-} from '#lib/multisig/core/gate.svelte.ts';
-import { multisigUi } from '#lib/multisig/core/ui.svelte.ts';
-import {
 	fromHex,
 	userOpNotSentDetail,
 	userOpWriteAheadWaitMs,
@@ -63,10 +52,12 @@ import {
 	PageDeclinedError,
 	PageSignFailedError,
 	signChallenge,
+	signChallengeCollected,
 	VenueBlockedError
 } from '#lib/signing/sign-challenge.ts';
 import { addCustomNetworkByChainId } from '#lib/services/add-network.svelte.ts';
 import { parseBundlerUnderfunded, probeTreasury } from '#lib/services/bundler-service.ts';
+import { readActivationReading } from '#lib/services/activation.ts';
 import { hapticError, hapticSuccess } from '#lib/services/platform.ts';
 import { resolveRecipientIdentity } from '#lib/services/recipient-identity.ts';
 import { resolveRecipientRisk } from '#lib/services/recipient-risk.ts';
@@ -80,6 +71,7 @@ import {
 	type SubmitResult
 } from '#lib/services/safe-transaction.ts';
 import { findAccountByAddress, findAccountByCredentialId } from '#lib/services/accounts.ts';
+import { collectionFor } from '#lib/services/signers.ts';
 import { deleteTransactions, saveTransactions, updateTransactions } from '#lib/services/records.ts';
 import {
 	noteSubmitFacts,
@@ -98,6 +90,7 @@ import {
 } from '#lib/services/rpc-pool.ts';
 import { TimeoutError } from '#lib/services/net.ts';
 import { WriteAheadTimeoutError } from '#lib/signing/core/sign-types.ts';
+import { refusedByThisBuild } from '#lib/services/production-guard.ts';
 import type { LocalTransaction } from '#lib/services/transactions-model.ts';
 import { resolveTokenMetadata } from '#lib/services/token-metadata.ts';
 import { serializeAssetSim, simulateAssetChanges } from '#lib/services/sim/tx-simulation.ts';
@@ -205,7 +198,6 @@ function toLocalTransaction(record: SendTxRecord): LocalTransaction {
 		value: record.value,
 		symbol: record.symbol,
 		decimals: record.decimals,
-		logoUrls: record.logo_urls,
 		chainId: record.chain_id,
 		timestamp: record.timestamp_s,
 		status: 'pending',
@@ -226,11 +218,14 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 	const submitted = new Map<string, SubmitResult>();
 
 	/**
-	 * r4b-5: the multisig proposal being made, stopped when the person
-	 * withdraws it (the confirm dismissed, the flow closed) — no passkey after
-	 * that, nothing proposed.
+	 * §28 (r18-8): the last submit failed because this test build's guard
+	 * refused it before it left. The core's classification is untouched (a
+	 * "not sent" with no refusal: `other`, the confirm's generic line); this is
+	 * the shell's reason beside it, which the confirm says in place of that
+	 * line (`SendLiveInputs.productionWriteRefused`). Set by every submit
+	 * failure, cleared by every submit.
 	 */
-	let proposing: AbortController | null = null;
+	let refusedByThisBuild = false;
 
 	/**
 	 * The write-ahead waiting for the core's `ClearToPost` (spec 082 RJ1), by
@@ -482,6 +477,15 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 				return { type: 'fees_prewarmed' };
 			}
 
+			case 'read_activation': {
+				// Spec 111 (B8): asked at Continue and again at confirm — is the
+				// account active on Ethereum? The gate's ruling is the core's; the
+				// basis lets it say the wallet's own Save is still confirming
+				// (`deployment_pending`) rather than "Ethereum didn't answer".
+				const reading = await readActivationReading(operation.address);
+				return { type: 'activation_read', activation: reading.activation, basis: reading.basis };
+			}
+
 			case 'probe_treasury': {
 				const probe = await probeTreasury(operation.chain_id);
 				if (probe.kind === 'low-float') {
@@ -523,6 +527,7 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 			}
 
 			case 'submit_user_op': {
+				refusedByThisBuild = false;
 				// Round 3 (send-15): one send at a time from this account on this
 				// network across the browser's tabs — around nonce read → sign →
 				// submit, and on until that operation is no longer in flight, so
@@ -602,6 +607,23 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 						// The passkey sheet is opening — the core moves to 'signing' here,
 						// exactly where `setTxStatus('signing')` sat.
 						ports.signingStarted();
+						// Spec 112: an account that does not sign plainly collects the
+						// signatures its owners on this network need, key by key.
+						const collection = collectionFor(
+							op.account,
+							op.chain_id,
+							toSign ? { userOp: toSign.userOp } : null
+						);
+						if (collection !== null && toSign) {
+							const collected = await signChallengeCollected(challenge, signer, toSign, collection);
+							return {
+								signature: fromHex(collected.signatureHex),
+								authenticatorData: fromHex(collected.authenticatorDataHex),
+								clientDataJSON: fromHex(collected.clientDataJSONHex),
+								credentialId: collected.credentialId,
+								encodedSignature: collected.encodedSignature
+							};
+						}
 						// The operation rides along: an account that reviews and signs on
 						// its trusted page is handed it there (R7).
 						const assertion = await signChallenge(challenge, signer, toSign);
@@ -685,59 +707,8 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 			}
 
 			case 'cancel_passkey_sign': {
-				proposing?.abort();
 				cancelChallenge();
 				return { type: 'passkey_cancel_acknowledged' };
-			}
-
-			case 'propose_safe_tx': {
-				// A multisig's confirm (docs/multisig-vault-design.md): the
-				// reviewed transfers, proposed and approved by this device's
-				// member — one passkey, nothing sent until the members agree.
-				proposing?.abort();
-				const stop = (proposing = new AbortController());
-				try {
-					const { safeTxHash } = await proposeTransfers(
-						operation.multisig,
-						operation.chain_id,
-						operation.transfers,
-						stop.signal
-					);
-					return { type: 'proposed', safe_tx_hash: safeTxHash };
-				} catch (error) {
-					const name = error instanceof DOMException ? error.name : '';
-					console.warn('[send] proposal not made:', error);
-					// §3.5: nothing signed on a network read-only for it (or not
-					// checked yet) — the send says it failed, the multisig why.
-					if (
-						error instanceof SigningRefusedError ||
-						error instanceof SigningUncheckedError ||
-						error instanceof SigningBlockedError
-					) {
-						multisigUi.open({ kind: 'authority', error });
-					}
-					// r4D-10: one cause, one message — the mailbox down, offline.
-					const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-					return {
-						type: 'propose_failed',
-						cancelled:
-							stop.signal.aborted ||
-							name === 'NotAllowedError' ||
-							name === 'AbortError' ||
-							(error instanceof PasskeyError && error.kind === 'cancelled'),
-						// r13-3: the read that failed, as the core named it — a
-						// network that did not answer is the network's.
-						reason: offline
-							? 'offline'
-							: error instanceof MailboxUnreadableError
-								? 'mailbox_down'
-								: error instanceof ProposalUnreadError
-									? 'chain_down'
-									: null
-					};
-				} finally {
-					if (proposing === stop) proposing = null;
-				}
 			}
 
 			case 'persist_tx_records': {
@@ -845,9 +816,8 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 			}
 
 			case 'resolve_identity': {
-				// The person's own names first (vis-24): one of their accounts, or
-				// a contact they saved — local, no network, and told as theirs
-				// (`self`), never a service's.
+				// The person's own names first (vis-24): one of their accounts —
+				// local, no network, and told as theirs (`self`), never a service's.
 				const known = ports.knownName?.(operation.address) ?? null;
 				if (known !== null && known.trim() !== '') {
 					return { type: 'identity_resolved', identity: { name: known, source: 'self' } };
@@ -861,9 +831,8 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 
 			case 'resolve_risk': {
 				const risk = await resolveRecipientRisk(operation.chain_id, operation.address);
-				// r4a-18: the person's own name for it, and whether it is theirs
-				// (or a member of the multisig sending) — facts; the core decides
-				// what the confirm says of them.
+				// r4a-18: the person's own name for it, and whether it is theirs —
+				// facts; the core decides what the confirm says of them.
 				const known = ports.knownName?.(operation.address)?.trim() || null;
 				return {
 					type: 'risk_resolved',
@@ -950,6 +919,7 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 	function classifySubmit(
 		error: unknown
 	): Extract<SendShellResult, { type: 'submit_failed' }>['failure'] {
+		refusedByThisBuild = productionWriteRefused(error);
 		const err = error as { code?: unknown; message?: string } | null | undefined;
 		if (error instanceof PasskeyError && error.kind === 'cancelled') {
 			// The confirm says which (send-11): closed, or out of time.
@@ -1027,6 +997,10 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 			case 'prewarm_fees':
 				// Nothing to report either way: the reads are best effort.
 				return { type: 'fees_prewarmed' };
+			case 'read_activation':
+				// `readActivationReading` never throws; a throw here read nothing — which
+				// never counts as active.
+				return { type: 'activation_read', activation: 'unknown' };
 			case 'probe_treasury':
 				// `probeTreasury` swallows its own errors; this is the defensive tail,
 				// and "unknown" is the only honest answer — never routed as uncovered.
@@ -1039,8 +1013,6 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 				return { type: 'submit_failed', failure: classifySubmit(error) };
 			case 'cancel_passkey_sign':
 				return { type: 'passkey_cancel_acknowledged' };
-			case 'propose_safe_tx':
-				return { type: 'propose_failed', cancelled: false, reason: null };
 			case 'persist_tx_records':
 				// Best effort, exactly like the TS `.catch(() => {})` — and the core
 				// must still be told, or `TrackSubmitted` never fires (invariant ⑥).
@@ -1073,11 +1045,18 @@ export function createSendExecutor(ports: SendShellPorts, self?: SendExecutorSel
 		}
 	}
 
-	/** The session is gone: whatever it was proposing stops (r4b-5). */
-	function dispose(): void {
-		proposing?.abort();
-		proposing = null;
-	}
+	return {
+		execute,
+		toFailure,
+		/** §28: did this test build's guard refuse the last submit (`refusedByThisBuild`)? */
+		productionWriteRefused: () => refusedByThisBuild
+	};
+}
 
-	return { execute, toFailure, dispose };
+/**
+ * §28 (r18-8): a submit that never left because this test build's guard
+ * refused it — its own throw, or a "not sent" the submission carried it in.
+ */
+export function productionWriteRefused(error: unknown): boolean {
+	return refusedByThisBuild(error instanceof BeforePasskeyError ? error.cause : error);
 }

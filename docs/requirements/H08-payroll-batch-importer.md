@@ -3,9 +3,9 @@
 | | |
 |---|---|
 | **Epic** | H — Send & Receive |
-| **Status** | 🚧 In progress (branch `feat/contacts-groups-payroll-batch`) |
+| **Status** | ✅ Shipped (`rust/crates/vela-core/src/app/batch_import.rs`) |
 | **Owner** | Shelchin |
-| **Depends on** | H06 (contact groups), H07 (split send), E07 (fiat entry) |
+| **Depends on** | H07 (split send), E07 (fiat entry) |
 | **Related** | G01 (UserOp), J05 (approval guard), H03 (recipient risk) |
 
 ## 1. Summary
@@ -13,8 +13,7 @@
 Let a user pay many recipients at once by **pasting or uploading a table** (CSV / TSV / pasted rows /
 `.xlsx`) of address + amount (+ optional name). The importer parses it into recipient rows, applies
 fiat→token conversion where amounts are fiat, and hands the result to the split-send path (H07) so the
-whole payroll settles as **one atomic MultiSend UserOp**. Rows can be sourced from a saved contact
-group like "Payroll" (H06).
+whole payroll settles as **one atomic MultiSend UserOp**. (Saved contact groups as a row source were removed with the address book, spec 111 B6.)
 
 ## 2. Background & context
 
@@ -27,7 +26,6 @@ schema.
 ## 3. Users & stories
 
 - As a **team lead**, I want to paste a payroll table and send everyone at once, so that payday is one action.
-- As a **DAO operator**, I want to reuse my "Payroll" contact group as the recipient list, so that I don't re-paste addresses.
 - As a **careful payer**, I want bad rows flagged (not silently dropped), so that no one is skipped without me knowing.
 
 ## 4. Functional requirements
@@ -38,7 +36,7 @@ schema.
   cell that isn't the address; remaining text cell = name. Support `address,amount`, `amount,address`, and `name,address,amount`.
 - **FR-3** — `.xlsx` is supported by **lazy-loading `xlsx`** only when a user opens a spreadsheet — SheetJS (~1MB) must never sit on app startup.
 - **FR-4** — Return both `rows` (valid) and `errors` with a **1-based source line** and a reason (`no-address` | `no-amount`); never silently discard a row.
-- **FR-5** — Amounts are fiat by default; the importer applies fiat→token conversion (E07) before building calls. A `name` column becomes the contact label.
+- **FR-5** — Amounts are fiat by default; the importer applies fiat→token conversion (E07) before building calls. A `name` column becomes the row's label.
 - **FR-6** — Valid rows feed the **split** path (H07) → one `sendBatchCalls` MultiSend UserOp; max-send reserves native gas so the batch can't revert with AA21.
 
 ## 5. Non-functional requirements
@@ -50,7 +48,7 @@ schema.
 ## 6. UX / flow notes
 
 Paste box + file picker → preview table with valid rows and an **errors panel** (line, raw text, reason).
-Group picker offers saved groups (H06). Confirm routes through the standard signing sheet (I01) with the
+Confirm routes through the standard signing sheet (I01) with the
 batch shown as one transaction. Duplicate/first-interaction recipient warnings surface per H03.
 
 ## 7. Acceptance criteria
@@ -69,7 +67,7 @@ batch shown as one transaction. Duplicate/first-interaction recipient warnings s
 
 ## 9. Dependencies, risks & open questions
 
-- **Depends on:** contact groups (H06), split send (H07), fiat conversion (E07).
+- **Depends on:** split send (H07), fiat conversion (E07).
 - **Risk:** locale-formatted amounts (thousands separators, currency glyphs, full-width digits) must be
   normalized before `Number()`; a mis-sniffed delimiter could merge address+amount. Guarded by the delimiter sniffer + explicit error rows.
 - **Open question:** cap on rows per batch (MultiSend gas ceiling) — define an upper bound and surface it before send.
@@ -78,6 +76,5 @@ batch shown as one transaction. Duplicate/first-interaction recipient warnings s
 
 - `src/services/recipient-table.ts:1-15` (contract), `:19-37` (`ParsedRow`/`ParseError`/`ParseResult`), `:46-58` (delimiter sniff), `:143` (`parseRecipientTableText`), `:169` (`parseRecipientTable`, lazy xlsx).
 - `src/services/batch-send.ts:82` (`buildSplitCalls`), `:90` (`sumSplitBaseUnits`), `:148` (`reserveNativeGas`).
-- `src/services/contacts.ts:52` (`ContactGroup`), `:337` (`saveGroup`).
 - `src/services/fiat-convert.ts:39` (`fiatToTokenAmount`).
 - `docs/CONTENT-SOURCE-100-CLUES.md` — clues 98, 99.

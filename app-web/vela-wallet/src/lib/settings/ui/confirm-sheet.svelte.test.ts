@@ -14,9 +14,9 @@ import ConfirmSheet from './ConfirmSheet.svelte';
 import type { ConfirmSheetModel } from '../model';
 
 const base: ConfirmSheetModel = {
-	title: 'Erase This Device',
-	body: 'Everything Vela stored on this device is deleted.',
-	confirm: 'Erase Everything',
+	title: 'Sign Out',
+	body: 'Every wallet on this device is signed out.',
+	confirm: 'Sign Out Anyway',
 	cancel: 'Cancel',
 	tone: 'danger'
 };

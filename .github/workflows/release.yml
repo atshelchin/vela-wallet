@@ -1,34 +1,38 @@
 # THE release. Pushing `release/vX.Y.Z` is the release (spec 064, founder's
-# ruling 2026-09-19): every package is built from the branch's head commit, and
-# the tag and the GitHub Release are created AT that commit.
+# ruling 2026-09-19): the tag and the GitHub Release are created AT the head
+# commit of the branch, and the web wallet deploys from the same commit. Vela
+# is the web wallet (spec 111 D15): no phone, desktop, store or browser
+# extension package of its own.
 #
-#     git switch -c release/v0.9.3 main     # bump the four versions, commit
+#     git switch -c release/v0.9.3 main     # bump app-web/vela-wallet's version, commit
 #     git push origin release/v0.9.3        # <- this
 #
 # Why not a tag on main afterwards, which is how 0.9.0-0.9.2 were cut: merging
-# the release branch makes a NEW commit, the tag went on that one, and every
-# package carried a commit that does not exist on the release branch. Someone
-# holding the app and reading "About" could not find what they were running.
+# the release branch makes a NEW commit, the tag went on that one, and what
+# shipped carried a commit that does not exist on the release branch. Someone
+# reading "About" could not find what they ran.
+#
+# What a Vela release attaches (D15): the SignThis Chrome extension the wallet
+# signs with when the person chooses it — the package `bun run
+# build:extension` makes from services/signthis at this commit, reproducible
+# byte for byte (DEPLOY.md §1.4), and only if its H is a release the core
+# accepts (rust/crates/vela-core/src/signthis/pins.rs, EXTENSION_VERSIONS) and
+# services/signthis/releases.json lists. It is self-distributed (spec 111 D8:
+# no store is ever a precondition): a person downloads it here and loads it
+# unpacked, or builds it themselves and compares. The web wallet itself is not
+# a file: Cloudflare deploys it from the `released` branch.
 #
 # What runs, in order:
-#   gate     seconds, before anything compiles: the branch names a version, all
-#            four shells declare that version, and the version has not already
-#            been released from a DIFFERENT commit
-#   build    every shell, from the same commit, by CALLING the packaging
-#            workflows — they stay the single definition of how a package is made
-#   publish  one tag, one Release: desktop (Windows, Linux; macOS only if this
-#            run signed it — by ruling it does not) and the extension. Phone
-#            packages stay workflow artifacts (spec 063): the stores are their
-#            channel. Every file it attaches is also ATTESTED here, the one
-#            place they all exist together (spec 081)
+#   gate     seconds, before anything compiles: the branch names a version, the
+#            web wallet (package.json) declares that version, and the version
+#            has not already been released from a DIFFERENT commit
+#   signthis the SignThis extension package, from services/signthis at this
+#            commit; refused unless its H is one the wallet accepts
+#   publish  one tag, one Release: the package and SHA256SUMS, every file
+#            ATTESTED here (spec 081)
 #   released fast-forwards the `released` branch to the commit. Cloudflare
 #            deploys the web wallet from that branch, so the web wallet is the
 #            same commit as everything else
-#
-# Then, by hand, on the founder's Mac (spec 063 §3a):
-#     ./scripts/release-macos-local.sh vX.Y.Z --upload
-# and afterwards, once the images are on the Release, run macos-attest.yml for
-# the tag so the .dmg files carry provenance like everything else.
 name: Release
 
 on:
@@ -60,11 +64,9 @@ jobs:
         run: |
           branch="${GITHUB_REF#refs/heads/}"
           version="${branch#release/v}"
-          # Digits only. A suffix like -alpha breaks three packagers at once:
-          # Chrome's manifest takes dot-separated integers, rpm's Version cannot
-          # hold a '-', and CFBundleShortVersionString must be numeric. "Not the
-          # final 1.0" is said with the pre-release flag below, where nothing
-          # has to parse it.
+          # Digits only (the calendar's YY.M.R, spec 066). "Not the final 1.0"
+          # is said with the pre-release flag below, where nothing has to
+          # parse it.
           if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::'$branch' does not name a version. Release branches are release/vYY.M.R (e.g. release/v26.9.0) — digits only."
             exit 1
@@ -72,30 +74,14 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
           echo "Releasing $version from ${GITHUB_SHA:0:7}"
-      - name: All four shells declare that version
+      - name: The web wallet declares that version
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          desktop=$(sed -n '/^\[package\]/,/^\[/ s/^version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app-desktop/vela-wallet/Cargo.toml | head -1)
-          extension=$(node -p "require('./app-web/vela-wallet/extension/manifest.json').version")
-          android=$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\1/p' app-android/vela-wallet/app/build.gradle.kts)
-          ios=$(grep -m1 -oE 'MARKETING_VERSION = [^;]+' app-ios/VelaWallet/VelaWallet.xcodeproj/project.pbxproj | sed 's/MARKETING_VERSION = //')
-          ios_all=$(grep -oE 'MARKETING_VERSION = [^;]+' app-ios/VelaWallet/VelaWallet.xcodeproj/project.pbxproj | sort -u | wc -l | tr -d ' ')
-          bad=0
-          say() { printf '  %-42s %s\n' "$1" "$2"; }
-          check() { if [ "$2" = "$VERSION" ]; then say "$1" "$2"; else say "$1" "$2   <-- not $VERSION"; bad=1; fi; }
-          echo "release/v$VERSION wants every shell to say $VERSION:"
-          check "app-desktop/vela-wallet/Cargo.toml"        "$desktop"
-          check "extension/manifest.json (web + extension)"  "$extension"
-          check "app/build.gradle.kts versionName"           "$android"
-          check "project.pbxproj MARKETING_VERSION"          "$ios"
-          if [ "$ios_all" != "1" ]; then
-            echo "::error::project.pbxproj carries $ios_all different MARKETING_VERSION values; every build configuration must agree."; bad=1
-          fi
-          lock=$(awk '/^name = "vela-wallet"$/{getline; print; exit}' app-desktop/vela-wallet/Cargo.lock | sed -E 's/version = "(.*)"/\1/')
-          [ "$lock" = "$VERSION" ] || { echo "::error::Cargo.lock says vela-wallet $lock — the build runs --locked and would refuse. Run 'cargo update -p vela-wallet' (or build once) and commit the lock."; bad=1; }
-          if [ "$bad" = 1 ]; then
-            echo "::error::The release branch says $VERSION and the shells do not all agree. Bump them on this branch, commit, push again."
+          declared=$(node -p "require('./app-web/vela-wallet/package.json').version")
+          echo "release/v$VERSION wants app-web/vela-wallet/package.json to say $VERSION: it says $declared"
+          if [ "$declared" != "$VERSION" ]; then
+            echo "::error::The release branch says $VERSION and app-web/vela-wallet/package.json says $declared. Bump it on this branch, commit, push again."
             exit 1
           fi
       - name: This version has not been released from a different commit
@@ -119,38 +105,62 @@ jobs:
             exit 1
           fi
 
-  linux:
+  signthis:
+    name: The SignThis extension the wallet accepts, built from this commit
     needs: gate
-    uses: ./.github/workflows/desktop-linux-packages.yml
-    with:
-      flatpak: true
-  windows:
-    needs: gate
-    uses: ./.github/workflows/desktop-windows-packages.yml
-  macos:
-    needs: gate
-    uses: ./.github/workflows/desktop-macos-packages.yml
-  extension:
-    needs: gate
-    uses: ./.github/workflows/web-extension-package.yml
-  # Built and verified on every release; attached to nothing (spec 063).
-  android:
-    needs: gate
-    uses: ./.github/workflows/android-package.yml
-  ios:
-    needs: gate
-    uses: ./.github/workflows/ios-package.yml
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: services/signthis
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          # The version SignThis pins (package.json "packageManager"): the
+          # build is reproducible only with it (DEPLOY.md §1.4).
+          bun-version: 1.4.4
+      - name: Build the package (extension.pub fixes its id)
+        run: |
+          set -euo pipefail
+          bun run build-extension.ts --outdir "$RUNNER_TEMP/signthis" | tee "$RUNNER_TEMP/build.log"
+          grep -E '^(H|id) ' "$RUNNER_TEMP/build.log" >> "$GITHUB_STEP_SUMMARY"
+      - name: Its H is a release the wallet accepts
+        run: |
+          set -euo pipefail
+          H=$(sed -n 's/^H = //p' "$RUNNER_TEMP/build.log")
+          # The JavaScript is single-quoted on purpose: its ${…} are its own.
+          # shellcheck disable=SC2016
+          node -e '
+            const fs = require("fs");
+            const H = process.argv[1];
+            const pins = fs.readFileSync("../../rust/crates/vela-core/src/signthis/pins.rs", "utf8");
+            const list = /pub const EXTENSION_VERSIONS: &\[&str\] = &\[([^\]]*)\]/.exec(pins)[1].split(",").map((s) => s.trim()).filter(Boolean);
+            const consts = Object.fromEntries([...pins.matchAll(/const (H_[A-Z0-9_]+): &str = "([0-9a-f]{64})"/g)].map((m) => [m[1], m[2]]));
+            const accepted = list.map((name) => consts[name]);
+            const released = JSON.parse(fs.readFileSync("releases.json", "utf8")).releases.filter((r) => !r.revoked).map((r) => r.H);
+            if (!accepted.includes(H)) { console.error(`::error::H ${H} is not one the wallet accepts (pins.rs EXTENSION_VERSIONS: ${accepted.join(", ")}). Release SignThis and pin it first.`); process.exit(1); }
+            if (!released.includes(H)) { console.error(`::error::H ${H} is not in services/signthis/releases.json.`); process.exit(1); }
+            console.log(`H ${H}: accepted by the wallet and listed in releases.json`);
+          ' "$H"
+      - name: Name it by its H
+        run: |
+          H=$(sed -n 's/^H = //p' "$RUNNER_TEMP/build.log")
+          mkdir -p "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/signthis/signthis-extension.zip" "$RUNNER_TEMP/out/signthis-extension-${H:0:12}.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signthis-extension
+          path: ${{ runner.temp }}/out/*.zip
+          if-no-files-found: error
 
   publish:
     name: One tag, one Release, at the released commit
-    # EVERY shell must have built, the phones included: a release whose Android
-    # build is broken is not a release, even though no Android file is attached.
-    needs: [gate, linux, windows, macos, extension, android, ios]
+    needs: [gate, signthis]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
-      # Provenance (spec 081, FR-012). This job is the ONE place every attached
-      # file exists together, so it is where they are attested. `id-token` mints
+      # Provenance (spec 081, FR-012). This job is where every attached file
+      # exists, so it is where they are attested. `id-token` mints
       # the short-lived Sigstore identity that signs the attestation;
       # `attestations` records it against this repository. Deliberately NOT in
       # the packaging workflows: a reusable workflow cannot exceed its caller's
@@ -163,50 +173,17 @@ jobs:
       TAG: ${{ needs.gate.outputs.tag }}
       VERSION: ${{ needs.gate.outputs.version }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: |
-            app-desktop/vela-wallet/packaging/release-notes.md
-            app-web/vela-wallet/extension/release-notes.md
-          sparse-checkout-cone-mode: false
       # By NAME, so what is attached is a decision made here and not "whatever
-      # the run happened to upload": the phone artifacts are never downloaded.
+      # the run happened to upload".
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: 'rpm-*'
-          path: packages
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: 'deb-*'
-          path: packages
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: 'flatpak-*'
-          path: packages
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: 'windows-*'
-          path: packages
-          merge-multiple: true
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: chrome-extension
-          path: packages
-      - name: macOS images — only if this run signed and notarized them
-        if: needs.macos.outputs.publishable == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dmg
+          name: signthis-extension
           path: packages
       - name: Checksums
         working-directory: packages
         run: |
           ls -l
-          # One file for everything CI attaches. The founder's Mac adds
-          # SHA256SUMS-macos beside it when the images are attached by hand.
+          # One file for everything CI attaches.
           sha256sum ./* > "$RUNNER_TEMP/SHA256SUMS"
           mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS
           cat SHA256SUMS
@@ -214,23 +191,26 @@ jobs:
       # file came from — the list itself is just text on the same page. This
       # signs, for every file about to be attached (the checksum list included),
       # the commit and the workflow run that produced it, so anyone can ask:
-      #     gh attestation verify <file> --repo mondaylabsltd/vela-wallet
-      # The macOS images are not here (they are signed and attached by hand on
-      # the founder's Mac); macos-attest.yml attests them afterwards.
+      #     gh attestation verify <file> --repo atshelchin/vela-wallet
       - name: Provenance for everything this run attaches
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: 'packages/*'
       - name: Notes
         run: |
+          zip=$(cd packages && ls signthis-extension-*.zip)
           {
-            echo "Built from \`${GITHUB_SHA:0:7}\` — the head of \`${GITHUB_REF#refs/heads/}\`. Every app's About page says **$VERSION (${GITHUB_SHA:0:7})**."
+            echo "Built from \`${GITHUB_SHA:0:7}\` — the head of \`${GITHUB_REF#refs/heads/}\`. The wallet at https://wallet.getvela.app says **$VERSION (${GITHUB_SHA:0:7})** on its About page."
             echo
-            cat app-desktop/vela-wallet/packaging/release-notes.md
+            echo "## The SignThis extension"
             echo
-            echo "## Browser extension"
+            echo "\`$zip\` is SignThis's Chrome extension, built from \`services/signthis\` at this commit — the page the wallet asks to sign, installed in your browser and checked by its hash before every signature. It signs for \`getvela.app\` without needing that domain to answer."
             echo
-            sed '1,/^## Installing$/d' app-web/vela-wallet/extension/release-notes.md
+            echo "1. Unzip it to a folder you keep."
+            echo "2. Open \`chrome://extensions\`, turn on Developer mode, choose **Load unpacked** and pick the folder."
+            echo "3. Click its toolbar icon and choose **Allow getvela.app**."
+            echo
+            echo "Or build the same bytes yourself: \`cd services/signthis && bun run build:extension\` (Bun 1.4.4), and compare with SHA256SUMS. Instructions: https://getvela.app/docs/signthis-extension"
           } > "$RUNNER_TEMP/notes.md"
       - name: Publish
         run: |
@@ -253,17 +233,6 @@ jobs:
           fi
           echo "### Released $VERSION from ${GITHUB_SHA:0:7}" >> "$GITHUB_STEP_SUMMARY"
           echo "https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
-          if [ "${{ needs.macos.outputs.publishable }}" != "true" ]; then
-            {
-              echo
-              echo "**macOS is attached by hand** (nothing that can sign is on GitHub — spec 063 §3a):"
-              echo
-              echo '```'
-              echo "git fetch --tags && git checkout $TAG"
-              echo "cd app-desktop/vela-wallet && ./scripts/release-macos-local.sh $TAG --upload"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
 
   released:
     name: Point `released` at this commit (the web wallet deploys from it)
@@ -279,7 +248,7 @@ jobs:
         run: |
           # Cloudflare's production branch for vela-wallet-web is `released`
           # (spec 064 §4): this push is what deploys the web wallet, from
-          # exactly the commit every other package was built from. Not
+          # exactly the commit the release is tagged at. Not
           # `release` — git cannot hold that name beside release/v*.
           #
           # No --force, on purpose. `released` only moves forward; a release

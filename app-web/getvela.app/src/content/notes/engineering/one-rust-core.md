@@ -1,27 +1,30 @@
 ---
-title: 'Why one Rust core runs under four different apps'
-nav: 'One Rust core, four apps'
-description: 'Every Vela app is built on the same Rust library, vela-core, which holds the rules for money, keys and signing. The apps handle the interface.'
+title: "Why the wallet's rules live in one Rust core"
+nav: 'One Rust core'
+description: 'The rules for money, keys and signing live in one Rust library, vela-core, which the web wallet runs as WebAssembly.'
 facts:
-  - 'Apps | iPhone, Android, web, desktop'
+  - 'Runs under | Web wallet'
   - 'Shared core | vela-core, in Rust'
+  - 'Delivered as | WebAssembly'
   - 'Old app deleted | 11 September 2026'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
-  - docs/ARCHITECTURE.md#L18-L26
-  - specs/001-rust-core-bindings/spec.md#L1-L13
+  - docs/ARCHITECTURE.md
   - specs/039-retire-expo-tree/results.md#L24-L30
   - rust/crates/vela-core/src/app
+  - rust/crates/vela-core-wasm/src/lib.rs
+  - rust/crates/vela-core/tests/vectors
 related:
   - interface/orange-means-money-moves
 featured: true
 draft: true
 ---
 
-Vela has four apps: iPhone (SwiftUI), Android (Jetpack Compose), the web wallet and browser extension
-(SvelteKit), and desktop (gpui, written in Rust). All four use one Rust crate, vela-core, for anything
-involving money, keys or signing. The apps display what the core decides.
+Vela is the web wallet, a SvelteKit app. Anything
+involving money, keys or signing is decided by one Rust crate, vela-core, compiled to WebAssembly.
+The app draws what the core decides and carries out what it asks for, such as a passkey prompt, a
+storage write or an RPC call.
 
 ## Why the core exists
 
@@ -35,13 +38,14 @@ Vela started as a single React Native app. Two problems led to the change:
   implemented in React state, and the send screen alone had about forty pieces of state. None of it
   could be tested without a browser.
 
-## How the apps use it
+## How it's used now
 
 The calculations moved to Rust on 28 July 2026, and the business rules followed over the next weeks.
+The React Native app was deleted on 11 September 2026.
 
-- iPhone and Android call the core through generated Swift and Kotlin bindings.
-- The web wallet and the extension run it as WebAssembly.
-- The desktop app links it directly.
+The rules are tested in Rust, without a browser or a network, against a corpus of test vectors that
+is also replayed through the WebAssembly file the web wallet ships, so the tests and the wallet
+can't disagree about an address or a fee.
 
-The React Native app was deleted on 11 September 2026. Keeping four apps consistent is ongoing
-work, and the web wallet downloads a 4.7 MB WebAssembly file before it starts.
+The cost is size: the web wallet downloads a WebAssembly file of several megabytes before it
+starts.

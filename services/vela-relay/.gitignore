@@ -1,0 +1,10 @@
+target
+.env
+.VSCodeCounter
+
+# Cloudflare shell build artifacts
+vela-relay-cf/build/
+node_modules/
+.wrangler/
+.dev.vars
+.env.cloudflare

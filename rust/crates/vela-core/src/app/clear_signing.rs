@@ -2,19 +2,19 @@
 //! `016-crux-wallet-state`, clear_signing; authored under spec 017).
 //!
 //! ```text
-//! ResolveTransaction ─► Now ─► local descriptor ─► contract descriptor (HTTP)
-//!        │                        │ no match          │ no match
-//!        │                        ▼                    ▼
+//! ResolveTransaction ─► Now ─► built-in descriptor
+//!        │                        │ no match
+//!        │                        ▼
 //!        │              token-standard selectors ─► ERC-165 probes (3s cap)
 //!        │                        │ no match
 //!        │                        ▼
-//!        │              ERC calldata fallbacks ─► 4-byte selector DB ─► blind
+//!        │              4-byte selector DB ─► blind
 //!        │  (any match) ─► decimals warm (4s cap) ─► fields ─► risk ─► result
 //! MessagePresented ─► hex/text split ─► SIWE parse ─► domain binding ─► danger class
 //! ```
 //!
-//! This is the "parse pipeline + risk verdict" machine: every HTTP descriptor
-//! fetch, RPC `eth_call` and timeout is an [`ClearOperation`] the shell
+//! This is the "parse pipeline + risk verdict" machine: every RPC `eth_call`,
+//! selector lookup and timeout is an [`ClearOperation`] the shell
 //! executes; every *judgment* — five-level decode fallback, ERC-165
 //! disambiguation, decimals trust, partial/unverified/expired risk floors,
 //! SIWE phishing adjudication — lives here. Ported from
@@ -43,9 +43,9 @@
 //! - **"Verified" means authenticated, not contract-specific** (spec 081
 //!   FR-008). Every result carries a [`ClearProvenance`], and `verified` is
 //!   derived from it in [`ClearSigning::view`]: only a descriptor compiled
-//!   into this build — or a fetched one byte-equal to it — earns the word.
-//!   A descriptor the chain-data server hands over plain HTTP, from a base
-//!   URL the person can edit, is `Fetched`, and the sheets say so.
+//!   into this build earns the word. Nothing is fetched: Vela's descriptor
+//!   service went with its chain-data service (spec 111), and a description
+//!   is either built in or Vela's own decode of a standard.
 //! - **SIWE domain must be a bare RFC-3986 authority** — userinfo, path or
 //!   scheme in the first line means "not SIWE at all" (`siwe.ts:45`); CRLF is
 //!   normalized so the line-1 anchor can't be defeated (`siwe.ts:33-36`); an
@@ -83,11 +83,8 @@
 //!
 //! ## Shell contract
 //!
-//! - [`ClearOperation::HttpGet`]: fetch `getEthereumDataURL() + path` with
-//!   `NET_TIMEOUTS.descriptor` (5s); answer [`ClearShellResult::DescriptorFetched`]
-//!   with the raw body on 200 and `None` on !ok / timeout / error — the same
-//!   observable outcomes `fetchWithTimeout` produced (the descriptor timeout
-//!   stays in the fetch layer; ERC-165/decimals timeouts are core [`ClearOperation::Timer`]s).
+//! - No descriptor is fetched (spec 111): the ERC-7730 documents Vela reads
+//!   are the ones compiled into this build, beside its standard decoding.
 //! - [`ClearOperation::RpcEthCall`]: `poolRpcCall('eth_call', [{to,data},'latest'], chain)`;
 //!   echo `probe`/`chain_id`/`to`, answer `rpc_error: true` when the RPC
 //!   returned an error object, `result: None` when it threw / was unreachable.
@@ -171,13 +168,6 @@ const TOKEN_STD_SELECTORS: [&str; 10] = [
     SEL_SAFE_BATCH_1155,
 ];
 
-const ERC_CALLDATA_FALLBACKS: [&str; 3] = [
-    "/erc7730/ercs/calldata-erc20-tokens.json",
-    "/erc7730/ercs/calldata-erc721-nfts.json",
-    "/erc7730/ercs/calldata-erc4626-vaults.json",
-];
-const PERMIT_FALLBACK_PATH: &str = "/erc7730/ercs/eip712-erc2612-permit.json";
-
 /// Uniswap's Permit2, at the same address on every chain it is deployed to.
 pub(crate) const PERMIT2_ADDRESS: &str = "0x000000000022d473030f116ddee9f6b43ac78ba3";
 
@@ -189,6 +179,29 @@ pub(crate) const PERMIT2_ADDRESS: &str = "0x000000000022d473030f116ddee9f6b43ac7
 /// type first, then its dependencies alphabetically.
 const ERC2612_PERMIT_ENCODE_TYPE: &str =
     "Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)";
+/// DAI's own permit, older than ERC-2612 and shaped differently: no amount,
+/// a boolean — `allowed: true` sets the spender's allowance to
+/// `type(uint256).max`, `false` sets it to zero — and an `expiry` of 0 that
+/// means the signature never lapses.
+const DAI_PERMIT_ENCODE_TYPE: &str =
+    "Permit(address holder,address spender,uint256 nonce,uint256 expiry,bool allowed)";
+/// The registry's DAI rows whose contract takes [`DAI_PERMIT_ENCODE_TYPE`],
+/// each read on chain (2026-12-06): `PERMIT_TYPEHASH()` answers its keccak
+/// (`0xea2aa0a1…511acb`), and a fresh key's signed
+/// `permit(holder,spender,nonce,expiry,bool allowed,v,r,s)` simulates — for
+/// `allowed` true and false, `expiry` 0 and not — while a tampered one
+/// reverts `invalid-permit`. Ethereum's DAI signs under `{name: "Dai
+/// Stablecoin", version: "1", chainId: 1}`; Polygon's PoS DAI under `{name:
+/// "(PoS) Dai Stablecoin", version: "1", salt: 137}` (no `chainId`).
+///
+/// The registry's other DAI rows take no such permit: Optimism's and
+/// Arbitrum's (version "2"), Unichain's and X Layer's take the standard
+/// ERC-2612 one (read by [`permit_descriptor`]); BNB Chain's Binance-Peg
+/// "Dai Token" and Base's bridged DAI take none.
+const DAI_STYLE_PERMIT_TOKENS: [(u32, &str); 2] = [
+    (1, "0x6b175474e89094c44da98b954eedeac495271d0f"),
+    (137, "0x8f3cf7ad23cd3cadbd9735aff958023239c6a063"),
+];
 const PERMIT2_SINGLE_ENCODE_TYPE: &str = "PermitSingle(PermitDetails details,address spender,uint256 sigDeadline)PermitDetails(address token,uint160 amount,uint48 expiration,uint48 nonce)";
 const PERMIT2_TRANSFER_ENCODE_TYPE: &str = "PermitTransferFrom(TokenPermissions permitted,address spender,uint256 nonce,uint256 deadline)TokenPermissions(address token,uint256 amount)";
 const PERMIT2_BATCH_ENCODE_TYPE: &str = "PermitBatch(PermitDetails[] details,address spender,uint256 sigDeadline)PermitDetails(address token,uint160 amount,uint48 expiration,uint48 nonce)";
@@ -206,31 +219,6 @@ const UNLIMITED_160: &str = "0x100000000000000000000000000000000";
 /// [`unlimited_line`] lowers it to the guard's 2^128 (§37), as it lowers
 /// every threshold a descriptor declares.
 const UNLIMITED_256: &str = "0x8000000000000000000000000000000000000000000000000000000000000000";
-
-/// USD-pegged stablecoins valued at ~$1 with no price lookup
-/// (`clear-signing.ts STABLE_SYMBOLS`).
-const STABLE_SYMBOLS: [&str; 12] = [
-    "USDC", "USDT", "DAI", "USDC.e", "USD₮0", "BUSD", "TUSD", "USDP", "FRAX", "LUSD", "GUSD",
-    "PYUSD",
-];
-
-/// Chain id → native coin ticker (`models/chains.ts CHAINS`). Custom networks
-/// live in shell storage; unknown ids fall back to "ETH" exactly as
-/// `nativeSymbol` does when its custom-network cache misses.
-const NATIVE_SYMBOLS: [(u32, &str); 12] = [
-    (1, "ETH"),
-    (56, "BNB"),
-    (137, "POL"),
-    (42161, "ETH"),
-    (10, "ETH"),
-    (8453, "ETH"),
-    (43114, "AVAX"),
-    (100, "xDAI"),
-    (130, "ETH"),
-    (4217, "USD"),
-    (143, "MON"),
-    (480, "ETH"),
-];
 
 /// Aave's gateway that wraps BNB for the BNB Chain pool (`depositETH`…).
 const AAVE_BNB_GATEWAY: &str = "0x0c2c95b24529664fe55d4437d7a31175cfe6c4f7";
@@ -534,9 +522,6 @@ const KNOWN_CONTRACTS: &[KnownContract] = &[
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS), ts(rename = "ClearOperation"))]
 pub enum ClearOperation {
-    /// GET `getEthereumDataURL() + path` (5s `NET_TIMEOUTS.descriptor`).
-    /// Answer the body text on 200, `None` otherwise — never an exception.
-    HttpGet { path: String },
     /// `eth_call` via the RPC pool. `probe` is echoed back so the core can
     /// route the raw answer without trusting shell interpretation.
     RpcEthCall {
@@ -585,12 +570,6 @@ pub enum ClearProbe {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS), ts(rename = "ClearShellResult"))]
 pub enum ClearShellResult {
-    /// Body text on HTTP 200, `None` on !ok / timeout / network error —
-    /// exactly the outcomes `fetchWithTimeout` collapsed to `null`.
-    DescriptorFetched {
-        path: String,
-        json: Option<String>,
-    },
     /// `rpc_error`: the RPC answered with an error object (a revert).
     /// `result: None` with `rpc_error: false`: threw / unreachable / no result.
     RpcAnswer {
@@ -736,11 +715,10 @@ pub enum ClearSignType {
 /// Where the description of this request came from (spec 081 FR-008).
 ///
 /// The wallet used to call a description "verified" whenever it was
-/// contract-specific, and a contract-specific descriptor is usually one the
-/// chain-data server just handed us over plain HTTP, with no signature, from
-/// a base URL the person can edit in Settings. Nobody authenticated it. This
-/// enum is the honest answer to "who said so", and `verified` is nothing more
-/// than a name for its top two values.
+/// contract-specific. This enum is the honest answer to "who said so", and
+/// `verified` is nothing more than a name for its top value. (Descriptors
+/// fetched from Vela's chain-data service, and their `pinned_match` /
+/// `fetched` grades, went with that service — spec 111.)
 ///
 /// It grades the SOURCE OF THE BYTES, not how well they fit: `partial` and
 /// `to_own_token` still say their own piece about a built-in descriptor that
@@ -752,13 +730,6 @@ pub enum ClearProvenance {
     /// Compiled into this build — the app's own word, and the only kind of
     /// descriptor an attacker would have to ship a new release to change.
     BuiltIn,
-    /// Fetched, and equal (as parsed JSON) to the built-in descriptor for the
-    /// same contract. Nothing about it is taken on trust: the copy on disk
-    /// says the same thing, so it is as good as built in.
-    PinnedMatch,
-    /// Fetched from the descriptor service and believed. Accurate almost
-    /// always, authenticated never — which is exactly what the sheet must say.
-    Fetched,
     /// A token-standard shape compiled into the app (ERC-20/721/1155): it
     /// describes the standard's method, not this contract, so it can name no
     /// contract and vouch for nothing.
@@ -776,7 +747,7 @@ impl ClearProvenance {
     /// The one place the word "verified" is defined: a description is
     /// verified when changing it would mean changing the app.
     pub fn is_verified(self) -> bool {
-        matches!(self, Self::BuiltIn | Self::PinnedMatch)
+        matches!(self, Self::BuiltIn)
     }
 }
 
@@ -785,10 +756,9 @@ impl ClearProvenance {
 /// for the older shells; this names the source of every line, so a sheet can
 /// say "read by Vela" beside one row and "a description says" beside the next.
 ///
-/// A descriptor — built in or fetched — is an interpretation: it decides which
-/// parameter is "the amount" and what the call is called. It can be wrong, and
-/// a fetched one can be anybody's. Only [`Self::Vela`] is a reading of the
-/// bytes themselves.
+/// A descriptor is an interpretation: it decides which parameter is "the
+/// amount" and what the call is called, and it can be wrong. Only
+/// [`Self::Vela`] is a reading of the bytes themselves.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS), ts(rename = "ClearLineSource"))]
@@ -801,14 +771,9 @@ pub enum ClearLineSource {
     /// A descriptor compiled into this build (or Vela's own list of known
     /// contracts): Vela's interpretation, not a fact about the bytes.
     BuiltIn,
-    /// A descriptor the descriptor service handed over, unauthenticated.
-    Fetched,
     /// A function name from the public 4-byte database — anyone can register
     /// one.
     SelectorDb,
-    /// Matched by its shape alone (a generic ERC-4626 vault method on any
-    /// contract): nobody described THIS contract.
-    Shape,
 }
 
 /// How a reading stands, line by line (cs-1…cs-19): the facts a sheet needs
@@ -821,9 +786,6 @@ pub struct ClearReading {
     pub source: ClearLineSource,
     /// The descriptor's own `metadata.owner`, for a descriptor reading.
     pub descriptor_owner: Option<String>,
-    /// The path a fetched descriptor came from — the shell puts its own base
-    /// URL's host in front of it when it says where.
-    pub descriptor_path: Option<String>,
     /// Who named the contract in [`ClearSignResult::contract_name`]; `None`
     /// when nobody did.
     pub contract_named_by: Option<ClearLineSource>,
@@ -848,9 +810,6 @@ pub struct ClearReading {
     pub allowance: bool,
     /// The allowance ADDS to whatever is already allowed (increaseAllowance).
     pub allowance_adds: bool,
-    /// What a shape-only match looks like ("Deposit"): the sheet says "looks
-    /// like a vault deposit — shape only". `Some` only for [`ClearLineSource::Shape`].
-    pub shape_intent: Option<String>,
     /// An approve-all's collection, as its own contract's `name()` answered
     /// it — the contract's word, never Vela's: a sheet says it beside the
     /// collection's short address. Plain text, capped; `None` when the
@@ -882,7 +841,7 @@ pub struct ClearSignField {
     pub expired: bool,
     /// Full lowercased address for addressName fields.
     pub address: Option<String>,
-    /// USD magnitude when cheaply known (stablecoin peg = $1).
+    /// USD magnitude when a price feed gave one (spec 111: no stablecoin peg).
     pub usd_value: Option<f64>,
     /// `label` as a word the shell can translate — projected in
     /// [`ClearSigning::view`]; builders write `None`.
@@ -940,18 +899,6 @@ pub enum ClearTerm {
     /// record — its name, its keys' names and public keys — to another
     /// chain. The id predates the wording ("Copy this wallet's record").
     IntentBackUpPublicKeys,
-    /// A multisig's setup filed in the Safe Genesis Registry (`record`):
-    /// "Save its setup to Ethereum", the multisig's twin of the record copy.
-    IntentSaveMultisigSetup,
-    /// A Safe renaming its own record in the Safe Genesis Registry.
-    IntentRenameInRegistry,
-    /// Safe's own owner management, called on the Safe itself (a multisig's
-    /// member change): `addOwnerWithThreshold`, `removeOwner`, `swapOwner`,
-    /// `changeThreshold`.
-    IntentAddMember,
-    IntentRemoveMember,
-    IntentReplaceMember,
-    IntentChangeThreshold,
     IntentBorrow,
     IntentBridge,
     IntentBurn,
@@ -1014,13 +961,6 @@ pub enum ClearTerm {
     LabelValidUntil,
     /// The name a registry record publishes for the wallet.
     LabelWalletName,
-    /// The name a Safe Genesis Registry record carries (a multisig's).
-    LabelName,
-    /// A multisig member a change adds or removes; the one a replacement
-    /// brings in; how many approvals the multisig needs after it.
-    LabelMember,
-    LabelNewMember,
-    LabelApprovalsRequired,
     LabelYouPay,
     LabelYouPayMax,
     LabelYouReceive,
@@ -1029,6 +969,10 @@ pub enum ClearTerm {
     /// An amount of `type(uint256).max` with no threshold: all of it — a
     /// withdraw-all (096 F5).
     ValueAll,
+    /// A deadline that never comes — a DAI permit's `expiry` of 0, a
+    /// permit's `type(uint256).max` deadline: the signature (or allowance)
+    /// can be used at any time, however long from now.
+    ValueNeverExpires,
     // The wallet's own headline words (spec 093): what the sheet calls a
     // request no descriptor names, and what Activity titles it with. Never
     // matched from a descriptor's text — they are not in `WORDS` — only named
@@ -1065,12 +1009,6 @@ impl ClearTerm {
         // The same intent's words before they were made honest (records and
         // receipts written then still say them).
         ("back up public keys", Self::IntentBackUpPublicKeys),
-        ("save this multisig's setup", Self::IntentSaveMultisigSetup),
-        ("rename in the registry", Self::IntentRenameInRegistry),
-        ("add a member", Self::IntentAddMember),
-        ("remove a member", Self::IntentRemoveMember),
-        ("replace a member", Self::IntentReplaceMember),
-        ("change approvals required", Self::IntentChangeThreshold),
         ("borrow", Self::IntentBorrow),
         ("bridge", Self::IntentBridge),
         ("burn", Self::IntentBurn),
@@ -1128,10 +1066,6 @@ impl ClearTerm {
         ("token ids", Self::LabelTokenIds),
         ("valid until", Self::LabelValidUntil),
         ("wallet name", Self::LabelWalletName),
-        ("name", Self::LabelName),
-        ("member", Self::LabelMember),
-        ("new member", Self::LabelNewMember),
-        ("approvals required", Self::LabelApprovalsRequired),
         ("you pay", Self::LabelYouPay),
         ("you pay (max)", Self::LabelYouPayMax),
         ("you receive", Self::LabelYouReceive),
@@ -1168,7 +1102,11 @@ impl ClearTerm {
             .enumerate()
             .filter(|(at, (_, term))| Self::WORDS[..*at].iter().all(|(_, seen)| seen != term))
             .map(|(_, (_, term))| *term)
-            .chain([Self::ValueUnlimited, Self::ValueAll])
+            .chain([
+                Self::ValueUnlimited,
+                Self::ValueAll,
+                Self::ValueNeverExpires,
+            ])
             .chain(Self::HEADLINES)
     }
 
@@ -1181,8 +1119,9 @@ impl ClearTerm {
             .unwrap_or_default()
     }
 
-    /// The term for a field's value: the "Unlimited" a threshold prints, or
-    /// the "All" an amount of `type(uint256).max` reads as.
+    /// The term for a field's value: the "Unlimited" a threshold prints, the
+    /// "All" an amount of `type(uint256).max` reads as, or the "Never
+    /// expires" a deadline of none reads as.
     #[must_use]
     pub fn of_value(text: &str) -> Option<Self> {
         let text = text.trim();
@@ -1190,6 +1129,8 @@ impl ClearTerm {
             Some(Self::ValueUnlimited)
         } else if text.eq_ignore_ascii_case(ALL_WORD) {
             Some(Self::ValueAll)
+        } else if text.eq_ignore_ascii_case(NEVER_EXPIRES_WORD) {
+            Some(Self::ValueNeverExpires)
         } else {
             None
         }
@@ -1728,10 +1669,9 @@ impl Req {
 /// The two things the ladder knows about the descriptor it is about to use,
 /// and the only two the finished result may repeat.
 ///
-/// They are separate questions and the old single `is_specific` bool ran them
-/// together: the fetched ERC-20 file IS about token transfers and is NOT
-/// about this contract, while the contract descriptor is about this contract
-/// and still nobody's signed word. `specific` decides whether the sheet may
+/// They are separate questions: a token-standard shape is about token
+/// transfers and NOT about this contract, while a built-in descriptor for an
+/// address is about this contract. `specific` decides whether the sheet may
 /// print the descriptor's `contractName` and `owner`; `provenance` decides
 /// what the sheet may say about where the words came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1773,31 +1713,6 @@ impl DescriptorSource {
             line: ClearLineSource::Vela,
         }
     }
-
-    /// A descriptor the chain-data server just handed us. `built_in` is the
-    /// copy this build ships for the same target, when it ships one: a
-    /// fetched descriptor that says exactly what our own copy says is pinned,
-    /// because believing it costs nothing we have not already committed to.
-    fn fetched(specific: bool, fetched: &Value, built_in: Option<&Value>) -> Self {
-        let provenance = if built_in == Some(fetched) {
-            ClearProvenance::PinnedMatch
-        } else {
-            ClearProvenance::Fetched
-        };
-        // A file about a standard (the ERC-4626 shapes) matched by selector
-        // alone describes no contract: its reading is a shape (cs-15), and the
-        // sheet must not blame the service for a heuristic.
-        let line = match (provenance, specific) {
-            (ClearProvenance::PinnedMatch, _) => ClearLineSource::BuiltIn,
-            (_, true) => ClearLineSource::Fetched,
-            (_, false) => ClearLineSource::Shape,
-        };
-        Self {
-            specific,
-            provenance,
-            line,
-        }
-    }
 }
 
 /// What `resolveCalldataDescriptor` / `resolveEip712*` should do after the
@@ -1814,32 +1729,16 @@ enum WarmThen {
         descriptor: Value,
         matched_sig: String,
         source: DescriptorSource,
-        next: TypedNext,
     },
 }
 
 #[derive(Clone, Copy, Debug)]
 enum TxNext {
-    /// The local descriptor lacked this selector — fetch the contract one.
+    /// The built-in descriptor lacked this selector — try token-standard
+    /// selectors.
     AfterLocal,
-    /// The contract descriptor didn't resolve — try token-standard selectors.
-    AfterContract,
-    /// Interface descriptors didn't resolve — try the ERC fallbacks.
+    /// Interface descriptors didn't resolve — ask the 4-byte selector DB.
     AfterTokenStd,
-    /// An ERC fallback matched: its outcome is FINAL, even null — the TS
-    /// pipeline never falls from a matched fallback to the selector DB.
-    Final,
-}
-
-#[derive(Clone, Copy, Debug)]
-enum TypedNext {
-    /// The built-in typed descriptor didn't cover this message — ask the
-    /// server for one about the verifying contract.
-    AfterLocal,
-    /// The contract-specific eip712 entry didn't resolve — try the published
-    /// ERC-2612 file.
-    AfterEntry,
-    Final,
 }
 
 #[derive(Clone, Debug)]
@@ -1852,15 +1751,11 @@ enum Step {
     AwaitCode {
         timer: u32,
     },
-    AwaitContractDescriptor,
     /// ERC-165 disambiguation of transferFrom/approve/setApprovalForAll.
     AwaitStandard {
         addr: String,
         selector: String,
         timer: u32,
-    },
-    AwaitErcFallback {
-        index: usize,
     },
     AwaitSelectorSigs,
     /// An approve-all's collection `name()`, bounded by the warm's timer.
@@ -1880,8 +1775,6 @@ enum Step {
         timer: u32,
         then: WarmThen,
     },
-    AwaitTypedDescriptor,
-    AwaitPermitDescriptor,
 }
 
 #[derive(Clone, Debug)]
@@ -1977,9 +1870,6 @@ pub struct Model {
     value_shown: bool,
     /// The raw EIP-712 projection, held for the blind outcome.
     blind_typed: Option<ClearBlindTyped>,
-    /// path → parsed descriptor (`null` failures are cached too, exactly as
-    /// `descriptorCache` does — a 404 shouldn't be re-fetched every render).
-    descriptor_cache: BTreeMap<String, Option<Value>>,
     /// `${chain}:${addr}` → standard. DEFINITIVE verdicts only (invariant ②).
     token_standard_cache: BTreeMap<String, TokenStandard>,
     /// `${chain}:${addr}` → on-chain `decimals()`. Valid answers only (0–36).
@@ -2009,23 +1899,6 @@ pub struct Model {
     /// The current call's target has no code on its chain (cs-13): no name
     /// and no descriptor was applied to it, and the sheet says so.
     no_code: bool,
-    /// What descriptors claimed over the current call that the certain decode
-    /// then superseded (cs-3) — gathered as the ladder climbs, read when it
-    /// concludes.
-    claims: Claims,
-}
-
-/// A descriptor's words about a call Vela decodes itself.
-#[derive(Clone, Debug, Default)]
-struct Claims {
-    /// The descriptor's intent ("Claim" over an `approve`).
-    intent: Option<String>,
-    /// Its labels, by the parameter's position in the signature.
-    labels: Vec<(usize, String)>,
-    /// The contract name and owner it gave.
-    contract_name: Option<String>,
-    owner: Option<String>,
-    path: Option<String>,
 }
 
 // ---------------------------------------------------------------------------
@@ -2186,7 +2059,6 @@ impl App for ClearSigning {
                 model.tx_value = None;
                 model.value_shown = false;
                 model.no_code = false;
-                model.claims = Claims::default();
                 model.kind = match method {
                     ClearSignMethod::PersonalSign => ReqKind::PersonalSign,
                     ClearSignMethod::EthSign => ReqKind::EthSign,
@@ -2215,7 +2087,6 @@ impl App for ClearSigning {
                 model.tx_value = None;
                 model.value_shown = false;
                 model.no_code = false;
-                model.claims = Claims::default();
                 model.kind = ReqKind::None;
                 render()
             }
@@ -2421,9 +2292,7 @@ fn project_result(mut r: ClearSignResult) -> ClearSignResult {
     r.to_own_token = to_own_token(&r);
     r.verified = r.provenance.is_verified();
     // R22 (review 1-4): green is a grade only the app's own words may give.
-    // The words "claim", "deposit", "stake" in a fetched descriptor are
-    // anybody's — a compromised descriptor service could paint a drain green
-    // — and a public-database shape, a standard's shape or the app's reading
+    // A public-database shape, a standard's shape or the app's reading
     // of a call's shape vouches for no contract. Graded here, on the finished
     // result, so no builder can grant it by hand.
     if !r.verified && r.risk == ClearRisk::Safe {
@@ -2448,7 +2317,6 @@ fn project_result(mut r: ClearSignResult) -> ClearSignResult {
         .chain(r.owner.iter_mut())
         .chain(r.reading.descriptor_owner.iter_mut())
         .chain(r.reading.selector_name.iter_mut())
-        .chain(r.reading.shape_intent.iter_mut())
         .chain(r.reading.contradictions.iter_mut())
     {
         safe(text);
@@ -2466,10 +2334,12 @@ fn project_result(mut r: ClearSignResult) -> ClearSignResult {
             .then(|| ClearTerm::of(&field.label))
             .flatten();
         // "Unlimited" only where a threshold printed it (a warning); "All"
-        // only on an amount — a descriptor's own "all" elsewhere is its text.
+        // only on an amount — a descriptor's own "all" elsewhere is its text;
+        // "Never expires" only on a date.
         field.value_term = ClearTerm::of_value(&field.value).filter(|term| match term {
             ClearTerm::ValueUnlimited => field.warning,
             ClearTerm::ValueAll => matches!(field.format.as_str(), "tokenAmount" | "amount"),
+            ClearTerm::ValueNeverExpires => field.format == "date",
             _ => false,
         });
     }
@@ -2780,7 +2650,6 @@ fn start_tx(
     model.chain_id = chain_id;
     model.value_shown = false;
     model.no_code = false;
-    model.claims = Claims::default();
     model.tx_value = plain_value_wei(value.as_deref())
         .filter(|wei| wei != "0")
         .map(|wei| ClearNativeValue {
@@ -2817,21 +2686,6 @@ fn start_tx(
 
     let to = to.map(|t| t.to_lowercase());
 
-    // The wallet's own backup of its founding record (spec 062): a 4 KB
-    // `register(...)` into the passkey registry, which the ordinary ladder can
-    // only present as a stranger's call it read from a signature database. It
-    // is the one first-party contract call the wallet makes; it is drawn as
-    // what it is, with nothing to fetch.
-    if let Some(result) = to.as_deref().and_then(|to| {
-        build_registry_backup_result(to, &data, chain_id)
-            .or_else(|| build_genesis_registry_result(to, &data, chain_id))
-            .or_else(|| build_safe_owner_result(to, model.from.as_deref(), &data, chain_id))
-    }) {
-        model.result = Some(result);
-        model.resolved = true;
-        return render();
-    }
-
     model.run = Some(Run {
         req: Req::Tx {
             to,
@@ -2864,7 +2718,6 @@ fn start_typed(
     model.tx_value = None;
     model.value_shown = false;
     model.no_code = false;
-    model.claims = Claims::default();
 
     let Ok(typed) = serde_json::from_str::<Value>(typed_data_json) else {
         // Untrusted JSON that doesn't parse resolves blind, exactly as the
@@ -2981,30 +2834,9 @@ fn exact_native_amount(wei_dec: &str, locale: &ClearLocale) -> String {
 // Shell results
 // ---------------------------------------------------------------------------
 
-/// An ERC-7730 document — an object with its `display` — or a map of them
-/// (the typed-data descriptors, keyed by type hash).
-fn is_descriptor_document(value: &Value) -> bool {
-    let has_display = |v: &Value| v.get("display").is_some_and(Value::is_object);
-    has_display(value)
-        || value
-            .as_object()
-            .is_some_and(|map| map.values().any(has_display))
-}
-
 /// Cache-bearing facts land regardless of which run asked (see the callers).
 fn absorb_cache_facts(model: &mut Model, result: &ClearShellResult) {
     match result {
-        ClearShellResult::DescriptorFetched { path, json } => {
-            // cs-21: a host that answers a miss with 200 — its HTML page, an
-            // error object — has sent no descriptor: only an ERC-7730
-            // document with its `display` is one (or, for typed data, a map
-            // of them by type hash). Anything else is the miss a 404 is.
-            let parsed = json
-                .as_ref()
-                .and_then(|body| serde_json::from_str::<Value>(body).ok())
-                .filter(is_descriptor_document);
-            model.descriptor_cache.insert(path.clone(), parsed);
-        }
         ClearShellResult::RpcAnswer {
             probe: ClearProbe::SupportsErc721,
             chain_id,
@@ -3054,7 +2886,7 @@ fn absorb_cache_facts(model: &mut Model, result: &ClearShellResult) {
                     .as_deref()
                     .filter(|_| !*rpc_error)
                     .and_then(decode_abi_string)
-                    .map(|name| super::agent_review::plain_text(&name, COLLECTION_NAME_MAX))
+                    .map(|name| super::invisible_chars::plain_text(&name, COLLECTION_NAME_MAX))
                     .filter(|name| !name.is_empty());
                 model.name_cache.insert(std_key(*chain_id, to), name);
             }
@@ -3172,26 +3004,6 @@ fn accept(model: &mut Model, result: ClearShellResult) -> Command<ClearSigningEf
             tx_begin(model, run)
         }
 
-        (Step::AwaitContractDescriptor, ClearShellResult::DescriptorFetched { .. }) => {
-            let path = contract_descriptor_path(&run.req);
-            match model.descriptor_cache.get(&path).cloned().flatten() {
-                Some(descriptor) => {
-                    let built_in = match &run.req {
-                        Req::Tx {
-                            to: Some(to),
-                            data,
-                            chain_id,
-                            ..
-                        } => local_descriptor(*chain_id, to, data),
-                        _ => None,
-                    };
-                    let source = DescriptorSource::fetched(true, &descriptor, built_in.as_ref());
-                    try_calldata(model, run, descriptor, source, TxNext::AfterContract)
-                }
-                None => tx_continue(model, run, TxNext::AfterContract),
-            }
-        }
-
         (
             Step::AwaitStandard {
                 addr,
@@ -3272,10 +3084,6 @@ fn accept(model: &mut Model, result: ClearShellResult) -> Command<ClearSigningEf
             ClearShellResult::TimedOut { token },
         ) if token == timer => read_standard(model, run, &selector, kind),
 
-        (Step::AwaitErcFallback { index }, ClearShellResult::DescriptorFetched { .. }) => {
-            erc_fallback_step(model, run, index)
-        }
-
         (Step::AwaitSelectorSigs, ClearShellResult::SelectorCandidates { sigs }) => {
             let result = best_effort_result(&run, &sigs);
             conclude(model, result)
@@ -3326,25 +3134,6 @@ fn accept(model: &mut Model, result: ClearShellResult) -> Command<ClearSigningEf
             // the cache for next time (`clear-signing.ts:389-397`).
             let _ = (pending, symbols);
             warm_done(model, run, then)
-        }
-
-        (Step::AwaitTypedDescriptor, ClearShellResult::DescriptorFetched { .. }) => {
-            typed_entry_lookup(model, run)
-        }
-        (Step::AwaitPermitDescriptor, ClearShellResult::DescriptorFetched { .. }) => {
-            match model
-                .descriptor_cache
-                .get(PERMIT_FALLBACK_PATH)
-                .cloned()
-                .flatten()
-            {
-                Some(descriptor) => {
-                    let source =
-                        DescriptorSource::fetched(false, &descriptor, Some(&permit_descriptor()));
-                    try_eip712(model, run, descriptor, source, TypedNext::Final)
-                }
-                None => conclude(model, None),
-            }
         }
 
         // A result for a wait that no longer expects it (stale timer from an
@@ -3424,43 +3213,11 @@ fn tx_begin(model: &mut Model, mut run: Run) -> Command<ClearSigningEffect, Even
     tx_continue(model, run, TxNext::AfterLocal)
 }
 
-fn tx_continue(
-    model: &mut Model,
-    mut run: Run,
-    next: TxNext,
-) -> Command<ClearSigningEffect, Event> {
+fn tx_continue(model: &mut Model, run: Run, next: TxNext) -> Command<ClearSigningEffect, Event> {
     match next {
-        // 1. Contract-specific descriptor — wins over generic interfaces.
+        // 1. Standard token methods — Vela's own decode of the standard,
+        // before any guess from the public selector database.
         TxNext::AfterLocal => {
-            let path = contract_descriptor_path(&run.req);
-            match model.descriptor_cache.get(&path) {
-                Some(Some(descriptor)) => {
-                    let descriptor = descriptor.clone();
-                    // The server's word about this contract, unless it is
-                    // word for word the copy we ship for the same address.
-                    let built_in = match &run.req {
-                        Req::Tx {
-                            to: Some(to),
-                            data,
-                            chain_id,
-                            ..
-                        } => local_descriptor(*chain_id, to, data),
-                        _ => None,
-                    };
-                    let source = DescriptorSource::fetched(true, &descriptor, built_in.as_ref());
-                    try_calldata(model, run, descriptor, source, TxNext::AfterContract)
-                }
-                Some(None) => tx_continue(model, run, TxNext::AfterContract),
-                None => {
-                    run.step = Step::AwaitContractDescriptor;
-                    model.run = Some(run);
-                    requests(model, vec![ClearOperation::HttpGet { path }])
-                }
-            }
-        }
-        // 2. Standard token methods — MUST precede the ERC fallbacks, which
-        // mis-route the shared transferFrom/approve (`clear-signing.ts:336-343`).
-        TxNext::AfterContract => {
             let selector = match &run.req {
                 Req::Tx { data, .. } => selector_of(data),
                 Req::Typed { .. } => String::new(),
@@ -3471,22 +3228,10 @@ fn tx_continue(
                 tx_continue(model, run, TxNext::AfterTokenStd)
             }
         }
-        // 3. Other ERC standards (ERC-4626 vaults, etc.)
-        TxNext::AfterTokenStd => erc_fallback_step(model, run, 0),
-        TxNext::Final => conclude(model, None),
-    }
-}
-
-fn contract_descriptor_path(req: &Req) -> String {
-    match req {
-        Req::Tx { to, chain_id, .. } => format!(
-            "/erc7730/calldata/eip155-{chain_id}/{}.json",
-            to.as_deref().unwrap_or_default()
-        ),
-        Req::Typed { typed, chain_id } => {
-            let contract = verifying_contract(typed).unwrap_or_default();
-            format!("/erc7730/eip712/eip155-{chain_id}/{contract}.json")
-        }
+        // 2. No descriptor anywhere — DON'T blind-sign lazily; recover from
+        // the selector database and decode generically
+        // (`clear-signing.ts:351-355`).
+        TxNext::AfterTokenStd => selector_db_step(model, run),
     }
 }
 
@@ -3637,59 +3382,12 @@ fn read_standard(
     )
 }
 
-/// Steps 3–4: ERC fallbacks then the 4-byte selector DB (`tryErcFallbacks`
-/// + `resolveBySelector`).
-fn erc_fallback_step(
-    model: &mut Model,
-    mut run: Run,
-    start_index: usize,
-) -> Command<ClearSigningEffect, Event> {
+/// Step 3: the 4-byte selector DB (`resolveBySelector`).
+fn selector_db_step(model: &mut Model, mut run: Run) -> Command<ClearSigningEffect, Event> {
     let data = match &run.req {
         Req::Tx { data, .. } => data.clone(),
         Req::Typed { .. } => return conclude(model, None),
     };
-    let data_bytes = primitives::from_hex(&data).unwrap_or_default();
-
-    let mut index = start_index;
-    while index < ERC_CALLDATA_FALLBACKS.len() {
-        let path = ERC_CALLDATA_FALLBACKS[index];
-        match model.descriptor_cache.get(path) {
-            Some(Some(descriptor)) => {
-                let formats_match = descriptor
-                    .get("display")
-                    .and_then(|d| d.get("formats"))
-                    .and_then(Value::as_object)
-                    .is_some_and(|formats| {
-                        formats
-                            .keys()
-                            .any(|sig| abi::match_selector(sig, &data_bytes).unwrap_or(false))
-                    });
-                if formats_match {
-                    let descriptor = descriptor.clone();
-                    // A standard's file, but a FETCHED one: it arrived over
-                    // the same unauthenticated hop as any other, so it is
-                    // graded by where it came from, not by what it covers.
-                    let source = DescriptorSource::fetched(false, &descriptor, None);
-                    return try_calldata(model, run, descriptor, source, TxNext::Final);
-                }
-                index += 1;
-            }
-            Some(None) => index += 1,
-            None => {
-                run.step = Step::AwaitErcFallback { index };
-                model.run = Some(run);
-                return requests(
-                    model,
-                    vec![ClearOperation::HttpGet {
-                        path: path.to_owned(),
-                    }],
-                );
-            }
-        }
-    }
-
-    // 4. No descriptor anywhere — DON'T blind-sign lazily; recover from the
-    // selector database and decode generically (`clear-signing.ts:351-355`).
     run.step = Step::AwaitSelectorSigs;
     let selector = selector_of(&data);
     model.run = Some(run);
@@ -3701,100 +3399,17 @@ fn erc_fallback_step(
 // ---------------------------------------------------------------------------
 
 fn typed_begin(model: &mut Model, run: Run) -> Command<ClearSigningEffect, Event> {
-    // 0. Typed descriptors compiled into this build, the twin of `tx_begin`'s
+    // Typed descriptors compiled into this build, the twin of `tx_begin`'s
     // local table (spec 081 FR-008). An off-chain signature hands out spending
     // power with no transaction to simulate and no receipt to read afterwards,
     // so the two messages the wallet meets most — the ERC-2612 permit and
-    // Permit2's — are described by bytes that ship with the app. They take
-    // precedence over the contract's published descriptor, which is where
-    // every "verified" permit sheet used to come from: for a message whose
-    // typehash IS the standard's, the standard's reading is the right one and
-    // it is the only one nobody can edit under us.
+    // Permit2's — are described by bytes that ship with the app. Nothing else
+    // describes a typed message: a message no built-in descriptor covers is
+    // shown as its raw typed data (spec 111: no descriptor is fetched).
     if let Some((local, source)) = local_typed_descriptor(&run.req) {
-        return try_eip712(model, run, local, source, TypedNext::AfterLocal);
+        return try_eip712(model, run, local, source);
     }
-    typed_continue(model, run, TypedNext::AfterLocal)
-}
-
-/// EIP-712 descriptors are keyed by the primary type's `encodeType` hash;
-/// the legacy `toHex` had no 0x prefix, so both keys are tried
-/// (`clear-signing.ts:636-641`).
-fn typed_entry_lookup(model: &mut Model, run: Run) -> Command<ClearSigningEffect, Event> {
-    let Req::Typed { typed, .. } = &run.req else {
-        return conclude(model, None);
-    };
-    let path = contract_descriptor_path(&run.req);
-    let descriptor = model.descriptor_cache.get(&path).cloned().flatten();
-
-    let entry = descriptor.and_then(|descriptor| {
-        let type_hash = typed_data_type_hash(typed)?;
-        let bare = descriptor.get(&type_hash).cloned();
-        let prefixed = descriptor.get(format!("0x{type_hash}")).cloned();
-        bare.or(prefixed).filter(value_is_truthy)
-    });
-
-    match entry {
-        Some(entry) => {
-            // The server's word about this contract's message. It is pinned
-            // only if it repeats the built-in descriptor exactly.
-            let built_in = local_typed_descriptor(&run.req).map(|(descriptor, _)| descriptor);
-            let source = DescriptorSource::fetched(true, &entry, built_in.as_ref());
-            try_eip712(model, run, entry, source, TypedNext::AfterEntry)
-        }
-        None => typed_continue(model, run, TypedNext::AfterEntry),
-    }
-}
-
-fn typed_continue(
-    model: &mut Model,
-    mut run: Run,
-    next: TypedNext,
-) -> Command<ClearSigningEffect, Event> {
-    match next {
-        // 1. The contract's own descriptor, keyed by the message's typehash.
-        TypedNext::AfterLocal => {
-            let path = contract_descriptor_path(&run.req);
-            match model.descriptor_cache.get(&path) {
-                Some(_) => typed_entry_lookup(model, run),
-                None => {
-                    run.step = Step::AwaitTypedDescriptor;
-                    model.run = Some(run);
-                    requests(model, vec![ClearOperation::HttpGet { path }])
-                }
-            }
-        }
-        // 2. The published universal file — for a `Permit` that is not the
-        // standard's (DAI's takes `allowed`, not `value`), which rung 0
-        // deliberately left alone.
-        TypedNext::AfterEntry => match model.descriptor_cache.get(PERMIT_FALLBACK_PATH) {
-            Some(Some(descriptor)) => {
-                let descriptor = descriptor.clone();
-                let source =
-                    DescriptorSource::fetched(false, &descriptor, Some(&permit_descriptor()));
-                try_eip712(model, run, descriptor, source, TypedNext::Final)
-            }
-            Some(None) => conclude(model, None),
-            None => {
-                run.step = Step::AwaitPermitDescriptor;
-                model.run = Some(run);
-                requests(
-                    model,
-                    vec![ClearOperation::HttpGet {
-                        path: PERMIT_FALLBACK_PATH.to_owned(),
-                    }],
-                )
-            }
-        },
-        TypedNext::Final => conclude(model, None),
-    }
-}
-
-fn typed_data_type_hash(typed: &Value) -> Option<String> {
-    let primary = typed.get("primaryType").and_then(Value::as_str)?;
-    let types = typed.get("types")?;
-    let encode_type = build_encode_type(primary, types);
-    let hash = primitives::keccak256(encode_type.as_bytes());
-    Some(primitives::to_hex(&hash, false))
+    conclude(model, None)
 }
 
 /// `buildEncodeType` (clear-signing.ts:769-794): primary type first, then
@@ -3884,24 +3499,6 @@ fn try_calldata(
     if abi::decode_calldata(&matched_sig, &data_bytes).is_err() {
         return tx_continue(model, run, next);
     }
-    // cs-3: a token-standard method is decoded by Vela, whatever a fetched
-    // descriptor says about it. The descriptor may only add words, and the
-    // words it would have put over the certain reading are kept as claims —
-    // an `approve(MAX)` it calls "Claim" is drawn as the approval, with a
-    // danger line quoting it.
-    let selector = selector_of(data);
-    if source.line == ClearLineSource::Fetched
-        && matches!(next, TxNext::AfterContract)
-        && TOKEN_STD_SELECTORS.contains(&selector.as_str())
-    {
-        model.claims = claims_of(
-            &descriptor,
-            &matched_sig,
-            contract_descriptor_path(&run.req),
-        );
-        return tx_continue(model, run, TxNext::AfterContract);
-    }
-
     let ctx = calldata_context(&run.req, &matched_sig);
     let unknown = unknown_token_addrs(model, &run, &descriptor, &matched_sig, &ctx);
     if unknown.is_empty() {
@@ -3921,13 +3518,12 @@ fn try_eip712(
     run: Run,
     descriptor: Value,
     source: DescriptorSource,
-    next: TypedNext,
 ) -> Command<ClearSigningEffect, Event> {
     let Req::Typed { typed, .. } = &run.req else {
         return conclude(model, None);
     };
     let Some(primary) = typed.get("primaryType").and_then(Value::as_str) else {
-        return typed_continue(model, run, next);
+        return conclude(model, None);
     };
     let matched_sig = descriptor
         .get("display")
@@ -3940,23 +3536,19 @@ fn try_eip712(
                 .cloned()
         });
     let Some(matched_sig) = matched_sig else {
-        return typed_continue(model, run, next);
+        return conclude(model, None);
     };
 
     let ctx = eip712_context(typed);
     let unknown = unknown_token_addrs(model, &run, &descriptor, &matched_sig, &ctx);
     if unknown.is_empty() {
         let outcome = finish_eip712(model, &run, &descriptor, &matched_sig, source);
-        return match outcome {
-            Some(result) => conclude(model, Some(result)),
-            None => typed_continue(model, run, next),
-        };
+        return conclude_typed(model, &run, outcome);
     }
     let then = WarmThen::Eip712 {
         descriptor,
         matched_sig,
         source,
-        next,
     };
     begin_warm(model, run, unknown, then)
 }
@@ -4027,13 +3619,9 @@ fn warm_done(model: &mut Model, run: Run, then: WarmThen) -> Command<ClearSignin
             descriptor,
             matched_sig,
             source,
-            next,
         } => {
             let outcome = finish_eip712(model, &run, &descriptor, &matched_sig, source);
-            match outcome {
-                Some(result) => conclude(model, Some(result)),
-                None => typed_continue(model, run, next),
-            }
+            conclude_typed(model, &run, outcome)
         }
     }
 }
@@ -4079,7 +3667,26 @@ fn conclude(
     model: &mut Model,
     result: Option<ClearSignResult>,
 ) -> Command<ClearSigningEffect, Event> {
-    model.result = result.map(|result| finalize(model, result));
+    conclude_naming(model, result, true)
+}
+
+/// [`conclude`] for a typed-data reading: a DAI permit over a token that does
+/// not take it borrows no registry name for its contract
+/// ([`dai_permit_off_its_token`]).
+fn conclude_typed(
+    model: &mut Model,
+    run: &Run,
+    result: Option<ClearSignResult>,
+) -> Command<ClearSigningEffect, Event> {
+    conclude_naming(model, result, !dai_permit_off_its_token(&run.req))
+}
+
+fn conclude_naming(
+    model: &mut Model,
+    result: Option<ClearSignResult>,
+    lend_registry_name: bool,
+) -> Command<ClearSigningEffect, Event> {
+    model.result = result.map(|result| finalize(model, result, lend_registry_name));
     model.resolved = true;
     model.run = None;
     render()
@@ -4161,21 +3768,11 @@ fn finish_calldata(
             intent = "Revoke".to_owned();
         }
         reading.allowance_adds = matched_sig.starts_with("increaseAllowance(");
-        reading.contradictions = contradicted_claims(
-            &model.claims,
-            &intent,
-            matched_sig,
-            &field_defs,
-            &definitions,
-        );
-    }
-    if source.line == ClearLineSource::Shape {
-        reading.shape_intent = Some(intent.clone());
     }
     let fields = infer_field_roles(fields, &intent);
     let risk = assess_risk(&intent, &fields, partial);
 
-    let mut contract_name = if source.specific {
+    let contract_name = if source.specific {
         metadata
             .get("contractName")
             .and_then(Value::as_str)
@@ -4190,7 +3787,7 @@ fn finish_calldata(
     } else {
         None
     };
-    let mut owner = if source.specific {
+    let owner = if source.specific {
         metadata
             .get("owner")
             .and_then(Value::as_str)
@@ -4201,22 +3798,8 @@ fn finish_calldata(
     if contract_name.is_some() {
         reading.contract_named_by = Some(source.line);
     }
-    if source.line == ClearLineSource::Fetched {
-        reading.descriptor_path = Some(contract_descriptor_path(&run.req));
-    }
-    if matches!(
-        source.line,
-        ClearLineSource::Fetched | ClearLineSource::BuiltIn
-    ) {
+    if source.line == ClearLineSource::BuiltIn {
         reading.descriptor_owner = owner.clone();
-    }
-    // The name a superseded descriptor gave the contract stays — as ITS word.
-    if source.line == ClearLineSource::Vela && model.claims.contract_name.is_some() {
-        contract_name = model.claims.contract_name.clone();
-        owner = model.claims.owner.clone();
-        reading.contract_named_by = Some(ClearLineSource::Fetched);
-        reading.descriptor_owner = model.claims.owner.clone();
-        reading.descriptor_path = model.claims.path.clone();
     }
 
     Some(ClearSignResult {
@@ -4294,21 +3877,10 @@ fn finish_eip712(
         .and_then(Value::as_str)
         .map(str::to_owned)
         .unwrap_or_else(|| primary.to_owned());
-    if source.line == ClearLineSource::Shape {
-        reading.shape_intent = Some(intent.clone());
-    }
     if source.specific {
         reading.contract_named_by = Some(source.line);
     }
-    if source.line == ClearLineSource::Fetched {
-        reading.descriptor_path = Some(contract_descriptor_path(&run.req));
-    }
-    if source.specific
-        && matches!(
-            source.line,
-            ClearLineSource::Fetched | ClearLineSource::BuiltIn
-        )
-    {
+    if source.specific && source.line == ClearLineSource::BuiltIn {
         reading.descriptor_owner = metadata
             .get("owner")
             .and_then(Value::as_str)
@@ -4398,202 +3970,6 @@ fn declared_visible_count(field_defs: &[Value]) -> usize {
 // What is certain and what is claimed (clear-signing audit cs-1…cs-19)
 // ---------------------------------------------------------------------------
 
-/// The parameter names of a signature's top level, in order:
-/// `approve(address spender,uint256 amount)` → `["spender", "amount"]`. A
-/// parameter with no name yields its type word, which matches no path.
-fn sig_param_names(sig: &str) -> Vec<String> {
-    let (Some(open), Some(close)) = (sig.find('('), sig.rfind(')')) else {
-        return Vec::new();
-    };
-    if close <= open {
-        return Vec::new();
-    }
-    let mut names = Vec::new();
-    let mut depth = 0i32;
-    let mut current = String::new();
-    for c in sig[open + 1..close].chars() {
-        match c {
-            '(' => depth += 1,
-            ')' => depth -= 1,
-            ',' if depth == 0 => {
-                names.push(std::mem::take(&mut current));
-                continue;
-            }
-            _ => {}
-        }
-        current.push(c);
-    }
-    if !current.trim().is_empty() {
-        names.push(current);
-    }
-    names
-        .iter()
-        .map(|param| {
-            param
-                .trim()
-                .rsplit(' ')
-                .next()
-                .unwrap_or_default()
-                .to_owned()
-        })
-        .collect()
-}
-
-/// The words a fetched descriptor would have put over a call Vela decodes
-/// itself: its intent, its visible labels by parameter position, the name it
-/// gives the contract.
-fn claims_of(descriptor: &Value, matched_sig: &str, path: String) -> Claims {
-    let format = descriptor
-        .get("display")
-        .and_then(|d| d.get("formats"))
-        .and_then(|f| f.get(matched_sig));
-    let definitions = descriptor
-        .get("display")
-        .and_then(|d| d.get("definitions"))
-        .cloned()
-        .unwrap_or(Value::Null);
-    let names = sig_param_names(matched_sig);
-    let labels = format
-        .and_then(|f| f.get("fields"))
-        .and_then(Value::as_array)
-        .map(|defs| {
-            defs.iter()
-                .filter_map(|fd| {
-                    let def = merged_def(fd, &definitions);
-                    if def.get("visible").and_then(Value::as_str) == Some("never") {
-                        return None;
-                    }
-                    let label = def.get("label").and_then(Value::as_str)?.trim().to_owned();
-                    let path = def.get("path").and_then(Value::as_str)?;
-                    let at = names.iter().position(|name| name == path)?;
-                    (!label.is_empty()).then_some((at, label))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    let metadata = descriptor.get("metadata");
-    let text = |key: &str| {
-        metadata
-            .and_then(|m| m.get(key))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .map(str::to_owned)
-    };
-    Claims {
-        intent: format
-            .and_then(|f| f.get("intent"))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|t| !t.is_empty())
-            .map(str::to_owned),
-        labels,
-        contract_name: text("contractName"),
-        owner: text("owner"),
-        path: Some(path),
-    }
-}
-
-/// The words a description may use for what Vela's own reading calls `ours`
-/// — an intent or a label of a token-standard method. `None` for a word of
-/// ours this list does not cover: then only the same word agrees.
-fn agreeing_words(ours: &str) -> Option<&'static [&'static str]> {
-    Some(match ours.trim().to_lowercase().as_str() {
-        "send" | "transfer" => &["send", "transfer", "pay", "move"],
-        "approve" => &["approv", "allow", "permit", "authori", "spend"],
-        "revoke" => &["revoke", "decrease", "reduce", "remove", "lower"],
-        "transfer nft" | "transfer nfts" => &["transfer", "send", "move"],
-        "approve nft" | "approve all nfts" => &["approv", "allow", "operator", "authori"],
-        "spender" => &[
-            "spender",
-            "operator",
-            "approv",
-            "allowance",
-            "delegate",
-            "address",
-            "contract",
-        ],
-        "operator" => &["operator", "spender", "approv", "delegate", "address"],
-        "to" => &[
-            "to",
-            "recipient",
-            "receiver",
-            "destination",
-            "beneficiary",
-            "address",
-            "payee",
-        ],
-        "from" => &["from", "sender", "owner", "source", "address"],
-        "amount" | "adds to allowance" => &[
-            "amount",
-            "value",
-            "quantity",
-            "allowance",
-            "cap",
-            "limit",
-            "token",
-            "wad",
-            "sum",
-            "unit",
-            "spend",
-            "max",
-            "send",
-            "transfer",
-            "add",
-            "increase",
-            "decrease",
-        ],
-        "approved" => &["approv", "allow", "status", "enable", "grant"],
-        "token id" | "token ids" => &["token", "id", "nft", "item"],
-        "quantity" | "quantities" => &["quantit", "amount", "value", "count", "number"],
-        _ => return None,
-    })
-}
-
-fn agrees(ours: &str, claimed: &str) -> bool {
-    let claimed = claimed.trim().to_lowercase();
-    match agreeing_words(ours) {
-        Some(words) => contains_any(&claimed, words),
-        None => claimed == ours.trim().to_lowercase(),
-    }
-}
-
-/// What a superseded descriptor said against Vela's own reading of the same
-/// call (cs-3): its intent when it names another action, and each label it
-/// put on a parameter that Vela's reading calls something else ("Reward
-/// from" over a spender).
-fn contradicted_claims(
-    claims: &Claims,
-    intent: &str,
-    matched_sig: &str,
-    field_defs: &[Value],
-    definitions: &Value,
-) -> Vec<String> {
-    let mut said = Vec::new();
-    if let Some(claimed) = &claims.intent {
-        if !agrees(intent, claimed) {
-            said.push(claimed.clone());
-        }
-    }
-    let names = sig_param_names(matched_sig);
-    for (at, claimed) in &claims.labels {
-        let ours = field_defs.iter().find_map(|fd| {
-            let def = merged_def(fd, definitions);
-            let path = def.get("path").and_then(Value::as_str)?;
-            if names.iter().position(|name| name == path) != Some(*at) {
-                return None;
-            }
-            def.get("label").and_then(Value::as_str).map(str::to_owned)
-        });
-        if let Some(ours) = ours {
-            if !agrees(&ours, claimed) && !said.contains(claimed) {
-                said.push(claimed.clone());
-            }
-        }
-    }
-    said
-}
-
 /// Words no description may put on a line, because they name what Vela
 /// itself shows — its network fee, the signing account, Vela.
 const RESERVED_LABEL_WORDS: [&str; 9] = [
@@ -4634,7 +4010,11 @@ fn reserved_labels(fields: &mut [ClearSignField]) -> Vec<String> {
 /// wrote each line, which address is the signing account, whether anything
 /// goes to an address that is not, a dust minimum, an allowance. The words a
 /// description used against the certain decode raise the risk to danger.
-fn finalize(model: &Model, mut result: ClearSignResult) -> ClearSignResult {
+fn finalize(
+    model: &Model,
+    mut result: ClearSignResult,
+    lend_registry_name: bool,
+) -> ClearSignResult {
     let source = result.reading.source;
     let from = model.from.as_deref().filter(|f| is_hex_address_shape(f));
     for field in &mut result.fields {
@@ -4689,8 +4069,10 @@ fn finalize(model: &Model, mut result: ClearSignResult) -> ClearSignResult {
     }
     // A token Vela's own registry lists on this chain names its contract on
     // a single call too, as a batch's row does (097 N8): "USDC", not "no
-    // name known" over USDC's own `transfer`. Never where nothing lives.
-    if result.contract_name.is_none() && !model.no_code {
+    // name known" over USDC's own `transfer`. Never where nothing lives, and
+    // never over a DAI permit that contract does not take: a DAI-shaped
+    // permit over USDC's address is no USDC permit.
+    if result.contract_name.is_none() && !model.no_code && lend_registry_name {
         if let Some(token) = chain_id
             .zip(result.contract_address.as_deref())
             .and_then(|(chain_id, to)| registry_token(chain_id, to))
@@ -4989,289 +4371,6 @@ fn format_generic_value(v: &Ctx, ty: &str, name: &str, locale: &ClearLocale) -> 
 }
 
 // ---------------------------------------------------------------------------
-// The registry backup (spec 062 §5a) — the wallet's one first-party call
-// ---------------------------------------------------------------------------
-
-/// `Some` only for a `register(...)` into the passkey registry that this build
-/// can read; anything else takes the ordinary ladder.
-///
-/// Verified: the contract is ours and the bytes are the Gnosis record's own
-/// (the target registry re-verifies every signature in them), so no warning
-/// is owed. The rows, in this order, say where the record goes (the network —
-/// the wallet's own sheet draws no header chip, so the rows must name it),
-/// which wallet's record it is (its address) and how many public keys it
-/// carries. No name row: the footer's signing account already names the
-/// wallet. Every word is a [`ClearTerm`], so each shell says it in the
-/// reader's language with no hand-written relabelling.
-fn build_registry_backup_result(to: &str, data: &str, chain_id: u32) -> Option<ClearSignResult> {
-    if !to.eq_ignore_ascii_case(crate::registry_backup::REGISTRY) {
-        return None;
-    }
-    let bytes = primitives::from_hex(data).ok()?;
-    let call = crate::registry_backup::describe_register_call(&bytes)?;
-    let field =
-        |label: &str, value: String, format: &str, address: Option<String>| ClearSignField {
-            label: label.to_owned(),
-            value,
-            format: format.to_owned(),
-            token_address: None,
-            warning: false,
-            unverified: false,
-            role: ClearFieldRole::Generic,
-            detail: false,
-            expired: false,
-            address,
-            usd_value: None,
-            label_term: None,
-            value_term: None,
-            bound: None,
-            source: ClearLineSource::Vela,
-            this_account: false,
-            token_named_by_contract: false,
-            dust: false,
-        };
-    let address = call.wallet_address.to_lowercase();
-    // The network the record is copied TO — a built-in chain's own name. A
-    // chain this build does not ship gets no row rather than a number.
-    let network = super::network_admin::builtin_display_name(chain_id)
-        .map(|name| field("Network", name.to_owned(), "raw", None));
-    // What the copy makes public on one more chain, as the sheet can say it
-    // in a row: the address, the wallet's NAME (it goes public with the
-    // record — the footer naming the signing account is not the same as
-    // saying so) and how many keys. The explanation under the Keys block
-    // says the rest (the keys' names, credential ids, the authenticator).
-    let fields = network
-        .into_iter()
-        .chain([
-            field(
-                "Address",
-                format!(
-                    "{}…{}",
-                    take_chars(&call.wallet_address, 0, 8),
-                    last_chars(&call.wallet_address, 6)
-                ),
-                "addressName",
-                Some(address),
-            ),
-            field("Wallet name", call.wallet_name.clone(), "raw", None),
-            field("Keys included", call.key_count.to_string(), "raw", None),
-        ])
-        .collect();
-    Some(ClearSignResult {
-        // A COPY of the record, not a backup of keys: "back up public keys"
-        // promised a recovery it does not give, and "back up wallet keys"
-        // read as handing over the keys themselves (founder, 2026-09-19).
-        intent: "Copy this wallet's record".to_owned(),
-        contract_name: Some("Vela passkey registry".to_owned()),
-        owner: Some("Vela".to_owned()),
-        fields,
-        risk: ClearRisk::Safe,
-        contract_address: Some(to.to_lowercase()),
-        verified: false,
-        // Every word of this sheet is written above, by this build, from bytes
-        // it decoded itself — the strongest provenance there is.
-        provenance: ClearProvenance::BuiltIn,
-        sign_type: ClearSignType::Transaction,
-        partial: false,
-        best_effort: false,
-        to_own_token: false,
-        intent_term: None,
-        terms_off_chain: false,
-        reading: ClearReading::default(),
-    })
-}
-
-// ---------------------------------------------------------------------------
-// The Safe Genesis Registry — Vela's own contract for multisig setups
-// ---------------------------------------------------------------------------
-
-/// `Some` for a `record(...)` or `rename(string)` call to the Safe Genesis
-/// Registry ([`crate::multisig::GENESIS_REGISTRY`]) that this build can read;
-/// anything else to it takes the ordinary ladder.
-///
-/// Built in, like the passkey registry's backup: the contract is Vela's
-/// own, and every row is read here from the call's bytes. A record files a
-/// multisig's setup — its genesis and the name it carries — under the address
-/// the registry derives from it, which the sheet derives the same way (from
-/// the proxy code in the call), so the address row is the one the record
-/// will hold. A rename gives the CALLING account's own record a new name:
-/// the footer's account is the one renamed. Nothing moves value; a name is a
-/// label anyone can read, and the sheet says what it is.
-fn build_genesis_registry_result(to: &str, data: &str, chain_id: u32) -> Option<ClearSignResult> {
-    if !to.eq_ignore_ascii_case(crate::multisig::GENESIS_REGISTRY) {
-        return None;
-    }
-    let bytes = primitives::from_hex(data).ok()?;
-    let field =
-        |label: &str, value: String, format: &str, address: Option<String>| ClearSignField {
-            label: label.to_owned(),
-            value,
-            format: format.to_owned(),
-            token_address: None,
-            warning: false,
-            unverified: false,
-            role: ClearFieldRole::Generic,
-            detail: false,
-            expired: false,
-            address,
-            usd_value: None,
-            label_term: None,
-            value_term: None,
-            bound: None,
-            source: ClearLineSource::Vela,
-            this_account: false,
-            token_named_by_contract: false,
-            dust: false,
-        };
-    let network = super::network_admin::builtin_display_name(chain_id)
-        .map(|name| field("Network", name.to_owned(), "raw", None));
-    let (intent, rows) = if let Some((safe, genesis)) = crate::multisig::read_record_call(&bytes) {
-        let address = field(
-            "Address",
-            format!("{}…{}", take_chars(&safe, 0, 8), last_chars(&safe, 6)),
-            "addressName",
-            Some(safe.to_lowercase()),
-        );
-        let name = field("Name", genesis.name.unwrap_or_default(), "raw", None);
-        ("Save this multisig's setup", vec![address, name])
-    } else {
-        let name = crate::multisig::read_rename(&bytes)?;
-        (
-            "Rename in the registry",
-            vec![field("Name", name, "raw", None)],
-        )
-    };
-    Some(ClearSignResult {
-        intent: intent.to_owned(),
-        contract_name: Some("Safe Genesis Registry".to_owned()),
-        owner: Some("Vela".to_owned()),
-        fields: network.into_iter().chain(rows).collect(),
-        risk: ClearRisk::Safe,
-        contract_address: Some(to.to_lowercase()),
-        verified: false,
-        // Every word written above, by this build, from bytes it decoded itself.
-        provenance: ClearProvenance::BuiltIn,
-        sign_type: ClearSignType::Transaction,
-        partial: false,
-        best_effort: false,
-        to_own_token: false,
-        intent_term: None,
-        terms_off_chain: false,
-        reading: ClearReading::default(),
-    })
-}
-
-// ---------------------------------------------------------------------------
-// A Safe's own owner management, called on itself — a multisig's member change
-// ---------------------------------------------------------------------------
-
-/// `Some` for one of Safe's four owner-management functions sent by the
-/// signing account to ITSELF — a multisig changing its own members:
-/// `addOwnerWithThreshold`, `removeOwner`, `swapOwner`, `changeThreshold`,
-/// as [`crate::multisig`] reads them. These are Safe's own functions on the
-/// Safe itself, decoded here from the bytes: a certain reading, never a name
-/// from the public selector database. Sent to any other address the same
-/// bytes are someone else's contract, and take the ordinary ladder.
-///
-/// Who the members are before and after, and whether the Safe would accept
-/// the change, is the multisig's own sheet to say (it knows the members);
-/// these rows say what the call does.
-fn build_safe_owner_result(
-    to: &str,
-    from: Option<&str>,
-    data: &str,
-    chain_id: u32,
-) -> Option<ClearSignResult> {
-    if !from.is_some_and(|from| from.trim().eq_ignore_ascii_case(to)) {
-        return None;
-    }
-    let bytes = primitives::from_hex(data).ok()?;
-    let action = crate::multisig::read_owner_management(&bytes)?;
-    let field = |label: &str, value: String, address: Option<String>| ClearSignField {
-        label: label.to_owned(),
-        value,
-        format: if address.is_some() {
-            "addressName"
-        } else {
-            "raw"
-        }
-        .to_owned(),
-        token_address: None,
-        warning: false,
-        unverified: false,
-        role: ClearFieldRole::Generic,
-        detail: false,
-        expired: false,
-        address,
-        usd_value: None,
-        label_term: None,
-        value_term: None,
-        bound: None,
-        source: ClearLineSource::Vela,
-        this_account: false,
-        token_named_by_contract: false,
-        dust: false,
-    };
-    let member = |label: &str, a: &str| {
-        field(
-            label,
-            format!("{}…{}", take_chars(a, 0, 8), last_chars(a, 6)),
-            Some(a.to_lowercase()),
-        )
-    };
-    let network = super::network_admin::builtin_display_name(chain_id)
-        .map(|name| field("Network", name.to_owned(), None));
-    use crate::multisig::Action;
-    let (intent, rows) = match &action {
-        Action::AddOwner { owner, threshold } => (
-            "Add a member",
-            vec![
-                member("Member", owner),
-                field("Approvals required", threshold.clone(), None),
-            ],
-        ),
-        Action::RemoveOwner { owner, threshold } => (
-            "Remove a member",
-            vec![
-                member("Member", owner),
-                field("Approvals required", threshold.clone(), None),
-            ],
-        ),
-        Action::SwapOwner {
-            old_owner,
-            new_owner,
-        } => (
-            "Replace a member",
-            vec![member("Member", old_owner), member("New member", new_owner)],
-        ),
-        Action::ChangeThreshold { threshold } => (
-            "Change approvals required",
-            vec![field("Approvals required", threshold.clone(), None)],
-        ),
-        _ => return None,
-    };
-    Some(ClearSignResult {
-        intent: intent.to_owned(),
-        contract_name: None,
-        owner: None,
-        fields: network.into_iter().chain(rows).collect(),
-        // Certain, and weighty: it changes who controls the account.
-        risk: ClearRisk::Caution,
-        contract_address: Some(to.to_lowercase()),
-        verified: false,
-        // Every word written above, by this build, from bytes it decoded itself.
-        provenance: ClearProvenance::BuiltIn,
-        sign_type: ClearSignType::Transaction,
-        partial: false,
-        best_effort: false,
-        to_own_token: false,
-        intent_term: None,
-        terms_off_chain: false,
-        reading: ClearReading::default(),
-    })
-}
-
-// ---------------------------------------------------------------------------
 // Deploy detection (buildDeployResult, clear-signing.ts:129-161)
 // ---------------------------------------------------------------------------
 
@@ -5493,6 +4592,10 @@ fn eip712_context(typed: &Value) -> Ctx {
     // A 1inch order's terms, read from what the message encodes (097 N6).
     if let Some(order) = read_oneinch_order(typed) {
         entries.push(("#order".to_owned(), oneinch_order_context(&order)));
+    }
+    // A DAI permit's terms, as the contract will apply them.
+    if let Some(permit) = read_dai_permit(typed) {
+        entries.push(("#permit".to_owned(), dai_permit_context(&permit)));
     }
     Ctx::Map(entries)
 }
@@ -5731,6 +4834,11 @@ const U256_MAX_DEC: &str =
 /// The word an amount of `type(uint256).max` reads as (096 F4/F5).
 const ALL_WORD: &str = "All";
 
+/// The words a deadline of none reads as, where a descriptor asks for them
+/// (`"never": true` on a `date` field): a permit's sentinel deadline or
+/// expiration ([`never_date`]), a DAI permit's `expiry` of 0.
+const NEVER_EXPIRES_WORD: &str = "Never expires";
+
 /// `$ref` merge: `{...definitions[refPath], ...fd}` — the field def wins.
 fn merged_def(fd: &Value, definitions: &Value) -> Value {
     let Some(ref_path) = fd.get("$ref").and_then(Value::as_str) else {
@@ -5860,7 +4968,8 @@ fn format_field(
         "addressName" => format_address(run.req.chain_id(), raw),
         "amount" => format_native_amount(run, raw),
         "raw" => format_raw(raw),
-        "date" => format_date_field(run, raw),
+        "date" => format_date_field(run, raw, params),
+        "token" => format_token(model, run, raw, params),
         "duration" => format_duration(raw),
         "enum" => format_enum(raw, params, metadata),
         "nftName" => format_nft_name(raw, &run.locale),
@@ -5958,9 +5067,12 @@ fn format_token_amount(
 
     // The registry of this chain first, then what the chain itself answered.
     // Only when both are silent is the token known by its address alone.
+    // `listed: false` — a reading that holds only for some of the registry's
+    // tokens (a DAI permit) — lends the registry's name to none.
+    let listed = params.get("listed").and_then(Value::as_bool) != Some(false);
     let named = token_addr
         .as_deref()
-        .and_then(|addr| token_symbol(model, chain_id, addr));
+        .and_then(|addr| token_symbol_as(model, chain_id, addr, listed));
     // cs-1: a symbol only the token's own contract gives is that contract's
     // word about itself — any contract can answer "USDC". It reads "USDC?",
     // and nothing prices it.
@@ -5977,7 +5089,7 @@ fn format_token_amount(
     // stands alone there (097 N8).
     let coin = || match &token_addr {
         Some(addr) => {
-            let name = token_name(model, chain_id, addr);
+            let name = token_name_as(model, chain_id, addr, listed);
             Some(NamedCoin {
                 address: name
                     .as_ref()
@@ -6075,13 +5187,9 @@ fn format_token_amount(
         None if native => native_symbol(chain_id).to_owned(),
         None => "tokens".to_owned(),
     };
-    // The $1 peg is the registry's word about a token it lists, never a
-    // symbol's: a stranger's "USDC" is worth whatever it is worth.
-    let usd_value = if verified && !named_by_contract && STABLE_SYMBOLS.contains(&symbol.as_str()) {
-        usd_magnitude(&amount, decimals)
-    } else {
-        None
-    };
+    // Spec 111 B5: no $1 peg — a stablecoin is worth what its Chainlink feed
+    // says, and the sheet draws no figure no feed gave.
+    let usd_value = None;
 
     Some(Formatted {
         value: format!("{display} {symbol}"),
@@ -6165,14 +5273,47 @@ fn format_raw(raw: Option<&Ctx>) -> Option<Formatted> {
     Some(Formatted::plain(truncate_hex(&js_string(raw)), "raw"))
 }
 
-fn format_date_field(run: &Run, raw: Option<&Ctx>) -> Option<Formatted> {
+/// A token, by its address: the row a worded amount's coin gets
+/// ([`token_row`]), for a reading that names a token with no amount beside
+/// it (a DAI permit that revokes). The registry's symbol stands alone; a
+/// symbol the token answered goes with its short address; with neither, the
+/// short address. `listed: false` asks no registry ([`token_symbol_as`]).
+fn format_token(model: &Model, run: &Run, raw: Option<&Ctx>, params: &Value) -> Option<Formatted> {
+    let addr = token_ref(raw.cloned()).filter(|a| is_hex_address_shape(a))?;
+    let addr = addr.to_lowercase();
+    let listed = params.get("listed").and_then(Value::as_bool) != Some(false);
+    let name = token_name_as(model, run.req.chain_id(), &addr, listed);
+    let registry = name.as_ref().is_some_and(|(_, registry)| *registry);
+    Some(Formatted {
+        address: (!registry).then(|| addr.clone()),
+        named_by_contract: name.is_some() && !registry,
+        token_address: Some(addr.clone()),
+        ..Formatted::plain(
+            name.map_or_else(|| short_address(&addr), |(label, _)| label),
+            "token",
+        )
+    })
+}
+
+fn format_date_field(run: &Run, raw: Option<&Ctx>, params: &Value) -> Option<Formatted> {
     let ts = dec_to_f64(&to_bigint(raw));
-    if ts == 0.0 {
-        return None;
-    }
-    // "No expiry" sentinels overflow into "Invalid Date" — omit instead.
-    if ts >= NO_DEADLINE_THRESHOLD || !ts.is_finite() {
-        return None;
+    // 0 and the "no expiry" sentinels are no date. Omitted — they overflow
+    // into "Invalid Date" — unless the descriptor knows they mean "never":
+    // `never` for a sentinel (`type(uint256).max`, Permit2's uint48 max —
+    // anything from 2100 on), `neverAtZero` for a 0 that never comes too (a
+    // DAI permit's `expiry`; an ERC-2612 or Permit2 deadline of 0 has
+    // already passed, so it is not one). The sheet then says so, in the
+    // danger tone where a grant that never lapses is the risk (`neverWarns`).
+    let flag = |key: &str| params.get(key).and_then(Value::as_bool) == Some(true);
+    let sentinel = ts >= NO_DEADLINE_THRESHOLD || !ts.is_finite();
+    if ts == 0.0 || sentinel {
+        if !(flag("never") && (sentinel || flag("neverAtZero"))) {
+            return None;
+        }
+        return Some(Formatted {
+            warning: flag("neverWarns"),
+            ..Formatted::plain(NEVER_EXPIRES_WORD.to_owned(), "date")
+        });
     }
     let now_sec = (run.now_ms / 1000.0).floor();
     let expired = ts > 1_000_000_000.0 && ts < now_sec;
@@ -6274,6 +5415,18 @@ fn collect_token_addrs(
     let mut addrs = Vec::new();
     for fd in field_defs {
         let def = merged_def(fd, definitions);
+        // A token row names its token by what the chain answered, so its
+        // token is read like an amount's.
+        if def.get("format").and_then(Value::as_str) == Some("token") {
+            let token = def
+                .get("path")
+                .and_then(Value::as_str)
+                .and_then(|path| token_ref(resolve_path(path, ctx)));
+            if let Some(addr) = token.filter(|a| is_hex_address_shape(a)) {
+                addrs.push(addr);
+            }
+            continue;
+        }
         if def.get("format").and_then(Value::as_str) != Some("tokenAmount") {
             continue;
         }
@@ -7323,7 +6476,22 @@ pub(crate) fn known_contract(chain_id: u32, addr: &str) -> Option<&'static Known
 /// A token's symbol, and whether it is the registry's on `chain_id`
 /// ([`registry_token`]) or the token contract's own answer to `symbol()`.
 fn token_symbol(model: &Model, chain_id: u32, addr: &str) -> Option<(String, bool)> {
-    registry_token(chain_id, addr)
+    token_symbol_as(model, chain_id, addr, true)
+}
+
+/// [`token_symbol`], with the registry asked only when `listed`: a reading
+/// that holds for some of the registry's tokens and not others (a DAI
+/// permit) names every other token by what the chain answered, as it would
+/// a stranger's.
+fn token_symbol_as(
+    model: &Model,
+    chain_id: u32,
+    addr: &str,
+    listed: bool,
+) -> Option<(String, bool)> {
+    listed
+        .then(|| registry_token(chain_id, addr))
+        .flatten()
         .map(|token| (token.symbol.to_owned(), true))
         .or_else(|| {
             model
@@ -7340,7 +6508,13 @@ fn token_symbol(model: &Model, chain_id: u32, addr: &str) -> Option<(String, boo
 /// can answer "USDC", so its short address goes beside it. `None` when
 /// nobody named the token.
 fn token_name(model: &Model, chain_id: u32, addr: &str) -> Option<(String, bool)> {
-    let (symbol, registry) = token_symbol(model, chain_id, addr)?;
+    token_name_as(model, chain_id, addr, true)
+}
+
+/// [`token_name`], with the registry asked only when `listed`
+/// ([`token_symbol_as`]).
+fn token_name_as(model: &Model, chain_id: u32, addr: &str, listed: bool) -> Option<(String, bool)> {
+    let (symbol, registry) = token_symbol_as(model, chain_id, addr, listed)?;
     Some(if registry {
         (symbol, true)
     } else {
@@ -7356,11 +6530,15 @@ fn short_address(addr: &str) -> String {
     format!("{}...{}", take_chars(addr, 0, 8), last_chars(addr, 6))
 }
 
+/// Chain id → native coin ticker: a built-in network's
+/// (`network_admin::BUILTIN_CHAINS`), else the one Vela last shipped for a
+/// network it retired and the person kept (spec 111 D14,
+/// `retired_networks`). Custom networks live in shell storage; any other id
+/// falls back to "ETH", as the shells' `nativeSymbol` does when its
+/// custom-network cache misses.
 fn native_symbol(chain_id: u32) -> &'static str {
-    NATIVE_SYMBOLS
-        .iter()
-        .find(|(id, _)| *id == chain_id)
-        .map(|(_, s)| *s)
+    super::network_admin::builtin_native_symbol(chain_id)
+        .or_else(|| super::retired_networks::retired_native_symbol(chain_id))
         .unwrap_or("ETH")
 }
 
@@ -8114,7 +7292,8 @@ fn build_cow_presign_result(run: &Run) -> Option<ClearSignResult> {
         dust: false,
     };
     let mut fields = vec![field("Order", Formatted::plain(truncate_hex(&uid), "raw"))];
-    if let Some(date) = format_date_field(run, Some(&Ctx::Num(valid_to.to_string()))) {
+    if let Some(date) = format_date_field(run, Some(&Ctx::Num(valid_to.to_string())), &Value::Null)
+    {
         fields.push(field("Valid until", date));
     }
     let expired = fields.iter().any(|f| f.expired);
@@ -8132,8 +7311,8 @@ fn build_cow_presign_result(run: &Run) -> Option<ClearSignResult> {
         },
         contract_address: Some(to.clone()),
         verified: false,
-        // Read by this build from the call's own bytes, like the registry
-        // backup: the words are the app's.
+        // Read by this build from the call's own bytes: the words are the
+        // app's.
         provenance: ClearProvenance::BuiltIn,
         sign_type: ClearSignType::Transaction,
         partial: false,
@@ -8335,12 +7514,14 @@ fn local_typed_descriptor(req: &Req) -> Option<(Value, DescriptorSource)> {
         .filter(|known| matches!(known.address, PERMIT2_ADDRESS | PANCAKE_PERMIT2));
     if let Some(permit2) = permit2 {
         let mut descriptor = match encode_type.as_str() {
-            PERMIT2_SINGLE_ENCODE_TYPE => permit2_single_descriptor(),
-            PERMIT2_TRANSFER_ENCODE_TYPE => permit2_transfer_descriptor(),
+            PERMIT2_SINGLE_ENCODE_TYPE => permit2_single_descriptor(typed),
+            PERMIT2_TRANSFER_ENCODE_TYPE => permit2_transfer_descriptor(typed),
             PERMIT2_BATCH_ENCODE_TYPE => permit2_batch_descriptor(typed)?,
             // §37 (review 1-12): the witness forms — the transfer with the
             // dApp's own struct bound in — read as the transfer they are.
-            _ if permit2_witness_shape(typed, false) => permit2_witness_descriptor(&encode_type),
+            _ if permit2_witness_shape(typed, false) => {
+                permit2_witness_descriptor(&encode_type, typed)
+            }
             _ if permit2_witness_shape(typed, true) => {
                 permit2_batch_witness_descriptor(&encode_type, typed)?
             }
@@ -8363,11 +7544,143 @@ fn local_typed_descriptor(req: &Req) -> Option<(Value, DescriptorSource)> {
         descriptor["metadata"]["owner"] = json!(router.owner);
         return Some((descriptor, DescriptorSource::built_in(true)));
     }
+    // DAI's own permit, read the way the ERC-2612 one is: Vela decodes the
+    // message itself, names no contract and borrows no owner. Its token is
+    // DAI only where the registry's DAI on this chain takes this permit;
+    // anywhere else it is a token that answered for itself, if at all. A
+    // message that does not hold together as DAI's (an `allowed` that is no
+    // boolean, an address that is none) has no reading: it shows as the raw
+    // typed data it is.
+    if encode_type == DAI_PERMIT_ENCODE_TYPE {
+        let permit = read_dai_permit(typed)?;
+        return Some((
+            dai_permit_descriptor(&permit, !dai_permit_off_its_token(req)),
+            DescriptorSource::certain(false),
+        ));
+    }
     // The ERC-2612 permit, on whatever token signs it: the STANDARD's message,
     // so the sheet names no contract and borrows no owner from a descriptor —
     // the token's symbol beside the amount comes from the chain.
     (encode_type == ERC2612_PERMIT_ENCODE_TYPE)
-        .then(|| (permit_descriptor(), DescriptorSource::certain(false)))
+        .then(|| (permit_descriptor(typed), DescriptorSource::certain(false)))
+}
+
+// ---------------------------------------------------------------------------
+// DAI's permit: a boolean allowance, an expiry that may never come
+// ---------------------------------------------------------------------------
+
+/// What a DAI permit does once redeemed, read from the message as the signer
+/// will hash it.
+struct DaiPermit {
+    /// `true`: the spender may take every DAI, now and later; `false`: the
+    /// spender's allowance goes to zero.
+    allowed: bool,
+    /// Unix seconds; 0 when the signature never lapses.
+    expiry: alloy_primitives::U256,
+    nonce: alloy_primitives::U256,
+}
+
+/// The permit's terms, when `typed` is exactly DAI's `Permit` and every field
+/// reads as the type it is hashed as — by the same coercion the signer hashes
+/// with (`eip712::digest`, alloy's), so the sheet reads the `allowed` that is
+/// signed, never a looser one. Its token is the domain's verifying contract,
+/// so a message without one has no reading either.
+fn read_dai_permit(typed: &Value) -> Option<DaiPermit> {
+    use alloy_dyn_abi::{DynSolType, DynSolValue};
+    if typed.get("primaryType").and_then(Value::as_str) != Some("Permit")
+        || build_encode_type("Permit", typed.get("types")?) != DAI_PERMIT_ENCODE_TYPE
+        || !verifying_contract(typed).is_some_and(|vc| is_hex_address_shape(&vc))
+    {
+        return None;
+    }
+    let message = typed.get("message")?;
+    let read = |key: &str, ty: DynSolType| ty.coerce_json(message.get(key)?).ok();
+    let uint = |key: &str| match read(key, DynSolType::Uint(256))? {
+        DynSolValue::Uint(value, _) => Some(value),
+        _ => None,
+    };
+    read("holder", DynSolType::Address)?;
+    read("spender", DynSolType::Address)?;
+    let Some(DynSolValue::Bool(allowed)) = read("allowed", DynSolType::Bool) else {
+        return None;
+    };
+    Some(DaiPermit {
+        allowed,
+        expiry: uint("expiry")?,
+        nonce: uint("nonce")?,
+    })
+}
+
+/// `#permit` in a DAI permit's context — what [`dai_permit_descriptor`]
+/// reads: the allowance it sets (`type(uint256).max`, or 0), its expiry and
+/// its nonce, in decimal.
+fn dai_permit_context(permit: &DaiPermit) -> Ctx {
+    let allowance = if permit.allowed {
+        U256_MAX_DEC.to_owned()
+    } else {
+        "0".to_owned()
+    };
+    Ctx::Map(vec![
+        ("allowance".to_owned(), Ctx::Num(allowance)),
+        ("expiry".to_owned(), Ctx::Num(permit.expiry.to_string())),
+        ("nonce".to_owned(), Ctx::Num(permit.nonce.to_string())),
+    ])
+}
+
+/// `address` on `chain_id` is a registry DAI that takes DAI's own permit
+/// ([`DAI_STYLE_PERMIT_TOKENS`]).
+fn takes_dai_permit(chain_id: u32, address: &str) -> bool {
+    let address = address.to_ascii_lowercase();
+    DAI_STYLE_PERMIT_TOKENS
+        .iter()
+        .any(|(chain, dai)| *chain == chain_id && *dai == address)
+}
+
+/// `req` is DAI's permit over a verifying contract that does not take it —
+/// any token but a registry DAI listed in [`DAI_STYLE_PERMIT_TOKENS`]. Its
+/// token is then read as an unverified one: the registry lends it no name,
+/// neither on the Token row nor as the contract's name.
+fn dai_permit_off_its_token(req: &Req) -> bool {
+    let Req::Typed { typed, chain_id } = req else {
+        return false;
+    };
+    typed_encode_type(req).as_deref() == Some(DAI_PERMIT_ENCODE_TYPE)
+        && !verifying_contract(typed).is_some_and(|vc| takes_dai_permit(*chain_id, &vc))
+}
+
+/// A DAI permit, read as the allowance it sets (built for the message in
+/// hand, since what it does is the message's `allowed` to say).
+///
+/// `allowed: true` is the ERC-2612 permit at its most dangerous: "Max
+/// spending amount — Unlimited", the token on its own row, the spender, and
+/// until when the signature can be used — "Never expires", in the danger
+/// tone, when its `expiry` is 0. `allowed: false` takes the allowance away:
+/// "Revoke", the token, the spender. The nonce is shown: it is the one thing
+/// that keeps a never-expiring signature from being redeemed after another
+/// permit.
+///
+/// `listed`: the token is the registry's DAI on this chain and takes this
+/// permit. Otherwise no registry name is lent to it — a DAI-shaped permit
+/// over USDC's address is no USDC permit.
+fn dai_permit_descriptor(permit: &DaiPermit, listed: bool) -> Value {
+    let mut fields = vec![if permit.allowed {
+        json!({ "path": "#permit.allowance", "label": "Max spending amount", "format": "tokenAmount", "params": { "tokenPath": "@.to", "threshold": UNLIMITED_256, "listed": listed }, "visible": "always" })
+    } else {
+        json!({ "path": "@.to", "label": "Token", "format": "token", "params": { "listed": listed }, "visible": "always" })
+    }];
+    fields.push(json!({ "path": "spender", "label": "Spender", "format": "addressName", "visible": "always" }));
+    fields.push(json!({ "path": "#permit.expiry", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp", "never": true, "neverAtZero": true, "neverWarns": permit.allowed } }));
+    fields.push(json!({ "path": "#permit.nonce", "label": "Nonce", "format": "raw" }));
+    fields.push(json!({ "path": "holder", "label": "Owner", "visible": "never" }));
+    json!({
+        "context": { "eip712": {} },
+        "display": { "formats": {
+            DAI_PERMIT_ENCODE_TYPE: {
+                "intent": if permit.allowed { "Authorize spending of tokens" } else { "Revoke" },
+                "fields": fields,
+            },
+        } },
+    })
 }
 
 // ---------------------------------------------------------------------------
@@ -8486,7 +7799,8 @@ fn oneinch_order_descriptor(order: &OneInchOrder) -> Value {
 /// `PermitSingle` — an off-chain allowance: a spender, a cap, and the date it
 /// stops. The cap is the field the approval guard edits, so it is the field
 /// the sheet leads with.
-fn permit2_single_descriptor() -> Value {
+fn permit2_single_descriptor(typed: &Value) -> Value {
+    let date = never_date(message_unlimited(typed, "details.amount"));
     json!({
         "metadata": { "contractName": "Permit2", "owner": "Uniswap" },
         "display": { "formats": {
@@ -8495,8 +7809,8 @@ fn permit2_single_descriptor() -> Value {
                 "fields": [
                     { "path": "details.amount", "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": "details.token", "threshold": UNLIMITED_160 } },
                     { "path": "spender", "label": "Spender", "format": "addressName" },
-                    { "path": "details.expiration", "label": "Expires", "format": "date", "params": { "encoding": "timestamp" } },
-                    { "path": "sigDeadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } },
+                    { "path": "details.expiration", "label": "Expires", "format": "date", "params": date },
+                    { "path": "sigDeadline", "label": "Valid until", "format": "date", "params": date },
                 ],
             },
         } },
@@ -8504,20 +7818,29 @@ fn permit2_single_descriptor() -> Value {
 }
 
 /// `PermitBatch` — `PermitSingle` for several tokens at once (096 F6): every
-/// token's own cap (and the token it is in) on its own rows, then the
-/// spender and the dates. Built for the message in hand, because how many
+/// token's own cap (and the token it is in) on its own rows, each followed by
+/// its own expiration — the tokens' allowances lapse each on its own date, so
+/// the first token's said nothing about the rest — then the spender and the
+/// signature's deadline. Built for the message in hand, because how many
 /// tokens it names is the message's to say.
 fn permit2_batch_descriptor(typed: &Value) -> Option<Value> {
     let count = typed.get("message")?.get("details")?.as_array()?.len();
     if count == 0 || count > PERMIT2_BATCH_MAX_TOKENS {
         return None;
     }
-    let mut fields: Vec<Value> = (0..count)
-        .map(|index| json!({ "path": format!("details.{index}.amount"), "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": format!("details.{index}.token"), "threshold": UNLIMITED_160 } }))
+    let unlimited: Vec<bool> = (0..count)
+        .map(|index| message_unlimited(typed, &format!("details.{index}.amount")))
         .collect();
+    let mut fields: Vec<Value> = Vec::new();
+    for (index, unlimited) in unlimited.iter().enumerate() {
+        fields.push(json!({ "path": format!("details.{index}.amount"), "label": "Amount", "format": "tokenAmount", "params": { "tokenPath": format!("details.{index}.token"), "threshold": UNLIMITED_160 } }));
+        fields.push(json!({ "path": format!("details.{index}.expiration"), "label": "Expires", "format": "date", "params": never_date(*unlimited) }));
+    }
     fields.push(json!({ "path": "spender", "label": "Spender", "format": "addressName" }));
-    fields.push(json!({ "path": "details.0.expiration", "label": "Expires", "format": "date", "params": { "encoding": "timestamp" } }));
-    fields.push(json!({ "path": "sigDeadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } }));
+    let date = never_date(unlimited.iter().any(|u| *u));
+    fields.push(
+        json!({ "path": "sigDeadline", "label": "Valid until", "format": "date", "params": date }),
+    );
     Some(json!({
         "metadata": { "contractName": "Permit2", "owner": "Uniswap" },
         "display": { "formats": {
@@ -8532,7 +7855,8 @@ fn permit2_batch_descriptor(typed: &Value) -> Option<Value> {
 /// `PermitTransferFrom` — a one-shot authorization to move an exact amount.
 /// Not an allowance: it names the amount it spends, so the sheet shows it as
 /// the send it is.
-fn permit2_transfer_descriptor() -> Value {
+fn permit2_transfer_descriptor(typed: &Value) -> Value {
+    let date = never_date(message_unlimited(typed, "permitted.amount"));
     json!({
         "metadata": { "contractName": "Permit2", "owner": "Uniswap" },
         "display": { "formats": {
@@ -8541,7 +7865,7 @@ fn permit2_transfer_descriptor() -> Value {
                 "fields": [
                     { "path": "permitted.amount", "label": "Amount to spend", "format": "tokenAmount", "params": { "tokenPath": "permitted.token" } },
                     { "path": "spender", "label": "Spender", "format": "addressName" },
-                    { "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } },
+                    { "path": "deadline", "label": "Valid until", "format": "date", "params": date },
                 ],
             },
         } },
@@ -8603,7 +7927,8 @@ fn permit2_witness_shape(typed: &Value, batch: bool) -> bool {
 
 /// `PermitWitnessTransferFrom` — [`permit2_transfer_descriptor`]'s reading,
 /// keyed by the message's own `encodeType` (its witness type is the dApp's).
-fn permit2_witness_descriptor(encode_type: &str) -> Value {
+fn permit2_witness_descriptor(encode_type: &str, typed: &Value) -> Value {
+    let date = never_date(message_unlimited(typed, "permitted.amount"));
     json!({
         "metadata": { "contractName": "Permit2", "owner": "Uniswap" },
         "display": { "formats": {
@@ -8612,7 +7937,7 @@ fn permit2_witness_descriptor(encode_type: &str) -> Value {
                 "fields": [
                     { "path": "permitted.amount", "label": "Amount to spend", "format": "tokenAmount", "params": { "tokenPath": "permitted.token" } },
                     { "path": "spender", "label": "Spender", "format": "addressName" },
-                    { "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } },
+                    { "path": "deadline", "label": "Valid until", "format": "date", "params": date },
                 ],
             },
         } },
@@ -8631,7 +7956,12 @@ fn permit2_batch_witness_descriptor(encode_type: &str, typed: &Value) -> Option<
         .map(|index| json!({ "path": format!("permitted.{index}.amount"), "label": "Amount to spend", "format": "tokenAmount", "params": { "tokenPath": format!("permitted.{index}.token") } }))
         .collect();
     fields.push(json!({ "path": "spender", "label": "Spender", "format": "addressName" }));
-    fields.push(json!({ "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } }));
+    let date = never_date(
+        (0..count).any(|index| message_unlimited(typed, &format!("permitted.{index}.amount"))),
+    );
+    fields.push(
+        json!({ "path": "deadline", "label": "Valid until", "format": "date", "params": date }),
+    );
     Some(json!({
         "metadata": { "contractName": "Permit2", "owner": "Uniswap" },
         "display": { "formats": {
@@ -8643,11 +7973,46 @@ fn permit2_batch_witness_descriptor(encode_type: &str, typed: &Value) -> Option<
     }))
 }
 
+/// A permit's date params: a sentinel deadline (`type(uint256).max`,
+/// Permit2's uint48 max — anything from 2100 on) reads "Never expires", in
+/// the danger tone when `unlimited`: an unlimited grant whose signature, or
+/// allowance, never lapses. A 0 is no "never" here — an ERC-2612 or Permit2
+/// deadline of 0 has passed, and a Permit2 `expiration` of 0 ends with its
+/// own block — so it stays unsaid, as before.
+fn never_date(unlimited: bool) -> Value {
+    json!({ "encoding": "timestamp", "never": true, "neverWarns": unlimited })
+}
+
+/// The message's uint at `path` (dot-separated, array indices as numbers),
+/// read as the signer hashes it, is unlimited by the approval guard's line
+/// (2^128 — the same number the sheet calls "Unlimited", §37).
+fn message_unlimited(typed: &Value, path: &str) -> bool {
+    use alloy_dyn_abi::{DynSolType, DynSolValue};
+    let Some(mut node) = typed.get("message") else {
+        return false;
+    };
+    for key in path.split('.') {
+        let next = match key.parse::<usize>() {
+            Ok(index) if node.is_array() => node.get(index),
+            _ => node.get(key),
+        };
+        let Some(next) = next else {
+            return false;
+        };
+        node = next;
+    }
+    matches!(
+        DynSolType::Uint(256).coerce_json(node),
+        Ok(DynSolValue::Uint(amount, _)) if amount >= super::approval_guard::UNLIMITED_CAP_256
+    )
+}
+
 /// The ERC-2612 `Permit` descriptor this build ships — the same reading the
 /// universal file at [`PERMIT_FALLBACK_PATH`] publishes, kept here so a permit
 /// sheet can say "verified" and mean it. `@.to` binds the amount's token to
 /// the domain's verifying contract, which for ERC-2612 is the token itself.
-fn permit_descriptor() -> Value {
+fn permit_descriptor(typed: &Value) -> Value {
+    let date = never_date(message_unlimited(typed, "value"));
     json!({
         "context": { "eip712": {} },
         "display": { "formats": {
@@ -8656,7 +8021,7 @@ fn permit_descriptor() -> Value {
                 "fields": [
                     { "path": "spender", "label": "Spender", "format": "addressName", "visible": "always" },
                     { "path": "value", "label": "Max spending amount", "format": "tokenAmount", "params": { "tokenPath": "@.to", "threshold": UNLIMITED_256 }, "visible": "always" },
-                    { "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } },
+                    { "path": "deadline", "label": "Valid until", "format": "date", "params": date },
                     { "path": "owner", "label": "Owner", "visible": "never" },
                     { "path": "nonce", "label": "Nonce", "visible": "never" },
                 ],
@@ -9113,30 +8478,6 @@ fn format_wei_amount(raw_dec: &str, locale: &ClearLocale) -> String {
     format_number(eth, 0, 8, locale)
 }
 
-/// Stablecoin base units → USD magnitude, peg = $1, rounded to cents
-/// (`usdMagnitude`, clear-signing.ts:1059-1065).
-fn usd_magnitude(raw_dec: &str, decimals: u32) -> Option<f64> {
-    if raw_dec.starts_with('-') {
-        return None;
-    }
-    let digits = dec_normalize(raw_dec);
-    let d = decimals as usize;
-    let (whole, frac) = if digits.len() <= d {
-        ("0".to_owned(), format!("{:0>width$}", digits, width = d))
-    } else {
-        let split = digits.len() - d;
-        (digits[..split].to_owned(), digits[split..].to_owned())
-    };
-    let whole_f: f64 = whole.parse().ok()?;
-    if d == 0 {
-        return Some(whole_f);
-    }
-    let base = 10u128.checked_pow(decimals)?;
-    let frac_n: u128 = frac.parse().ok()?;
-    let cents = (frac_n.checked_mul(100)? + base / 2) / base;
-    Some(whole_f + cents as f64 / 100.0)
-}
-
 /// Days-since-epoch → (year, month, day). Howard Hinnant's civil_from_days.
 fn civil_from_days(z: i64) -> (i64, u32, u32) {
     let z = z + 719_468;
@@ -9186,16 +8527,6 @@ fn take_chars(s: &str, from: usize, count: usize) -> String {
 fn last_chars(s: &str, count: usize) -> String {
     let total = s.chars().count();
     s.chars().skip(total.saturating_sub(count)).collect()
-}
-
-fn value_is_truthy(v: &Value) -> bool {
-    match v {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64().is_some_and(|f| f != 0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -9332,6 +8663,41 @@ mod to_own_token_tests {
 }
 
 #[cfg(test)]
+mod dai_permit_tests {
+    use super::{registry_token, DAI_PERMIT_ENCODE_TYPE, DAI_STYLE_PERMIT_TOKENS};
+    use crate::primitives;
+
+    /// The `encodeType` is the preimage of the `PERMIT_TYPEHASH()` Ethereum's
+    /// DAI and Polygon's PoS DAI answered on chain (2026-12-06).
+    #[test]
+    fn the_encode_type_hashes_to_the_typehash_dai_answers() {
+        assert_eq!(
+            primitives::to_hex(
+                &primitives::keccak256(DAI_PERMIT_ENCODE_TYPE.as_bytes()),
+                true
+            ),
+            "0xea2aa0a1be11a07ed86d755c93467f4f82362b452371d1ba94d1715123511acb"
+        );
+    }
+
+    /// Every token read as DAI is the registry's DAI on that chain: the two
+    /// lists cannot drift apart.
+    #[test]
+    fn every_dai_style_token_is_the_registrys_dai() {
+        for (chain_id, address) in DAI_STYLE_PERMIT_TOKENS {
+            let token = registry_token(chain_id, address);
+            assert!(
+                token.is_some(),
+                "{chain_id}:{address} is not in the registry"
+            );
+            let symbol = token.map(|t| t.symbol);
+            assert_eq!(symbol, Some("DAI"), "{chain_id}:{address}");
+            assert_eq!(address, address.to_lowercase(), "kept lowercased");
+        }
+    }
+}
+
+#[cfg(test)]
 mod symbol_probe_tests {
     use super::{decode_abi_string, ClearProbe};
 
@@ -9403,30 +8769,6 @@ mod clear_term_tests {
             }
         }
         words.extend(["Deploy contract", "New contract", "send"].map(str::to_owned));
-        // The registry backup's own builder (spec 062) writes its words in
-        // code, not descriptor JSON.
-        words.extend(
-            [
-                "Copy this wallet's record",
-                "Network",
-                "Address",
-                "Wallet name",
-                "Keys included",
-                // The Safe Genesis Registry's, likewise.
-                "Save this multisig's setup",
-                "Rename in the registry",
-                "Name",
-                // A Safe's own member changes, likewise.
-                "Add a member",
-                "Remove a member",
-                "Replace a member",
-                "Change approvals required",
-                "Member",
-                "New member",
-                "Approvals required",
-            ]
-            .map(str::to_owned),
-        );
         words.sort();
         words.dedup();
         words
@@ -9472,7 +8814,11 @@ mod clear_term_tests {
             }
             checked += 1;
         }
-        assert_eq!(checked, 15, "every language checked");
+        assert_eq!(
+            checked,
+            crate::i18n::SUPPORTED.len(),
+            "every language checked"
+        );
     }
 
     /// The headline words are named by rules, never by a descriptor's text:
@@ -9506,3 +8852,9 @@ mod clear_term_tests {
         assert_eq!(ClearTerm::of_value("Unlimited USDC"), None);
     }
 }
+
+// The ERC-7730 engine itself, fed descriptors it does not ship — in its own
+// file, so its test words stay out of `clear_term_tests`' scan of this one.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod descriptor_engine_tests;

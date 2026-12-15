@@ -1,0 +1,48 @@
+{
+	"pageTitle": "Ihre Käufe · sub3",
+	"title": "Ihre Käufe",
+	"intro": "Was Sie mit sub3 gekauft haben und wann jede Mitgliedschaft endet. Verbinden Sie die Wallet, die Sie in diesen Apps nutzen: keine Signatur, keine Kosten.",
+	"wallet": "Wallet",
+	"otherWallet": "Andere Wallet verwenden",
+	"loading": "Blockchain wird ausgelesen…",
+	"nothing": "Für diese Wallet wurde mit sub3 noch nichts gekauft.",
+	"plans": "Angebote",
+	"memberUntil": "{tier} · bis {date}",
+	"memberEnded": "{tier} · abgelaufen am {date}",
+	"active": "Aktiv",
+	"ended": "Abgelaufen",
+	"lifetimeOwned": "{name} · gehört dauerhaft Ihnen",
+	"packsBought": {
+		"one": "{name} · {count} Paket gekauft, {credits} Credits",
+		"other": "{name} · {count} Pakete gekauft, {credits} Credits"
+	},
+	"packsNote": "Ihre Credits verwaltet die App: Dort sehen Sie, wie viele noch übrig sind.",
+	"perMonth": "{price} pro Monat",
+	"once": "{price} einmalig",
+	"perPack": "{price} für {credits} Credits",
+	"buy": "Kaufen",
+	"subscribe": "Abonnieren",
+	"renew": "Verlängern",
+	"upgrade": "Upgraden",
+	"buyMore": "Nachkaufen",
+	"owned": "Gekauft",
+	"after": "Nach dem {date}",
+	"afterTitle": "Sie können zu {name} wechseln, sobald Ihre aktuelle Mitgliedschaft abgelaufen ist.",
+	"payments": {
+		"one": "{count} Zahlung",
+		"other": "{count} Zahlungen"
+	},
+	"paymentsShown": "Angezeigt werden die letzten {count}.",
+	"actionPurchase": "Kauf",
+	"actionRenewal": "Verlängerung",
+	"actionUpgrade": "Upgrade",
+	"paymentMonths": {
+		"one": "{name} · {count} Monat",
+		"other": "{name} · {count} Monate"
+	},
+	"paymentPacks": {
+		"one": "{name} × {count}",
+		"other": "{name} × {count}"
+	},
+	"foot": "Direkt von der Blockchain gelesen. Mitgliedschaften verlängern sich nicht von selbst: Verlängern Sie sie vor Ablauf."
+}

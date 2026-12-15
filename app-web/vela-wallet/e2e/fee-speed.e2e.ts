@@ -15,7 +15,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { CHAINS } from '../src/lib/services/chains';
 import { speedDefaults, type Speed } from './core-facts';
-import { en, seedSignedIn } from './live-helpers';
+import { en } from './live-helpers';
 import {
 	abiWord,
 	aggregate3CallCount,
@@ -24,7 +24,6 @@ import {
 	happyRelay,
 	readKv,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc,
 	stubRelay,
 	HOLD_PRESS_MS
@@ -56,17 +55,6 @@ const CALM: GasMarket = { gasPrice: '0x3b9aca00', tip: '0x5f5e100', baseFee: '0x
 /** Deployed Safe, 1.5 ETH at $3,000 — `send-lands`' chain, verbatim. */
 async function stubChain(page: Page, gas: GasMarket = CALM): Promise<void> {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);
@@ -590,44 +578,45 @@ test('the refresh really measures again, and says it is doing so', async ({ page
 });
 
 /**
- * The stored default (spec 068 R3), which is a different lifetime from the
- * picker above: urgency is per-transaction, thrift is not. A person who always
- * wants economy must be able to say so once instead of tapping the fee down on
- * every single send.
+ * Spec 111 B17 (owner, 2026-12-07): there is no Transaction speed setting.
+ * The speed a person picks at confirm is remembered — written to the one
+ * stored preference (`vela.feeTier`, the key the old Settings row wrote) —
+ * and the next send starts from it.
  */
-test.describe('the stored default', () => {
-	test.beforeEach(async ({ page }) => {
-		await seedSignedIn(page);
+test('a speed picked on the send form is remembered, and the next send starts at it', async ({
+	page
+}) => {
+	await stubChain(page);
+	await stubRelay(
+		page,
+		RELAY,
+		tieredRelay(() => 'pending')
+	);
+	await enterWallet(page);
+	await fillForm(page);
+
+	const { factory } = await speedDefaults();
+	const other: Speed = factory === 'slow' ? 'standard' : 'slow';
+	const speed = page.getByRole('button', { expanded: false }).filter({
+		hasText: en('send.feeSpeedLabel')
 	});
+	await expect(speed).toContainText(en(`send.gasTier.${factory}`));
+	await speed.click();
+	// The picker says what a pick does before the tap.
+	await expect(page.getByText(en('send.feeSpeedOnce'))).toBeVisible();
+	await page
+		.getByRole('button', { pressed: false })
+		.filter({ hasText: en(`send.gasTier.${other}`) })
+		.click();
+	await expect(speed).toContainText(en(`send.gasTier.${other}`));
+	await expect.poll(() => readKv(page, 'vela.feeTier')).toBe(other);
 
-	test('is chosen once in Settings, and is still chosen after a reload', async ({ page }) => {
-		await page.goto('/en/settings');
-		await expect(page.getByText('E2E Wallet').first()).toBeVisible();
-
-		// It lives in 高级 beside the other network-behaviour rows, which is a
-		// collapsed disclosure on the phone.
-		await page.getByText(en('settings.sections.advanced'), { exact: true }).click();
-		const row = page.getByText(en('settings.advanced.feeSpeedTitle'), { exact: true });
-		await expect(row).toBeVisible();
-		// Fresh device: the factory default — the core's, asked of the core — so
-		// nothing about a send changes until somebody deliberately changes it.
-		const { factory } = await speedDefaults();
-		expect(factory, 'this test picks Slow as the CHANGE').not.toBe('slow');
-		await expect(page.getByText(en(`send.gasTier.${factory}`), { exact: true })).toBeVisible();
-
-		await row.click();
-		await expect(page.getByText(en('settings.feeSpeed.subtitle'))).toBeVisible();
-		await page.getByText(en('send.gasTier.slow'), { exact: true }).click();
-		await expect(page.getByText(en('send.gasTier.slow'), { exact: true })).toBeVisible();
-
-		// A preference that does not survive was never set. Asked once it has
-		// been written: the core shows the choice and writes it behind.
-		await expect.poll(() => readKv(page, 'vela.feeTier')).toBe('slow');
-		await page.reload();
-		await expect(page.getByText('E2E Wallet').first()).toBeVisible();
-		await page.getByText(en('settings.sections.advanced'), { exact: true }).click();
-		await expect(page.getByText(en('send.gasTier.slow'), { exact: true })).toBeVisible();
-	});
+	// A later send — after a reload, so nothing in memory carries it — starts
+	// at the pick, with no tap at all.
+	await page.reload();
+	await expect(page.getByText('$4,500', { exact: true })).toBeVisible({ timeout: 25_000 });
+	await fillForm(page);
+	await expect(speed).toContainText(en(`send.gasTier.${other}`), { timeout: 30_000 });
 });
 
 /**
@@ -669,7 +658,7 @@ const DUST_TIER_QUOTES = {
 	}
 };
 
-/** The stored preference as Settings would have left it (`vela.feeTier`). */
+/** The stored preference as a pick (or the old Settings row) left it (`vela.feeTier`). */
 async function storeDefaultTier(page: Page, tier: string): Promise<void> {
 	await page.evaluate(
 		(value) =>
@@ -851,7 +840,7 @@ test('a stored default is what the send form starts at, with no tap at all', asy
 		return tieredRelay(() => 'pending')(method, params);
 	});
 	await enterWallet(page);
-	// The preference as Settings would have left it — under the `vela.` prefix,
+	// The preference as a pick (or the old Settings row) left it — under the `vela.` prefix,
 	// in the KV store `services/storage.ts` owns.
 	await page.evaluate(
 		() =>

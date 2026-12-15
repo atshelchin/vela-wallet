@@ -86,7 +86,6 @@ describe('the send machine, opened before the currency commits', () => {
 		decimals: 18,
 		token_address: null,
 		price_usd: 3000,
-		logo_urls: [],
 		spam: false
 	};
 
@@ -125,7 +124,8 @@ describe('the send machine, opened before the currency commits', () => {
 				prefilled_token_address: null,
 				prefilled_amount_base: null,
 				locked: false,
-				preselected_multi: null
+				preselected_multi: null,
+				activate: false
 			},
 			display: sendDisplayContext(currency)
 		});

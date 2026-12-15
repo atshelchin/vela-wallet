@@ -13,9 +13,9 @@ export type FeedBatch = { kind: FeedBatchKind, count: number, total_usd: number,
  */
 ids: Array<string>, from: string, chain_id: number, timestamp: number, status: FeedTxStatus, tx_hash: string, user_op_hash: string, 
 /**
- * split only: the single token symbol + its logo.
+ * split only: the single token symbol.
  */
-symbol: string | null, logo_urls: Array<string> | null, 
+symbol: string | null, 
 /**
  * multi_select only: the single recipient.
  */

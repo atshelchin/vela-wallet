@@ -2,8 +2,9 @@
 //! deployed yet goes out in ERC-6492's envelope — `abi.encode(factory,
 //! factoryCalldata, signature) ‖ 0x6492…6492` — the factory call being the
 //! account's own deployment; from a deployed account it goes out as it is.
-//! The envelope is verified against a real verifier on the fork
-//! (`erc6492_fork.rs`); these are its shape and its refusals.
+//! These are its shape and its refusals. (The fork proof against a real
+//! verifier ran on the multisig fork harness, removed with multisig in spec
+//! 111; it is in git history.)
 
 #![cfg(feature = "dev-fixtures")]
 #![allow(clippy::unwrap_used, clippy::expect_used)]

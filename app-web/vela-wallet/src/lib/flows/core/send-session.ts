@@ -14,7 +14,14 @@ import type { SendView } from '#lib/core/generated/SendView.ts';
 import { createSendExecutor } from './send-executor';
 import type { SendEffect, SendSessionOptions } from './send-types';
 
-export type SendSession = EffectLoop<SendEvent>;
+export type SendSession = EffectLoop<SendEvent> & {
+	/**
+	 * §28 (r18-8): the last submit was refused by this test build's guard
+	 * before it left — the shell's reason for the core's "not sent", which
+	 * the confirm says in its place (`SendLiveInputs.productionWriteRefused`).
+	 */
+	productionWriteRefused(): boolean;
+};
 
 export function createSendSession(options: SendSessionOptions): SendSession {
 	// The executor dispatches one fact into its own session mid-submit: the
@@ -33,13 +40,9 @@ export function createSendSession(options: SendSessionOptions): SendSession {
 			onError: options.onError
 		}
 	);
-	// r4b-5: a send closed while its multisig proposal is being made stops it.
 	session = {
 		...shell,
-		dispose: () => {
-			executor.dispose();
-			shell.dispose();
-		}
+		productionWriteRefused: executor.productionWriteRefused
 	};
 	return session;
 }

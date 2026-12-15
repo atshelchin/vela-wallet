@@ -22,7 +22,6 @@ import {
 	happyRelay,
 	readKv,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc,
 	stubRelay
 } from './stub-chain';
@@ -43,17 +42,6 @@ const TX_HASH = '0x' + 'b2'.repeat(32);
 
 async function stubChain(page: import('@playwright/test').Page): Promise<void> {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);
@@ -135,7 +123,12 @@ test('a send completes in the third column, through the same session as the phon
 	// 5. Submitted: signed by the fixture key, accepted by the relay, pending
 	//    in the store — the same three facts `send-lands` checks on the phone.
 	await expect(page.getByText(en('send.txSubmittedTitle'))).toBeVisible({ timeout: 30_000 });
+	// The record is written by the executor's `persist_tx_records` effect, which
+	// can land a moment after the screen paints: read until it is there, as
+	// `send-lands` does on the phone.
+	await expect
+		.poll(() => readKv(page, 'vela.transactionHistory'), { timeout: 10_000 })
+		.toContain(USER_OP_HASH);
 	const pending = await readKv(page, 'vela.transactionHistory');
-	expect(pending).toContain(USER_OP_HASH);
 	expect(pending).toContain('"status":"pending"');
 });

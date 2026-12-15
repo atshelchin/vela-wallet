@@ -10,17 +10,16 @@ networks**, with no seed phrase. Your wallet is an unmodified
 [Safe](/docs/account-contract) smart account, and you sign with **passkeys** — on
 your phone or computer, on another phone, or on a hardware security key.
 
-- **Runs without us.** The apps and every service behind them — the relay, the
-  public-key index, chain data and exchange rates — are MIT-licensed. Build and
-  run them yourself with the [self-hosting guide](/docs/self-hosting), which also
-  lists the limits.
+- **Runs without us.** The apps and the relay behind them are MIT-licensed, and
+  nothing else is a Vela service: networks are built in, prices come from
+  Chainlink on Ethereum, and your wallet's keys are recorded by its own Safe on
+  Ethereum. Build and run it yourself with the
+  [self-hosting guide](/docs/self-hosting), which also lists the limits.
 - **Your keys, up to seven.** Chosen when you create the wallet; any one of them
   can sign. Vela never has them and holds no role on your wallet.
-- **20 networks, one address.** Ethereum, BNB Chain, Base, Polygon, Arbitrum,
-  Avalanche, Optimism, Monad, Robinhood Chain, Arc, X Layer, Mantle, Gnosis,
-  Tempo, World Chain, Celo, Unichain, Ink, Soneium and Kaia, plus any EVM network
-  you add that meets the requirements. Stable, MegaETH, Plume and XRPL EVM can be
-  added back in Settings → Add network.
+- **Six networks, one address.** Ethereum, BNB Chain, Base, Polygon, Arbitrum
+  and Arc, with their testnets, plus any EVM network you add that meets the
+  requirements.
 - **You read before you sign.** Transactions are decoded into plain language;
   what can't be decoded is labelled.
 - **Alpha.** It works and holds real funds, and it is young: start with small

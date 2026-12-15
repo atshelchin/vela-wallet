@@ -56,6 +56,7 @@ import {
 	type DAppSubmitHooks
 } from '#lib/services/dapp-submit.ts';
 import { UserOpNotSentError } from '#lib/services/safe-transaction.ts';
+import { PRODUCTION_WRITE_REFUSED_ENGLISH } from '#lib/core/generated/serviceDefaults.ts';
 import { PageSignFailedError, VenueBlockedError } from '#lib/signing/sign-challenge.ts';
 import { createSignExecutor } from './sign-executor';
 import {
@@ -131,11 +132,12 @@ describe('the receipt wait, as the core hears it', () => {
  */
 describe('a venue the web cannot use', () => {
 	it('is venue_blocked with the core’s block, never `failed`', async () => {
-		submit.impl = () => Promise.reject(new VenueBlockedError({ type: 'not_on_web' }));
+		submit.impl = () =>
+			Promise.reject(new VenueBlockedError({ type: 'no_sign_this', domain: 'example.com' }));
 		const result = await createSignExecutor(makePorts()).execute(signAndSubmit);
 		expect(result).toMatchObject({
 			type: 'submit',
-			outcome: { type: 'venue_blocked', block: { type: 'not_on_web' } }
+			outcome: { type: 'venue_blocked', block: { type: 'no_sign_this', domain: 'example.com' } }
 		});
 	});
 });
@@ -556,6 +558,27 @@ describe('a submit that was not sent (spec 082 RA1)', () => {
 			outcome: { type: 'failed', message: userOpExpiredDetail(), refused: true }
 		});
 		expect(userOpExpiredDetail()).toMatch(/expired before it was submitted/);
+	});
+
+	/**
+	 * §28 (r18-8): this test build's guard refused the submission before it
+	 * left. Classified as before (not sent, no refusal: Try again); its words
+	 * are the guard's sentence — the page hears why, and the sheet reads it to
+	 * say it in the person's language.
+	 */
+	it('a submit this test build refused answers the guard’s sentence, never a refusal', async () => {
+		submit.impl = () =>
+			Promise.reject(new UserOpNotSentError(null, 'relay unreachable; nothing was sent', true));
+		const result = await createSignExecutor(makePorts()).execute(signAndSubmit);
+		expect(result).toMatchObject({
+			type: 'submit',
+			outcome: {
+				type: 'failed',
+				message: PRODUCTION_WRITE_REFUSED_ENGLISH,
+				refused: false,
+				signer: null
+			}
+		});
 	});
 
 	it('a relay refusal keeps the relay’s own sentence', async () => {

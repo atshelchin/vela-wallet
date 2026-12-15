@@ -4,8 +4,8 @@
  *
  * Why TypeScript and not JSON: this file is the shape. A component reading
  * `m.chrome.nav.docs` is checked by `bun run check`, so a typo is a build
- * error rather than a blank label in production. The fourteen translations are
- * JSON (`./<tag>.json`) so a translator never edits code and can never break
+ * error rather than a blank label in production. The translation (`./zh.json`,
+ * Simplified Chinese — the only other locale since spec 111 D7) is JSON so a translator never edits code and can never break
  * the build.
  *
  * ## Inline markup is allowed, and is part of the string
@@ -29,7 +29,7 @@
  *
  * ## chrome and notice are special
  *
- * They must be COMPLETE in all fifteen locales at all times, because they are
+ * They must be COMPLETE in every locale at all times, because they are
  * what an untranslated page is wrapped in. The one sentence a reader of a
  * fallback page must be able to read is the one telling them the rest is
  * English — it cannot itself fall back.
@@ -105,20 +105,22 @@ export const en = {
 				introduction: 'Introduction',
 				'why-vela': 'Why we built Vela',
 				install: 'Install Vela',
+				'signthis-extension': 'The SignThis extension',
 				'create-wallet': 'Create your wallet',
 				'send-and-receive': 'Send & receive',
 				'networks-and-fees': 'Networks & fees',
 				passkeys: 'How passkeys work',
 				signers: 'Signers & security keys',
 				'clear-signing': 'Clear signing',
-				'clear-signing-self-host': 'Trusted Signer',
+				'clear-signing-self-host': 'SignThis',
 				'self-hosting': 'Self-hosting guide',
 				'bybit-attack': 'The Bybit attack',
 				recovery: 'Recovery & sign-in',
 				'account-contract': 'The account contract',
 				'security-audits': 'Audits & known issues',
 				whitepaper: 'Whitepaper',
-				faq: 'FAQ'
+				faq: 'FAQ',
+				'vela-extension': 'The retired Vela extension'
 			},
 			/** Docs page chrome: the phone sidebar toggle, the table of contents, the pager. */
 			ui: {
@@ -158,7 +160,7 @@ export const en = {
 		meta: {
 			title: 'Vela Wallet — An Ethereum wallet you actually own',
 			description:
-				'An open-source Ethereum wallet you can build and host yourself — the apps, the relay, the key index and chain data. An unmodified Safe, signed with passkeys or hardware security keys, no seed phrase.',
+				'An open-source Ethereum wallet you can build and host yourself — the apps and the relay. An unmodified Safe, signed with passkeys or hardware security keys, no seed phrase.',
 			ogTitle: 'Vela Wallet — An Ethereum wallet you actually own',
 			ogDescription:
 				'Build it and run it yourself: an MIT-licensed Ethereum wallet on an unmodified Safe, with passkeys or security keys and every service open source.',
@@ -206,7 +208,7 @@ export const en = {
 			 *      contract underneath is not.
 			 *   2. The real answer to "what if I lose my phone" — not "it syncs",
 			 *      which is a property of the OS and can be switched off, but up
-			 *      to seven signers fixed at creation, hardware keys included.
+			 *      to seven signers, hardware keys included.
 			 *   3. Bybit, because it is the case that proves the point: the Safe
 			 *      contracts held, the INTERFACE lied, and the hardware wallets
 			 *      signed anyway.
@@ -241,7 +243,7 @@ export const en = {
 				},
 				{
 					term: 'Your wallet can have more than one signing key.',
-					link: 'Up to seven keys, set at creation — hardware keys included'
+					link: 'Up to seven keys, hardware keys included'
 				},
 				{
 					term: 'What you see is what you sign: Vela decodes the exact transaction before you approve it.',
@@ -268,27 +270,6 @@ export const en = {
 		 */
 		facts: {
 			lede: 'Before you put assets in Vela'
-		},
-
-		/**
-		 * The on-chain wallet counter, rendered in the hero as a stamped seal.
-		 * The label is a noun phrase, not a sentence fragment: the number sits
-		 * above it, so "355 wallets created on-chain" reads as two lines, not as
-		 * a sentence cut in half.
-		 */
-		seal: {
-			label: 'wallets registered on-chain',
-			loading: 'Loading wallet count',
-			verify: 'Every wallet is registered on-chain — see the registry',
-			/**
-			 * The second, smaller line under the counter: multisig accounts from
-			 * their own registry. `multisigLabel` follows the number ("12 multisig
-			 * accounts"); `multisigNotDeployed` replaces both while that registry
-			 * is not on Gnosis or Ethereum yet — said in words, never shown as 0.
-			 */
-			multisigLabel: 'multisig accounts',
-			multisigNotDeployed: 'Multisig registry: not deployed yet',
-			multisigVerify: 'Multisig accounts are recorded on-chain — see the registry'
 		},
 
 		/**
@@ -333,7 +314,7 @@ export const en = {
 				},
 				{
 					title: 'Every key is a way into your wallet',
-					body: 'You choose up to seven keys when you create the wallet, and they can’t be changed afterwards.\n\nVela is 1-of-n: any one of those keys can spend from the wallet on its own. Each extra key is another way back in if you lose one — and another key you have to protect.'
+					body: 'A wallet has up to seven keys. By default it is 1-of-n: any one of them can spend from the wallet on its own. You can require more signatures, when you create the wallet or later.\n\nEach extra key is another way back in if you lose one — and another key you have to protect.'
 				},
 				{
 					title: 'The contracts are audited; Vela’s own code is not',
@@ -377,7 +358,7 @@ export const en = {
 				},
 				{
 					feature: 'Source code',
-					vela: '<a href="https://github.com/orgs/mondaylabsltd/repositories" target="_blank" rel="noopener">Apps and services public</a>, all MIT',
+					vela: '<a href="https://github.com/atshelchin/vela-wallet" target="_blank" rel="noopener">Apps and services public</a>, all MIT',
 					metamask: 'Public, under a licence that allows non-commercial use only',
 					base: 'Contracts and SDK open; the signing service is not'
 				},
@@ -395,7 +376,7 @@ export const en = {
 				},
 				{
 					feature: 'Adding a key later',
-					vela: 'Not possible — keys are fixed at creation',
+					vela: 'Supported — on Ethereum first, then on each network you use',
 					metamask: 'Not possible — one key per account',
 					base: 'Supported'
 				},
@@ -431,7 +412,7 @@ export const en = {
 				},
 				{
 					feature: 'An extra check',
-					vela: 'The Trusted Signer: an independent page that decodes and signs on its own, if you choose it',
+					vela: 'SignThis: an independent page that decodes and signs on its own, checked before every signature',
 					metamask: 'Third-party risk alerts',
 					base: '\u2014'
 				},
@@ -445,40 +426,33 @@ export const en = {
 		},
 
 		/**
-		 * Three cards, and each one is now a title and a price. The paragraph
-		 * under each price went on 2026-09-16 with the rest of the landing page's
-		 * prose: "Open it, prove who you are, and that's it" explained a price of
-		 * "Free", which the price had already said.
-		 *
-		 * Two things went with them and are flagged, not replaced: the link to the
-		 * GitHub releases page (the hero's "view the code" button still goes to
-		 * the repo, but nothing on the site now points at the builds), and the
-		 * promise that there is never a subscription — a claim the site no longer
-		 * makes anywhere, including the docs. If either matters, it belongs in the
-		 * card's price line or in a docs page, not in a paragraph restored here.
+		 * Two cards, each a title and a price — the web wallet, and the optional
+		 * SignThis extension it signs with (spec 111 D15). Spec 111 D8 (owner, 2026-12-06):
+		 * no paid apps and no app stores — revenue does not come from downloads,
+		 * and a store must never be a precondition for reaching one's assets.
+		 * So every way to get Vela is free, and the one thing that costs money,
+		 * the relay fee, is said where it belongs: in the trade-offs above and
+		 * in the intro here.
 		 */
 		pricing: {
-			heading: 'Free and open. Pay only if you want to.',
-			intro: 'You pay for convenience, not for access.',
+			heading: 'Free and open source',
+			intro:
+				'The wallet is free, and no store stands in between. What a transaction costs is its relay fee, shown before you sign.',
 			cards: [
 				{
-					title: 'Web, browser extension and desktop',
+					title: 'Web wallet',
 					price: 'Free'
 				},
 				{
-					title: 'iPhone and Android, built yourself',
+					title: 'SignThis extension (optional)',
 					price: 'Free'
-				},
-				{
-					title: 'iPhone and Android, from the stores',
-					price: 'One-time purchase · coming soon'
 				}
 			]
 		},
 
 		networks: {
-			heading: '20 networks built in. Add your own',
-			body: 'Your wallet has the same address on every network. Stable, MegaETH, Plume and XRPL EVM are supported too, hidden by default: add them back in Settings → Add network. When you add another EVM chain, Vela checks that it has the EIP-7951 / RIP-7212 precompile and the Safe and ERC-4337 contracts it needs. If some contracts are missing, <a href="/chain-setup">chain setup</a> shows which, and deploys the ones anyone can deploy.',
+			heading: '6 networks built in. Add your own',
+			body: 'Your wallet has the same address on every network. Built in: Ethereum, BNB Chain, Base, Arbitrum, Polygon and Arc, with their testnets. When you add another EVM chain, Vela checks that it has the EIP-7951 / RIP-7212 precompile and the Safe and ERC-4337 contracts it needs. If some contracts are missing, <a href="/chain-setup">chain setup</a> shows which, and deploys the ones anyone can deploy.',
 			link: 'Networks & fees, in detail'
 		},
 
@@ -492,7 +466,9 @@ export const en = {
 			 * need", "lost phone", "deleted passkey" and "account compromised"
 			 * answers are folded into 4 and 5 with every rule they carried: keys
 			 * fixed at creation, a single unsynced key needs a second, a synced
-			 * passkey comes back, keys can't be removed.
+			 * passkey comes back, keys can't be removed. (Spec 112, 2026-12-15:
+			 * keys can now be added, removed or replaced, and more than one
+			 * signature required.)
 			 *
 			 * Two paragraphs per answer, blank-line separated as in `tradeoffs`, and
 			 * no links: each is a complete answer; the hero and facts link to the
@@ -502,11 +478,11 @@ export const en = {
 			items: [
 				{
 					q: 'Can I run all of it myself?',
-					a: 'Yes, except the domain your passkeys belong to. The apps and every service behind them — the relay, the public-key index, chain data and exchange rates — are MIT-licensed and run on Docker or Cloudflare Workers, and the apps have settings to point at your own. The self-hosting guide walks through each one, including the gaps some apps still have.\n\nThe passkeys are bound to getvela.app, so a copy of the web wallet on your own domain is a different wallet. The browser extension and apps you build yourself still sign for your existing one.'
+					a: 'Yes, except the domain your passkeys belong to. The apps and the relay behind them are MIT-licensed and run on Docker or Cloudflare Workers, and the apps have a setting to point at your own relay. There is no data service to replace: networks are built into the wallet, prices come from Chainlink feeds on Ethereum, and your wallet\u2019s keys are recorded by its own Safe on Ethereum. The self-hosting guide walks through each piece, including the gaps some apps still have.\n\nThe passkeys are bound to getvela.app, so a copy of the web wallet on your own domain is a different wallet. SignThis\u2019s own extension, including one you build yourself, still signs for your existing one when a copy of the wallet asks it.'
 				},
 				{
 					q: 'What if Vela shuts down or getvela.app goes offline?',
-					a: 'Your funds stay in your Safe on-chain. Every service Vela runs is open source, and you can run each one yourself \u2014 the relay, the public-key index, chain data and exchange rates.\n\nIf getvela.app goes offline, the Vela browser extension still signs with your existing keys \u2014 this device\u2019s passkey, a security key, or a phone by QR code \u2014 and so do apps you build yourself, with a phone or a security key.'
+					a: 'Your funds stay in your Safe on-chain. The relay Vela runs is open source and you can run your own; networks, prices and your wallet\u2019s keys come from the chain itself, not from a Vela service.\n\nIf getvela.app goes offline, SignThis\u2019s own extension still signs with your existing keys \u2014 this device\u2019s passkey, a security key, or a phone by QR code \u2014 when a copy of the web wallet you run asks it.'
 				},
 				{
 					q: 'Can I run my own relay?',
@@ -514,19 +490,19 @@ export const en = {
 				},
 				{
 					q: 'Which keys can I use?',
-					a: 'Passkeys — synced by iCloud Keychain, Google Password Manager or another password manager — another phone by QR code, and FIDO2 hardware security keys: one to seven, chosen when you create the wallet and fixed after that. Any one of them can sign (1-of-n). A single key that isn’t synced, such as one security key, needs a second.\n\nNo seed phrase, email or starting balance.'
+					a: 'Passkeys — synced by iCloud Keychain, Google Password Manager or another password manager — another phone by QR code, and FIDO2 hardware security keys: one to seven, which you can add, remove or replace later. By default any one of them can sign (1-of-n); you can require more. A single key that isn’t synced, such as one security key, needs a second.\n\nNo seed phrase, email or starting balance.'
 				},
 				{
 					q: 'What if I lose a key, or my Apple or Google account is compromised?',
-					a: 'A synced passkey comes back on your new device. An unsynced key that is lost is gone, so you sign with another key you added; if it was your only key, the wallet is lost.\n\nIf an account that syncs one of your passkeys is compromised, whoever controls it may be able to spend from your wallet — and keys can’t be removed. Move your funds to a new wallet made with keys that don’t depend on that account. Hardware security keys avoid that dependency from the start.'
+					a: 'A synced passkey comes back on your new device. An unsynced key that is lost is gone, so you sign with another key you added; if it was your only key, the wallet is lost.\n\nIf an account that syncs one of your passkeys is compromised, whoever controls it may be able to spend from your wallet. Remove that key in the wallet, then update every network you use: until a network is updated, the key may still sign there. Hardware security keys avoid that dependency from the start.'
 				},
 				{
 					q: 'Can I use Vela with dApps?',
-					a: 'Yes. dApps see Vela the way they see any browser wallet.\n\nThat works in the Vela browser extension and in the browser built into the desktop (macOS, Windows), iPhone and Android apps. The web wallet doesn\u2019t connect to dApps.'
+					a: 'Yes, on a site that supports Vela Connect: it opens the web wallet in a window and asks it to sign there, with nothing installed. Vela has no browser of its own and no browser extension.'
 				},
 				{
 					q: 'What can Vela do to my money, and what does it know about me?',
-					a: 'Vela holds no key and no role on your wallet, so it can\u2019t move or freeze your funds by itself. It does write the software that asks your keys to sign.\n\nThere\u2019s no email or account. Your public keys, the kind of authenticator behind each, your key labels, wallet name and address are public on-chain; Vela\u2019s services see your IP address and the transactions you send through them. Token issuers can still blocklist addresses.'
+					a: 'Vela holds no key and no role on your wallet, so it can\u2019t move or freeze your funds by itself. It does write the software that asks your keys to sign.\n\nThere\u2019s no email or account. Your address and your keys\u2019 public halves are public on Ethereum once your wallet is saved there; your wallet\u2019s name stays in your passkeys and on your devices. (Wallets created before December 2026 also have their name and key labels in a public on-chain registry.) Vela\u2019s services see your IP address and the transactions you send through them. Token issuers can still blocklist addresses.'
 				}
 			]
 		}
@@ -536,13 +512,13 @@ export const en = {
 		meta: {
 			title: 'About',
 			description:
-				'Who builds Vela Wallet: a small UK company and its founder, working in public on an open-source, self-custodial wallet with no seed phrase.',
+				'Who builds Vela Wallet: one developer, working in public on an open-source, self-custodial wallet with no seed phrase.',
 			/** schema.org AboutPage name. */
 			pageName: 'About Vela Wallet'
 		},
 		eyebrow: 'About',
 		heading: 'Who builds Vela.',
-		lede: 'Vela is made by MONDAY LABS LTD, a small company in the United Kingdom, and built in public: the apps, the backend services and this site are all on GitHub, and the person who wrote them answers issues there.',
+		lede: 'Vela is made by Shelchin, an individual developer, and built in public: the apps, the backend services and this site are all on GitHub, and the person who wrote them answers issues there.',
 		team: {
 			/** The person's name is a proper noun and stays in the component. */
 			role: 'Founder & Engineer',
@@ -576,7 +552,7 @@ export const en = {
 				"What Vela has shipped since April 2026 and what's coming next — built in the open. Directions, not deadlines."
 		},
 		heading: 'Roadmap',
-		lede: 'Vela has shipped continuously since April 2026, in the open. Here\'s the trail so far and where it\'s headed — directions, not deadlines. Want something on it? <a href="https://github.com/mondaylabsltd/vela-wallet/issues" target="_blank" rel="noopener">Open an issue</a>.',
+		lede: 'Vela has shipped continuously since April 2026, in the open. Here\'s the trail so far and where it\'s headed — directions, not deadlines. Want something on it? <a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener">Open an issue</a>.',
 		upcomingHeading: 'Up next',
 		shippedHeading: 'Shipped',
 		statusLabels: {
@@ -585,18 +561,6 @@ export const en = {
 			later: 'Exploring'
 		},
 		upcoming: [
-			{
-				title: 'iPhone and Android in the stores',
-				body: 'The native apps work and are being tested on real devices. Next is the App Store and Google Play release, as a one-time purchase.'
-			},
-			{
-				title: 'Every app honouring your own services',
-				body: 'Today some apps ignore parts of Settings → Service Endpoints — the iPhone app entirely, the web app when creating a wallet or signing in, and Android when looking up names. They should all honour it.'
-			},
-			{
-				title: 'A Trusted Signer check that refuses',
-				body: 'The desktop app already compares the signing page with the versions it ships with, but only logs a mismatch. Next: refuse a page that does not match, and check it on the phones too.'
-			},
 			{
 				title: 'Wider clear-signing coverage',
 				body: 'More contracts and chains shown as human-readable intent, so fewer transactions fall back to blind signing.'
@@ -608,16 +572,20 @@ export const en = {
 		],
 		shipped: [
 			{
-				title: 'Trusted Signer',
-				body: 'An independent signing page at sign.getvela.app that decodes a request and signs it on its own, each version content-addressed and reproducible. The desktop, iPhone and Android apps can use it as the way you sign.'
+				title: 'One wallet, fewer services',
+				body: 'A new wallet’s keys are recorded by its own Safe on Ethereum, and you add it on another device by its address. Six networks are built in — Ethereum, BNB Chain, Base, Arbitrum, Polygon and Arc — and any other is one you add; a network you used that is no longer built in stays in your list as one you added. Stablecoins are built in, and prices come from Chainlink feeds on Ethereum. Multisig, the address book and the built-in dApp browser are gone; the wallet speaks English and Simplified Chinese. Vela is the web wallet — no phone or desktop apps, no browser extension of its own, no app stores.'
+			},
+			{
+				title: 'SignThis',
+				body: 'Transactions and messages are confirmed in SignThis, an independent signing page checked by its hash before every signature — Vela’s own deployment or yours, or SignThis’s own Chrome extension, which signs even when getvela.app does not answer. The web wallet confirms only there.'
 			},
 			{
 				title: 'Your keys on-chain, with a backup on Ethereum',
-				body: 'Sign in straight from the on-chain registry when the index is down, see every key your wallet was created with, and copy the record to Ethereum.'
+				body: 'Sign in straight from the on-chain registry when the index is down, see every key your wallet was created with, and copy the record to Ethereum. Replaced in December 2026: a new wallet’s keys are recorded by its own Safe on Ethereum.'
 			},
 			{
 				title: 'Downloads for every desktop',
-				body: 'The desktop app for macOS, Windows and Linux, and the browser extension, download directly from this site.'
+				body: 'The desktop app for macOS, Windows and Linux, and the browser extension, download directly from this site. The desktop app was discontinued in December 2026, and the extension the same month.'
 			},
 			{
 				title: '20 networks',
@@ -625,11 +593,11 @@ export const en = {
 			},
 			{
 				title: 'One core, native apps',
-				body: 'The wallet rebuilt as one Rust core that holds every rule, with native apps on top: SwiftUI on iPhone, Compose on Android, a Rust desktop app and the web. The original React Native app was retired.'
+				body: 'The wallet rebuilt as one Rust core that holds every rule, with native apps on top: SwiftUI on iPhone, Compose on Android, a Rust desktop app and the web. The original React Native app was retired, and the phone and desktop apps followed in December 2026.'
 			},
 			{
 				title: 'dApps, wherever the wallet runs',
-				body: 'The browser extension, and a browser built into the desktop, iPhone and Android apps, connect to dApps like any browser wallet.'
+				body: 'The browser extension, and a browser built into the desktop, iPhone and Android apps, connected to dApps like any browser wallet. The built-in browsers were removed in December 2026, and the extension the same month; dApps connect through Vela Connect.'
 			},
 			{
 				title: 'Up to seven keys, security keys included',
@@ -637,11 +605,11 @@ export const en = {
 			},
 			{
 				title: 'Send to many at once',
-				body: 'Split one token among many people, sweep many tokens to one address, or import a payment list from a spreadsheet — each as a single transaction. Contacts and groups too.'
+				body: 'Split one token among many people, sweep many tokens to one address, or import a payment list from a spreadsheet — each as a single transaction.'
 			},
 			{
 				title: 'Fifteen languages',
-				body: 'The wallet in fifteen languages, with local currency and number formats.'
+				body: 'The wallet in fifteen languages, with local currency and number formats. Narrowed to English and Simplified Chinese in December 2026.'
 			},
 			{
 				title: 'Clear signing (ERC-7730)',
@@ -658,111 +626,37 @@ export const en = {
 		meta: {
 			title: 'Get Vela',
 			description:
-				'Vela runs in your browser today, with a browser extension and desktop apps you can download now, and phone apps on the way. Pick the one you want.'
+				'Vela runs in your browser with nothing to install — no app, no extension, no app store. Open the web wallet and confirm with your passkey.'
 		},
 		heading: 'Get Vela',
-		lede: 'One wallet and one address, wherever you open it. Start in your browser — nothing to install — or take the same wallet to your browser toolbar or your desktop, and soon your phone. Every app also builds from source.',
+		lede: 'One wallet and one address. It runs in your browser — nothing to install — and builds from source too.',
 		recommended: 'Recommended',
-		availableNow: 'Available now',
-		comingSoon: 'Coming soon',
-		/**
-		 * The phone card's second route (spec 063). Phones have no packages on
-		 * GitHub — the stores are the channel, and they are paid — so the honest
-		 * alternative to "buy it" is the one `fundingNote` already promises.
-		 */
-		sourceCta: 'Build it from source',
 		platforms: {
 			web: {
 				title: 'Web',
 				blurb:
-					'Nothing to install: it runs the latest version each time you open it. Confirm with one of your keys and your wallet is there — on any device with a recent browser. To connect to dApps, use the extension.',
+					'Nothing to install: it runs the latest version each time you open it. Confirm with one of your keys and your wallet is there — on any device with a recent browser. Sites that support Vela Connect open it directly.',
 				action: 'Open the web wallet'
 			},
-			desktop: {
-				title: 'Desktop',
-				systems: 'macOS · Windows · Linux',
-				blurb:
-					'A native app for when the wallet is something you keep open. Same address, same passkey, same chains.',
-				stores: 'Microsoft Store'
-			},
-			mobile: {
-				title: 'Mobile',
-				systems: 'iOS · Android',
-				blurb:
-					'Sign with Face ID or a fingerprint on the device your passkey already lives on. The builds are in real-device testing.',
-				stores: 'App Store · Google Play'
-			},
+			/**
+			 * Spec 111 D15: optional, and not Vela's — SignThis's own Chrome
+			 * extension, where you confirm a signature without getvela.app.
+			 */
 			extension: {
-				title: 'Browser extension',
+				title: 'SignThis extension (optional)',
 				systems: 'Chrome · Edge · Brave',
 				blurb:
-					'Puts the wallet in your toolbar and lets dApps talk to it directly — no pairing step, no second device.',
-				stores: 'Chrome Web Store'
+					'SignThis, where Vela asks you to confirm every signature, as a Chrome extension of its own: fixed when you install it, and able to sign with your getvela.app passkey even when getvela.app does not answer.',
+				action: 'How to install it'
 			}
 		},
 		/**
-		 * The honest version of "please buy it from the store". A store download
-		 * is paid and it is how the project is funded; building from source is
-		 * free and always will be. Saying both is the same posture the pricing
-		 * section already takes — you pay for convenience, not access.
+		 * Spec 111 D8/D9/D15 (owner): an app store must never be a precondition
+		 * for a person to reach their assets. So nothing is listed in one, and
+		 * Vela is the web wallet — no phone apps, no desktop app, no extension.
 		 */
-		fundingNote:
-			'Store downloads are paid, and they are how a small independent team funds building Vela in the open. The code is public, so you can always build it yourself instead, for free — a self-built phone app signs with another phone or a security key rather than the phone’s own passkey.',
-		storeNote:
-			'Not on the stores yet. Until then, the desktop apps and the extension download from this page, ready to install. The phone apps do not: they come from the stores, or from the source.',
-		/**
-		 * Direct downloads (spec 065). The page used to send people to a GitHub
-		 * page listing fourteen files and ask them to know which was theirs.
-		 *
-		 * The platform labels are written for someone who does not know the word
-		 * "aarch64" — the parenthesis names the thing they DO know (the chip's
-		 * brand, the distribution). Product and distribution names stay as they
-		 * are in every language.
-		 */
-		downloads: {
-			/** On the column that matches the visitor's system. A guess, so it only highlights — every other column stays as reachable. */
-			yourSystem: 'Your system',
-			versionLine: 'Version {{version}}',
-			comingShortly: 'Coming shortly',
-			unavailable:
-				'That download is not up yet — it usually follows a new release within a few hours. Everything else here is ready.',
-			windowsNote:
-				'Windows will say it "protected your PC": the installer is not code-signed yet. Choose "More info", then "Run anyway".',
-			verify: 'Checksums and source on GitHub',
-			/** The row label beside the Windows architecture chips. */
-			installer: 'Installer',
-			/** The three Mac chips. "x64" and "Arm64" are not here: they are the same in every language. */
-			chips: {
-				appleSilicon: 'Apple silicon',
-				intel: 'Intel chip',
-				universal: 'Universal'
-			},
-			/** The full name of each download — what a screen reader hears for a chip that shows only "Arm64". */
-			labels: {
-				'macos-arm64': 'macOS — Apple silicon (M1 and later)',
-				'macos-x64': 'macOS — Intel',
-				'macos-universal': 'macOS',
-				'windows-x64': 'Windows',
-				'windows-arm64': 'Windows — ARM (Snapdragon, Surface Pro X)',
-				'linux-deb-x64': 'Linux — Ubuntu, Debian, Mint (.deb)',
-				'linux-deb-arm64': 'Linux — Ubuntu, Debian, Mint (.deb, ARM)',
-				'linux-rpm-x64': 'Linux — Fedora, openSUSE (.rpm)',
-				'linux-rpm-arm64': 'Linux — Fedora, openSUSE (.rpm, ARM)',
-				'linux-flatpak-x64': 'Linux — any distribution (Flatpak)',
-				'linux-flatpak-arm64': 'Linux — any distribution (Flatpak, ARM)',
-				extension: 'Browser extension'
-			},
-			extension: {
-				action: 'Download the extension',
-				/** A zip a person does not know how to load is not a download (A2). */
-				stepsTitle: 'Then, until it is on the Chrome Web Store:',
-				steps: [
-					'Unzip it into a folder you will keep — the browser runs the extension from there.',
-					'Open chrome://extensions and turn on "Developer mode".',
-					'Click "Load unpacked" and choose that folder.'
-				]
-			}
-		}
+		noStores:
+			'No app stores, by design: a store must never stand between you and your money. The web wallet needs nothing installed.'
 	},
 	/**
 	 * Chain setup — the page an operator uses to find out whether Vela can run
@@ -781,11 +675,11 @@ export const en = {
 		heading: 'Set up a chain for Vela',
 		lede: 'Vela runs on any EVM chain that has twelve known contracts and one precompile. Enter a chain and this page will tell you which of those it has, which it lacks, and who can put them there. Two of the twelve are needed only by a wallet holding more than one passkey; the list says which.',
 		input: {
-			label: 'Chain, by name, ID or symbol — or an RPC URL',
-			placeholder: 'e.g. Arc, 5042, USDC — or https://rpc.example.org',
+			label: 'An RPC URL — or a network Vela ships, by name, ID or symbol',
+			placeholder: 'https://rpc.example.org — or Arc, 5042, USDC',
 			action: 'Check',
-			suggestions: 'Matching chains',
-			hint: 'Names, IDs and gas-coin symbols are looked up in the chain directory. An RPC URL is used as given, so this works for a private or local chain too.'
+			suggestions: 'Matching networks Vela ships',
+			hint: 'A chain Vela does not ship is reached by its RPC URL, used as given, so this works for a private or local chain too. Names, IDs and gas-coin symbols find only the networks built into the wallet; nothing is looked up anywhere else.'
 		},
 		resolving: 'Finding endpoints…',
 		checking: 'Checking the chain…',
@@ -793,8 +687,9 @@ export const en = {
 		changeRpc: 'Change endpoint',
 		recheck: 'Check again',
 		errors: {
-			'not-a-chain': 'Enter a numeric chain ID, or an RPC URL starting with https://.',
-			'no-rpc': 'No public endpoint is known for this chain. Paste an RPC URL instead.',
+			'not-a-chain': 'Enter an RPC URL starting with https://, or the ID of a network Vela ships.',
+			'no-rpc':
+				'Vela does not ship this network, so it knows no endpoint for it. Paste the chain’s RPC URL instead.',
 			'rpc-unreachable':
 				'None of the endpoints answered for this chain. Paste an RPC URL that does.',
 			unknown: 'Something failed while checking. Try again.'

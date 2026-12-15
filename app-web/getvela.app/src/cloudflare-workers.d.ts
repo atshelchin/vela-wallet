@@ -12,10 +12,7 @@
 declare module 'cloudflare:workers' {
 	type Workers = typeof import('@cloudflare/workers-types').CloudflareWorkersModule;
 
-	/** The bindings in wrangler.jsonc. */
-	export const env: {
-		/** R2 mirror of the latest Releases (spec 065, A5), also bug-report screenshots. Absent until the bucket exists. */
-		DOWNLOADS?: import('@cloudflare/workers-types').R2Bucket;
-	};
+	/** The bindings this site's code reads: none today (the R2 bucket went with the bug report, spec 111 D18). */
+	export const env: Record<string, never>;
 	export const waitUntil: Workers['waitUntil'];
 }

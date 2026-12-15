@@ -19,7 +19,6 @@ import {
 	denyOffOrigin,
 	encodeAggregate3Result,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc
 } from './stub-chain';
 
@@ -206,17 +205,6 @@ async function seed(page: Page, records: LocalTransaction[]) {
 
 test.beforeEach(async ({ page }) => {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		56: {
-			chainId: 56,
-			name: 'BNB Chain',
-			nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/56`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);

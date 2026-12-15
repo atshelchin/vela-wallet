@@ -14,8 +14,7 @@ use support::DomainDriver;
 use vela_core::app::batch_import::{
     interpret_rows, parse_recipient_table_text, BatchFileContent, BatchFileFailure, BatchImport,
     BatchOperation as Op, BatchParseError, BatchParseReason, BatchParseResult, BatchParsedRow,
-    BatchRateStatus, BatchShellResult as Res, BatchToken, BatchUnit, Event, BATCH_MAX_RECIPIENTS,
-    TEMPLATE_CSV,
+    BatchRateStatus, BatchShellResult as Res, BatchToken, BatchUnit, Event, TEMPLATE_CSV,
 };
 
 type Sut = DomainDriver<BatchImport>;
@@ -551,6 +550,10 @@ fn opened_with_cap(token: BatchToken, cap: u32) -> Sut {
     sut
 }
 
+/// The cap the web shell opens a batch with (batch-send's
+/// `BATCH_MAX_RECIPIENTS`); the machine takes it in `Open`.
+const BATCH_MAX_RECIPIENTS: u32 = 60;
+
 fn opened(token: BatchToken) -> Sut {
     opened_with_cap(token, BATCH_MAX_RECIPIENTS)
 }
@@ -587,12 +590,6 @@ fn paste(sut: &mut Sut, text: String) {
 // ---------------------------------------------------------------------------
 // Machine — the rate mirror (inventory invariants ① and ②)
 // ---------------------------------------------------------------------------
-
-/// The cap constant this machine exports is batch-send's `BATCH_MAX_RECIPIENTS`.
-#[test]
-fn the_cap_is_sixty() {
-    assert_eq!(BATCH_MAX_RECIPIENTS, 60);
-}
 
 /// NOT A REGRESSION — this test used to assert `rate_input == "1"` while the
 /// rate was loading, because `tokenPriceInFiat(price, 0)` mapped the missing
@@ -1518,7 +1515,7 @@ fn text_file(text: &str) -> BatchFileContent {
 }
 
 /// 087 (issue 333's twin): the payroll file is decoded once, in the core, as
-/// the contacts import decodes it. A UTF-8 file — with Excel's "CSV UTF-8"
+/// the address book's import once did. A UTF-8 file — with Excel's "CSV UTF-8"
 /// byte-order mark or without — and a BOM-marked UTF-16 one read exactly; the
 /// names arrive whole.
 #[test]

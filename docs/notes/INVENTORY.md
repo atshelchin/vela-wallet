@@ -8,13 +8,21 @@ principle, an incident that forced a design, or what a small piece of UI is for.
   the relay and p256-index repos, issues, and the published site; a second pass added the
   settings, cost, speed and security notes (Part 0). ~400 candidates after merging duplicates;
   the target is the best 220 or more.
+- **Spec 111 (2026-12-06) retired many rows.** Vela now ships as the web wallet and the browser
+  extension built from it (self-distributed, not on any store). Rows whose story rests on the
+  iOS, Android or desktop apps (the desktop went in D9: gpui, its CTAP/USB path, Windows Hello, the
+  updater, the Mac App Store), multisig (vaults, proposals, genesis), the address book, the dApp browser /
+  Explore, the `ethereum-data` chain-data service, the `vela-currency` rate service, the
+  `p256-index` passkey index (registry publish, index sign-in), the four service-endpoint fields, or
+  the fifteen languages (now English and Simplified Chinese) are dead leads: don't write them as
+  current. Some survive as "why we removed it" stories (📜), sourced from `specs/111-slim-vela/spec.md`.
 - **Every row is a lead, not a fact.** Re-read the cited source when you write the page. The
   harvest is a day old the moment it is written.
 - **[`specs/080-site-content-accuracy/claim-ledger.md`](../../specs/080-site-content-accuracy/claim-ledger.md) wins** over this file, over
   `docs/CONTENT-SOURCE-100-CLUES.md` (stale in many places), and over `docs/requirements/*`.
 
 Paths: `core/` = `rust/crates/vela-core/src/`, `W/` = `app-web/vela-wallet/src/lib/`,
-`S/` = `specs/`, `TS/` = `app-web/trusted-signer/`, `relay:` = the vela-relay repo,
+`S/` = `specs/`, `TS/` = the retired `app-web/trusted-signer/` (git history), `relay:` = the vela-relay repo,
 `p256:` = the p256-index repo.
 
 **Status:** ✅ ready to write · 🗣 needs the founder (a reason only you know, or a call on whether
@@ -62,13 +70,13 @@ security adds. Same rules as every other note: one point, a source, the cost sta
 | 23 | Clear all caches is safe, and what it leaves alone | First thing to try when a balance looks wrong | storage_catalog.rs 157–160 | ✅ |
 | 24 | Custom tokens, and why you can't remove just one | Auto-adds only from authenticated receipts; no app removes a single token yet | core/app/manage_tokens.rs; core/app/token_trust.rs 24–30 | 🗣 gap |
 | 25 | Connected sites never expire | No expiry; disconnect what you're done with | core/app/dapp_permissions.rs 66–69 | ✅ |
-| 26 | Sign out, remove a wallet, or erase? | Three different things; none touches passkeys or funds | core/app/session.rs 38–90 | ✅ |
-| 27 | Erase this device: what goes, and what can't | Scans every `vela.` key; keeps one unconfirmed public key; servers keep relay records ≤14 days, index ≤30 days, chain forever | storage_catalog.rs 119–166; privacy page | ✅ |
+| 26 | Sign out, remove a wallet, or clear Vela's data? | Sign out and remove keep history; Settings → Device storage clears data item by item; none touches passkeys or funds | core/app/session.rs 38–90; storage_catalog.rs | ✅ |
+| 27 | Why "Erase this device" went | Removed 2026-12-07 (owner, spec 111 B18): Settings → Device storage clears Vela's data, the browser's site-data setting wipes everything | specs/111-slim-vela/spec.md | 📜 |
 | 28 | Several wallets on one device | One wallet is one row; lists aren't synced between devices | session.rs 50–57; ledger C-sync-1 | ✅ |
 | 29 | Your keys, as the wallet sees them | Read-only; which key signs on this device | W/settings/live.ts 1525–1600 | ✅ |
 | 30 | Backing up your public keys to Ethereum | One transaction, one signature; status read from the chain | core/registry_backup.rs | ⏸ Ethereum fee |
-| 31 | Usage statistics on web and the extension | Opt-in (off by default, R21 §35), cookieless, never addresses, amounts or a transaction's outcome; native apps send none | W/analytics/consent.svelte.ts; privacy page; requirements A03 | ✅ |
-| 32 | Send feedback: exactly what is sent | Never addresses, balances or RPC URLs; always goes to getvela.app, even for self-hosters | W/services/bug-report.ts 1–63 | 🗣 not in self-hosting's list |
+| 31 | No usage statistics | The web wallet and the extension collect none (spec 111 D10, 2026-12-07; the opt-in switch and its sender were removed) | privacy page; docs/privacy-evidence.md §4 | ✅ |
+| 32 | Why the wallet sends no bug reports | Send feedback and the site's report endpoint removed 2026-12-15 (spec 111 D18); GitHub issues instead, a plain link with nothing sent | specs/111-slim-vela/spec.md | 📜 |
 | 33 | Debug mode: http dApps on your own network | Developer builds only; 7 taps on the version; never public http | core/prefs.rs 187–330; S/091 | ✅ |
 | 34 | Contacts: import and export | JSON or CSV; existing contacts win; lists don't sync, so this is how you move them | core/app/contacts_io.rs 1–40 | ✅ |
 | 35 | Explore: favourites and groups | A group is only a view; deleting it keeps the sites | core/app/explore_sites.rs | ✅ |
@@ -151,8 +159,8 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 23 | Revoking an approval takes a transaction, and Vela has no list | | approval_guard.rs | 🗣 gap |
 | 24 | "Refused" means a site tried to take over your wallet | Leave the site | ledger C-selfcall-1 | ✅ |
 | 25 | A custom service endpoint is a trust decision | Green means it answered with the right name, not that it is honest | site self-hosting; ledger C-relay-1 | ✅ |
-| 26 | Before you sell or give away a device | Erase in Vela, then the OS; a Windows Hello key goes with the PC | storage_catalog.rs | 🗣 OS steps |
-| 27 | On a computer that isn't yours | Sign in by phone QR or security key; erase when you finish; there is no app lock | ledger C-sync-1 | ✅ |
+| 26 | Before you sell or give away a device | Clear the browser's site data, then the OS | storage_catalog.rs | 🗣 OS steps |
+| 27 | On a computer that isn't yours | Sign in by phone QR or security key; sign out and clear the site's data when you finish; there is no app lock | ledger C-sync-1 | ✅ |
 | 28 | Check the attestation, not just the checksum | | README; docs/RELEASING.md | ✅ (fix install.md wording first) |
 | 29 | Web, extension or app: which code are you trusting today? | | ledger C-access-1, C-plat-1 | 🗣 recommendation |
 | 30 | If a key may be in someone else's hands | Ledger wording; move funds network by network | ledger C-compromise-1 | ✅ |
@@ -180,7 +188,7 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 11 | Why the site keeps a claim ledger, and fixes gaps instead of rewording them | 14 product gaps disclosed by 080 were fixed by 081 so the disclosures could be deleted, not softened | S/080 claim-ledger; S/081 FR-020 | ✅ |
 | 12 | The wallet counter would rather show nothing than a low number | Live chain read; counts getvela.app wallets only (273 vs 269 before the filter) | site `+page.svelte` 141–222; commit 0ff9432b9 | ✅ |
 | 13 | Why we publish known issues we can't fix | Certora M-01, EntryPoint < v0.9 griefing; the relay absorbs it | site docs/security-audits.md | ✅ |
-| 14 | Who builds Vela, and why in public | One founder, MONDAY LABS LTD; "you earn it by showing your work" | about page; blog hello-world | ✅ |
+| 14 | Who builds Vela, and why in public | One developer, Shelchin (no company); "you earn it by showing your work" | about page; blog hello-world | ✅ |
 | 15 | Why the phone apps cost money and everything else is free | "You pay for convenience, not for access"; the free web wallet is the full trial | en.ts home.pricing; S/063; S/095 | 🗣 price; Mac App Store copy vs ledger C-plat-1 |
 | 16 | Why there's no subscription | A wallet that downgrades when you stop paying doesn't fit self-custody | docs/marketing/pricing-analysis.md §四 | 🗣 |
 | 17 | Why Vela doesn't buy ads or pay influencers | No tracking means no way to measure; paid promotion of a trust product spends the trust | docs/marketing/distribution-plan.md §四 | 🗣🔒 |
@@ -192,11 +200,11 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | # | Title | The story, and its hook | Sources | Status |
 |---|---|---|---|---|
 | 1 | No email, no KYC, and exactly what goes on-chain instead | Each key's public key, credential ID, model, flags, wallet name, labels, address; "choose a name you're happy to make public" | ledger C-reg-1; privacy page | ✅ |
-| 2 | What the web wallet counts, and what it never sends | Cookieless events, masked paths, never addresses/amounts; native apps send none | privacy page (7 Oct 2026) | 🗣 requirements A03 says "no analytics" |
-| 3 | Why the apps have no crash reporter | No third-party package on iOS (lottie-ios removed 2026-11-14); `NSPrivacyTracking=false` | docs/store-submission/privacy-and-review.md | 🗣 confirm what apps keep today |
-| 4 | Why a bug report becomes a public GitHub issue | Public by design; IP held in memory for rate limiting only | privacy page "Bug reports" | ✅ |
-| 5 | What a bug report can never contain | Built from an allowlist; RPC URLs excluded because they often carry an API key | W/services/bug-report.ts header | ✅ |
-| 6 | The feedback button that used to send nothing | Five made-up preview lines over a button wired to nothing; now the preview is the payload | bug-report.ts; S/081 FR-016; W/settings/ui/FeedbackBody.svelte | 📜 |
+| 2 | The wallet counts nothing | No usage statistics at all (spec 111 D10); only the website counts its own page views | privacy page (7 Dec 2026) | ✅ |
+| 3 | Why the apps have no crash reporter | No crash-report or analytics SDK in the desktop app, the web wallet or the core; the web wallet and extension collect no usage statistics (spec 111 D10) | docs/privacy-evidence.md §4 | 🗣 confirm what apps keep today |
+| 4 | ~~Why a bug report becomes a public GitHub issue~~ | Dead lead: the in-app report was removed (spec 111 D18); see settings #32 | — | — |
+| 5 | ~~What a bug report can never contain~~ | Dead lead: the in-app report was removed (spec 111 D18) | — | — |
+| 6 | The feedback button that used to send nothing | Five made-up preview lines over a button wired to nothing; then the preview was the payload; the button itself went in spec 111 D18 | S/081 FR-016; specs/111-slim-vela/spec.md (D18) | 📜 |
 | 7 | Why the relay is told your RPC address, API key included | Spec 081 said never; spec 098 reversed it on 2026-10-03: "send, and say so" | S/098 §0; S/081 US3; relay docs/rpc.md | 📜 |
 | 8 | Why the wallet icon dApps see is built into the page | A remote icon URL "would leak every dApp visit to our host" | core/provider/inpage.js 102–108 | ✅ |
 | 9 | Why getvela.app forbids its own pages from using passkeys | Any page on the domain could ask your keys to sign; Permissions-Policy, analytics off the key page | site whitepaper threat model | ✅ |
@@ -260,7 +268,7 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 12 | Why a wallet's name can be found from its address | Reads the first key out of the Safe's own storage | core/registry_lookup.rs | ✅ |
 | 13 | Why the same wallet never appears twice on one device | A wallet is its address, not its passkey | core/app/login.rs 632–650 | ✅ |
 | 14 | Signing out is not erasing | Only the account list goes; "all six or none" became remove one | core/app/session.rs 58–88 | ✅ |
-| 15 | Why "Erase this device" keeps exactly one record | An unconfirmed public key; the old hand-kept list of 11 keys missed contacts | core/storage_catalog.rs; commit 968429fbd | ✅ |
+| 15 | Why "Erase this device" kept exactly one record | History: the feature was removed 2026-12-07 (spec 111 B18) | core/storage_catalog.rs; commit 968429fbd | 📜 |
 | 16 | Why "check your network" and "change the server" are different messages | If no attempt left your machine, another server can't help | core/app/login.rs 42–45, 128–131 | ✅ |
 
 ### security-keys — Security keys and scanning with a phone (12)
@@ -363,6 +371,9 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 15 | Why a huge amount on the signing sheet wraps at its commas | 10^30 USDC ran off a 360 px panel; "≈ $1e+24" | W/signing/ui/AmountHero.svelte; commit e5c4cb8bd | ✅ |
 
 ### trusted-signer — The Trusted Signer page (8)
+
+> History since spec 111 B18: the page (`sign.getvela.app`) is retired; signatures are confirmed in
+> SignThis. These notes are kept for the record and are not to be written as current.
 
 | # | Title | The story, and its hook | Sources | Status |
 |---|---|---|---|---|
@@ -589,7 +600,7 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 1 | 100 specs in ten weeks | Spec 001 on 2026-07-28, spec 100 on 2026-10-04 | specs/; git log | ✅ |
 | 2 | AI writes the code; a person owns it | "Prove this code is unsafe until you can't" | docs/agent-rules/ | 🗣 how openly |
 | 3 | "The owner should not be the diff" | Desktop showed 16 items where web showed 23 | S/078 | ✅ |
-| 4 | The web is the spec | One report turned out to be a core bug in all four apps | docs/PARITY-2026-09-21.md | ✅ |
+| 4 | The web is the spec | One report turned out to be a core bug in all four apps | docs/PARITY-2026-09-21.md (deleted in spec 111; in git history) | ✅ |
 | 5 | A sentence the iPhone can't say | A key Android uses and iOS never mentions | S/058 | ✅ |
 | 6 | 9,695 lines of screens nobody could open | A rebase dropped the wiring; CI never built Android or iOS | S/029 | 📜 |
 | 7 | The setting that never saved while every check was green | iOS sent `id` where the core wanted `field` | S/081 results T003 | 📜 |

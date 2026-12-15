@@ -17,7 +17,7 @@
 //! ## The shape is the one the registry walk already uses
 //!
 //! [`step`] is a pure function of the transcript so far, exactly like
-//! [`crate::registry_lookup::step`] and [`crate::registry_resolve::key_step`]:
+//! [`crate::registry_resolve::confirm_step`] and [`crate::wallet_keys::step`]:
 //! a shell calls it with the answers it has, performs the `eth_call`s it is
 //! handed, appends what came back and calls again until [`VerifyStep::Done`].
 //! It reuses that walk's [`LookupRequest`] / [`LookupAnswer`] vocabulary on
@@ -52,7 +52,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::registry_lookup::{LookupAnswer, LookupOutcome, LookupRequest};
+use crate::registry_chain::{LookupAnswer, LookupOutcome, LookupRequest};
 
 /// `resolver(bytes32)` on an ENS-compatible registry.
 const SEL_RESOLVER: &str = "0178b8bf";

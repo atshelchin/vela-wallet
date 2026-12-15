@@ -27,7 +27,7 @@
 				<span>Vela Wallet</span>
 			</div>
 			<p class="tagline">{m.chrome.footer.tagline}</p>
-			<p class="copy">&copy; {year} MONDAY LABS LTD</p>
+			<p class="copy">&copy; {year} Shelchin</p>
 		</div>
 
 		<nav class="cols" aria-label={m.chrome.footer.label}>
@@ -46,25 +46,17 @@
 			<div class="col">
 				<h3>{m.chrome.footer.columns.infrastructure}</h3>
 				<a href={L('/docs/self-hosting')}>{m.chrome.footer.links.selfHosting}</a>
-				<a href="https://github.com/mondaylabsltd/vela-relay" target="_blank" rel="noopener"
-					>Vela Relay</a
-				>
-				<a href="https://github.com/mondaylabsltd/p256-index" target="_blank" rel="noopener"
-					>Passkey Index</a
-				>
-				<a href="https://github.com/atshelchin/ethereum-data" target="_blank" rel="noopener"
-					>Chain Data Index</a
-				>
-				<a href="https://github.com/mondaylabsltd/vela-currency" target="_blank" rel="noopener"
-					>Vela Currency</a
+				<a
+					href="https://github.com/atshelchin/vela-wallet/tree/main/services/vela-relay"
+					target="_blank"
+					rel="noopener">Vela Relay</a
 				>
 				<a href={L('/chain-setup')}>{m.chrome.footer.links.chainSetup}</a>
 			</div>
 			<div class="col">
 				<h3>{m.chrome.footer.columns.community}</h3>
 				<a href={resolve('support')} hreflang="en">{m.chrome.footer.links.support}</a>
-				<a href="https://github.com/mondaylabsltd/vela-wallet" target="_blank" rel="noopener"
-					>GitHub</a
+				<a href="https://github.com/atshelchin/vela-wallet" target="_blank" rel="noopener">GitHub</a
 				>
 				<a href="https://x.com/realvelawallet" target="_blank" rel="noopener">X / Twitter</a>
 				<a href="https://t.me/velawallet" target="_blank" rel="noopener">Telegram</a>

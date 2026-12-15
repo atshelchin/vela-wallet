@@ -41,7 +41,6 @@ const ARC_USDC: SendToken = {
 	decimals: 18,
 	token_address: null,
 	price_usd: 1,
-	logo_urls: [],
 	spam: false
 };
 const HELD = 119_600_000_000_000_000n;
@@ -153,6 +152,10 @@ class Drive {
 				};
 			case 'probe_treasury':
 				return this.holdPress ? null : { type: 'treasury_probed', probe: { type: 'covered' } };
+			case 'read_activation':
+				// Spec 111: the account is active on Ethereum — this suite is
+				// about the fee ceiling, not the activation gate.
+				return { type: 'activation_read', activation: 'active' };
 			case 'resolve_risk':
 				return { type: 'risk_resolved', risk: null };
 			case 'resolve_identity':
@@ -226,7 +229,8 @@ function opened(): Drive {
 			prefilled_token_address: null,
 			prefilled_amount_base: null,
 			locked: false,
-			preselected_multi: null
+			preselected_multi: null,
+			activate: false
 		},
 		display: { code: 'USD', rate: 1, fiat_decimals: 2, space: 'mainnet' }
 	});

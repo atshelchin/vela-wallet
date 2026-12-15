@@ -18,7 +18,6 @@
 	import NameScreen from '#lib/ui/onboarding/v2/NameScreen.svelte';
 	import KeysScreen from '#lib/ui/onboarding/v2/KeysScreen.svelte';
 	import ProgressScreen from '#lib/ui/onboarding/v2/ProgressScreen.svelte';
-	import RetryScreen from '#lib/ui/onboarding/v2/RetryScreen.svelte';
 	import DoneScreen from '#lib/ui/onboarding/v2/DoneScreen.svelte';
 	import PromptSheet from '#lib/ui/onboarding/v2/PromptSheet.svelte';
 	import { CREATE_FIXTURES, PROMPT_FIXTURES } from '#lib/onboarding/v2-fixtures.ts';
@@ -80,7 +79,6 @@
 
 	const screen = $derived.by(() => {
 		if (view.stage === 'created') return 'done' as const;
-		if (view.stage === 'sync_failed') return 'retry' as const;
 		if (view.busy && progressFor(view.status)) return 'progress' as const;
 		return view.stage === 'add_keys' ? ('keys' as const) : ('form' as const);
 	});
@@ -105,7 +103,6 @@
 			case 'keys':
 				return step(2, 'Keys');
 			case 'progress':
-			case 'retry':
 				return step(3, 'Create');
 			default:
 				return { kind: 'tagline', text: strings('onboarding.welcome.heroSubtitle') };
@@ -208,8 +205,7 @@
 					addHeadingKey={view.add_heading_key}
 					keyCountShown={view.key_count_shown}
 					methodsPinned={view.methods_pinned}
-					signingDomain={view.signing_domain}
-					signingPage={view.signing_page ?? null}
+					soleKeyNote={view.sole_key_note ?? null}
 					{strings}
 					onAddKey={(m) => log(`add_key ${m}`)}
 					onConfirmKey={(i) => log(`confirm_key ${i}`)}
@@ -221,16 +217,6 @@
 					position={progressFor(view.status)!}
 					keyCount={view.keys.length}
 					{strings}
-				/>
-			{:else if screen === 'retry'}
-				<RetryScreen
-					detail={view.sync_error_detail}
-					busy={view.busy}
-					{strings}
-					onRetry={() => log('retry_upload')}
-					onEnter={() => log('enter_wallet')}
-					showStartOver={view.show_start_over}
-					onStartOver={() => log('start_over')}
 				/>
 			{:else if screen === 'done' && coreReady}
 				<DoneScreen

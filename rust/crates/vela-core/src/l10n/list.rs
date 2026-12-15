@@ -70,22 +70,20 @@ mod tests {
         let three = ["Base", "Arbitrum", "Ethereum"];
         assert_eq!(format_list("en", &three), "Base, Arbitrum, and Ethereum");
         assert_eq!(format_list("zh", &three), "Base、Arbitrum和Ethereum");
-        assert_eq!(format_list("zh-HK", &three), "Base、Arbitrum及Ethereum");
-        assert_eq!(format_list("ja", &three), "Base、Arbitrum、Ethereum");
-        assert_eq!(format_list("de", &three), "Base, Arbitrum und Ethereum");
         assert_eq!(format_list("zh", &["#1", "#2", "#3"]), "#1、#2和#3");
-        assert_eq!(format_list("fr", &["A", "B"]), "A et B");
-        assert_eq!(format_list("ru", &["A"]), "A");
-        assert_eq!(format_list::<&str>("ru", &[]), "");
+        assert_eq!(format_list("en", &["A", "B"]), "A and B");
+        assert_eq!(format_list("zh", &["A"]), "A");
+        assert_eq!(format_list::<&str>("zh", &[]), "");
         let four = ["A", "B", "C", "D"];
         assert_eq!(format_list("en", &four), "A, B, C, and D");
-        assert_eq!(format_list("ko", &four), "A, B, C 및 D");
+        assert_eq!(format_list("zh", &four), "A、B、C和D");
     }
 
     #[test]
     fn an_unknown_locale_is_english_and_a_region_falls_back_to_its_language() {
         assert_eq!(format_list("xx", &["A", "B"]), "A and B");
-        assert_eq!(format_list("pt", &["A", "B"]), "A e B");
+        assert_eq!(format_list("de", &["A", "B"]), "A and B");
         assert_eq!(format_list("zh-CN", &["A", "B", "C"]), "A、B和C");
+        assert_eq!(format_list("zh-HK", &["A", "B", "C"]), "A、B和C");
     }
 }

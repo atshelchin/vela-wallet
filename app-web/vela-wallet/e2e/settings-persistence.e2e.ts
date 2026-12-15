@@ -28,18 +28,10 @@ async function openAdvanced(page: Page): Promise<void> {
 }
 
 test('the display currency survives a reload (core-persisted, not staged)', async ({ page }) => {
-	// Hermetic: a currency commits when its rate is in hand, and this used to
-	// ask the LIVE rate sources for EUR — a slow or unreachable service failed
-	// a test about persistence. Nothing leaves the machine now: every
-	// off-origin read is refused (the Chainlink feed among them), and the
-	// configured rates endpoint — registered after, so it wins — answers EUR.
+	// Hermetic: nothing leaves the machine — every off-origin read is refused,
+	// the Chainlink feed that gives EUR its rate among them (spec 111 B5). The
+	// choice is the person's, kept whether or not a rate could be read.
 	await denyOffOrigin(page);
-	await page.route(/vela-currency\.getvela\.app\/v2\/rates/, (route) =>
-		route.fulfill({
-			contentType: 'application/json',
-			body: JSON.stringify([{ base: 'USD', quote: 'EUR', rate: 0.92 }])
-		})
-	);
 	await openSettings(page);
 	await page.getByText(en('settings.localization.currencyTitle'), { exact: true }).click();
 	// The sheet lists codes; EUR is one of the canon rows.
@@ -58,23 +50,88 @@ test('a service-endpoint override survives a reload', async ({ page }) => {
 	await openSettings(page);
 	await openAdvanced(page);
 	await page.getByText(en('settings.advanced.endpointsTitle'), { exact: true }).click();
+	// Spec 111 B18: the summary has no field; the relay's page has, behind Change.
+	const relayRow = page.locator('[data-testid="service-row"][data-service="relay"]');
+	await relayRow.click();
+	await page.getByTestId('service-relay-change').click();
 
-	// The field, not the ⓘ beside its name (which carries the same name: it
-	// opens what the field is for).
+	// The relay — the chain-data field went with its service (spec 111).
 	const field = page.getByRole('textbox', {
-		name: en('settingsModals.endpoints.chainDataLabel')
+		name: en('settingsModals.endpoints.bundlerLabel')
 	});
 	await expect(field).toBeVisible();
-	await field.fill('https://data.example.test');
+	await field.fill('https://relay.example.test');
 	await field.blur();
+	await expect(page.getByTestId('service-relay-url')).toHaveText('https://relay.example.test');
+	// An address of the person's own: Reset is offered.
+	await expect(page.getByTestId('service-relay-reset')).toBeVisible();
 
 	await page.reload();
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 	await openAdvanced(page);
 	await page.getByText(en('settings.advanced.endpointsTitle'), { exact: true }).click();
-	await expect(
-		page.getByRole('textbox', { name: en('settingsModals.endpoints.chainDataLabel') })
-	).toHaveValue('https://data.example.test');
+	await expect(relayRow).toContainText('relay.example.test');
+	await relayRow.click();
+	await expect(page.getByTestId('service-relay-url')).toHaveText('https://relay.example.test');
+});
+
+test('an old Elume link opens Service endpoints, and an old build’s Elume credential is deleted (D11)', async ({
+	page
+}) => {
+	// What an older build kept for Elume, written once before the first start.
+	await page.addInitScript(() => {
+		if (window.sessionStorage.getItem('e2e.elumeSeeded') !== null) return;
+		window.sessionStorage.setItem('e2e.elumeSeeded', '1');
+		window.localStorage.setItem('vela.elume.clients', '{"https://elume.dev":{}}');
+		window.localStorage.setItem('vela.elume.installation', 'installation');
+		window.localStorage.setItem('vela.elume.site', 'https://elume.example.test');
+	});
+	await page.goto('/en/settings?service=elume');
+	// The summary, with the two services the wallet has.
+	const rows = page.locator('[data-testid="service-row"]');
+	await expect(rows).toHaveCount(2);
+	expect(
+		await rows.evaluateAll((all) => all.map((row) => row.getAttribute('data-service')))
+	).toEqual(['relay', 'signing']);
+	await expect(page).not.toHaveURL(/service=/);
+	await expect
+		.poll(() =>
+			page.evaluate(() =>
+				['vela.elume.clients', 'vela.elume.installation', 'vela.elume.site'].map((key) =>
+					window.localStorage.getItem(key)
+				)
+			)
+		)
+		.toEqual([null, null, null]);
+});
+
+test('an old AI-agent link opens Service endpoints, and an old build’s agent settings are deleted (D17)', async ({
+	page
+}) => {
+	// What an older build kept for its AI-agent connection, written once.
+	await page.addInitScript(() => {
+		if (window.sessionStorage.getItem('e2e.agentSeeded') !== null) return;
+		window.sessionStorage.setItem('e2e.agentSeeded', '1');
+		window.localStorage.setItem('vela.agent', '{"enabled":true,"url":"wss://bridge.example.test"}');
+		window.localStorage.setItem('vela.agent.installation', 'installation');
+		window.sessionStorage.setItem('vela.agent.link', '{"verifier":"x"}');
+	});
+	await page.goto('/en/settings?service=agent');
+	const rows = page.locator('[data-testid="service-row"]');
+	await expect(rows).toHaveCount(2);
+	expect(
+		await rows.evaluateAll((all) => all.map((row) => row.getAttribute('data-service')))
+	).toEqual(['relay', 'signing']);
+	await expect(page).not.toHaveURL(/service=/);
+	await expect
+		.poll(() =>
+			page.evaluate(() => [
+				window.localStorage.getItem('vela.agent'),
+				window.localStorage.getItem('vela.agent.installation'),
+				window.sessionStorage.getItem('vela.agent.link')
+			])
+		)
+		.toEqual([null, null, null]);
 });
 
 test('the networks page renders the CORE registry, not the fixture list', async ({ page }) => {
@@ -114,8 +171,8 @@ test('the live routes load the SAME fingerprinted core artifact as the rest of t
 		if (request.url().endsWith('.wasm')) wasmUrls.add(request.url());
 	});
 	await openSettings(page);
-	await page.goto('/en/contacts');
-	await expect(page.getByRole('heading', { name: en('contacts.title') }).first()).toBeVisible();
+	await page.goto('/en/wallet');
+	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 	// One artifact, not a per-feature zoo — wiring more machines costs 0 bytes.
 	expect([...wasmUrls].length).toBe(1);
 	expect([...wasmUrls][0]).toMatch(/vela_core_bg\.[0-9a-f]+\.wasm$/);

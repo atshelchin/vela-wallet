@@ -24,22 +24,14 @@
 		dismissLabel: string;
 		/** true = accepted, false = declined or dismissed. */
 		onAnswer: (accepted: boolean) => void;
-		/** The confirm takes no tap yet (an agent's request just up). */
-		confirmDisabled?: boolean;
 		/**
-		 * The refusal leads: first and primary, the confirm quiet under it —
-		 * for a question whose safe answer is no (an agent's request).
+		 * The person chose `copy.alternative` (drawn only with this). Called
+		 * INSTEAD of `onAnswer`, once the sheet has closed.
 		 */
-		refuseFirst?: boolean;
+		onAlternative?: () => void;
 	}
 
-	let {
-		copy,
-		dismissLabel,
-		onAnswer,
-		confirmDisabled = false,
-		refuseFirst = false
-	}: Props = $props();
+	let { copy, dismissLabel, onAnswer, onAlternative }: Props = $props();
 
 	const desktop = new MediaQuery(`(min-width: ${BREAKPOINT_DESKTOP}px)`, false);
 	let sheet = $state<{ requestClose: () => void }>();
@@ -54,7 +46,17 @@
 	});
 
 	/** A dismissal is a refusal — the core reads it as `accepted: false`. */
-	let answer = false;
+	let answer: boolean | 'alternative' = false;
+
+	function alternative() {
+		answer = 'alternative';
+		close();
+	}
+
+	function settle() {
+		if (answer === 'alternative' && onAlternative) onAlternative();
+		else onAnswer(answer === true);
+	}
 
 	function accept() {
 		answer = true;
@@ -68,7 +70,7 @@
 
 	function close() {
 		if (sheet) sheet.requestClose();
-		else onAnswer(answer);
+		else settle();
 	}
 </script>
 
@@ -77,17 +79,18 @@
 		<h2 class="title">{copy.title}</h2>
 		<p class="message">{copy.message}</p>
 		<div class="actions">
-			{#if copy.confirm && refuseFirst}
-				<Button variant="primary" shape="rounded" onclick={decline}
-					>{copy.confirm.cancelLabel}</Button
-				>
-				<Button variant="secondary" shape="rounded" disabled={confirmDisabled} onclick={accept}
+			{#if copy.confirm}
+				<Button variant="primary" shape="rounded" onclick={accept}
 					>{copy.confirm.confirmLabel}</Button
 				>
-			{:else if copy.confirm}
-				<Button variant="primary" shape="rounded" disabled={confirmDisabled} onclick={accept}
-					>{copy.confirm.confirmLabel}</Button
-				>
+				{#if copy.alternative && onAlternative}
+					<Button
+						variant="secondary"
+						shape="rounded"
+						testid="prompt-alternative"
+						onclick={alternative}>{copy.alternative}</Button
+					>
+				{/if}
 				<Button variant="secondary" shape="rounded" onclick={decline}
 					>{copy.confirm.cancelLabel}</Button
 				>
@@ -113,13 +116,7 @@
 		<div class="card" transition:dialogPop|global>{@render body()}</div>
 	</div>
 {:else}
-	<BottomSheet
-		bind:this={sheet}
-		title={copy.title}
-		hideTitle
-		variant="prompt"
-		onclose={() => onAnswer(answer)}
-	>
+	<BottomSheet bind:this={sheet} title={copy.title} hideTitle variant="prompt" onclose={settle}>
 		{@render body()}
 	</BottomSheet>
 {/if}

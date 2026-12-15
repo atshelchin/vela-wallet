@@ -14,7 +14,6 @@ vi.mock('#lib/services/storage.ts', () => ({
 	getItem: async (key: string) => kv.get(key) ?? null,
 	setItem: async (key: string, value: string) => void kv.set(key, value)
 }));
-vi.mock('#lib/services/chain-tokens.ts', () => ({ fetchChainTokens: async () => null }));
 vi.mock('#lib/services/wallet-api.ts', () => ({ getCachedHeldTokens: () => [] }));
 
 const machine = vi.hoisted(() => ({
@@ -47,7 +46,6 @@ const { pollIncoming, scanUnreadChains, SCAN_CURSORS_KEY_PREFIX } =
 const SAFE = '0x710311C8d71cc405c5b7782be1367eafa3d78937';
 const FACTS: TrustScanFacts = {
 	held_chain_ids: [],
-	account_networks: [{ chain_id: 5042002, deploy_block: null }],
 	space_chain_ids: [11155111, 5042002],
 	added_chain_ids: []
 };

@@ -12,12 +12,8 @@ import { feeFailureCause, FeeFailureLog, type FeeFailureInput } from './fee-fail
 
 function harness() {
 	const lines: string[] = [];
-	const counted: string[] = [];
-	const log = new FeeFailureLog({
-		log: (line) => lines.push(line),
-		count: (cause) => counted.push(cause)
-	});
-	return { log, lines, counted };
+	const log = new FeeFailureLog({ log: (line) => lines.push(line) });
+	return { log, lines };
 }
 
 const view = (failure: FeeFailure, auto_retry: boolean, retrying = false): FeeFailureView => ({
@@ -53,10 +49,9 @@ describe('FeeFailureLog', () => {
 		expect(h.lines).toEqual([
 			'fee: quote failed chain=100 cause=quote_unavailable run #1, the core asks again'
 		]);
-		expect(h.counted).toEqual(['quote_unavailable']);
 	});
 
-	it('counts each run the core asks again, and the recovery after them', () => {
+	it('says each run the core asks again, and the recovery after them', () => {
 		const h = harness();
 		const down = { chain_read: { rate_limited: true } } as const;
 		h.log.observe(failed(down), 1);
@@ -69,7 +64,6 @@ describe('FeeFailureLog', () => {
 			'fee: quote failed chain=1 cause=chain_read_rate_limited run #2, the core asks again',
 			'fee: quote back chain=1 after 2 failed runs'
 		]);
-		expect(h.counted).toEqual(['chain_read_rate_limited', 'chain_read_rate_limited']);
 	});
 
 	it('says when nothing will ask again but a tap', () => {

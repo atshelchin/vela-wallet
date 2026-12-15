@@ -112,9 +112,8 @@ pub fn attested_credential_id(auth_data: &[u8]) -> Result<Vec<u8>, CoreError> {
 /// `getKeyAgreement` response are the same structure arriving by different
 /// roads, and the checks that matter — EC2, P-256, 32-byte coordinates, and a
 /// point that actually lies on the curve — must not exist twice with a chance
-/// to differ. `ctap::commands` reads the key-agreement key through this
-/// function for exactly that reason; it is also why the CTAP module has no
-/// COSE parser of its own.
+/// to differ. (The desktop's CTAP2 client read its key-agreement key through
+/// this function; it went with the desktop app, spec 111 D9.)
 pub fn p256_from_cose_key(key: &coset::CoseKey) -> Result<P256PublicKey, CoreError> {
     if key.kty != coset::KeyType::Assigned(iana::KeyType::EC2) {
         return Err(CoreError::InvalidCoseKey(format!(

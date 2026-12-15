@@ -89,13 +89,8 @@ export const WORKER_PUBLIC_RPCS: Readonly<Record<number, readonly string[]>> = {
 	56: ['https://bsc-rpc.publicnode.com', 'https://bsc-dataseed1.bnbchain.org'],
 	137: ['https://polygon-bor-rpc.publicnode.com', 'https://polygon.gateway.tenderly.co'],
 	42161: ['https://arbitrum-one-rpc.publicnode.com', 'https://arbitrum.gateway.tenderly.co'],
-	10: ['https://optimism-rpc.publicnode.com', 'https://optimism.gateway.tenderly.co'],
 	8453: ['https://base-rpc.publicnode.com', 'https://base.gateway.tenderly.co'],
-	43114: ['https://avalanche-c-chain-rpc.publicnode.com', 'https://avalanche.gateway.tenderly.co'],
-	100: ['https://gnosis-rpc.publicnode.com', 'https://gnosis.gateway.tenderly.co'],
-	196: ['https://rpc.xlayer.tech', 'https://xlayer.drpc.org'],
-	42220: ['https://celo-rpc.publicnode.com'],
-	57073: ['https://rpc-qnd.inkonchain.com']
+	100: ['https://gnosis-rpc.publicnode.com', 'https://gnosis.gateway.tenderly.co']
 };
 
 /**
@@ -249,23 +244,18 @@ export async function setExtAccountChains(address: string, ids: number[]): Promi
 }
 
 /**
- * r9/r10/r12: where the balance view's account lives — a multisig's own
- * networks (`ownChains`), then where it holds something (in the holdings'
- * order), then where this device's transactions were (`recent`) — or `null`
- * while the view knows nothing (no round settled and nothing restored), so a
- * page that has not read the holdings never says the account lives nowhere.
- * The wallet page's effect and the request sheet's own read (r12) both store
- * this, never their own reading of the view.
+ * r9/r10/r12: where the balance view's account lives — where it holds
+ * something, in the holdings' order — or `null` while the view knows nothing
+ * (no round settled and nothing restored), so a page that has not read the
+ * holdings never says the account lives nowhere. The wallet page's effect and
+ * the request sheet's own read (r12) both store this, never their own reading
+ * of the view.
  */
-export function accountLivesOn(
-	view: BalanceView,
-	ownChains: readonly number[] = [],
-	recent: readonly number[] = []
-): number[] | null {
+export function accountLivesOn(view: BalanceView): number[] | null {
 	if (view.address === null) return null;
 	const held = view.tokens.filter((t) => !t.spam && Number(t.balance) > 0).map((t) => t.chain_id);
 	if (view.last_refreshed_at_ms === null && held.length === 0) return null;
-	return [...ownChains, ...held, ...recent];
+	return held;
 }
 
 /** Test seam: forget what was published, so the next publish is observable. */

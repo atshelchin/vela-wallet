@@ -1,4 +1,6 @@
-> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet`、`app-desktop/vela-wallet`、`app-ios`、`app-android` 各自的 README，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet` 的 README(`app-ios`、`app-android` 已在 spec 111 D8 删除,`app-desktop` 已在 D9 删除)，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+
+> **勘误(2026-12-06,spec 111)**:iOS / Android 应用、多签、通讯录(联系人)、内置 dApp 浏览器,以及 `ethereum-data`(链信息/代币列表)、`vela-currency`(汇率)、`p256-index`(公钥索引)三个服务均已移除。Vela 现只发 Web 钱包与由它构建、Vela 自行分发的浏览器扩展(不上任何商店;桌面应用也已在同日的 D9 移除);网络信息随构建内置,代币只内置 USDC / USDT(USDT0)/ DAI,价格只来自以太坊主网的 Chainlink;钱包在以太坊上的第一笔交易(激活,账户自付,Vela 不赞助)即是公钥的链上记录,新设备「先填地址」登录,Gnosis 注册表合约只为老钱包只读;语言只剩英文与简体中文。下文凡涉及上述已移除内容(含商店上架、付费下载、原生壳、索引服务恢复链路),均为历史,不是现状——现状见 01 / 02 / 05。
 
 # 13 — 架构决策记录 (Architecture Decision Records)
 
@@ -11,14 +13,14 @@
 | # | 决策 | 状态 |
 |---|------|------|
 | ADR-001 | 不用 viem/ethers,链上底层全手写 | 生效 |
-| ADR-002 | passkey-only 无助记词 + 公钥索引服务作为恢复链路 | 生效 |
-| ADR-003 | counterfactual CREATE2 部署(首笔交易 initCode) | 生效 |
+| ADR-002 | passkey-only 无助记词 + 公钥索引服务作为恢复链路 | passkey-only 仍生效;**索引恢复链路已被 spec 111 取代**(以太坊激活即记录 + 先填地址登录) |
+| ADR-003 | counterfactual CREATE2 部署(首笔交易 initCode) | 生效;spec 111 起首笔须在以太坊主网(激活),其他网络从以太坊读配置 |
 | ADR-004 | bundler 是 gas 价格权威,钱包 RPC 永不否决 | 生效 |
 | ADR-005 | 配置全部代码内常量 + AsyncStorage 覆盖,无 .env | 生效 |
-| ADR-006 | /android /ios 不入库,持久化改动走 config plugin | 生效(2026-07 接管审计确立) |
+| ADR-006 | /android /ios 不入库,持久化改动走 config plugin | **作废**(Expo 已于 spec 039 退役;手机应用已于 spec 111 移除) |
 | ADR-007 | Tempo 无原生币:稳定币 gas 报销内嵌 MultiSend | 生效 |
 | ADR-008 | 单一 SigningSheet 渲染路径(生产与测试 harness 同路) | 生效 |
-| ADR-009 | Web 免费 + 商店付费 + bundler relayer 费对架构的约束 | 生效(商店定价未定) |
+| ADR-009 | Web 免费 + 商店付费 + bundler relayer 费对架构的约束 | **已被取代**(2026-12-05/06:不靠下载收费、不上任何商店,spec 111 D8;中继手续费仍在) |
 
 ---
 
@@ -54,6 +56,8 @@
 ---
 
 ## ADR-002 passkey-only 无助记词 + 公钥索引服务作为恢复链路
+
+> **已部分取代(2026-12-06,spec 111 D3/D5/D6)**:p256-index 已移除,钱包不再上传公钥。账户在以太坊主网上的第一笔交易(激活,账户自付)部署 Safe,全部钥匙的公钥由此上链;新设备先输入地址,从以太坊读回钥匙集、校验推导地址,再用一把本机 passkey 断言一次匹配。spec 111 之前创建的钱包只读 Gnosis 注册表合约。下文的索引单点、重建脚本等讨论是历史。
 
 **背景**
 传统钱包用助记词做密钥备份,代价是用户抄写/保管负担与钓鱼面。Vela 的签名密钥是平台认证器(Secure Enclave / Credential Manager / navigator.credentials)里的 P-256 passkey,私钥永不进 JS(`src/modules/passkey/index.ts`;01 号文档技术栈表)。
@@ -171,6 +175,8 @@ App 端零环境变量:配置即代码、随版本审查与回滚;运行时差�
 
 ## ADR-006 /android /ios 不入库,持久化改动走 config plugin
 
+> **作废**:Expo 工程在 spec 039 退役;其后的原生壳 `app-ios/`、`app-android/` 也已在 spec 111(D8)删除。下文仅作历史。
+
 **背景**
 `/android` 与 `/ios` 是 `expo prebuild` 生成物,被根 `.gitignore:42-43` 忽略(`git ls-files` 确认 0 个文件入库)。接管审计中发现 Android release 签名配置若直接手改 `android/`,会被 `expo prebuild --clean` 抹掉(04 号文档 P1-6)。注:01 号文档"仓库布局"节写"android/ ios/ 原生工程(已提交)"为**过期陈述**,以 .gitignore 与 04/05 号文档为准。
 
@@ -253,6 +259,8 @@ clear-signing 重建期确立(memory: project_clear_signing_rebuild,分支 feat/
 ---
 
 ## ADR-009 Web 免费 + 商店付费 + bundler relayer 费:商业模型对架构的约束
+
+> **已被取代(2026-12-05/06)**:收入不来自下载,任何面都不上应用商店(spec 111 D8:应用商店绝不能成为拿到资产的前提)。Web 钱包与自行分发的扩展都免费(桌面应用已在 D9 移除);中继手续费仍是收入来源。下文关于商店付费版的约束是历史。
 
 **背景**
 商业模型(01 号文档"用户与商业模型";08 号文档 A3):Web 版免费;iOS/Android 商店版付费下载(定价未定,创始人决策中);叠加自营中继手续费(预留 gas × 3 × 所选速度价格,签名前显示;2026-09-22 更正,原"约 2×"不对)。收入核心用户 = 多链活跃转账者(memory: project_marketing_icp——"active multichain transactor = revenue core ≠ acquisition 入口")。单人团队,无融资叙事。

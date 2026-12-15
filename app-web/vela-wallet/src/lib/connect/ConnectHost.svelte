@@ -56,7 +56,6 @@
 	import { signRequest } from '#lib/signing/core/sign-resident.svelte.ts';
 	import { AskerGoneError } from '#lib/signing/core/sign-types.ts';
 	import { balanceView, rereadHoldings } from '#lib/wallet/core/balance-resident.ts';
-	import { accountName } from '#lib/multisig/core/account-name.ts';
 	import { identiconSvgForClient } from '#lib/wallet/identicon.ts';
 	import { shortenAddress } from '#lib/wallet/identity.ts';
 	import { chainName } from '#lib/services/networks.ts';
@@ -143,7 +142,7 @@
 	const host = $derived(channel?.origin ? hostLabel(channel.origin) : '');
 	const fill = (template: string) => template.replaceAll('{{host}}', host);
 
-	/** Who is signed in — the only account a site is shown (spec 109: Vela accounts, not multisigs). */
+	/** Who is signed in — the only account a site is shown (spec 109). */
 	const facts = $derived<WalletFacts>({
 		activeAddress: session.view.address,
 		addresses: session.view.loading ? null : session.view.accounts.map((r) => r.account.address)
@@ -398,7 +397,6 @@
 		await signRequest.boot();
 		signRequest.syncNetworks();
 		signRequest.syncAccounts();
-		signRequest.syncMultisigs();
 		const asked = chainId;
 		const transportId = signRequest.registerTransport({
 			sendResponse: (_id, result, error, opHash) => {
@@ -591,7 +589,7 @@
 		let answer: WireAnswer = { error: ask.refusal };
 		try {
 			const { intents } = await import('#lib/intents/index.svelte.ts');
-			await intents.invoke('person', { type: 'set_network_space', space: ask.space });
+			await intents.invoke({ type: 'set_network_space', space: ask.space });
 			// The catalog sites are served from follows the space now in front.
 			await publishExtChains();
 			const handling = await handle(
@@ -670,7 +668,7 @@
 			(r) => r.account.address.toLowerCase() === address.toLowerCase()
 		);
 		return {
-			name: row ? accountName(row.account.address, row.account.name) : '',
+			name: row ? row.account.name : '',
 			address,
 			short: shortenAddress(address),
 			identiconSvg: identiconSvgForClient(address)

@@ -33,7 +33,7 @@ describe('/pay', () => {
 			'accept-language': 'de'
 		});
 		expect(response.headers.get('location')).toBe(
-			'/de/pay?to=0xabc&net=Base%20Mainnet&sym=%E2%82%AC'
+			'/en/pay?to=0xabc&net=Base%20Mainnet&sym=%E2%82%AC'
 		);
 	});
 });

@@ -29,7 +29,7 @@ describe('social-preview cards', () => {
 
 	it('says what each docs page says, in the language it is written in', () => {
 		const docs = cards.filter((c) => /^([a-zA-Z-]+\/)?docs(\/|$)/.test(c.path));
-		expect(docs.length).toBeGreaterThan(100);
+		expect(docs.length).toBeGreaterThan(25);
 		for (const card of docs) {
 			const slug = card.path.replace(/^([a-zA-Z-]+\/)?docs\/?/, '') || 'introduction';
 			const doc = getDoc(card.lang, slug)!;
@@ -49,13 +49,7 @@ describe('social-preview cards', () => {
 	});
 
 	it('draws a 1200×630 PNG, in every script', () => {
-		for (const path of [
-			'blog/why-no-seed-phrase',
-			'zh/docs/why-vela',
-			'ja/docs',
-			'ko/docs',
-			'ru/docs'
-		]) {
+		for (const path of ['blog/why-no-seed-phrase', 'zh/docs/why-vela', 'zh/docs']) {
 			const card = byPath.get(path);
 			expect(card, path).toBeDefined();
 			const png: Uint8Array = renderOg(card!);

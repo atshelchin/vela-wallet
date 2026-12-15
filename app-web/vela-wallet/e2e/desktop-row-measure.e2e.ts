@@ -170,8 +170,8 @@ test.describe('issue 198', () => {
 test.describe('dropdown menus hold their choices', () => {
 	test.use({ viewport: { width: 1440, height: 1000 } });
 
-	/** Appearance carries the language menu; Localization the four format menus. */
-	const PAGES = [1, 2];
+	/** Appearance carries the language menu and the four region-format menus (2026-12-07). */
+	const PAGES = [1];
 
 	for (const locale of SUPPORTED_LOCALES) {
 		test(`${locale}: every choice is one line and inside its menu at every text size`, async ({

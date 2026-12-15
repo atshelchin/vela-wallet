@@ -1,62 +1,46 @@
 //! Machine A — creating a wallet.
 //!
 //! ```text
-//! Form ─submit─► CheckingSupport ─► Registering(key 1) ─► AddKeys
-//!   ▲                                    ▲                  │ ▲
-//!   │ cancel-at-register KEEPS drafts    └──add_key(≤7)─────┘ │
-//!   │                                                finish_keys
-//!   │                                                        ▼
-//!   └── SavingPending ─► Saving ─► Syncing{publish ─┬─ landed ─► remove pending}
-//!                                     │             └─ accepted (ONE key) ─►
-//!                                     │                record the task id}
-//!                                     │                ─► Created
-//!                                     └─ failed ─► SyncFailed (saved here;
-//!                                                  retried, or entered)
+//! Form ─submit─► CheckingSupport ─► AddKeys ◄──────────────────────────┐
+//!   ▲                                 │ add_key(≤7)                    │
+//!   │ cancel-at-register KEEPS drafts └► Registering ─► VerifyingKey ──┘
+//!   │                                                (one get(): the key signs)
+//!   │                                 finish_keys
+//!   │                                      ▼
+//!   └───────────────────────────── Saving ─► Created ─enter─► Completing
 //! ```
 //!
-//! ob-2 (owner, 2026-10-28): the account is written to this device the moment
-//! the key set is frozen — BEFORE the publish — with a pending record that
-//! carries the whole publish, every member's proof and the group key with it.
-//! A publish that fails, a page that is closed mid-sync and a reload all find
-//! the wallet saved, and the session publishes the record on its own until it
-//! lands (`session.rs`, the landing watch). "Created" is never said over
-//! nothing stored, and nothing a person made is lost to a failed sync.
+//! Spec 111 (Ethereum-first accounts): a wallet is 1..=7 founding passkeys,
+//! all minted here, and the Safe address is a function of the FULL key set —
+//! derived exactly as before (`compute_safe_address_multi`), so keys can never
+//! be added later. Nothing is published anywhere: no registry, no group key,
+//! no member proofs, no pending record. The account is saved on this device
+//! the moment the key set is frozen, and the wallet is Created. Its public
+//! keys are written to Ethereum by its own first user operation there — the
+//! activation (`activation`), which deploys the Safe and configures every key
+//! — and every other network reads them from Ethereum from then on.
 //!
-//! The ordering is the product. The passkey must first produce a valid
+//! The ordering is still the product. The passkey must first produce a valid
 //! signature (a provider can report `create()` success and still have stored
-//! nothing — issue #1). A wallet is 1..=7 founding passkeys, all minted here:
-//! the Safe address is a function of the FULL key set, so keys can never be
-//! added later. The wallet is then published to the registry as a
-//! possession-proven group *before* it is entered (option B): the same key set
-//! that derives the address is the group's membership. For a multi-key wallet
-//! that publish is load-bearing for recovery — a sibling device can only
-//! reconstruct the address from the registry group — which is why a failed
-//! publish is never quiet: the retry screen says the wallet is saved on this
-//! device only, and the session keeps publishing it. A single key
-//! additionally stays recoverable on-device from two signatures.
+//! nothing — issue #1): every key is verified right after it is minted, one
+//! `get()` against the credential just made, and the core checks that the
+//! signature verifies under the public key the registration reported. A key
+//! that has not proved it can sign keeps the set from freezing.
 //!
-//! That last fact is why a ONE-key wallet does not wait for the chain (issue
-//! #409, owner's decision 2026-10-04). Its publish is answered as soon as the
-//! registry has ACCEPTED it — signed, and queued durably server-side — and the
-//! landing finishes in the background: measured on a Xiaomi, that wait was
-//! 6.9 s of the 7.75 s after the last tap. The pending record is NOT removed
-//! then. It is re-written with the registry's task id, so it keeps saying "not
-//! confirmed yet" — to the sign-out warning, and to the session's landing
-//! watch, which confirms the landing by reading that task (no passkey) and
-//! only then removes the record. Several keys keep today's order exactly.
+//! A multi-key wallet that is not yet active exists only on the devices that
+//! hold its record: its address cannot be rebuilt from one key (sign-in on a
+//! new device refuses it until it is activated). A one-key wallet is
+//! recoverable anywhere from its key alone.
 
 use crux_core::{command::AbortHandle, render::render, App, Command};
 use serde::{Deserialize, Serialize};
 
+use super::shell::ProofPurpose;
 use super::shell::{CompletionMode, Effect, ShellOperation, ShellResult};
 use super::{
-    name_fits_user_handle, public_key_hex_from_attestation, Account, AccountKey, FailureKind,
-    KeyMethod, PendingPublish, PendingUpload, PromptKind, RegistryPublishMember, SignInKey,
-    StatusKey,
+    name_fits_user_handle, public_key_hex_from_attestation, Account, AccountKey, Assertion,
+    FailureKind, KeyMethod, PromptKind, SignInKey, StatusKey,
 };
-use crate::error::CoreError;
-use crate::registry_metadata::{RegistryMetadata, REGISTRY_METADATA_VERSION};
-use crate::registry_proof::RegistryProof;
 
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
@@ -67,8 +51,10 @@ use ts_rs::TS;
 /// Each row is a FACT about where something ends up, and the three together are
 /// the whole custody story a person is agreeing to:
 ///
-/// * Row 0 — the public key and the wallet name are written into the on-chain
-///   contract. Public, permanent, and not deletable later.
+/// * Row 0 — the public keys are written to Ethereum when the wallet is
+///   activated (its first transaction there): public and permanent. The name
+///   lives only in the passkeys (`user.id` = `name\0uuid`) and on the devices
+///   (spec 111).
 /// * Row 1 — the private key stays in the device's credential manager or on a
 ///   security key. Vela never sees it, and therefore cannot recover it.
 /// * Row 2 — legal assent to the privacy policy and the terms.
@@ -98,18 +84,9 @@ pub const ADD_HEADING_ANOTHER: &str = "onboarding.create.addMethodLabel";
 /// … with the set full.
 pub const ADD_HEADING_FULL: &str = "onboarding.create.keyLimitReached";
 
-/// The Safe deployment this wallet uses, recorded in the registry metadata.
-const WALLET_VERSION: &str = "safe-1.4.1";
-
 /// Which methods may mint a key for this set: the three places a key can
-/// live, always (spec 102).
-///
-/// Spec 075 offered a fourth — the Trusted Signer — and then had to take
-/// methods away again once a set's first key had committed it to one relying
-/// party, because the page Settings named might mint for another. Now the
-/// domain is chosen BEFORE the first key ([`Event::SigningPageChosen`]) and
-/// every key of the set is minted for it — in the app for `getvela.app`, on the
-/// page for a custom domain (R3) — so no place is ever the wrong one.
+/// live, always (spec 102). Every key of the set is minted for `getvela.app`,
+/// so no place is ever the wrong one.
 fn methods_for() -> Vec<KeyMethod> {
     KeyMethod::ALL.to_vec()
 }
@@ -140,33 +117,7 @@ pub enum Event {
         #[serde(default)]
         method: KeyMethod,
     },
-    /// Spec 102: "Use my own signing page" — create this wallet on a saved
-    /// page, and so on that page's domain. `None` goes back to the app.
-    ///
-    /// Only before the first key exists: the first key commits the set to one
-    /// domain (the registry stores one `rpId` per unit), so a page on another
-    /// domain is refused once it does. A page on a custom domain mints every
-    /// key and runs every ceremony (R3), and the wallet is locked to it (R2);
-    /// a `getvela.app` page runs them in the app and becomes the wallet's
-    /// venue. An address no browser would sign on is ignored.
-    SigningPageChosen {
-        #[serde(default)]
-        url: Option<String>,
-    },
-    /// Spec 102 R8: where this shell runs, said once before the first key.
-    /// On a surface whose own pages cannot use a `getvela.app` passkey (the
-    /// Safari Web Extension) every ceremony of this wallet — each key made,
-    /// each key's membership confirmed — runs on a page: the one chosen
-    /// with [`Event::SigningPageChosen`], else the official page
-    /// ([`crate::signing_venue::ceremony_page_on`]). A shell that never says
-    /// it is [`SigningSurface::Standard`](crate::signing_venue::SigningSurface),
-    /// exactly as before. Ignored once a key exists: the set's keys are all
-    /// made in one place.
-    SurfaceKnown {
-        #[serde(default)]
-        surface: crate::signing_venue::SigningSurface,
-    },
-    /// Drop a not-yet-published draft key. Index 0 (the wallet's pinned first
+    /// Drop a not-yet-frozen draft key. Index 0 (the wallet's pinned first
     /// key) is only removable via `StartOver`.
     RemoveKey {
         index: usize,
@@ -176,24 +127,27 @@ pub enum Event {
         index: usize,
         name: String,
     },
-    /// Re-run a drafted key's creation-time membership confirmation — the
-    /// recovery for a cancelled or failed `SignMemberProof`.
+    /// Re-run a drafted key's verification (one `get()` that proves it can
+    /// sign) — the recovery for a cancelled or failed one.
     ConfirmKey {
         index: usize,
     },
-    /// Done adding keys — derive the address from the FULL set and publish.
+    /// Spec 112 (D1): how many of the keys must approve (m), 1 ≤ m ≤ n.
+    /// Shown from the second key on; clamped to the keys there are.
+    ThresholdChanged {
+        threshold: u32,
+    },
+    /// Done adding keys — derive the address from the FULL set and m, and save.
     FinishKeys,
     /// Abandon the drafted passkeys and start from a clean form.
     StartOver,
-    /// Re-run the index upload after it exhausted its retries.
-    RetryUpload,
     EnterWallet,
     /// From the key list: back to the name and agreements, which are kept.
     /// Also while a passkey prompt is waiting (ob-7): that prompt is closed
     /// first, as [`Event::CancelPending`] closes it.
     GoBack,
     /// Close the passkey prompt that is waiting — a key being made, or a key
-    /// confirming its membership (ob-7). The person lands on the key list,
+    /// being verified (ob-7). The person lands on the key list,
     /// every drafted key intact (one being confirmed stays, unconfirmed, with
     /// its Confirm); the name and agreements are untouched.
     CancelPending,
@@ -224,8 +178,8 @@ pub struct Draft {
     pub authenticator_attachment: String,
     pub transports: String,
     /// Which kind of authenticator the person asked for. Recorded so a later
-    /// step can return to the SAME authenticator (the membership confirmation
-    /// is a `get()` against the credential just minted). It is not what the row
+    /// step can return to the SAME authenticator (the verification is a
+    /// `get()` against the credential just minted). It is not what the row
     /// says: the row reads the hints above, through `CreateKeyRow::kind`
     /// (issue #207).
     pub method: KeyMethod,
@@ -234,10 +188,10 @@ pub struct Draft {
     pub public_key_hex: String,
     /// The 20-byte versioned attestation, or empty.
     pub attestation_hex: String,
-    /// The creation-time membership proof — collected right after the
-    /// registration, one `get()` per key, interleaved. `None` until signed
-    /// (or after a cancelled confirmation).
-    pub proof: Option<RegistryProof>,
+    /// The key proved it can sign: a `get()` right after the registration
+    /// whose signature verifies under `public_key_hex`. `false` until then
+    /// (or after a cancelled verification).
+    pub verified: bool,
     /// The origin of the page the key was minted on, when it was (a
     /// custom-domain wallet, R3) — written onto the key for older builds.
     pub signer_origin: Option<String>,
@@ -250,17 +204,8 @@ pub struct PreparedKey {
     /// The per-key label; `keys[0].name` is the wallet name.
     pub name: String,
     pub public_key_hex: String,
-    /// The full attestation object (hex) — kept for the pending record.
-    pub attestation_object_hex: String,
-    /// The 20-byte versioned attestation extracted from the attestation
-    /// object, or empty when it could not be extracted. Bound into the
-    /// registry member proof.
-    pub attestation_hex: String,
     /// Browser-reported display hints captured from the create() credential.
-    pub authenticator_attachment: String,
     pub transports: String,
-    /// The creation-time membership proof.
-    pub proof: Option<RegistryProof>,
     /// The origin of the page the key was minted on, if any.
     pub signer_origin: Option<String>,
     /// Where the person chose it to live — for the first key, how this device
@@ -274,9 +219,11 @@ pub struct PreparedKey {
 pub struct Prepared {
     pub keys: Vec<PreparedKey>,
     pub address: String,
+    /// m, 1 ≤ m ≤ n (spec 112 D1).
+    pub threshold: u32,
     pub created_at_iso: String,
-    /// Spec 102: the domain the keys were minted for, and where the wallet
-    /// reviews and signs — settled by the page chosen before the first key.
+    /// The domain the keys were minted for, and where the wallet confirms —
+    /// settled before the first key.
     pub signing_domain: String,
     pub signing_venue: crate::signing_venue::SigningVenue,
 }
@@ -289,7 +236,7 @@ impl Prepared {
 
     fn account(&self) -> Account {
         let first = self.first();
-        let mut account = Account {
+        Account {
             id: first.credential_id.clone(),
             name: first.name.clone(),
             address: self.address.clone(),
@@ -316,37 +263,21 @@ impl Prepared {
             signing_domain: self.signing_domain.clone(),
             signing_venue: self.signing_venue.clone(),
             identity: Default::default(),
-        };
-        account.stamp_page_origin();
-        account
+            activated: false,
+            founding: Some(super::StoredFounding {
+                keys: self
+                    .keys
+                    .iter()
+                    .map(|key| crate::safe_config::normalized_key(&key.public_key_hex))
+                    .collect(),
+                threshold: self.threshold.max(1),
+                // Its keys are the account's own rpId (C2).
+                rp_id: None,
+            }),
+            current: None,
+            deployment_block: None,
+        }
     }
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct SyncState {
-    /// 1-based attempt number of the run in flight; 0 when idle.
-    pub tries: u8,
-    /// Why the last attempt failed — shown behind the technical-details
-    /// disclosure and carried into the bug report.
-    pub last_error: Option<String>,
-    /// A failed `create` is not yet a failure: the query below decides. Kept so
-    /// the original cause is what surfaces if confirmation also fails.
-    pub create_error: Option<String>,
-    /// r18-8: the last failure was this test build's refusal (§28).
-    pub refused: bool,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum SyncStep {
-    /// Running the possession-proven publish (option B: before entering).
-    #[default]
-    Publishing,
-    /// Clearing the pending-upload record after a successful publish.
-    RemovingPending,
-    /// Issue 409: a one-key wallet's publish was accepted, not yet landed —
-    /// re-writing its pending record with the registry's task id, so the
-    /// record keeps the landing outstanding and says how to confirm it.
-    RecordingAcceptance,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -354,24 +285,15 @@ pub enum Stage {
     #[default]
     Form,
     CheckingSupport,
-    /// Minting the one-time software group key (shell randomness) — the
-    /// anchor every member's creation-time proof binds to.
-    GeneratingGroupKey,
     Registering,
-    /// A freshly registered key is confirming its membership (one `get()`
-    /// over the member-mode challenge) — interleaved, per key.
+    /// A freshly registered key is proving it can sign (one `get()` against
+    /// the credential just made) — interleaved, per key.
     SigningKey,
     /// The key list between registration and derivation: add, relabel or
     /// remove founding keys, then `FinishKeys` freezes the set.
     AddKeys,
-    SavingPending,
-    /// ob-2: writing the account to this device — before the publish, so a
-    /// sync that fails (or a page that closes) leaves the wallet stored.
+    /// Writing the account to this device, the moment the set is frozen.
     Saving,
-    Syncing(SyncStep),
-    /// The publish did not land. The account IS saved on this device, and the
-    /// pending record carries everything a prompt-free retry needs.
-    SyncFailed,
     Created,
     Completing,
 }
@@ -379,19 +301,12 @@ pub enum Stage {
 impl Stage {
     /// Is an operation in flight? Everything that is not a resting place.
     fn is_busy(&self) -> bool {
-        !matches!(
-            self,
-            Stage::Form | Stage::AddKeys | Stage::SyncFailed | Stage::Created
-        )
+        !matches!(self, Stage::Form | Stage::AddKeys | Stage::Created)
     }
 
-    /// Is the account on this device already (ob-2)? From the moment the
-    /// publish starts — it is written just before.
+    /// Is the account on this device already?
     fn account_saved(&self) -> bool {
-        matches!(
-            self,
-            Stage::Syncing(_) | Stage::SyncFailed | Stage::Created | Stage::Completing
-        )
+        matches!(self, Stage::Created | Stage::Completing)
     }
 }
 
@@ -399,11 +314,6 @@ impl Stage {
 pub struct Model {
     name: String,
     acks: [bool; ACK_COUNT],
-    /// Spec 102: the signing page the person chose to create this wallet on
-    /// ("Use my own signing page"), normalised. `None`: the app.
-    signing_page: Option<String>,
-    /// Spec 102 R8: where this shell runs ([`Event::SurfaceKnown`]).
-    surface: crate::signing_venue::SigningSurface,
     /// Founding-order draft keys; `drafts[0]` is the pinned first key.
     drafts: Vec<Draft>,
     /// The label of the registration currently in flight, claimed by the
@@ -411,15 +321,12 @@ pub struct Model {
     registering_label: String,
     /// The method of that same in-flight registration, claimed alongside it.
     registering_method: KeyMethod,
-    /// The one-time group key the shell minted for this run. Every member's
-    /// creation-time proof binds to its public key; the seed closes the
-    /// group at publish. Cleared by StartOver.
-    group_seed_hex: Option<String>,
-    group_public_key_hex: Option<String>,
-    /// Which draft the in-flight `SignMemberProof` belongs to.
+    /// Which draft the in-flight verification belongs to.
     signing_index: Option<usize>,
+    /// Spec 112 (D1): the m the person chose — 0 is "not chosen", read as 1.
+    /// Clamped to the keys drafted ([`effective_threshold`]).
+    threshold: u32,
     prepared: Option<Prepared>,
-    sync: SyncState,
     stage: Stage,
     status: Option<StatusKey>,
     /// Bumped on every user-initiated start. A result carrying a different
@@ -443,11 +350,6 @@ pub enum CreateStage {
     /// finish button. Also shown (busy) while an added key's registration is
     /// in flight.
     AddKeys,
-    /// The wallet is saved on this device; its publish has not landed (ob-2).
-    /// It is retried — here, and by the session afterwards — and the wallet
-    /// may be entered meanwhile ([`Event::EnterWallet`]). Never "created"
-    /// alone, and never offered to be started over: it exists.
-    SyncFailed,
     Created,
 }
 
@@ -461,9 +363,9 @@ pub struct CreateKeyRow {
     /// joined transports) — purely informational.
     pub authenticator_attachment: String,
     pub transports: String,
-    /// The key confirmed its group membership at creation. A `false` row
-    /// (cancelled confirmation) offers a per-row retry, and FinishKeys is
-    /// gated on every row being `true`.
+    /// The key proved it can sign at creation. A `false` row (cancelled
+    /// verification) offers a per-row retry, and FinishKeys is gated on every
+    /// row being `true`.
     pub confirmed: bool,
     /// Backed up to a sync fabric (authenticatorData BS flag). Unknown
     /// attestation reads as `true` — display and the second-key gate both
@@ -474,6 +376,16 @@ pub struct CreateKeyRow {
     /// failing open. The gate keeps failing open; a row with no answer draws no
     /// badge instead of a green "Cloud-synced" nobody verified (issue #207).
     pub synced_known: bool,
+    /// How this key survives a lost device, as its attestation says — the
+    /// row's one badge ([`crate::passkey::KeyBackup`]): cloud-synced,
+    /// device-bound, or recoverable by its provider's recovery phrase. `None`
+    /// exactly when [`Self::synced_known`] is `false`: nobody can vouch for an
+    /// answer, and no badge is drawn. The shells draw the words from this
+    /// field ([`crate::passkey::KeyBackup::badge_key`]), never from
+    /// [`Self::synced`], which is the gate's.
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup: Option<crate::passkey::KeyBackup>,
     /// The authenticator model's AAGUID as a canonical uuid, or empty when
     /// absent/all-zero. Shells pass it back to the core for the provider's
     /// mark (`passkey_provider_png` / `passkeyProviderIconDataUri`).
@@ -524,31 +436,15 @@ pub struct CreateView {
     /// Present only once the wallet is real. Showing an address earlier would
     /// invite funding a wallet that may never be reachable.
     pub address: Option<String>,
-    pub sync_error_detail: Option<String>,
-    /// r18-8 (§32): the sync-failed screen's sentence when the failure has
-    /// its own words — this test build refused to write to the live index
-    /// (`common.testBuild.productionWriteRefused`). `None`: the screen's own.
-    #[cfg_attr(feature = "bindings", ts(optional))]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sync_error_key: Option<String>,
     pub can_go_back: bool,
     /// The drafted founding keys, founding order. Non-empty from the moment
     /// the first registration lands.
     pub keys: Vec<CreateKeyRow>,
     /// May one more key be added (below the cap, nothing in flight)?
     pub can_add_key: bool,
-    /// Spec 102: the domain this wallet's keys are minted for — `getvela.app`,
-    /// or the domain of the page chosen with "Use my own signing page".
-    /// Shown, so a person sees which site their keys will belong to.
+    /// The domain this wallet's keys are minted for — `getvela.app`. Shown,
+    /// so a person sees which site their keys will belong to.
     pub signing_domain: String,
-    /// Spec 102: that page, normalised, when one was chosen. The shell draws
-    /// its integrity line beside it; on a custom domain every ceremony runs
-    /// there (R3).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signing_page: Option<String>,
-    /// May a signing page still be chosen? Only before the first key: the
-    /// first key commits the set to one domain.
-    pub can_choose_page: bool,
     /// The places a key may be minted in — always the three.
     pub add_methods: Vec<KeyMethod>,
     /// The corpus key of the heading over them (issue 475):
@@ -569,9 +465,10 @@ pub struct CreateView {
     /// three showed it. One rule: no key, no counter.
     #[serde(default)]
     pub key_count_shown: bool,
-    /// May the key set be frozen and published (≥1 key, nothing in flight)?
+    /// May the key set be frozen and saved (≥1 key, every key verified,
+    /// nothing in flight)?
     pub can_finish: bool,
-    /// A passkey prompt is waiting (a key being made or confirming): the
+    /// A passkey prompt is waiting (a key being made or verified): the
     /// screen offers to close it ([`Event::CancelPending`], ob-7).
     #[serde(default)]
     pub can_cancel: bool,
@@ -585,6 +482,25 @@ pub struct CreateView {
     /// make the wallet unrecoverable, so finishing requires a second key.
     /// Drives the friendly hint under the key list.
     pub needs_second_key: bool,
+    /// The one sentence the key list carries when the wallet's ONLY key is
+    /// backed up by its provider's recovery phrase (spec 110, "The other way
+    /// to use AirKeys"): the corpus key
+    /// [`crate::passkey::SOLE_PHRASE_KEY_NOTE`], its `{{provider}}` the
+    /// key's [`CreateKeyRow::provider_name`]. `None` otherwise. It blocks
+    /// nothing: such a key says it is backed up, so the second-key gate is
+    /// already open; this says what that rests on.
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sole_key_note: Option<String>,
+    /// Spec 112 (D1): "Signatures needed" — m, 1 by default.
+    #[serde(default)]
+    pub threshold: u32,
+    /// The control is drawn: two or more keys, on the key list.
+    #[serde(default)]
+    pub threshold_shown: bool,
+    /// Its upper bound: the keys drafted (n).
+    #[serde(default)]
+    pub threshold_max: u32,
 }
 
 // ---------------------------------------------------------------------------
@@ -619,19 +535,22 @@ impl App for CreateWallet {
             }
             Event::Submit => submit(model),
             Event::AddKey { name, method } => add_key(model, name, method),
-            Event::SigningPageChosen { url } => choose_page(model, url),
-            Event::SurfaceKnown { surface } => {
-                if !model.stage.is_busy() && model.drafts.is_empty() {
-                    model.surface = surface;
-                }
-                Command::done()
-            }
             Event::RemoveKey { index } => remove_key(model, index),
             Event::KeyNameChanged { index, name } => key_name_changed(model, index, name),
             Event::ConfirmKey { index } => confirm_key(model, index),
+            Event::ThresholdChanged { threshold } => {
+                if model.stage != Stage::AddKeys
+                    || model.drafts.len() < 2
+                    || threshold < 1
+                    || threshold as usize > model.drafts.len()
+                {
+                    return Command::done();
+                }
+                model.threshold = threshold;
+                render()
+            }
             Event::FinishKeys => finish_keys(model),
             Event::StartOver => start_over(model),
-            Event::RetryUpload => retry_upload(model),
             Event::EnterWallet => enter_wallet(model),
             Event::GoBack => {
                 // The ONLY step this machine can return to is the form, and
@@ -664,8 +583,8 @@ impl App for CreateWallet {
             Event::ShellCompleted { attempt, result } => {
                 if attempt != model.attempt {
                     // A result from an abandoned run. Dropping it is the whole
-                    // reason `attempt` exists: without it, a late upload result
-                    // could resurrect a draft the user already abandoned.
+                    // reason `attempt` exists: without it, a late result could
+                    // resurrect a draft the user already abandoned.
                     return Command::done();
                 }
                 accept(model, result)
@@ -680,10 +599,9 @@ impl App for CreateWallet {
         let has_draft = !model.drafts.is_empty();
 
         let stage = match model.stage {
-            Stage::SyncFailed => CreateStage::SyncFailed,
             Stage::Created | Stage::Completing => CreateStage::Created,
             Stage::AddKeys => CreateStage::AddKeys,
-            // Every registration and membership confirmation is launched from
+            // Every registration and verification is launched from
             // the key list, so an in-flight one keeps it on screen — including
             // the first key's, whose list is still empty.
             Stage::Registering | Stage::SigningKey => CreateStage::AddKeys,
@@ -710,19 +628,13 @@ impl App for CreateWallet {
             },
             busy,
             status: model.status,
-            // Not once the account is saved (ob-2): starting over would leave
-            // a stored wallet behind the person's back.
+            // Not once the account is saved: starting over would leave a
+            // stored wallet behind the person's back.
             show_start_over: has_draft && !busy && !model.stage.account_saved(),
             address: match stage {
                 CreateStage::Created => model.prepared.as_ref().map(|p| p.address.clone()),
                 _ => None,
             },
-            sync_error_detail: match stage {
-                CreateStage::SyncFailed => model.sync.last_error.clone(),
-                _ => None,
-            },
-            sync_error_key: (stage == CreateStage::SyncFailed && model.sync.refused)
-                .then(|| crate::service_defaults::REFUSED_KEY.to_owned()),
             // Does the CORE have a step to go back to? Only the key list
             // does — everywhere else "back" means leaving the flow, which
             // the host owns because the core cannot see what contains it.
@@ -742,10 +654,11 @@ impl App for CreateWallet {
                         name: draft.name.clone(),
                         authenticator_attachment: draft.authenticator_attachment.clone(),
                         transports: draft.transports.clone(),
-                        confirmed: draft.proof.is_some(),
+                        confirmed: draft.verified,
                         synced,
                         synced_known: crate::passkey::attestation_backed_up(&draft.attestation_hex)
                             .is_some(),
+                        backup: crate::passkey::key_backup(&draft.attestation_hex),
                         aaguid,
                         provider_name,
                         // The report; the person's tap only when the
@@ -761,9 +674,7 @@ impl App for CreateWallet {
                 })
                 .collect(),
             can_add_key,
-            signing_domain: super::new_signing(model.signing_page.as_deref()).0,
-            signing_page: model.signing_page.clone(),
-            can_choose_page: !busy && !has_draft,
+            signing_domain: super::new_signing().0,
             add_methods: methods_for(),
             add_heading_key: add_heading_key(model.drafts.len()).to_owned(),
             // Still drawn while the first key's prompt is up (ob-7): the
@@ -774,9 +685,17 @@ impl App for CreateWallet {
             key_count_shown: has_draft,
             can_finish: at_key_list
                 && has_draft
-                && model.drafts.iter().all(|draft| draft.proof.is_some())
+                && model.drafts.iter().all(|draft| draft.verified)
                 && !needs_second_key(&model.drafts),
             needs_second_key: needs_second_key(&model.drafts),
+            sole_key_note: sole_key_note(&model.drafts).map(str::to_owned),
+            threshold: effective_threshold(model),
+            threshold_shown: model.drafts.len() >= 2
+                && matches!(
+                    model.stage,
+                    Stage::AddKeys | Stage::Registering | Stage::SigningKey
+                ),
+            threshold_max: u32::try_from(model.drafts.len()).unwrap_or(u32::MAX),
         }
     }
 }
@@ -797,7 +716,7 @@ pub fn add_heading_key(keys: usize) -> &'static str {
 // ---------------------------------------------------------------------------
 
 fn submit(model: &mut Model) -> Command<Effect, Event> {
-    // Only from the form. `Created` and `SyncFailed` are also "not busy", and a
+    // Only from the form. `Created` is also "not busy", and a
     // draft outlives a successful creation — so without this guard a stray
     // submit after the wallet exists would start a *second* ceremony for a
     // wallet that is already done. No screen offers that button today; the
@@ -808,7 +727,7 @@ fn submit(model: &mut Model) -> Command<Effect, Event> {
 
     if !model.drafts.is_empty() {
         // Resume: passkeys already exist (never re-registered). Return to the
-        // key list — the publish's member proofs are the gets.
+        // key list, where an unverified key offers its Confirm.
         model.stage = Stage::AddKeys;
         model.status = None;
         return render();
@@ -842,11 +761,9 @@ fn add_key(model: &mut Model, label: String, method: KeyMethod) -> Command<Effec
     if model.stage != Stage::AddKeys || model.drafts.len() >= crate::safe::MAX_MULTI_KEYS {
         return Command::done();
     }
-    // A method this set cannot use is refused HERE, not at the publish
-    // (ruling, 2026-09-23). The view already offers only `add_methods`, and a
-    // shell that asks anyway would otherwise mint a passkey that can never
-    // join this wallet's unit — the person would keep a key they cannot use
-    // and learn about it minutes later, after the registry refused the set.
+    // A method this set cannot use is refused HERE (ruling, 2026-09-23): the
+    // view already offers only `add_methods`, and a shell that asks anyway
+    // must not mint a passkey that can never join this wallet.
     if !methods_for().contains(&method) {
         return Command::done();
     }
@@ -882,36 +799,14 @@ fn add_key(model: &mut Model, label: String, method: KeyMethod) -> Command<Effec
         .iter()
         .map(|draft| draft.credential_id.clone())
         .collect();
-    let page = ceremony_page(model);
     request(
         model,
         ShellOperation::RegisterPasskey {
             name,
             exclude_credential_ids,
             method,
-            page,
         },
     )
-}
-
-/// "Use my own signing page" (spec 102): only before the first key, and only
-/// an address a browser would sign on.
-fn choose_page(model: &mut Model, url: Option<String>) -> Command<Effect, Event> {
-    if model.stage.is_busy() || !model.drafts.is_empty() {
-        return Command::done();
-    }
-    let page = match url {
-        None => None,
-        Some(url) => match crate::trusted_signer::signer_url(&url) {
-            Ok(url) => Some(url),
-            Err(_) => return Command::done(),
-        },
-    };
-    if page == model.signing_page {
-        return Command::done();
-    }
-    model.signing_page = page;
-    render()
 }
 
 fn remove_key(model: &mut Model, index: usize) -> Command<Effect, Event> {
@@ -965,12 +860,23 @@ fn needs_second_key(drafts: &[Draft]) -> bool {
     drafts.len() == 1 && !drafts[0].synced()
 }
 
-/// Kick off one draft's creation-time membership confirmation.
-fn begin_sign_member(model: &mut Model, index: usize) -> Command<Effect, Event> {
-    let (Some(group_public_key_hex), Some(draft)) = (
-        model.group_public_key_hex.clone(),
-        model.drafts.get(index).cloned(),
-    ) else {
+/// [`CreateView::sole_key_note`]: the wallet's only key is backed up by its
+/// provider's recovery phrase. The gate above is not consulted and not
+/// changed — such a key already says it is backed up.
+fn sole_key_note(drafts: &[Draft]) -> Option<&'static str> {
+    match drafts {
+        [only] => (crate::passkey::key_backup(&only.attestation_hex)
+            == Some(crate::passkey::KeyBackup::RecoveryPhrase))
+        .then_some(crate::passkey::SOLE_PHRASE_KEY_NOTE),
+        _ => None,
+    }
+}
+
+/// Kick off one draft's verification: one `get()` against the credential just
+/// minted, on the route that minted it. The core checks the signature (issue
+/// #1: a provider can report `create()` success and have stored nothing).
+fn begin_verify(model: &mut Model, index: usize) -> Command<Effect, Event> {
+    let Some(draft) = model.drafts.get(index).cloned() else {
         return Command::done();
     };
     model.signing_index = Some(index);
@@ -978,51 +884,54 @@ fn begin_sign_member(model: &mut Model, index: usize) -> Command<Effect, Event> 
     model.status = Some(StatusKey::VerifyingIdentity);
     request(
         model,
-        ShellOperation::SignMemberProof {
+        ShellOperation::SignProof {
             credential_id: draft.credential_id,
-            public_key_hex: draft.public_key_hex,
-            attestation_hex: draft.attestation_hex,
             transports: crate::passkey::allowlist_transports(&draft.transports),
-            // The route that minted this key confirms it. The draft recorded
+            // The route that minted this key verifies it. The draft recorded
             // the person's choice at registration precisely so a later step can
             // return to the same authenticator.
             method: draft.method,
-            group_public_key_hex,
-            page: ceremony_page(model),
+            purpose: ProofPurpose::Verify,
         },
     )
 }
 
-/// R3 on this shell's surface (R8): where this wallet's ceremonies run — the
-/// app, the chosen page on a custom domain, or, on a surface whose pages
-/// cannot use a `getvela.app` passkey, always a page.
-fn ceremony_page(model: &Model) -> Option<String> {
-    crate::signing_venue::ceremony_page_on(model.signing_page.as_deref(), model.surface)
+/// Does `assertion` verify under `public_key_hex`? ECDSA recovery yields the
+/// (at most two) keys a signature verifies under; the key is one of them
+/// exactly when it does.
+pub(crate) fn signed_by(assertion: &Assertion, public_key_hex: &str) -> bool {
+    let want = crate::safe_config::normalized_key(public_key_hex);
+    assertion
+        .to_core()
+        .ok()
+        .and_then(|core| crate::webauthn::recover_candidates(&core).ok())
+        .unwrap_or_default()
+        .iter()
+        .any(|candidate| crate::safe_config::normalized_key(candidate) == want)
+        && assertion.is_safe_compatible()
 }
 
-/// Retry a drafted key's membership confirmation (its row's own recovery).
+/// Retry a drafted key's verification (its row's own recovery).
 fn confirm_key(model: &mut Model, index: usize) -> Command<Effect, Event> {
     if model.stage != Stage::AddKeys || index >= model.drafts.len() {
         return Command::done();
     }
-    if model.drafts[index].proof.is_some() {
-        return Command::done(); // already confirmed — nothing to redo
+    if model.drafts[index].verified {
+        return Command::done(); // already verified — nothing to redo
     }
     model.attempt += 1;
-    begin_sign_member(model, index)
+    begin_verify(model, index)
 }
 
-/// Freeze the founding set: every key already confirmed its membership at
-/// creation, so this derives the address from ALL of them and writes the
-/// pending-sync record, the publish inside it — and then the account (ob-2).
+/// Freeze the founding set: every key already proved it can sign, so this
+/// derives the address from ALL of them and saves the account on this device.
+/// Nothing is published (spec 111): the keys reach Ethereum with the wallet's
+/// activation.
 fn finish_keys(model: &mut Model) -> Command<Effect, Event> {
     if model.stage != Stage::AddKeys || model.drafts.is_empty() {
         return Command::done();
     }
-    // Every founding key must carry its creation-time proof: the publish
-    // replays them without a single prompt, so an unconfirmed draft would
-    // surface as a server rejection instead of a clear per-row state.
-    if model.drafts.iter().any(|draft| draft.proof.is_none()) {
+    if model.drafts.iter().any(|draft| !draft.verified) {
         return Command::done();
     }
     if needs_second_key(&model.drafts) {
@@ -1038,11 +947,7 @@ fn finish_keys(model: &mut Model) -> Command<Effect, Event> {
             credential_id: draft.credential_id,
             name: draft.name,
             public_key_hex: draft.public_key_hex,
-            attestation_object_hex: draft.attestation_object_hex,
-            attestation_hex: draft.attestation_hex,
-            authenticator_attachment: draft.authenticator_attachment,
             transports: crate::passkey::allowlist_transports(&draft.transports),
-            proof: draft.proof,
             signer_origin: draft.signer_origin,
             method: draft.method,
         })
@@ -1052,7 +957,8 @@ fn finish_keys(model: &mut Model) -> Command<Effect, Event> {
     let hexes: Vec<String> = keys.iter().map(|key| key.public_key_hex.clone()).collect();
     // Also rejects duplicate keys — two providers returning the same
     // credential material would otherwise mint an undeployable address.
-    let address = match super::address_from_public_key_hexes(&hexes) {
+    let threshold = effective_threshold(model);
+    let address = match super::address_from_public_key_hexes_m(&hexes, threshold) {
         Ok(address) => address,
         Err(error) => return fail_to_add_keys(model, PromptKind::create_failed(error.to_string())),
     };
@@ -1060,90 +966,23 @@ fn finish_keys(model: &mut Model) -> Command<Effect, Event> {
     // The wallet's creation moment is the first key's mint time — no clock
     // lives in the core.
     let created_at_iso = model.drafts[0].registered_at_iso.clone();
-    let (signing_domain, signing_venue) = super::new_signing(model.signing_page.as_deref());
-    let prepared = Prepared {
+    let (signing_domain, signing_venue) = super::new_signing();
+    model.prepared = Some(Prepared {
         keys,
         address,
+        threshold,
         created_at_iso,
         signing_domain,
         signing_venue,
-    };
-    let record = pending_record(&prepared, pending_publish(model, &prepared).ok(), None);
-    model.prepared = Some(prepared);
-    model.stage = Stage::SavingPending;
-    request(model, ShellOperation::SavePendingUpload { record })
+    });
+    save_account(model)
 }
 
-/// The pending-upload record for a prepared wallet: the first key's fields
-/// as the scalars (what legacy readers know), the whole founding set as
-/// `members`, the publish itself so the session can send it with no prompt
-/// (ob-2), and — once the registry has accepted a one-key publish — the task
-/// that publish was queued under (issue 409).
-fn pending_record(
-    prepared: &Prepared,
-    publish: Option<PendingPublish>,
-    task_id: Option<String>,
-) -> PendingUpload {
-    let first = prepared.first();
-    PendingUpload {
-        id: first.credential_id.clone(),
-        name: first.name.clone(),
-        public_key_hex: first.public_key_hex.clone(),
-        attestation_object_hex: first.attestation_object_hex.clone(),
-        created_at_iso: prepared.created_at_iso.clone(),
-        authenticator_attachment: first.authenticator_attachment.clone(),
-        transports: first.transports.clone(),
-        members: prepared
-            .keys
-            .iter()
-            .map(|key| super::PendingUploadMember {
-                credential_id: key.credential_id.clone(),
-                name: key.name.clone(),
-                public_key_hex: key.public_key_hex.clone(),
-                attestation_object_hex: key.attestation_object_hex.clone(),
-                authenticator_attachment: key.authenticator_attachment.clone(),
-                transports: key.transports.clone(),
-                signer_origin: key.signer_origin.clone(),
-            })
-            .collect(),
-        task_id,
-        publish,
-    }
-}
-
-/// The publish this wallet owes, with every member's creation-time proof and
-/// the group key they bind to — what the create sends, and what the pending
-/// record keeps so the session can send it again with no prompt (ob-2).
-fn pending_publish(model: &Model, prepared: &Prepared) -> Result<PendingPublish, CoreError> {
-    let metadata = RegistryMetadata {
-        version: REGISTRY_METADATA_VERSION,
-        address: prepared.address.clone(),
-        wallet_version: WALLET_VERSION.to_owned(),
-        key_names: prepared.keys.iter().map(|key| key.name.clone()).collect(),
-        created_at_iso: prepared.created_at_iso.clone(),
-    };
-    Ok(PendingPublish {
-        metadata_hex: metadata.encode_hex()?,
-        members: prepared
-            .keys
-            .iter()
-            .map(|key| RegistryPublishMember {
-                credential_id: key.credential_id.clone(),
-                public_key_hex: key.public_key_hex.clone(),
-                attestation_hex: key.attestation_hex.clone(),
-                authenticator_attachment: key.authenticator_attachment.clone(),
-                transports: key.transports.clone(),
-                proof: key.proof.clone(),
-            })
-            .collect(),
-        group_seed_hex: model.group_seed_hex.clone().unwrap_or_default(),
-        group_public_key_hex: model.group_public_key_hex.clone().unwrap_or_default(),
-        // The unit is filed under the domain its keys were minted for.
-        page: crate::signing_venue::ceremony_page_on(
-            prepared.signing_venue.page_url(),
-            model.surface,
-        ),
-    })
+/// Spec 112 (D1): m as it stands — the person's choice, 1 by default, never
+/// more than the keys drafted (a key removed after choosing takes m down).
+fn effective_threshold(model: &Model) -> u32 {
+    let n = u32::try_from(model.drafts.len()).unwrap_or(u32::MAX).max(1);
+    model.threshold.clamp(1, n)
 }
 
 /// Is a passkey prompt up — the only in-flight work a person may abandon
@@ -1154,7 +993,7 @@ fn prompt_pending(stage: &Stage) -> bool {
 
 /// Abandon the prompt in flight: the shell's ceremony is aborted and its late
 /// answer, carrying the old attempt, is dropped. A key that was confirming
-/// stays drafted, unconfirmed.
+/// stays drafted, unverified.
 fn cancel_pending(model: &mut Model) {
     model.attempt += 1;
     if let Some(handle) = model.abort.take() {
@@ -1165,47 +1004,30 @@ fn cancel_pending(model: &mut Model) {
 }
 
 fn start_over(model: &mut Model) -> Command<Effect, Event> {
-    // ob-2: a wallet already saved on this device — or being written to it —
-    // is not a draft any more: starting over would leave it stored behind the
-    // person's back, and the retry screen does not offer it.
+    // A wallet already saved on this device — or being written to it — is not
+    // a draft any more: starting over would leave it stored behind the
+    // person's back.
     if model.stage.account_saved() || model.stage == Stage::Saving {
         return Command::done();
     }
-    // Abandon the drafted passkeys. No account was written (the pending
-    // record exists only once the set is frozen, and a frozen set that could
-    // not be saved stays publishable), so this is a clean reset; the orphaned
-    // authenticator entries are inert.
+    // Abandon the drafted passkeys. No account was written, so this is a
+    // clean reset; the orphaned authenticator entries are inert.
     model.attempt += 1;
     if let Some(handle) = model.abort.take() {
         handle.abort();
     }
     model.drafts.clear();
+    model.threshold = 0;
     model.registering_label = String::new();
-    model.group_seed_hex = None;
-    model.group_public_key_hex = None;
     model.signing_index = None;
     model.prepared = None;
-    model.sync = SyncState::default();
     model.stage = Stage::Form;
     model.status = None;
     render()
 }
 
-fn retry_upload(model: &mut Model) -> Command<Effect, Event> {
-    if model.stage != Stage::SyncFailed || model.prepared.is_none() {
-        return Command::done();
-    }
-    // Resumes at the publish — never at registration. The passkey is already
-    // proven; re-registering would mint a second one for the same wallet.
-    // Every member replays its creation-time proof, so no prompt shows.
-    model.attempt += 1;
-    begin_publish(model)
-}
-
 fn enter_wallet(model: &mut Model) -> Command<Effect, Event> {
-    // ob-2: from the retry screen too — the account is saved on this device,
-    // and its pending record is the session's to publish from here on.
-    if !matches!(model.stage, Stage::Created | Stage::SyncFailed) {
+    if model.stage != Stage::Created {
         return Command::done();
     }
     let Some(prepared) = model.prepared.clone() else {
@@ -1234,12 +1056,15 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
         // -- support probe ---------------------------------------------------
         (Stage::CheckingSupport, ShellResult::PasskeySupport { supported }) => {
             if supported {
-                // The group key comes FIRST: every member's creation-time
-                // proof binds to its public key, so it must exist before the
-                // first registration.
-                model.stage = Stage::GeneratingGroupKey;
-                model.status = Some(StatusKey::SettingUpIdentity);
-                request(model, ShellOperation::GenerateGroupKey)
+                // Land on the (empty) key list instead of minting a first key
+                // here: every founding key, the first included, is minted from
+                // the key screen through the same method choice (an OEM whose
+                // system sheet cannot reach a security key once locked
+                // hardware-key owners out — device-found on a Xiaomi,
+                // 2026-08-26).
+                model.stage = Stage::AddKeys;
+                model.status = None;
+                render()
             } else {
                 // Before any key is chosen: the device, not a route.
                 fail_to_form(
@@ -1250,32 +1075,6 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
                     None,
                 )
             }
-        }
-
-        // -- group key ---------------------------------------------------------
-        (
-            Stage::GeneratingGroupKey,
-            ShellResult::GroupKeyGenerated {
-                seed_hex,
-                group_public_key_hex,
-            },
-        ) => {
-            model.group_seed_hex = Some(seed_hex);
-            model.group_public_key_hex = Some(group_public_key_hex);
-            // Land on the (empty) key list instead of minting a first key
-            // here. The first key used to be the one choice the shell made
-            // instead of the person — `KeyMethod::default()`, i.e. the
-            // platform authenticator — which on an OEM whose system sheet
-            // cannot reach a security key locked hardware-key owners out of
-            // creating a wallet at all (device-found on a Xiaomi, 2026-08-26).
-            // Every founding key, the first included, is now minted from the
-            // key screen through the same method choice.
-            model.stage = Stage::AddKeys;
-            model.status = None;
-            render()
-        }
-        (Stage::GeneratingGroupKey, ShellResult::StorageFailed { message }) => {
-            fail_to_form(model, PromptKind::create_failed(message), None)
         }
 
         // -- registration ----------------------------------------------------
@@ -1327,15 +1126,12 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
                 method: model.registering_method,
                 public_key_hex,
                 attestation_hex,
-                proof: None,
+                verified: false,
                 signer_origin: registration.signer_origin,
             });
-            // Interleaved: the key confirms its group membership right here,
-            // while this authenticator is still "in hand" — the member
-            // challenge binds only (groupPublicKey, own attestation), so it
-            // exists before the rest of the set does. One create + one get
-            // per key, back to back; the publish then needs NO prompts.
-            begin_sign_member(model, model.drafts.len() - 1)
+            // Interleaved: the key proves it can sign right here, while this
+            // authenticator is still "in hand". One create + one get per key.
+            begin_verify(model, model.drafts.len() - 1)
         }
         (
             Stage::Registering,
@@ -1389,13 +1185,29 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
             }
         },
 
-        // -- creation-time membership confirmation ----------------------------
-        (Stage::SigningKey, ShellResult::MemberProofSigned { proof }) => {
-            if let Some(index) = model.signing_index.take() {
-                if let Some(draft) = model.drafts.get_mut(index) {
-                    draft.proof = Some(proof);
-                }
+        // -- verification: the key just made signs ------------------------------
+        (Stage::SigningKey, ShellResult::ProofSigned { assertion, .. }) => {
+            let Some(index) = model.signing_index.take() else {
+                return Command::done();
+            };
+            let Some(draft) = model.drafts.get_mut(index) else {
+                return Command::done();
+            };
+            // The signature must be the key's own: a credential that answers
+            // with another key (or none the Safe contracts can verify) would
+            // freeze an address nobody can sign for.
+            if !signed_by(&assertion, &draft.public_key_hex)
+                || assertion.credential_id != draft.credential_id
+            {
+                return fail_to_add_keys(
+                    model,
+                    PromptKind::create_failed(
+                        "the passkey's signature does not verify under the key it was made with"
+                            .to_owned(),
+                    ),
+                );
             }
+            draft.verified = true;
             model.stage = Stage::AddKeys;
             model.status = None;
             render()
@@ -1414,8 +1226,8 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
                 .map(|draft| draft.method);
             model.signing_index = None;
             match kind {
-                // The key stays drafted, just unconfirmed — its row offers a
-                // per-key retry, and FinishKeys is gated on every proof.
+                // The key stays drafted, just unverified — its row offers a
+                // per-key retry, and FinishKeys is gated on every key.
                 FailureKind::Cancelled => {
                     model.stage = Stage::AddKeys;
                     model.status = Some(StatusKey::VerifyCancelled);
@@ -1433,98 +1245,13 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
                 ),
             }
         }
-        // The member-mode challenge could not be fetched (index/network).
-        // The passkey is made and stays drafted, unconfirmed; the sheet says
-        // so and points at its row's Confirm (ob-4), not the raw error.
-        (
-            Stage::SigningKey,
-            ShellResult::IndexFailed {
-                message,
-                network,
-                refused,
-            },
-        ) => {
-            model.signing_index = None;
-            let kind = if refused == Some(true) {
-                // r18-8 (§32): the test build refused it — its own words.
-                PromptKind::key_kept_refused(message)
-            } else {
-                PromptKind::key_kept_unconfirmed(message, network)
-            };
-            fail_to_add_keys(model, kind)
-        }
-
-        // -- pending record --------------------------------------------------
-        // ob-2: the record is down, so the account goes down next — before
-        // the publish, so nothing the publish does can leave it unstored.
-        (Stage::SavingPending, ShellResult::PendingUploadSaved) => save_account(model),
-        (Stage::SavingPending, ShellResult::StorageFailed { message }) => {
-            fail_to_form(model, PromptKind::create_failed(message), None)
-        }
-
         // -- local persistence ----------------------------------------------
-        (Stage::Saving, ShellResult::AccountSaved) => begin_publish(model),
+        (Stage::Saving, ShellResult::AccountSaved) => created(model),
         // Not saved, and said so. The drafts are kept, so the form's "Finish"
-        // tries again; the pending record already written is the session's to
-        // publish, so the keys stay findable at sign-in either way.
+        // tries again.
         (Stage::Saving, ShellResult::StorageFailed { message }) => {
             fail_to_form(model, PromptKind::create_failed(message), None)
         }
-
-        // -- registry publish (option B: publish before entering) ------------
-        // Published (or the identical group was already on-chain) → clear the
-        // pending record, and the wallet is created.
-        (Stage::Syncing(SyncStep::Publishing), ShellResult::RegistryPublished) => {
-            let Some(prepared) = model.prepared.clone() else {
-                return Command::done();
-            };
-            model.stage = Stage::Syncing(SyncStep::RemovingPending);
-            request(
-                model,
-                ShellOperation::RemovePendingUpload {
-                    credential_id: prepared.first().credential_id.clone(),
-                },
-            )
-        }
-        // Issue #409: a ONE-key wallet's publish was accepted — signed and
-        // queued durably by the registry. Its key stays recoverable on-device
-        // from two signatures whatever the chain does, so it is entered now and
-        // the landing finishes in the background. The pending record stays:
-        // re-written with the task id, it is what the sign-out warning reads
-        // and what the session's landing watch confirms (by reading the task,
-        // never by a passkey) before removing it.
-        (Stage::Syncing(SyncStep::Publishing), ShellResult::RegistryAccepted { task_id }) => {
-            record_acceptance(model, task_id)
-        }
-        // The task id is a convenience for the watch, not a condition of
-        // entering: a record it could not be written into still exists, still
-        // warns, and the wallet is as recoverable as it was a moment ago.
-        (
-            Stage::Syncing(SyncStep::RecordingAcceptance),
-            ShellResult::PendingUploadSaved | ShellResult::StorageFailed { .. },
-        ) => created(model),
-        // Publish failed. The account is saved on this device and the pending
-        // record keeps the whole publish, so the retry screen says so, the
-        // retry replays the proofs with no prompt, and the session publishes
-        // the record on its own once the person has entered (ob-2).
-        (
-            Stage::Syncing(SyncStep::Publishing),
-            ShellResult::IndexFailed {
-                message, refused, ..
-            },
-        ) => {
-            model.sync.last_error = Some(message);
-            model.sync.refused = refused == Some(true);
-            model.stage = Stage::SyncFailed;
-            model.status = None;
-            render()
-        }
-        // A record that outlives a failed removal is published again by the
-        // session — idempotent by content hash — and then removed.
-        (
-            Stage::Syncing(SyncStep::RemovingPending),
-            ShellResult::PendingUploadRemoved | ShellResult::StorageFailed { .. },
-        ) => created(model),
 
         // -- handover ---------------------------------------------------------
         (Stage::Completing, ShellResult::OnboardingCompleted) => Command::done(),
@@ -1539,88 +1266,8 @@ fn accept(model: &mut Model, result: ShellResult) -> Command<Effect, Event> {
 // Internal transitions
 // ---------------------------------------------------------------------------
 
-/// Run the possession-proven publish for the prepared wallet. A metadata
-/// encoding failure surfaces on the retry screen rather than blocking.
-fn begin_publish(model: &mut Model) -> Command<Effect, Event> {
-    let Some(prepared) = model.prepared.clone() else {
-        return Command::done();
-    };
-    model.sync = SyncState::default();
-    model.status = Some(StatusKey::SyncingKey);
-    match pending_publish(model, &prepared) {
-        Ok(publish) => {
-            model.stage = Stage::Syncing(SyncStep::Publishing);
-            request(model, registry_publish_op(&prepared, publish))
-        }
-        Err(error) => {
-            model.sync.last_error = Some(error.to_string());
-            model.stage = Stage::SyncFailed;
-            model.status = None;
-            render()
-        }
-    }
-}
-
-/// Issue 409: a one-key wallet's publish was accepted. Re-write its pending
-/// record with the task, and the wallet is created.
-///
-/// Only a one-key wallet's publish asks to be answered on acceptance. A
-/// multi-key wallet answered this way would be entered before a sibling device
-/// could rebuild its address — so a shell that did that anyway gets the retry
-/// screen, never the wallet; retrying is safe, the registry being idempotent
-/// by content.
-fn record_acceptance(model: &mut Model, task_id: String) -> Command<Effect, Event> {
-    let Some(prepared) = model.prepared.clone() else {
-        return Command::done();
-    };
-    if !enters_on_acceptance(&prepared) {
-        model.sync.last_error = Some(
-            "the registry accepted this wallet's keys, but has not confirmed them on-chain yet"
-                .to_owned(),
-        );
-        model.stage = Stage::SyncFailed;
-        model.status = None;
-        return render();
-    }
-    let record = pending_record(
-        &prepared,
-        pending_publish(model, &prepared).ok(),
-        Some(task_id),
-    );
-    model.stage = Stage::Syncing(SyncStep::RecordingAcceptance);
-    request(model, ShellOperation::SavePendingUpload { record })
-}
-
-/// May this wallet be entered once the registry has accepted its publish,
-/// before the landing? Only with ONE key (owner's decision, 2026-10-04): that
-/// key stays recoverable on-device from two signatures, while a multi-key
-/// wallet's address can only be rebuilt elsewhere from the on-chain group.
-fn enters_on_acceptance(prepared: &Prepared) -> bool {
-    prepared.keys.len() == 1
-}
-
-/// Build the registry publish operation for a prepared wallet from the
-/// publish it owes ([`pending_publish`]): one member per founding key,
-/// `key_names` in the same canonical founding order, every member carrying its
-/// creation-time proof — the executor closes the group with the software key
-/// and registers, no prompts.
-fn registry_publish_op(prepared: &Prepared, publish: PendingPublish) -> ShellOperation {
-    ShellOperation::RegistryPublish {
-        metadata_hex: publish.metadata_hex,
-        members: publish.members,
-        group_seed_hex: publish.group_seed_hex,
-        group_public_key_hex: publish.group_public_key_hex,
-        // Every member replays its creation-time proof, so no live signature
-        // happens and no route is consulted; the default satisfies the field.
-        method: KeyMethod::default(),
-        answer_when_accepted: enters_on_acceptance(prepared),
-        page: publish.page,
-    }
-}
-
-/// The only place an account is ever written — the moment its pending record
-/// is down and before the publish (ob-2), so no sync failure, closed page or
-/// reload can leave a wallet the person made unstored.
+/// The only place an account is ever written — the moment its key set is
+/// frozen.
 fn save_account(model: &mut Model) -> Command<Effect, Event> {
     let Some(prepared) = model.prepared.clone() else {
         return Command::done();
@@ -1634,7 +1281,7 @@ fn save_account(model: &mut Model) -> Command<Effect, Event> {
     )
 }
 
-/// The publish landed (or, one key, was accepted): the wallet is created.
+/// The account is saved: the wallet is created.
 fn created(model: &mut Model) -> Command<Effect, Event> {
     model.stage = Stage::Created;
     model.status = None;

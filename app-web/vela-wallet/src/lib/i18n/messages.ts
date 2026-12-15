@@ -24,10 +24,6 @@ export interface WelcomeMessages {
 	heroSubtitle: string;
 	createWallet: string;
 	alreadyHaveWallet: string;
-	/** r5reg: a multisig link opened here waits for a wallet: said, never silent. */
-	linkWaiting: string;
-	/** r10: the link opened here does not read (cut short, damaged): said, never "waiting". */
-	linkBroken: string;
 }
 
 /**
@@ -51,9 +47,7 @@ export const WELCOME_KEYS = [
 	'onboarding.welcome.heroTitleFit',
 	'onboarding.welcome.heroSubtitle',
 	'onboarding.welcome.createWallet',
-	'onboarding.welcome.alreadyHaveWallet',
-	'onboarding.welcomeWeb.linkWaiting',
-	'onboarding.welcomeWeb.linkBroken'
+	'onboarding.welcome.alreadyHaveWallet'
 ] as const;
 
 /* ------------------------------------------------------------------------ */
@@ -75,6 +69,8 @@ const FLOW_CHROME_KEYS = [
 	'onboarding.create.technicalDetails',
 	'onboarding.common.stepCounter',
 	'onboarding.common.confirmInPrompt',
+	// Spec 110 step 3: a ceremony made on SignThis — no system prompt of the wallet's.
+	'onboarding.common.confirmInSignThis',
 	'onboarding.common.waitedSeconds'
 ] as const;
 
@@ -141,6 +137,8 @@ const FLOW_KEYS_SCREEN_KEYS = [
 	'onboarding.create.keySyncedBadge',
 	'onboarding.create.keyDeviceOnlyBadge',
 	'onboarding.create.keyHardwareBadge',
+	'onboarding.create.keyPhraseBadge',
+	'onboarding.create.solePhraseKeyNote',
 	'onboarding.create.providerPlatform',
 	'onboarding.create.providerGeneric',
 	'onboarding.create.providerSecurityKey',
@@ -155,15 +153,15 @@ const FLOW_KEYS_SCREEN_KEYS = [
 	'onboarding.create.methodHybridTitle',
 	'onboarding.create.methodHybridBody',
 	// 087 F02: the sign-in sheet's phone row scans — it creates nothing.
-	'explore.scan',
+	'onboarding.create.methodHybridSignInBody',
 	'onboarding.create.methodHybridUnavailable',
 	'onboarding.create.methodSecurityKeyTitle',
 	'onboarding.create.methodSecurityKeyBody',
-	// Spec 102: what the keys screen draws when the core says a signing page
-	// was chosen ("Keys on {{domain}}"). The web never sends that choice — it
-	// opens no page, and its choosers offer no "Use a trusted signing page"
-	// (P2b-W3) — but the screen draws whatever the core's view holds.
-	'settings.signing.keysOn'
+	// Spec 112 (D1): "Signatures needed", from the second key on.
+	'onboarding.create.threshold.label',
+	'onboarding.create.threshold.anyOne',
+	'onboarding.create.threshold.several',
+	'onboarding.create.threshold.note'
 ] as const;
 
 /** The progress, retry and done screens (spec 019). */
@@ -172,13 +170,11 @@ const FLOW_OUTCOME_SCREEN_KEYS = [
 	'onboarding.create.progressSubtitle',
 	'onboarding.create.taskVerifyKey',
 	'onboarding.create.taskDeriveAddress',
-	'onboarding.create.taskWriteIndex',
-	'onboarding.create.syncFailedTitle',
-	'onboarding.create.syncFailedMessage',
-	'onboarding.create.syncFailedHint',
-	'onboarding.create.syncFailedNext',
-	'onboarding.create.retryUploadBtn',
 	'onboarding.create.successTitle',
+	// Spec 111 B14: under "Wallet created" — the home card's body and the
+	// storage line.
+	'activation.card.body',
+	'activation.storageAtRisk',
 	'onboarding.create.enterWalletBtn'
 ] as const;
 
@@ -215,17 +211,28 @@ export const PASSKEY_ERROR_KEYS = [
 	'onboarding.common.passkeyError.other'
 ] as const;
 
+/**
+ * Every refusal `PromptKind::SignInRefused` can name (spec 111 B11) — the
+ * core's `title_key` / `body_key` for each `SignInRefusal`.
+ */
+export const SIGN_IN_REFUSED_KEYS = [
+	'onboarding.login.refused.invalidAddressTitle',
+	'onboarding.login.refused.invalidAddressBody',
+	'onboarding.login.refused.notAWalletTitle',
+	'onboarding.login.refused.notAWalletBody',
+	'onboarding.login.refused.notVelaSetupTitle',
+	'onboarding.login.refused.notVelaSetupBody',
+	'onboarding.login.refused.notOneOfKeysTitle',
+	'onboarding.login.refused.notOneOfKeysBody',
+	'onboarding.login.refused.multiKeyNotActiveTitle',
+	'onboarding.login.refused.multiKeyNotActiveBody',
+	'onboarding.login.refused.keyAlreadyUsedTitle',
+	'onboarding.login.refused.keyAlreadyUsedBody'
+] as const;
+
 /** Every prompt the two machines can raise (spec 019). */
 const FLOW_PROMPT_KEYS = [
 	'onboarding.create.alertErrorTitle',
-	// ob-4: a new key kept, its confirmation still to do.
-	'onboarding.create.keyKeptTitle',
-	'onboarding.create.keyKeptBodyNetwork',
-	'onboarding.create.keyKeptBodyIndex',
-	// r18-8 (§28, §32): a test build's write to the live index, refused — the
-	// kept key's sheet and the sync-failed screen say it (`words_key`,
-	// `sync_error_key`).
-	'common.testBuild.productionWriteRefused',
 	// A notice is acknowledged, not backed out of (ob-4, ob-15).
 	'common.gotIt',
 	'onboarding.create.alertNotSupportedTitle',
@@ -242,9 +249,9 @@ const FLOW_PROMPT_KEYS = [
 	'onboarding.login.alertIncompatibleBodyCreate',
 	'onboarding.login.alertSignInFailedTitle',
 	'onboarding.login.alertSignInFailedBody',
+	// Spec 110 step 3: a sign-in on SignThis failed — no biometric advice.
+	'onboarding.login.alertSignInFailedSignThis',
 	'onboarding.login.alertSelectorUnresponsive',
-	'onboarding.common.siteAccessBody',
-	'onboarding.common.safariPasskeyBody',
 	// Issue #446 / #450: the link to the other device, a security key this
 	// device could not use. `promptCopy` names them; without them here the
 	// sheet drew the bare key.
@@ -255,26 +262,49 @@ const FLOW_PROMPT_KEYS = [
 	// person's language — the core names one (`PromptKind.words_key`, from
 	// `passkey_error::passkey_error_words`) in place of the browser's English.
 	...PASSKEY_ERROR_KEYS,
-	'onboarding.login.recoverOfferTitle',
-	'onboarding.login.recoverOfferBody',
-	'onboarding.login.recoverConfirm',
-	'onboarding.login.recoverCancel',
-	'onboarding.login.recoverFailedTitle',
-	'onboarding.login.recoverFailedBody',
-	// The registry could not be asked which wallet a passkey opens: a free
-	// retry from the signature already made (`PromptKind::RegistryUnreachable`).
-	// A lookup that never left the device takes the network's two lines.
-	'onboarding.login.registryUnreachableTitle',
-	'onboarding.login.registryUnreachableBody',
-	'onboarding.common.networkTitle',
+	// Spec 111: address-first sign-in. No node answered the read of the
+	// wallet's keys (`PromptKind::ChainUnreachable`, a free retry), or the
+	// chain and the passkey refused it (`SignInRefused`, the core names the
+	// title and body keys).
+	'onboarding.login.chainUnreachableTitle',
+	'onboarding.login.chainUnreachableBody',
+	// D6: the legacy registry, asked by the passkey's key alone, did not
+	// answer — the address question is offered as well as Try again.
+	'onboarding.login.enterAddressInstead',
+	// D6: a key that founded several wallets — the person picks one.
+	'onboarding.login.chooseWallet.title',
+	'onboarding.login.chooseWallet.body',
+	...SIGN_IN_REFUSED_KEYS,
+	// The address a new device asks for (`LoginView.needs_address`).
+	'onboarding.login.addressTitle',
+	// Spec 111 B14: a not-yet-active wallet, from each of its passkeys.
+	'onboarding.login.collect.title',
+	'onboarding.login.collect.body',
+	'onboarding.login.collect.count',
+	'onboarding.login.collect.next',
+	'onboarding.login.collect.stop',
+	'onboarding.login.collect.unnamed',
+	'onboarding.login.addressBody',
+	// Spec 111 B13: the two doors — Sign in (a wallet on this device) and Add
+	// a wallet (the address first), and the line while Ethereum is read.
+	'onboarding.login.signInBody',
+	'onboarding.login.addWallet',
+	'onboarding.login.addWalletBody',
+	'onboarding.login.addAddressBody',
+	'onboarding.login.statusReadingChain',
+	// D6: the read in flight is the legacy registry's — not "from Ethereum".
+	'onboarding.login.statusReadingSetup',
+	'onboarding.login.addressPlaceholder',
+	'onboarding.login.addressContinue',
 	'common.tryAgain',
 	'common.cancel',
 	'onboarding.login.switchDeviceBtn',
 	'onboarding.login.statusCancelledTitle',
 	'onboarding.login.statusCancelledBody',
+	// Spec 110 step 3: SignThis closed or declined — not "the system passkey sheet".
+	'onboarding.login.statusCancelledSignThis',
 	// ob-13: said under it — a device with no Vela passkey looks the same.
 	'onboarding.login.noPasskeyHint',
-	'onboarding.settings.warningText',
 	'onboarding.storage.unreadableTitle',
 	'onboarding.storage.unreadableBody',
 	'onboarding.storage.signInAgain',
@@ -287,8 +317,9 @@ const FLOW_STATUS_KEYS = [
 	'onboarding.create.statusVerifyingIdentity',
 	'onboarding.create.statusExtractingKey',
 	'onboarding.create.statusComputingAddress',
-	'onboarding.create.statusSyncingKey',
 	'onboarding.create.statusSetupCancelled',
+	// Spec 110 step 3: the key was not made on SignThis — no system prompt.
+	'onboarding.create.statusSetupCancelledSignThis',
 	'onboarding.create.statusVerifyCancelled'
 ] as const;
 

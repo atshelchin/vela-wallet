@@ -246,10 +246,6 @@ impl DenominatedAmount {
         &self.value
     }
 
-    pub fn denom(&self) -> &Denom {
-        &self.denom
-    }
-
     pub fn is_fiat(&self) -> bool {
         self.denom.is_fiat()
     }
@@ -269,11 +265,6 @@ impl DenominatedAmount {
             value: value.into(),
             denom: self.denom.clone(),
         }
-    }
-
-    /// Same unit, no figure.
-    pub fn cleared(&self) -> Self {
-        self.with_value("")
     }
 
     /// The figure as a JS `parseFloat` would read it (`NaN` when unparsable, a

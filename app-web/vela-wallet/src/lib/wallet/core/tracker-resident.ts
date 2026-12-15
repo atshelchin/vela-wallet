@@ -49,6 +49,7 @@
 import { balance } from '#lib/wallet/core/balance.svelte.ts';
 import { feed } from '#lib/wallet/core/feed.svelte.ts';
 import { notifyReceiptLogsConfirmed } from './token-trust-resident';
+import { noteChainOneSubmission } from '#lib/services/activation-receipts.ts';
 import { loadCore } from '#lib/core/client.ts';
 import { inFlightOps } from '#lib/core/kernels.ts';
 import { createTxTrackerSession } from './tracker-session';
@@ -243,7 +244,7 @@ export function followSharedTracker(deps: ShareDeps = browserShareDeps()): void 
 
 /** Whether this document is one of the extension's (its own origin). */
 function extensionDocument(): boolean {
-	return typeof location !== 'undefined' && location.protocol === __VELA_EXTENSION_PROTOCOL__;
+	return typeof location !== 'undefined' && location.protocol === 'chrome-extension:';
 }
 
 /** A voice's seams: the extension's documents only, unless a test sets them. */
@@ -352,6 +353,19 @@ export function ensureTxTracker(): Promise<void> {
 }
 
 export function dispatchTxTracker(event: TrackEvent): void {
+	// Spec 111: an operation the relay took on Ethereum — while the wallet is
+	// not saved there, its deploying one — is on its way from now: the
+	// activation read does not call the wallet "not saved" while the pool
+	// lags behind it (`activation-receipts.ts`). One "may have been sent"
+	// (its reply lost) waits for the relay's word, `admitted`.
+	if (
+		event.type === 'submitted' &&
+		event.chain_id === 1 &&
+		event.sender &&
+		(!event.maybe_sent || event.admitted)
+	) {
+		noteChainOneSubmission(event.user_op_hash, event.sender);
+	}
 	void ensureTxTracker().then(() => {
 		// Following another document's tracker: it is handed there.
 		if (follower?.forward(event)) return;

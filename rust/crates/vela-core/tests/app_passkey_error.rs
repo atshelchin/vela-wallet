@@ -3,9 +3,7 @@
 //! core's rule; the shells replay the same file through their exports.
 
 use serde_json::Value;
-use vela_core::app::passkey_error::{
-    passkey_error_words, passkey_error_words_json, PasskeyErrorWords,
-};
+use vela_core::app::passkey_error::passkey_error_words;
 
 const VECTORS: &str = include_str!("vectors/rules/passkey-errors.json");
 
@@ -23,17 +21,6 @@ fn every_platform_error_is_said_by_a_corpus_key() {
         let words = passkey_error_words(&text("platform"), &text("domain"), code, &text("message"));
         let got = serde_json::to_value(&words).expect("serializes");
         assert_eq!(got, case["expect"], "{name}");
-
-        // The JSON door answers the same.
-        let facts = serde_json::json!({
-            "platform": case["platform"],
-            "domain": case["domain"],
-            "code": case["code"],
-            "message": case["message"],
-        });
-        let via_json: PasskeyErrorWords =
-            serde_json::from_str(&passkey_error_words_json(&facts.to_string())).expect("words");
-        assert_eq!(via_json, words, "{name}: json");
     }
 }
 
@@ -50,10 +37,7 @@ fn every_key_is_in_every_locale() {
         .collect();
     keys.sort();
     keys.dedup();
-    for locale in [
-        "en", "de", "es-MX", "fr", "id", "it", "ja", "ko", "pt-BR", "ru", "tr", "vi", "zh",
-        "zh-HK", "zh-TW",
-    ] {
+    for locale in vela_core::i18n::SUPPORTED {
         let raw = std::fs::read_to_string(format!(
             "{}/i18n/locales/{locale}/onboarding.json",
             env!("CARGO_MANIFEST_DIR")

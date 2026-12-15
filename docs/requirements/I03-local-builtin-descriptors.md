@@ -1,5 +1,7 @@
 # I03 · Local Built-In Descriptors
 
+> **Spec 111 (2026-12-06):** there is no remote ERC-7730 layer any more (the chain-data service is gone); built-in descriptors are the only descriptors.
+
 | | |
 |---|---|
 | **Epic** | I — Clear Signing & Decoding |

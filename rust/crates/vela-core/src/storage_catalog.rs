@@ -1,13 +1,10 @@
-//! What this device holds for Vela, row by row, and what "erase" removes
-//! (spec 072) — the catalog every shell's storage page and erase read.
+//! What this device holds for Vela, row by row (spec 072) — the catalog
+//! every shell's storage page reads.
 //!
 //! Each shell kept its own copy and they had drifted: which row a key
 //! belongs to (the phones filed `vela.balanceHidden`, a preference, as a
 //! balance cache, so "clear all caches" un-hid balances), which keys the
-//! "custom" row clears, and how an erase finds its keys (iOS walked a
-//! hand-kept delete list, which is wrong by default: a key added next year is
-//! never erased). The rules are the web's (`device-storage.ts`,
-//! `erase-device.ts`), extended with the native shells' own keys.
+//! "custom" row clears. The rules are the web's (`device-storage.ts`).
 //!
 //! The shells keep what only they can do — enumerate their stores, delete,
 //! verify, count bytes — and ask this module what each key IS.
@@ -45,7 +42,7 @@ pub struct StorageItem {
 }
 
 /// Every row, in the order the page draws them.
-pub const ITEMS: [StorageItem; 8] = [
+pub const ITEMS: [StorageItem; 5] = [
     StorageItem {
         id: "transactions",
         group: StorageGroup::User,
@@ -53,23 +50,12 @@ pub const ITEMS: [StorageItem; 8] = [
         keys: &["vela.transactionHistory", "vela.deletedTransactions"],
         prefixes: &[],
     },
-    StorageItem {
-        id: "contacts",
-        group: StorageGroup::User,
-        keys: &[
-            "vela.contacts",
-            "vela.contactGroups",
-            "vela.contacts.dismissed",
-        ],
-        prefixes: &[],
-    },
     // Custom tokens and networks, and each network's own overrides — its RPC
     // among them, which may carry an API key in its URL (the retired RPC
     // provider keys became exactly such RPCs, `network_admin`). The service
     // endpoints are NOT here: they have their own page (and "reset"). Nor is
     // `vela.rpcProviders`, the retired keys' record: it is deleted once its
-    // keys are per-network RPCs, and until then the erase's namespace sweep
-    // takes it like every `vela.*` key.
+    // keys are per-network RPCs.
     StorageItem {
         id: "custom",
         group: StorageGroup::User,
@@ -78,12 +64,6 @@ pub const ITEMS: [StorageItem; 8] = [
             "vela.customNetworks",
             "vela.networkConfig",
         ],
-        prefixes: &[],
-    },
-    StorageItem {
-        id: "browsing",
-        group: StorageGroup::User,
-        keys: &["vela.browserHistory", "vela.explore", "vela.bhist"],
         prefixes: &[],
     },
     StorageItem {
@@ -99,21 +79,9 @@ pub const ITEMS: [StorageItem; 8] = [
         prefixes: &[],
     },
     StorageItem {
-        id: "rates",
-        group: StorageGroup::Cache,
-        keys: &[],
-        prefixes: &["vela.fiatRates", "vela.fxRates", "vela.fiatFeedAddrs"],
-    },
-    StorageItem {
         id: "scan",
         group: StorageGroup::Cache,
-        // The last answer to "is this wallet's record on Ethereum?", per
-        // account: what the Keys block draws while it asks again (perf-8).
-        keys: &[
-            "vela.rpc.banned",
-            "vela.recipientIdentity",
-            "vela.backupCheck",
-        ],
+        keys: &["vela.rpc.banned", "vela.recipientIdentity"],
         prefixes: &[
             "vela.tokenMeta.",
             "recipient_id:",
@@ -129,11 +97,86 @@ pub const ITEMS: [StorageItem; 8] = [
         id: "dapps",
         group: StorageGroup::Sessions,
         keys: &["vela.ext.cache"],
-        prefixes: &["vela.perm.", "vela.chain.", "vela.req."],
+        prefixes: &["vela.perm.", "vela.chain."],
     },
 ];
 
-/// Every key the app writes is under this prefix — the erase is a scan of it.
+/// Keys of features the wallet no longer has (spec 111): the address book's
+/// (B6), the in-app browser's history, tabs and favourites (B7), the fiat
+/// rates the retired rate service and the shells' own feed tables cached (B5:
+/// prices are Chainlink's now, `vela.chainlinkPrices`), and step 6's — the
+/// pending-upload outbox of the registry publish, and the registry backup's
+/// last check, and the usage-statistics switch's choice (D10: Vela collects no
+/// usage statistics); and B18's "Refuse blind signing" choice (the switch went
+/// with Settings' Security section, owner 2026-12-07: a "… anyway" is held
+/// and named, and always the person's to make); and D11's — the wallet never
+/// calls Elume, so the Elume credentials it kept (one per account, under
+/// `vela.elume.clients`), the installation id it made for Elume alone and
+/// the Elume address a person had typed go, a credential first of all; and
+/// D15's — what only Vela's retired Chrome extension wrote: its update
+/// check, the surface it answered requests in, its read endpoints, its
+/// service worker's counters and its request ledger (`vela.req.`); and
+/// D17's — the wallet has no AI-agent channel of its own any more (no
+/// ClientMCP bridge, no clientmcp.dev sign-in): the agent's settings
+/// (`vela.agent`: on/off, the bridge address, its client token, the wallets
+/// it could use), and under `vela.agent.` the installation id made for
+/// clientmcp.dev and the pending sign-in a tab kept in `sessionStorage`; and
+/// D18's — the wallet files no reports, so the failure counts a tab kept in
+/// `sessionStorage` for the report's device details (`vela.panel.counts`) go.
+/// Nothing reads or writes them now, and no row draws them; a shell deletes
+/// one when it finds it ([`is_retired_key`]), so a device that had them does
+/// not keep counting data nobody can open.
+pub const RETIRED_KEYS: [&str; 25] = [
+    "vela.contacts",
+    "vela.contactGroups",
+    "vela.contacts.dismissed",
+    "vela.browserHistory",
+    "vela.explore",
+    "vela.bhist",
+    "vela.fiatRates.v1",
+    "vela.fxRates.v1",
+    "vela.fiatFeedAddrs.v1",
+    "vela.pendingUploads",
+    "vela.backupCheck",
+    "vela.analytics",
+    "vela.refuseBlindSigning",
+    "vela.elume.clients",
+    "vela.elume.installation",
+    "vela.elume.site",
+    "vela.ext.updateChecked",
+    "vela.ext.updateDismissed",
+    "vela.ext.surface",
+    "vela.ext.endpoints",
+    "vela.surface.claimed",
+    "vela.surface.panel",
+    "vela.sw.counts",
+    "vela.agent",
+    "vela.panel.counts",
+];
+
+/// Prefixes of retired stores that wrote one key per subject or version — a
+/// key under one is retired too (`vela.fiatRates.v2`, `vela.fxRates`), and
+/// so is anything an older build kept for Elume (D11, `vela.elume.`), and
+/// the retired extension's request ledger and space notes (D15), and the
+/// AI agent's installation id and pending sign-in (D17, `vela.agent.`).
+pub const RETIRED_PREFIXES: [&str; 7] = [
+    "vela.fiatRates",
+    "vela.fxRates",
+    "vela.fiatFeedAddrs",
+    "vela.elume.",
+    "vela.req.",
+    "vela.ext.spaceMoved.",
+    "vela.agent.",
+];
+
+/// Is this a key of a retired feature ([`RETIRED_KEYS`], [`RETIRED_PREFIXES`]),
+/// to delete on sight?
+#[must_use]
+pub fn is_retired_key(key: &str) -> bool {
+    RETIRED_KEYS.contains(&key) || RETIRED_PREFIXES.iter().any(|p| key.starts_with(p))
+}
+
+/// Every key the app writes is under this prefix.
 pub const KEY_PREFIX: &str = "vela.";
 
 /// The drawn row a key belongs to; `None` is "your data nobody named" (the
@@ -170,28 +213,15 @@ pub fn is_ours(key: &str) -> bool {
     key.starts_with(KEY_PREFIX) || key.starts_with("recipient_id:")
 }
 
-/// Would "erase this device" delete this key? Everything of ours — found by
-/// scanning, never by a list of what to delete.
-///
-/// The pending-upload outbox included (owner, 2026-10-28): erasing means
-/// everything. It used to be kept, so a key the registry never confirmed
-/// could still be retried; now the erase's confirmation names every wallet
-/// that has not finished syncing ([`crate::app::session::SessionView::unsynced`])
-/// and asks for an explicit confirm before it goes.
-#[must_use]
-pub fn is_erasable_key(key: &str) -> bool {
-    is_ours(key)
-}
-
 /// How many records a stored value holds, for the rows that count records:
-/// a JSON array's length, or an object's `items` / `contacts` / `entries` /
-/// `records` / `grants` array. `None` when the value is not a list.
+/// a JSON array's length, or an object's `items` / `entries` / `records` /
+/// `grants` array. `None` when the value is not a list.
 #[must_use]
 pub fn records_in(value: &str) -> Option<usize> {
     let parsed: serde_json::Value = serde_json::from_str(value.trim()).ok()?;
     match &parsed {
         serde_json::Value::Array(list) => Some(list.len()),
-        serde_json::Value::Object(map) => ["items", "contacts", "entries", "records", "grants"]
+        serde_json::Value::Object(map) => ["items", "entries", "records", "grants"]
             .iter()
             .find_map(|name| map.get(*name).and_then(serde_json::Value::as_array))
             .map(Vec::len),
@@ -226,19 +256,58 @@ mod tests {
     fn every_shells_keys_land_in_the_same_row() {
         assert_eq!(row("vela.transactionHistory"), Some("transactions"));
         assert_eq!(row("vela.deletedTransactions"), Some("transactions"));
-        assert_eq!(row("vela.contacts.dismissed"), Some("contacts"));
         assert_eq!(row("vela.networkConfig"), Some("custom"));
-        assert_eq!(row("vela.bhist"), Some("browsing"));
-        assert_eq!(row("vela.fiatRates.v1"), Some("rates"));
-        assert_eq!(row("vela.fiatFeedAddrs.v1"), Some("rates"));
+        assert_eq!(row("vela.bhist"), None, "a retired key has no row");
+        assert!(is_retired_key("vela.bhist"));
+        assert!(is_retired_key("vela.contacts.dismissed"));
+        assert!(!is_retired_key("vela.customTokens"));
+        // Spec 111 B5: the rate caches are retired, no row draws them.
+        for key in [
+            "vela.fiatRates.v1",
+            "vela.fxRates.v1",
+            "vela.fiatFeedAddrs.v1",
+            "vela.fxRates",
+            "vela.fiatRates.v2",
+            "vela.pendingUploads",
+            "vela.backupCheck",
+            // Spec 111 D10: the usage-statistics switch's choice.
+            "vela.analytics",
+            // Spec 111 D11: the wallet's Elume credentials and settings.
+            "vela.elume.clients",
+            "vela.elume.installation",
+            "vela.elume.site",
+            "vela.elume.anything",
+            // Spec 111 D15: what only Vela's retired extension wrote.
+            "vela.ext.updateChecked",
+            "vela.ext.updateDismissed",
+            "vela.ext.surface",
+            "vela.ext.endpoints",
+            "vela.ext.spaceMoved.https://app.example",
+            "vela.surface.claimed",
+            "vela.surface.panel",
+            "vela.sw.counts",
+            "vela.req.7:1",
+            // Spec 111 D17: the AI agent's settings, its clientmcp.dev
+            // installation id and a tab's pending sign-in.
+            "vela.agent",
+            "vela.agent.installation",
+            "vela.agent.link",
+            // Spec 111 D18: the report's failure counts (a tab's session).
+            "vela.panel.counts",
+        ] {
+            assert_eq!(row(key), None, "{key}");
+            assert!(is_retired_key(key), "{key}");
+        }
         assert_eq!(row("vela.tokenMeta.100:0xabc"), Some("scan"));
         assert_eq!(row("recipient_id:0xabc"), Some("scan"));
         assert_eq!(row("vela.receiveWatch.0xabc"), Some("scan"));
         assert_eq!(row("vela.trust"), Some("scan"));
-        assert_eq!(row("vela.backupCheck"), Some("scan"));
-        assert!(is_cache_key("vela.backupCheck"));
         assert_eq!(row("vela.perm.https://app.uniswap.org"), Some("dapps"));
         assert_eq!(row("vela.chain.https://app.uniswap.org"), Some("dapps"));
+        // Vela Connect's keys stay: the catalog, the grants, the snapshot.
+        for key in ["vela.ext.cache", "vela.ext.chains", "vela.ext.lastChain"] {
+            assert!(!is_retired_key(key), "{key}");
+        }
     }
 
     #[test]
@@ -261,21 +330,18 @@ mod tests {
     }
 
     #[test]
-    fn erase_is_a_scan_of_the_whole_namespace() {
-        assert!(is_erasable_key("vela.theme"));
-        assert!(is_erasable_key("vela.perm.https://x"));
-        assert!(is_erasable_key("recipient_id:0xabc"));
-        assert!(is_erasable_key("vela.some-key-added-next-year"));
-        // Erasing means everything (owner, 2026-10-28) — the outbox too; the
-        // confirmation names what it would lose instead.
-        assert!(is_erasable_key("vela.pendingUploads"));
-        assert!(!is_erasable_key("theme_preference"));
+    fn ours_is_the_whole_namespace() {
+        assert!(is_ours("vela.theme"));
+        assert!(is_ours("vela.perm.https://x"));
+        assert!(is_ours("recipient_id:0xabc"));
+        assert!(is_ours("vela.some-key-added-next-year"));
+        assert!(!is_ours("theme_preference"));
     }
 
     #[test]
     fn records_and_bytes() {
         assert_eq!(records_in("[1,2,3]"), Some(3));
-        assert_eq!(records_in(r#"{"contacts":[{},{}]}"#), Some(2));
+        assert_eq!(records_in(r#"{"grants":[{},{}]}"#), Some(2));
         assert_eq!(records_in(r#""1""#), None);
         assert_eq!(bytes_display(512), (512.0, "B"));
         assert_eq!(bytes_display(1536), (1.5, "KB"));

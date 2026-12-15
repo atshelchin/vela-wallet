@@ -1,12 +1,16 @@
 # E03 · Native Price 3-Tier Fallback + Chainlink Sanity Guard
 
+> **Superseded (Spec 111 (2026-12-06), B5): no fallback tiers and no DEX price to guard.** A native coin is priced only by its Chainlink feed on Ethereum mainnet (POL by MATIC / USD, xDAI by DAI / USD); a coin without a live feed there (MON, OKB, MNT, CELO, KAIA, PLUME, XRP, Tempo's USD) is "price unavailable". Stablecoins are priced by their own feeds, not pegged.
+>
+> **What is true:** `rust/crates/vela-core/src/app/price_feeds.rs` (`coin_feed`, `price_from_round`). This document is kept as history; it does not describe the product.
+
 | | |
 |---|---|
 | **Epic** | E — Pricing & Fiat |
-| **Status** | ✅ Shipped |
+| **Status** | ⚠️ Superseded (spec 111, 2026-12-06): see the note above |
 | **Owner** | Shelchin |
 | **Depends on** | E01, E04 |
-| **Related** | E02, D02 |
+| **Related** | D02 |
 
 ## 1. Summary
 
@@ -50,7 +54,7 @@ No direct UI; underpins the balance hero (D01/M03) and gas cost display (G05).
 
 ## 8. Out of scope / non-goals
 
-- Feed registry — **E04**; token (non-native) pricing — **E01/E02**.
+- Feed registry — **E04**; token (non-native) pricing — **E01** (DEX adapters, former E02, removed).
 
 ## 9. Dependencies, risks & open questions
 

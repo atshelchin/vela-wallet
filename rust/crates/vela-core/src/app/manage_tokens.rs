@@ -72,7 +72,7 @@ use serde::{Deserialize, Serialize};
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
 
-use super::contacts::is_address;
+use crate::primitives::is_address;
 
 // ---------------------------------------------------------------------------
 // Wire value types

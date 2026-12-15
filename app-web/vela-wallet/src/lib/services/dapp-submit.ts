@@ -31,7 +31,12 @@ export interface SigningAccount {
 }
 
 import type { Assertion } from '#lib/onboarding/core/passkey.ts';
-import { signChallenge, type ChallengeSigner } from '#lib/signing/sign-challenge.ts';
+import {
+	signChallenge,
+	signChallengeCollected,
+	type ChallengeSigner
+} from '#lib/signing/sign-challenge.ts';
+import { collectionFor, ensureSigners } from './signers';
 import { AskerGoneError, type ClaimPhase, type SubmitClaim } from '#lib/signing/core/sign-types.ts';
 import {
 	sendBatchCalls,
@@ -308,7 +313,12 @@ export function extractRequestChainId(method: string, params: unknown[]): number
  * validAfter(6) + validUntil(6) + signerAddr(32) + offset(32) + v=0x00(1) + dataLen(32) + dynamicData
  * where dynamicData = abi.encode(authenticatorData, clientDataFields, r, s)
  */
-function buildContractSignature(assertion: Assertion, signerAddress?: string): string {
+function buildContractSignature(
+	assertion: Assertion & { encodedSignature?: string },
+	signerAddress?: string
+): string {
+	// Spec 112: collected key by key — the core's m-part EIP-1271 signature.
+	if (assertion.encodedSignature) return assertion.encodedSignature;
 	const rawSig = derSignatureToRaw(fromHex(assertion.signatureHex));
 	if (!rawSig) throw new Error('Failed to convert signature');
 
@@ -340,15 +350,28 @@ async function signSafeMessage(
 	const credentials = keySet
 		? keySet.keys.map((key) => ({ id: key.credentialId }))
 		: [{ id: account.id }];
-	const assertion = await guardedSign(
-		signChallenge,
+	// Spec 112: an account that does not sign plainly collects the
+	// signatures its owners on this network need (an undeployed network: its
+	// founding keys, which the ERC-6492 envelope deploys).
+	await ensureSigners(safeAddress, chainId);
+	const collection = collectionFor(safeAddress, chainId, null);
+	const sign =
+		collection === null
+			? signChallenge
+			: (challenge: Uint8Array, who: ChallengeSigner) =>
+					signChallengeCollected(challenge, who, undefined, collection);
+	const assertion: Assertion & { encodedSignature?: string } = await guardedSign(
+		sign,
 		hooks,
 		false
 	)(safeHash, challengeSigner(request, stored, credentials, safeAddress, chainId, hooks));
 	// The authenticator signed the hash that was asked for, and nothing else
 	// (spec 028 Phase 8).
 	assertChallengeSigned(fromHex(stripHexPrefix(assertion.clientDataJSONHex)), safeHash);
-	const signerAddress = keySet ? signerAddressFor(keySet, assertion.credentialId) : undefined;
+	const signerAddress =
+		keySet && !assertion.encodedSignature
+			? signerAddressFor(keySet, assertion.credentialId)
+			: undefined;
 	return { assertion, signerAddress, stored };
 }
 
@@ -701,6 +724,21 @@ async function answerFor(
  */
 function txSigner(signer: ChallengeSigner) {
 	return async (challenge: Uint8Array, operation?: OperationToSign) => {
+		// Spec 112: an account that does not sign plainly collects the
+		// signatures its owners on this network need, key by key.
+		const collection = operation
+			? collectionFor(signer.account, signer.request.chainId, { userOp: operation.userOp })
+			: null;
+		if (collection !== null && operation) {
+			const collected = await signChallengeCollected(challenge, signer, operation, collection);
+			return {
+				signature: fromHex(collected.signatureHex),
+				authenticatorData: fromHex(collected.authenticatorDataHex),
+				clientDataJSON: fromHex(collected.clientDataJSONHex),
+				credentialId: collected.credentialId,
+				encodedSignature: collected.encodedSignature
+			};
+		}
 		// The assembled operation rides along for the trusted page (R7).
 		const assertion = await signChallenge(challenge, signer, operation);
 

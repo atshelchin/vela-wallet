@@ -41,19 +41,13 @@ Vela looks for a descriptor in this order:
 1. **Built into the app** — descriptors for widely used contracts: the Uniswap,
    PancakeSwap and SushiSwap routers, WETH, the Aave v3 pool, 1inch, Lido and
    wstETH, and Seaport.
-2. **Fetched from Vela's chain-data server**, which republishes the public
-   ERC-7730 registry.
-3. **Standard shapes** — ERC-20 tokens, ERC-721 and ERC-1155 NFTs, ERC-4626
+2. **Standard shapes** — ERC-20 tokens, ERC-721 and ERC-1155 NFTs, ERC-4626
    vaults and ERC-2612 permits — so most everyday actions still decode.
 
 **Verified** is reserved for the first source. A transaction is labelled verified
 only when the description came from a descriptor built into the app you are
-running — or from the chain-data server and is identical to the built-in copy,
-which proves nothing was changed in transit. Anything else the server sends is
-still decoded and still shown, with a line saying it came from the descriptor
-service and nothing authenticated it. That service is not signed, so it is only
-as trustworthy as whoever runs it — which is one reason you can
-[run your own](/docs/self-hosting#chain-data).
+running. Vela fetches no descriptors: nothing about how a call is described
+depends on a server.
 
 Token amounts are formatted using the token's **real on-chain decimals**. If Vela
 can't confirm a token's decimals, it shows the amount as if the token had 18 and
@@ -66,8 +60,8 @@ Every decoded transaction gets a risk level so the dangerous patterns stand out:
 - **Caution** for approvals and permits — you're granting spending power.
 - **Danger** for the genuinely risky, like an **unlimited token approval**.
 - Lower risk for routine actions like staking or depositing — but only when the
-  description is one built into the app. A description fetched from the
-  chain-data server, or recovered from a selector database, is never shown as
+  description is one built into the app. A description recovered from a selector
+  database is never shown as
   lower risk than normal, whatever it says the call does, so a tampered
   description can't paint a drain as safe.
 
@@ -96,7 +90,7 @@ and one for a hundred times your balance or more is called out in red. <strong>S
 (EIP-2612 and Permit2 signatures) can't be capped — the dApp submits its own
 copy — so they are signed as asked or rejected: an unlimited one in red, a limited
 one with a caution. A request to grant an NFT <code>setApprovalForAll</code> for a
-whole collection can't be approved in the apps yet.
+whole collection can’t be approved in Vela yet.
 </Callout>
 
 ## Simulation, and "… anyway"
@@ -111,10 +105,9 @@ When Vela could not check something — the simulation didn't come back, the
 network doesn't offer one, only one node answered, two nodes disagreed, the
 simulation says the transaction would fail, or a call can't be decoded — the
 confirm button says **"… anyway"**, is styled as a danger, and has to be **held
-for 1.5 seconds** (with a screen reader, press it twice). **Refuse blind
-signing**, in Settings → Security, refuses every "… anyway" instead; it is off
-by default because on networks with a single provider it would refuse ordinary
-transactions.
+for 1.5 seconds** (with a screen reader, press it twice). The choice stays
+yours: on networks with a single provider, refusing every "… anyway" would
+refuse ordinary transactions.
 
 ## When Vela can't decode a call
 
@@ -138,4 +131,5 @@ isn't a support desk — it's understanding what you approve **before** you appr
 it. Clear signing is how Vela tries to show you that, and it has limits: it can
 only be as honest as the app showing it, which is why an
 [independent check](/docs/clear-signing-self-host) matters. See the
-[whitepaper](/docs/whitepaper) for where it fits in Vela's security model.
+[whitepaper](/docs/whitepaper) (principle 4.9, informed authorization) for where it
+fits.

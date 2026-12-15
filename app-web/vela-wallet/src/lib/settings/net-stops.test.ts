@@ -1,9 +1,11 @@
 /**
  * Every path a network is added by says why it stopped (PR 3 notes 5, 10, 18).
  *
- * The add-network wizard stops five ways, and the web had words for two: a
- * network already added, a chain whose document was not found and one with no
- * RPC endpoint listed all read "Incompatible" — and on Settings' page a stop
+ * The add-network wizard stops three ways (spec 111 B3: nothing about a
+ * network is looked up — a chain Vela does not ship is checked as the person
+ * described it, or not at all): a network already added, a chain nobody
+ * described, and a description with no RPC. They all once read
+ * "Incompatible" — and on Settings' page a stop
  * with no network to show drew nothing at all, because the callout was only
  * drawn beside a candidate. The core now names the sentence (`error_key`) and
  * keeps the check beside a refusal on the path that saves without a confirm
@@ -21,7 +23,6 @@ import { NetworkAdminCore } from '#lib/core/client.ts';
 import type { MtokView } from '#lib/core/generated/MtokView.ts';
 import type { NetEvent } from '#lib/core/generated/NetEvent.ts';
 import type { NetOperation } from '#lib/core/generated/NetOperation.ts';
-import type { NetRawChainData } from '#lib/core/generated/NetRawChainData.ts';
 import type { NetShellResult } from '#lib/core/generated/NetShellResult.ts';
 import type { NetView } from '#lib/core/generated/NetView.ts';
 import type { NetWizardView } from '#lib/core/generated/NetWizardView.ts';
@@ -31,7 +32,7 @@ import { resolveSettingsMessages, resolveWalletFlowMessages } from '#lib/i18n/en
 import { SUPPORTED_LOCALES } from '#lib/i18n/locales.ts';
 import { liveAddNetwork } from './live';
 import { NET_HINT_KEYS, NET_RPC_FIELD_KEYS, NET_STOP_KEYS } from './messages';
-import { netStopLine, stopIsRefusal } from './net-refusal';
+import { netStopLine } from './net-refusal';
 
 const m = resolveSettingsMessages('en');
 const fm = resolveWalletFlowMessages('en');
@@ -45,8 +46,6 @@ type Out = { view: NetView; effects: { id: number; operation: NetOperation }[] }
 
 /** What the chain under test answers the check with. */
 interface Chain {
-	/** Its registry document; `null` = the registry has none. */
-	doc: NetRawChainData | null;
 	/** The RPC answers at all. */
 	up: boolean;
 	/** Every required contract has code. */
@@ -55,19 +54,7 @@ interface Chain {
 	p256: boolean;
 }
 
-const DOC: NetRawChainData = {
-	chain_id: CHAIN,
-	name: 'Sample',
-	short_name: 'smpl',
-	native_currency_name: 'Sample Coin',
-	native_currency_symbol: 'SMP',
-	native_currency_decimals: 18,
-	rpc: [RPC],
-	explorers: [],
-	testnet: false
-};
-
-const HEALTHY: Chain = { doc: DOC, up: true, contracts: true, p256: true };
+const HEALTHY: Chain = { up: true, contracts: true, p256: true };
 
 /** The executor's answers, by operation — a chain that behaves as `chain` says. */
 function answer(operation: NetOperation, chain: Chain): NetShellResult | undefined {
@@ -77,18 +64,9 @@ function answer(operation: NetOperation, chain: Chain): NetShellResult | undefin
 				type: 'store_loaded',
 				custom_networks: [],
 				network_configs: [],
-				endpoints: {
-					ethereum_data_url: null,
-					passkey_index_url: null,
-					bundler_service_url: null,
-					fiat_rates_url: null,
-					genesis_service_url: null
-				},
-				provider_keys: { alchemy: null, drpc: null, ankr: null },
-				multisig_service: true
+				endpoints: { bundler_service_url: null },
+				provider_keys: { alchemy: null, drpc: null, ankr: null }
 			};
-		case 'fetch_chain_info':
-			return { type: 'chain_info', chain_id: operation.chain_id, data: chain.doc };
 		case 'probe_rpc':
 			return {
 				type: 'probed',
@@ -114,10 +92,6 @@ function answer(operation: NetOperation, chain: Chain): NetShellResult | undefin
 			};
 		case 'probe_reachable':
 			return { type: 'reachable', url: operation.url, ok: true, latency_ms: 30 };
-		case 'fetch_search_index':
-			return { type: 'search_index', chains: [] };
-		case 'start_search_debounce':
-			return { type: 'debounce_elapsed' };
 		case 'write_custom_networks':
 		case 'write_network_configs':
 		case 'write_service_endpoints':
@@ -168,12 +142,17 @@ const pick = (chain_id: number): NetEvent => ({
 	chain_id,
 	keep_custom_rpc: false
 });
-/** The path that saves without a confirm step (a pay link's "add this network"). */
-const auto = (chain_id: number): NetEvent => ({
-	type: 'add_by_chain_id_requested',
-	chain_id,
-	now_iso: '2026-10-10T00:00:00.000Z'
+/** The person's description of the chain under test — `rpc` '' gives none. */
+const described = (rpc: string = RPC): NetEvent => ({
+	type: 'chain_described',
+	chain_id: CHAIN,
+	name: 'Sample',
+	native_symbol: 'SMP',
+	rpc_url: rpc,
+	explorer_url: ''
 });
+/** The path that saves without a confirm step (a pay link's "add this network"). */
+const auto = (chain_id: number): NetEvent => ({ type: 'add_by_chain_id_requested', chain_id });
 
 const EMPTY_TOKENS: MtokView = {
 	input_address: '',
@@ -228,8 +207,8 @@ describe('the three stops that had no words (PR 3 note 18)', () => {
 		expect(card).not.toHaveProperty('setup');
 	});
 
-	it('chain info not found: said as that', () => {
-		const wizard = wizardAfter(pick(CHAIN), { ...HEALTHY, doc: null });
+	it('a chain nobody described: said as "not found" — nothing is looked up', () => {
+		const wizard = wizardAfter(pick(CHAIN));
 		expect(wizard).toMatchObject({
 			phase: 'error',
 			error: { type: 'not_found', chain_id: CHAIN },
@@ -248,7 +227,7 @@ describe('the three stops that had no words (PR 3 note 18)', () => {
 		// "Chain info not found" comes back from the resolving candidate, where
 		// the field is not drawn: re-drawn, it was EMPTY, and the sentence
 		// answered a placeholder. The core kept the query all along.
-		const lost = liveAddNetwork(wizardAfter(pick(CHAIN), { ...HEALTHY, doc: null }, '424242'), m);
+		const lost = liveAddNetwork(wizardAfter(pick(CHAIN), HEALTHY, '424242'), m);
 		expect(lost.candidate).toBeUndefined();
 		expect(lost.query).toBe('424242');
 		expect(lost.callout?.text).toBe('Chain info not found');
@@ -259,8 +238,8 @@ describe('the three stops that had no words (PR 3 note 18)', () => {
 		expect(held.callout?.text).toBe('This network is already added');
 	});
 
-	it('no RPC endpoint listed: the sentence, the field it points at, and the re-check', () => {
-		const wizard = wizardAfter(pick(CHAIN), { ...HEALTHY, doc: { ...DOC, rpc: [] } });
+	it('no RPC endpoint given: the sentence, the field it points at, and the re-check', () => {
+		const wizard = wizardAfter(described(''));
 		expect(wizard).toMatchObject({
 			phase: 'error',
 			error: { type: 'no_rpc_endpoint' },
@@ -298,95 +277,23 @@ describe('the three stops that had no words (PR 3 note 18)', () => {
 	});
 });
 
-describe('a refusal on the path with no confirm step says why (PR 3 notes 5 and 10)', () => {
-	it('no P-256 verifier: the network cannot run Vela wallets — and nothing to deploy', () => {
-		const wizard = wizardAfter(auto(CHAIN), { ...HEALTHY, p256: false });
+describe('the path with no confirm step adds only Vela’s own networks (spec 111 B3)', () => {
+	it('an unknown chain is "not found", described or not — it is never looked up or checked', () => {
+		const wizard = wizardAfter(auto(CHAIN));
 		expect(wizard).toMatchObject({
 			phase: 'error',
-			error: { type: 'not_compatible', chain_id: CHAIN },
-			error_key: 'settingsModals.addNetwork.noP256Hint'
+			error: { type: 'not_found', chain_id: CHAIN },
+			error_key: 'addToken.errorChainNotFound'
 		});
-		// The check is kept beside the stop: this is what the reason is read from.
-		expect(wizard.compat).toMatchObject({ blocker: 'no_p256', setup_url: null });
-		expect(stopIsRefusal(wizard.error_key, wizard.compat)).toBe(true);
-
 		const page = liveAddNetwork(wizard, m);
-		expect(page.callout?.text).toContain("Vela wallets can't work here");
-		expect(page.callout?.text).toContain('It would be stuck');
-		expect(page.candidate?.badge).toEqual({
-			tone: 'error',
-			label: m.addNetwork.incompatible,
-			dot: true
-		});
-		expect(page.checks?.at(-1)).toEqual({ label: m.addNetwork.checkSigner, ok: false });
-		expect(page.secondary).toBeUndefined();
-		expect(page.primary).toBeUndefined();
-
-		const card = tab(wizard);
-		expect(card).toMatchObject({
-			kind: 'network',
-			chip: { text: fm['addToken.notCompatible'], tone: 'error' }
-		});
-		expect(card.kind === 'network' && card.note).toContain("Vela wallets can't work here");
-		expect(card).not.toHaveProperty('setup');
-	});
-
-	it('missing contracts: the reason, and Chain Setup opened on this chain', () => {
-		const wizard = wizardAfter(auto(CHAIN), { ...HEALTHY, contracts: false });
-		expect(wizard).toMatchObject({
-			phase: 'error',
-			error: { type: 'not_compatible', chain_id: CHAIN },
-			error_key: 'settingsModals.addNetwork.incompatibleHint'
-		});
-		expect(wizard.compat).toMatchObject({ blocker: 'missing_contracts' });
-		const setupUrl = `https://getvela.app/chain-setup?chain=${CHAIN}`;
-		expect(wizard.compat?.setup_url).toBe(setupUrl);
-
-		const page = liveAddNetwork(wizard, m);
-		expect(page.callout?.text).toBe(
-			m.addNetwork.hints['settingsModals.addNetwork.incompatibleHint']
-		);
-		expect(page.secondary).toEqual({ label: m.addNetwork.openChainSetupTool, href: setupUrl });
-		expect(page.checks?.some((check) => !check.ok)).toBe(true);
-		expect(page.primary).toBeUndefined();
-
-		const card = tab(wizard);
-		expect(card).toMatchObject({
-			kind: 'network',
-			chip: { text: fm['addToken.notCompatible'], tone: 'error' },
-			note: fm['settingsModals.addNetwork.incompatibleHint'],
-			setup: { label: fm['settingsModals.addNetwork.openChainSetupTool'], href: setupUrl }
-		});
-	});
-
-	it('a check that could not be made is "unable to verify" — no reason, no link, never a refusal', () => {
-		const wizard = wizardAfter(auto(CHAIN), { ...HEALTHY, up: false });
-		expect(wizard).toMatchObject({
-			phase: 'error',
-			error: { type: 'check_failed', chain_id: CHAIN },
-			error_key: 'settingsModals.addNetwork.unableToVerify'
-		});
-		expect(stopIsRefusal(wizard.error_key, wizard.compat)).toBe(false);
-
-		const page = liveAddNetwork(wizard, m);
-		expect(page.callout).toEqual({ tone: 'warning', text: m.addNetwork.unableToVerify });
-		expect(page.candidate?.badge).toBeUndefined();
-		expect(page.checks).toBeUndefined();
-		expect(page.secondary).toBeUndefined();
-		expect(page.recheck).toBe(m.addNetwork.recheckWithRpc);
-		// Invariant ③: inconclusive is never worded as incompatible.
+		expect(page.callout).toEqual({ tone: 'warning', text: 'Chain info not found' });
 		expect(JSON.stringify(page)).not.toContain(m.addNetwork.incompatible);
-
-		const card = tab(wizard);
-		expect(card).toMatchObject({ kind: 'network', note: m.addNetwork.unableToVerify });
-		expect(card).not.toHaveProperty('setup');
-		expect(JSON.stringify(card)).not.toContain(fm['addToken.notCompatible']);
 	});
 });
 
 describe('the wizard’s own verdict is unchanged: a refused check still says why, with the tab’s card', () => {
 	it('checked and refused for no verifier: the reason, no link — where it said "Deploy missing contracts"', () => {
-		const wizard = wizardAfter(pick(CHAIN), { ...HEALTHY, p256: false });
+		const wizard = wizardAfter(described(), { ...HEALTHY, p256: false });
 		expect(wizard.phase).toBe('checked');
 		expect(wizard.error_key).toBeNull();
 		const card = tab(wizard);
@@ -395,7 +302,7 @@ describe('the wizard’s own verdict is unchanged: a refused check still says wh
 	});
 
 	it('checked and refused for missing contracts: Chain Setup is a real link, on this chain', () => {
-		const wizard = wizardAfter(pick(CHAIN), { ...HEALTHY, contracts: false });
+		const wizard = wizardAfter(described(), { ...HEALTHY, contracts: false });
 		expect(wizard.phase).toBe('checked');
 		expect(tab(wizard)).toMatchObject({
 			kind: 'network',
@@ -421,44 +328,26 @@ describe('the RPC field and its re-check follow the core’s rule, on both surfa
 		{ field: 'none' | 'optional' | 'required'; label: string | undefined }
 	][] = [
 		['searching, nothing chosen', () => wizardAfter({ type: 'search_input', query: 'sam' }), NONE],
-		['checked, compatible', () => wizardAfter(pick(CHAIN)), OPTIONAL],
+		['checked, compatible', () => wizardAfter(described()), OPTIONAL],
 		[
 			'checked, unable to verify',
-			() => wizardAfter(pick(CHAIN), { ...HEALTHY, up: false }),
+			() => wizardAfter(described(), { ...HEALTHY, up: false }),
 			OPTIONAL
 		],
 		[
 			'checked, refused: no P-256 verifier',
-			() => wizardAfter(pick(CHAIN), { ...HEALTHY, p256: false }),
+			() => wizardAfter(described(), { ...HEALTHY, p256: false }),
 			NONE
 		],
 		[
 			'checked, refused: missing contracts',
-			() => wizardAfter(pick(CHAIN), { ...HEALTHY, contracts: false }),
+			() => wizardAfter(described(), { ...HEALTHY, contracts: false }),
 			NONE
 		],
-		[
-			'stopped: no RPC endpoint listed',
-			() => wizardAfter(pick(CHAIN), { ...HEALTHY, doc: { ...DOC, rpc: [] } }),
-			REQUIRED
-		],
-		[
-			'stopped: the check could not be made',
-			() => wizardAfter(auto(CHAIN), { ...HEALTHY, up: false }),
-			OPTIONAL
-		],
-		[
-			'stopped: refused, no P-256 verifier',
-			() => wizardAfter(auto(CHAIN), { ...HEALTHY, p256: false }),
-			NONE
-		],
-		[
-			'stopped: refused, missing contracts',
-			() => wizardAfter(auto(CHAIN), { ...HEALTHY, contracts: false }),
-			NONE
-		],
+		['stopped: no RPC endpoint given', () => wizardAfter(described('')), REQUIRED],
+		['stopped: the scan path names an unknown chain', () => wizardAfter(auto(CHAIN)), NONE],
 		['stopped: already added', () => wizardAfter(pick(1)), NONE],
-		['stopped: not found', () => wizardAfter(pick(CHAIN), { ...HEALTHY, doc: null }), NONE]
+		['stopped: not found', () => wizardAfter(pick(CHAIN)), NONE]
 	];
 
 	it.each(table)('%s', (_state, make, expected) => {
@@ -487,7 +376,7 @@ describe('the RPC field and its re-check follow the core’s rule, on both surfa
 	});
 
 	it('the no-RPC stop on the add-token tab: the sentence, the field it asks for, and the re-check', () => {
-		const wizard = wizardAfter(pick(CHAIN), { ...HEALTHY, doc: { ...DOC, rpc: [] } });
+		const wizard = wizardAfter(described(''));
 		const card = tab(wizard);
 		expect(card).toMatchObject({
 			kind: 'network',
@@ -505,7 +394,7 @@ describe('the RPC field and its re-check follow the core’s rule, on both surfa
 
 	it('what was typed in the field is the core’s `custom_rpc`, drawn back on both surfaces', () => {
 		const wizard = {
-			...wizardAfter(pick(CHAIN), { ...HEALTHY, doc: { ...DOC, rpc: [] } }),
+			...wizardAfter(described('')),
 			custom_rpc: 'https://my.rpc.example'
 		};
 		expect(liveAddNetwork(wizard, m).customRpc?.value).toBe('https://my.rpc.example');
@@ -514,7 +403,7 @@ describe('the RPC field and its re-check follow the core’s rule, on both surfa
 	});
 
 	it('a network this sheet has just added draws no field, whatever the wizard under it holds', () => {
-		const wizard = wizardAfter(pick(CHAIN));
+		const wizard = wizardAfter(described());
 		expect(wizard.rpc_field).toBe('optional');
 		const sheet = buildFlowState('t3', fm, () => '').sheet;
 		if (sheet?.kind !== 'add-token') throw new Error('not the add-token sheet');
@@ -564,29 +453,12 @@ describe('the sentence is the core’s, and only the core’s', () => {
 		expect(page.callout).toBeUndefined();
 	});
 
-	it('an inconclusive check is never dressed as a refusal, whatever the check beside it holds', () => {
-		// A contradictory view on purpose: the stop says "could not verify" and
-		// the check beside it carries a refusal's reason and link.
-		const refused = wizardAfter(auto(CHAIN), { ...HEALTHY, contracts: false });
-		const page = liveAddNetwork(
-			{
-				...refused,
-				error: { type: 'check_failed', chain_id: CHAIN },
-				error_key: 'settingsModals.addNetwork.unableToVerify'
-			},
-			m
-		);
-		expect(page.callout).toEqual({ tone: 'warning', text: m.addNetwork.unableToVerify });
-		expect(page.secondary).toBeUndefined();
-		expect(page.checks).toBeUndefined();
-	});
-
 	it('names every sentence `network_admin.rs` can answer with, in every language', () => {
 		const source = readFileSync('../../rust/crates/vela-core/src/app/network_admin.rs', 'utf8');
 		const stops = [
 			...source.matchAll(/pub const WIZARD_[A-Z0-9_]+: &str = "([A-Za-z0-9.]+)";/g)
 		].map((match) => match[1]);
-		expect(stops.length).toBeGreaterThanOrEqual(5);
+		expect(stops.length).toBeGreaterThanOrEqual(3);
 		expect([...stops].sort()).toEqual([...NET_STOP_KEYS].sort());
 		for (const locale of SUPPORTED_LOCALES) {
 			const settings = resolveSettingsMessages(locale).addNetwork;
@@ -598,7 +470,7 @@ describe('the sentence is the core’s, and only the core’s', () => {
 			for (const key of NET_HINT_KEYS) {
 				expect(flow[key], `${locale} ${key}`).toBe(settings.hints[key]);
 			}
-			// Five different sentences in every language.
+			// Different sentences in every language.
 			expect(new Set(Object.values(settings.stops)).size).toBe(NET_STOP_KEYS.length);
 		}
 	});

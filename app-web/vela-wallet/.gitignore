@@ -35,14 +35,8 @@ worker-configuration.d.ts
 # twice is a 3.4 MB binary committed twice. `npm run check` gates staleness.
 static/vela_core_bg.*.wasm
 
-# spec 027: the packaged extension is build output; spec 094: the store
-# package beside it, and the zips `build.mjs --zip` writes
-extension/dist
-extension/dist-release
-extension/dist-store
-# native AUDIT §6.5: the Safari package and its release twin (`--safari`),
-# which the iOS app's Safari Web Extension target embeds
-extension/dist-safari
-extension/dist-safari-release
-/vela-wallet-extension-*.zip
+# The bundled logos, mirrored from the repo's assets/logos/ by the same script
+# (spec 111 B3): one copy, in assets/.
+static/logos/
+
 .pw-out*

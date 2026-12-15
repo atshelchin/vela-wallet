@@ -6,8 +6,10 @@ import {
 	LOCALES,
 	PREFIXED_LOCALES,
 	SUPPORTED_LOCALES,
+	REMOVED_LOCALES,
 	isLocale,
 	negotiate,
+	resolveLocale,
 	pathFor,
 	resolveAlias,
 	splitLocalePath,
@@ -16,132 +18,148 @@ import {
 } from './locales';
 
 /**
- * FR-007: the site's locale set must equal the wallet's, forever.
- *
- * This reads the wallet's source files off disk and parses the literals out of
- * them rather than importing them — `app-web/vela-wallet` is a separate Vite
- * project with its own aliases, and importing across the boundary would drag in
- * that app's module graph. Parsing text is crude and that is the point: it
- * fails loudly the moment somebody adds a sixteenth language on one side only.
+ * FR-007, now against the core (spec 111 D7/B12): the site's locale set is the
+ * core's `SUPPORTED`, its removed list the core's `REMOVED`, its endonyms the
+ * core's `endonym`. Read off disk and parsed rather than imported — crude on
+ * purpose: it fails loudly the moment one side changes alone.
  */
-function walletSource(relative: string): string {
+function coreResolve(): string {
 	return readFileSync(
-		fileURLToPath(new URL(`../../../../vela-wallet/${relative}`, import.meta.url)),
+		fileURLToPath(
+			new URL('../../../../../rust/crates/vela-core/src/i18n/resolve.rs', import.meta.url)
+		),
 		'utf8'
 	);
 }
 
-function parseWalletLocales(): string[] {
-	const src = walletSource('src/lib/i18n/locales.ts');
-	const block = src.match(/export const SUPPORTED_LOCALES = \[([\s\S]*?)\] as const;/);
-	expect(block, 'SUPPORTED_LOCALES not found in the wallet app').not.toBeNull();
-	return [...block![1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
-}
-
-function parseWalletEndonyms(): Map<string, string> {
-	const src = walletSource('src/lib/settings/fixtures.ts');
-	const block = src.match(/export const LOCALE_ENDONYMS[\s\S]*?=\s*\[([\s\S]*?)\];/);
-	expect(block, 'LOCALE_ENDONYMS not found in the wallet app').not.toBeNull();
-	return new Map(
-		[...block![1].matchAll(/\{\s*id:\s*'([^']+)',\s*label:\s*'([^']+)'\s*\}/g)].map((m) => [
-			m[1],
-			m[2]
-		])
+function coreList(name: string): string[] {
+	const block = coreResolve().match(
+		new RegExp(`pub const ${name}: \\[&str; \\d+\\] = \\[([\\s\\S]*?)\\];`)
 	);
+	expect(block, `${name} not found in the core`).not.toBeNull();
+	return [...block![1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
 }
 
-describe('locale parity with the wallet (FR-007)', () => {
-	it('has exactly the wallet’s fifteen tags', () => {
-		const wallet = parseWalletLocales();
-		expect(wallet.length).toBe(15);
-		expect([...SUPPORTED_LOCALES].sort()).toEqual([...wallet].sort());
+describe('locale parity with the core (FR-007, spec 111 D7)', () => {
+	it('has exactly the core’s shipped tags', () => {
+		expect([...SUPPORTED_LOCALES]).toEqual(coreList('SUPPORTED'));
 	});
 
-	it('names each language the way the wallet’s picker does', () => {
-		const wallet = parseWalletEndonyms();
+	it('knows exactly the core’s removed tags', () => {
+		expect([...REMOVED_LOCALES].sort()).toEqual(coreList('REMOVED').sort());
+	});
+
+	it('names each language the way the core does', () => {
+		const src = coreResolve();
 		for (const tag of SUPPORTED_LOCALES) {
-			expect(wallet.get(tag), `no endonym for ${tag} in the wallet`).toBe(LOCALES[tag].endonym);
+			expect(src, `endonym for ${tag}`).toContain(`"${tag}" => "${LOCALES[tag].endonym}"`);
 		}
 	});
 
 	it('describes every supported tag exactly once', () => {
 		expect(Object.keys(LOCALES).sort()).toEqual([...SUPPORTED_LOCALES].sort());
-		expect(new Set(SUPPORTED_LOCALES).size).toBe(SUPPORTED_LOCALES.length);
 	});
 
-	it('gives English no prefix and everyone else one', () => {
+	it('gives English no prefix and Chinese one', () => {
 		expect(DEFAULT_LOCALE).toBe('en');
-		expect(PREFIXED_LOCALES).toHaveLength(14);
-		expect(PREFIXED_LOCALES).not.toContain('en');
+		expect(PREFIXED_LOCALES).toEqual(['zh']);
 	});
 
-	it('has no right-to-left locale yet — a sixteenth would need layout work', () => {
+	it('has no right-to-left locale', () => {
 		expect(Object.values(LOCALES).every((l) => l.dir === 'ltr')).toBe(true);
 	});
 });
 
 describe('tag recognition', () => {
 	it('accepts a canonical tag in any casing', () => {
-		expect(isLocale('pt-BR')).toBe(true);
-		expect(isLocale('PT-br')).toBe(true);
-		expect(toLocale('PT-br')).toBe('pt-BR');
+		expect(isLocale('zh')).toBe(true);
+		expect(isLocale('ZH')).toBe(true);
+		expect(toLocale('ZH')).toBe('zh');
 	});
 
-	it('rejects what is not a tag', () => {
+	it('rejects what is not a shipped tag', () => {
 		expect(isLocale('xx')).toBe(false);
+		expect(isLocale('ja')).toBe(false);
 		expect(toLocale('')).toBeUndefined();
 		expect(toLocale(undefined)).toBeUndefined();
 	});
 });
 
-describe('alias resolution (contracts/routing.md §Must 308)', () => {
-	it('maps a bare language to the catalog that serves it', () => {
-		expect(resolveAlias('pt')).toBe('pt-BR');
-		expect(resolveAlias('es')).toBe('es-MX');
-		expect(resolveAlias('zh-CN')).toBe('zh');
-		expect(resolveAlias('zh-Hans')).toBe('zh');
-		expect(resolveAlias('zh-SG')).toBe('zh');
-		expect(resolveAlias('zh-Hant')).toBe('zh-TW');
-		expect(resolveAlias('zh-MO')).toBe('zh-TW');
+describe('B12: any Chinese tag is zh, everything else en', () => {
+	it.each([
+		['zh', 'zh'],
+		['zh-CN', 'zh'],
+		['zh-Hant', 'zh'],
+		['zh-TW', 'zh'],
+		['zh-HK', 'zh'],
+		['zh_TW.UTF-8', 'zh'],
+		['yue', 'zh'],
+		['cmn', 'zh'],
+		['ja', 'en'],
+		['pt-BR', 'en'],
+		['', 'en'],
+		['klingon', 'en']
+	])('%s → %s', (tag, want) => {
+		expect(resolveLocale(tag)).toBe(want);
+	});
+});
+
+describe('alias resolution (contracts/routing.md §Must 308; spec 111 D7)', () => {
+	it('sends every Chinese variant to zh', () => {
+		for (const tag of [
+			'zh-CN',
+			'zh-Hans',
+			'zh-SG',
+			'zh-Hant',
+			'zh-TW',
+			'zh-HK',
+			'zh-MO',
+			'ZH-tw'
+		]) {
+			expect(resolveAlias(tag), tag).toBe('zh');
+		}
 	});
 
-	it('falls back to the base language for an unlisted region', () => {
-		expect(resolveAlias('fr-CA')).toBe('fr');
-		expect(resolveAlias('de-AT')).toBe('de');
-		expect(resolveAlias('ja-JP')).toBe('ja');
+	it('sends every removed locale, any region or case, to English', () => {
+		for (const tag of [
+			...REMOVED_LOCALES.filter((t) => !t.startsWith('zh')),
+			'pt',
+			'es',
+			'fr-CA',
+			'PT-BR',
+			'in'
+		]) {
+			expect(resolveAlias(tag), tag).toBe('en');
+		}
 	});
 
 	it('fixes casing', () => {
-		expect(resolveAlias('PT-BR')).toBe('pt-BR');
-		expect(resolveAlias('ZH-tw')).toBe('zh-TW');
+		expect(resolveAlias('ZH')).toBe('zh');
 	});
 
-	it('leaves a canonical tag alone', () => {
-		expect(resolveAlias('pt-BR')).toBeUndefined();
-		expect(resolveAlias('ja')).toBeUndefined();
+	it('leaves a canonical tag, and /en/, alone', () => {
+		expect(resolveAlias('zh')).toBeUndefined();
+		expect(resolveAlias('en')).toBeUndefined();
+		expect(resolveAlias('EN')).toBeUndefined();
 	});
 
-	it('does not invent a locale for an unknown tag', () => {
-		expect(resolveAlias('xx')).toBeUndefined();
-		expect(resolveAlias('klingon')).toBeUndefined();
-	});
-
-	it('resolves `en` to English so `/en/` can be redirected, not served', () => {
-		// `/en/` must never render (FR-008); the router 404s it and the alias
-		// table is what a future redirect would consult.
-		expect(toLocale('EN')).toBe('en');
+	it('does not touch a segment that is not a language the site ever served', () => {
+		for (const seg of ['xx', 'klingon', 'docs', 'delete', 'demo', 'pay', 'about', 'blog']) {
+			expect(resolveAlias(seg), seg).toBeUndefined();
+		}
 	});
 });
 
 describe('negotiation — offer banner only, never a redirect (R3, FR-013)', () => {
-	it('reads an Accept-Language header by quality', () => {
-		expect(negotiate('ja;q=0.9,en;q=0.8')).toBe('ja');
+	it('reads an Accept-Language header by quality, first shipped language wins', () => {
+		expect(negotiate('zh-TW;q=0.9,en;q=0.8')).toBe('zh');
+		expect(negotiate('ja;q=0.9,zh;q=0.8')).toBe('zh');
 		expect(negotiate('en-US,en;q=0.9')).toBe('en');
 	});
 
 	it('reads navigator.languages', () => {
-		expect(negotiate(['pt-PT', 'en'])).toBe('pt-BR');
-		expect(negotiate(['fr-CA'])).toBe('fr');
+		expect(negotiate(['zh-HK', 'en'])).toBe('zh');
+		expect(negotiate(['fr-CA'])).toBe('en');
 	});
 
 	it('falls back to English for nothing, wildcards and strangers', () => {
@@ -152,7 +170,7 @@ describe('negotiation — offer banner only, never a redirect (R3, FR-013)', () 
 	});
 
 	it('skips a q=0 rejection', () => {
-		expect(negotiate('ja;q=0,de;q=0.5')).toBe('de');
+		expect(negotiate('zh;q=0,en;q=0.5')).toBe('en');
 	});
 });
 
@@ -162,14 +180,14 @@ describe('paths (FR-008, FR-012)', () => {
 		expect(pathFor('en', '/docs/faq')).toBe('/docs/faq');
 	});
 
-	it('prefixes everyone else', () => {
-		expect(pathFor('ja', '/')).toBe('/ja');
-		expect(pathFor('pt-BR', '/docs/faq')).toBe('/pt-BR/docs/faq');
+	it('prefixes Chinese', () => {
+		expect(pathFor('zh', '/')).toBe('/zh');
+		expect(pathFor('zh', '/docs/faq')).toBe('/zh/docs/faq');
 	});
 
 	it('splits a localized path back apart', () => {
-		expect(splitLocalePath('/ja/docs/faq')).toEqual({ locale: 'ja', path: '/docs/faq' });
-		expect(splitLocalePath('/ja')).toEqual({ locale: 'ja', path: '/' });
+		expect(splitLocalePath('/zh/docs/faq')).toEqual({ locale: 'zh', path: '/docs/faq' });
+		expect(splitLocalePath('/zh')).toEqual({ locale: 'zh', path: '/' });
 		expect(splitLocalePath('/docs/faq')).toEqual({ locale: 'en', path: '/docs/faq' });
 	});
 
@@ -177,14 +195,13 @@ describe('paths (FR-008, FR-012)', () => {
 		expect(splitLocalePath('/en/docs')).toEqual({ locale: 'en', path: '/en/docs' });
 	});
 
-	it('does not treat a mis-cased prefix as a locale — that is a redirect', () => {
-		expect(splitLocalePath('/PT-BR/docs')).toEqual({ locale: 'en', path: '/PT-BR/docs' });
+	it('does not treat a removed or mis-cased prefix as a locale — that is a redirect', () => {
+		expect(splitLocalePath('/ZH/docs')).toEqual({ locale: 'en', path: '/ZH/docs' });
+		expect(splitLocalePath('/ja/docs')).toEqual({ locale: 'en', path: '/ja/docs' });
 	});
 
 	it('keeps the reader on the same page when switching language (SC-003)', () => {
 		expect(switchTo('zh', '/docs/networks-and-fees')).toBe('/zh/docs/networks-and-fees');
 		expect(switchTo('en', '/zh/docs/networks-and-fees')).toBe('/docs/networks-and-fees');
-		expect(switchTo('ja', '/zh/about')).toBe('/ja/about');
-		expect(switchTo('ja', '/')).toBe('/ja');
 	});
 });

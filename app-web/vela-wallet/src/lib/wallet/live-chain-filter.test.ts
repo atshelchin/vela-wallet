@@ -114,7 +114,6 @@ const FEED: FeedView = {
 	unread_key: null,
 	unread_network: null,
 	hidden: false,
-	contact_rows: [],
 	rows: ROWS,
 	// Three items: the home's cut (issue 469, the core's newest three) is the
 	// whole feed here. `live-home-rows.test.ts` has the longer feed.

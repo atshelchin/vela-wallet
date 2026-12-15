@@ -50,7 +50,7 @@ describe('catalog()', () => {
 
 	it('always resolves every key, in every locale, even untranslated ones', () => {
 		for (const ns of PAGE_NAMESPACES) {
-			for (const locale of ['ja', 'zh', 'ru'] as const) {
+			for (const locale of ['en', 'zh'] as const) {
 				expect(isComplete(en[ns], catalog(locale)[ns]), `${locale}/${ns}`).toBe(true);
 			}
 		}
@@ -83,8 +83,7 @@ describe('catalog()', () => {
 	it('keeps a link’s #fragment when it adds the prefix', () => {
 		const tradeoff = (locale: string) => catalog(locale as never).home.tradeoffs.items[0].body;
 		expect(tradeoff('en')).toContain('href="/docs/self-hosting#relay"');
-		expect(tradeoff('ja')).toContain('href="/ja/docs/self-hosting#relay"');
-		expect(tradeoff('ja')).toContain('href="/ja/docs/networks-and-fees#fee"');
+		expect(tradeoff('zh')).toContain('href="/zh/docs/self-hosting#relay"');
 	});
 
 	it('leaves external links and anchors alone', () => {

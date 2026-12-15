@@ -1,0 +1,3140 @@
+{
+	"note": "An offline server run (no network) of an unlimited USDC approve: nothing was read on chain, so the lines rest on the calldata and the gaps say why.",
+	"request": {
+		"method": "eth_sendTransaction",
+		"params": [
+			{
+				"from": "0x72b29e75ff34751c9c5e50e0090ef2065b2675e2",
+				"to": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+				"value": "0x0",
+				"data": "0x095ea7b300000000000000000000000000000000000000000000000000000000000a11ceffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+				"chainId": "0x1"
+			}
+		]
+	},
+	"overview": {
+		"what": {
+			"id": {
+				"kind": "AllowUnlimited"
+			},
+			"slots": [
+				{
+					"kind": "Asset",
+					"role": {
+						"kind": "Permitted"
+					},
+					"asset": {
+						"decimals": 6,
+						"from_list": true,
+						"symbol": "USDC",
+						"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+						"native": false,
+						"token_id": null,
+						"symbol_is_claim": false,
+						"from_directory": false,
+						"identity": null,
+						"unnamed": false
+					},
+					"owner": {
+						"address": "0x72B29E75fF34751c9c5e50e0090eF2065B2675E2",
+						"kind": null,
+						"is_signer": true
+					}
+				},
+				{
+					"kind": "Amount",
+					"role": {
+						"kind": "Permitted"
+					},
+					"amount": {
+						"near": null,
+						"text": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+						"unlimited": true,
+						"at_most": false,
+						"at_least": false,
+						"raw": true,
+						"increase": false,
+						"value": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+						"simulated": false
+					}
+				},
+				{
+					"kind": "Party",
+					"role": {
+						"kind": "Spender"
+					},
+					"party": {
+						"address": "0x00000000000000000000000000000000000A11cE",
+						"role": {
+							"kind": "Spender"
+						},
+						"name": null,
+						"identity": null,
+						"known": {
+							"kind": "Unnamed"
+						},
+						"is_contract": null,
+						"delegated_to": null,
+						"source": null,
+						"profile": null
+					}
+				}
+			],
+			"conditions": [
+				{
+					"kind": "PerElumeList"
+				},
+				{
+					"kind": "RawUnits"
+				}
+			],
+			"basis": {
+				"kind": "Inference"
+			},
+			"grade": {
+				"kind": "Interpretation"
+			},
+			"as_rpc_returned": false,
+			"sources": [
+				{
+					"section": {
+						"kind": "Risks"
+					},
+					"title": "Grants an unlimited token allowance",
+					"within": null,
+					"nth": null
+				}
+			],
+			"happens": true,
+			"restates_what": false,
+			"point": null
+		},
+		"now": {
+			"id": {
+				"kind": "NotSimulated"
+			},
+			"slots": [
+				{
+					"kind": "NotRun",
+					"why": {
+						"kind": "Failed"
+					}
+				}
+			],
+			"conditions": [],
+			"basis": {
+				"kind": "Inconclusive",
+				"reason": "not run",
+				"reason_msg": {
+					"id": {
+						"kind": "SimNotRun"
+					},
+					"slots": []
+				}
+			},
+			"grade": null,
+			"as_rpc_returned": false,
+			"sources": [],
+			"happens": true,
+			"restates_what": false,
+			"point": null
+		},
+		"later": {
+			"id": {
+				"kind": "MaySpendAllUntilRevoked"
+			},
+			"slots": [
+				{
+					"kind": "Party",
+					"role": {
+						"kind": "Spender"
+					},
+					"party": {
+						"address": "0x00000000000000000000000000000000000A11cE",
+						"role": {
+							"kind": "Spender"
+						},
+						"name": null,
+						"identity": null,
+						"known": {
+							"kind": "Unnamed"
+						},
+						"is_contract": null,
+						"delegated_to": null,
+						"source": null,
+						"profile": null
+					}
+				},
+				{
+					"kind": "Asset",
+					"role": {
+						"kind": "Permitted"
+					},
+					"asset": {
+						"decimals": 6,
+						"from_list": true,
+						"symbol": "USDC",
+						"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+						"native": false,
+						"token_id": null,
+						"symbol_is_claim": false,
+						"from_directory": false,
+						"identity": null,
+						"unnamed": false
+					},
+					"owner": {
+						"address": "0x72B29E75fF34751c9c5e50e0090eF2065B2675E2",
+						"kind": null,
+						"is_signer": true
+					}
+				}
+			],
+			"conditions": [],
+			"basis": {
+				"kind": "Inference"
+			},
+			"grade": {
+				"kind": "Interpretation"
+			},
+			"as_rpc_returned": false,
+			"sources": [
+				{
+					"section": {
+						"kind": "Risks"
+					},
+					"title": "Grants an unlimited token allowance",
+					"within": null,
+					"nth": null
+				}
+			],
+			"happens": true,
+			"restates_what": false,
+			"point": {
+				"id": {
+					"kind": "CounterpartyUnnamed"
+				},
+				"slots": [
+					{
+						"kind": "Party",
+						"role": {
+							"kind": "Subject"
+						},
+						"party": {
+							"address": "0x00000000000000000000000000000000000A11cE",
+							"role": {
+								"kind": "Spender"
+							},
+							"name": null,
+							"identity": null,
+							"known": {
+								"kind": "Unnamed"
+							},
+							"is_contract": null,
+							"delegated_to": null,
+							"source": null,
+							"profile": null
+						}
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inference"
+				},
+				"grade": {
+					"kind": "Interpretation"
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "Risks"
+						},
+						"title": "Grants an unlimited token allowance",
+						"within": null,
+						"nth": null
+					}
+				]
+			}
+		},
+		"flow": [
+			{
+				"kind": {
+					"kind": "Permits"
+				},
+				"from": {
+					"address": "0x72B29E75fF34751c9c5e50e0090eF2065B2675E2",
+					"is_signer": true,
+					"account_kind": null,
+					"name": null
+				},
+				"to": {
+					"address": "0x00000000000000000000000000000000000A11cE",
+					"is_signer": false,
+					"account_kind": null,
+					"name": null
+				},
+				"asset": {
+					"decimals": 6,
+					"from_list": true,
+					"symbol": "USDC",
+					"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"native": false,
+					"token_id": null,
+					"symbol_is_claim": false,
+					"from_directory": false,
+					"identity": null,
+					"unnamed": false
+				},
+				"amount": {
+					"near": null,
+					"text": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+					"unlimited": true,
+					"at_most": false,
+					"at_least": false,
+					"raw": true,
+					"increase": false,
+					"value": null,
+					"simulated": false
+				},
+				"count": 1,
+				"happens": true
+			}
+		],
+		"layers": {
+			"facts": 11,
+			"simulation": 0,
+			"declarations": 3,
+			"interpretation": 4,
+			"unknown": 34
+		},
+		"complete": false,
+		"changes": [],
+		"signer_delegation": null,
+		"signer_delegation_state": {
+			"kind": "NotRead"
+		},
+		"later_state": {
+			"kind": "Stated"
+		},
+		"changes_state": {
+			"kind": "NotRun"
+		},
+		"calls": []
+	},
+	"layerFacts": {
+		"headline": {
+			"id": {
+				"kind": "CallsFunction"
+			},
+			"slots": [
+				{
+					"kind": "Text",
+					"role": {
+						"kind": "Function"
+					},
+					"text": "approve"
+				},
+				{
+					"kind": "Abi",
+					"by": {
+						"kind": "ElumeTable"
+					}
+				},
+				{
+					"kind": "Text",
+					"role": {
+						"kind": "Selector"
+					},
+					"text": "0x095ea7b3"
+				},
+				{
+					"kind": "Count",
+					"role": {
+						"kind": "CodeRead"
+					},
+					"count": 0
+				}
+			],
+			"conditions": []
+		},
+		"groups": [
+			{
+				"subject": {
+					"kind": "Request"
+				},
+				"essential": [
+					{
+						"key": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "From",
+							"within": null,
+							"nth": 0
+						},
+						"label": "From",
+						"label_msg": {
+							"id": {
+								"kind": "TitleFrom"
+							},
+							"slots": []
+						},
+						"value": "0x72b29e75ff34751c9c5e50e0090ef2065b2675e2",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": null
+					},
+					{
+						"key": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "To",
+							"within": null,
+							"nth": 0
+						},
+						"label": "To",
+						"label_msg": {
+							"id": {
+								"kind": "TitleTo"
+							},
+							"slots": []
+						},
+						"value": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": null
+					},
+					{
+						"key": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "Chain ID",
+							"within": null,
+							"nth": 0
+						},
+						"label": "Chain ID",
+						"label_msg": {
+							"id": {
+								"kind": "TitleChainID"
+							},
+							"slots": []
+						},
+						"value": "1",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": null
+					}
+				],
+				"more": [
+					{
+						"key": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "Method",
+							"within": null,
+							"nth": 0
+						},
+						"label": "Method",
+						"label_msg": {
+							"id": {
+								"kind": "TitleMethod"
+							},
+							"slots": []
+						},
+						"value": "eth_sendTransaction",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "AsIdent"
+							},
+							"slots": [
+								{
+									"name": "ident",
+									"value": {
+										"kind": "Ident",
+										"ident": "eth_sendTransaction"
+									}
+								}
+							]
+						}
+					},
+					{
+						"key": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "Broadcast",
+							"within": null,
+							"nth": 0
+						},
+						"label": "Broadcast",
+						"label_msg": {
+							"id": {
+								"kind": "TitleBroadcast"
+							},
+							"slots": []
+						},
+						"value": "yes: signed and sent to the network",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "BroadcastYes"
+							},
+							"slots": []
+						}
+					},
+					{
+						"key": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "Value (wei, hex)",
+							"within": null,
+							"nth": 0
+						},
+						"label": "Value (wei, hex)",
+						"label_msg": {
+							"id": {
+								"kind": "TitleValueWeiHex"
+							},
+							"slots": []
+						},
+						"value": "0x0",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": null
+					},
+					{
+						"key": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "Value",
+							"within": null,
+							"nth": 0
+						},
+						"label": "Value",
+						"label_msg": {
+							"id": {
+								"kind": "TitleValue"
+							},
+							"slots": []
+						},
+						"value": "0 ETH",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "NativeAmountEth"
+							},
+							"slots": [
+								{
+									"name": "amount",
+									"value": {
+										"kind": "Amount",
+										"raw": "0",
+										"decimals": 18,
+										"symbol": null
+									}
+								}
+							]
+						}
+					},
+					{
+						"key": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "Calldata",
+							"within": null,
+							"nth": 0
+						},
+						"label": "Calldata",
+						"label_msg": {
+							"id": {
+								"kind": "TitleCalldata"
+							},
+							"slots": []
+						},
+						"value": "68 bytes",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "ByteCount"
+							},
+							"slots": [
+								{
+									"name": "n",
+									"value": {
+										"kind": "Count",
+										"n": "68"
+									}
+								}
+							]
+						}
+					},
+					{
+						"key": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "Function selector",
+							"within": null,
+							"nth": 0
+						},
+						"label": "Function selector",
+						"label_msg": {
+							"id": {
+								"kind": "TitleFunctionSelector"
+							},
+							"slots": []
+						},
+						"value": "0x095ea7b3",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": null
+					},
+					{
+						"key": {
+							"section": {
+								"kind": "Facts"
+							},
+							"title": "Calldata Digest",
+							"within": null,
+							"nth": 0
+						},
+						"label": "Calldata Digest",
+						"label_msg": {
+							"id": {
+								"kind": "TitleCalldataDigest"
+							},
+							"slots": []
+						},
+						"value": "0x8f2692c33c54a3b69ee5f8d79dc7fdb180f10df82cbe5c1b94e32235b185a12f (the calldata (to 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48), 68 bytes)",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "computed here from the request's own bytes, as ERC-8213 defines it",
+							"how_msg": {
+								"id": {
+									"kind": "BasisComputedHereFromTheRequestSOwn"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": {
+							"id": {
+								"kind": "DigestOf"
+							},
+							"slots": [
+								{
+									"name": "digest",
+									"value": {
+										"kind": "Hash",
+										"hash": "0x8f2692c33c54a3b69ee5f8d79dc7fdb180f10df82cbe5c1b94e32235b185a12f"
+									}
+								},
+								{
+									"name": "covers",
+									"value": {
+										"kind": "Nested",
+										"msg": {
+											"id": {
+												"kind": "CoversCalldataTo"
+											},
+											"slots": [
+												{
+													"name": "to",
+													"value": {
+														"kind": "Address",
+														"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48"
+													}
+												},
+												{
+													"name": "bytes",
+													"value": {
+														"kind": "Bytes",
+														"n": "68"
+													}
+												}
+											]
+										}
+									}
+								}
+							]
+						}
+					}
+				]
+			},
+			{
+				"subject": {
+					"kind": "Call",
+					"title": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+					"title_msg": {
+						"id": {
+							"kind": "TitlePartOnChain"
+						},
+						"slots": [
+							{
+								"name": "part",
+								"value": {
+									"kind": "Nested",
+									"msg": {
+										"id": {
+											"kind": "TitleCalledContract"
+										},
+										"slots": []
+									}
+								}
+							},
+							{
+								"name": "address",
+								"value": {
+									"kind": "Address",
+									"address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+								}
+							},
+							{
+								"name": "chain",
+								"value": {
+									"kind": "Ident",
+									"ident": "1"
+								}
+							}
+						]
+					}
+				},
+				"essential": [],
+				"more": [
+					{
+						"key": {
+							"section": {
+								"kind": "ContractFacts"
+							},
+							"title": "Selector",
+							"within": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+							"nth": 0
+						},
+						"label": "Selector",
+						"label_msg": {
+							"id": {
+								"kind": "TitleSelector"
+							},
+							"slots": []
+						},
+						"value": "0x095ea7b3",
+						"parts": [],
+						"basis": {
+							"kind": "Verified",
+							"how": "read from the request",
+							"how_msg": {
+								"id": {
+									"kind": "BasisReadFromRequest"
+								},
+								"slots": []
+							}
+						},
+						"grade": {
+							"kind": "Fact"
+						},
+						"as_rpc_returned": false,
+						"claimant": null,
+						"notable": false,
+						"generic": false,
+						"args": [],
+						"also_rests_on": null,
+						"inference": null,
+						"answered_at": null,
+						"answered_after_block": null,
+						"provenance": null,
+						"descriptor": null,
+						"typed": null,
+						"msg": null
+					}
+				]
+			}
+		],
+		"generic": []
+	},
+	"layerHeadlines": {
+		"facts": {
+			"id": {
+				"kind": "CallsFunction"
+			},
+			"slots": [
+				{
+					"kind": "Text",
+					"role": {
+						"kind": "Function"
+					},
+					"text": "approve"
+				},
+				{
+					"kind": "Abi",
+					"by": {
+						"kind": "ElumeTable"
+					}
+				},
+				{
+					"kind": "Text",
+					"role": {
+						"kind": "Selector"
+					},
+					"text": "0x095ea7b3"
+				},
+				{
+					"kind": "Count",
+					"role": {
+						"kind": "CodeRead"
+					},
+					"count": 0
+				}
+			],
+			"conditions": []
+		},
+		"simulation": {
+			"id": {
+				"kind": "RunNotRun"
+			},
+			"slots": [
+				{
+					"kind": "NotRun",
+					"why": {
+						"kind": "Failed"
+					}
+				}
+			],
+			"conditions": []
+		},
+		"declarations": {
+			"id": {
+				"kind": "Declared"
+			},
+			"slots": [
+				{
+					"kind": "Declared",
+					"what": {
+						"kind": "Descriptor",
+						"standing": {
+							"kind": "ListedToken"
+						}
+					}
+				},
+				{
+					"kind": "Count",
+					"role": {
+						"kind": "Statements"
+					},
+					"count": 3
+				}
+			],
+			"conditions": []
+		},
+		"interpretation": {
+			"id": {
+				"kind": "Inferred"
+			},
+			"slots": [
+				{
+					"kind": "Inferred",
+					"what": {
+						"kind": "ReadFromSelector"
+					}
+				},
+				{
+					"kind": "Inferred",
+					"what": {
+						"kind": "RequestKind"
+					}
+				},
+				{
+					"kind": "Inferred",
+					"what": {
+						"kind": "Other",
+						"count": 1
+					}
+				},
+				{
+					"kind": "Count",
+					"role": {
+						"kind": "Statements"
+					},
+					"count": 4
+				},
+				{
+					"kind": "Count",
+					"role": {
+						"kind": "Cited"
+					},
+					"count": 1
+				}
+			],
+			"conditions": []
+		},
+		"unknown": {
+			"id": {
+				"kind": "SpecificUnknowns"
+			},
+			"slots": [
+				{
+					"kind": "Count",
+					"role": {
+						"kind": "Specific"
+					},
+					"count": 5
+				},
+				{
+					"kind": "Count",
+					"role": {
+						"kind": "Generic"
+					},
+					"count": 29
+				}
+			],
+			"conditions": []
+		}
+	},
+	"brief": {
+		"lead": {
+			"id": {
+				"kind": "AllowUnlimited"
+			},
+			"slots": [
+				{
+					"kind": "Asset",
+					"role": {
+						"kind": "Permitted"
+					},
+					"asset": {
+						"decimals": 6,
+						"from_list": true,
+						"symbol": "USDC",
+						"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+						"native": false,
+						"token_id": null,
+						"symbol_is_claim": false,
+						"from_directory": false,
+						"identity": null,
+						"unnamed": false
+					},
+					"owner": {
+						"address": "0x72B29E75fF34751c9c5e50e0090eF2065B2675E2",
+						"kind": null,
+						"is_signer": true
+					}
+				},
+				{
+					"kind": "Amount",
+					"role": {
+						"kind": "Permitted"
+					},
+					"amount": {
+						"near": null,
+						"text": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+						"unlimited": true,
+						"at_most": false,
+						"at_least": false,
+						"raw": true,
+						"increase": false,
+						"value": null,
+						"simulated": false
+					}
+				},
+				{
+					"kind": "Party",
+					"role": {
+						"kind": "Spender"
+					},
+					"party": {
+						"address": "0x00000000000000000000000000000000000A11cE",
+						"role": {
+							"kind": "Spender"
+						},
+						"name": null,
+						"identity": null,
+						"known": {
+							"kind": "Unnamed"
+						},
+						"is_contract": null,
+						"delegated_to": null,
+						"source": null,
+						"profile": null
+					}
+				}
+			],
+			"conditions": [
+				{
+					"kind": "PerElumeList"
+				},
+				{
+					"kind": "RawUnits"
+				}
+			],
+			"basis": {
+				"kind": "Inference"
+			},
+			"sources": [
+				{
+					"section": {
+						"kind": "Risks"
+					},
+					"title": "Grants an unlimited token allowance",
+					"within": null,
+					"nth": null
+				}
+			],
+			"generic": false,
+			"restates_lead": false,
+			"grade": {
+				"kind": "Interpretation"
+			},
+			"call": null
+		},
+		"also": [],
+		"watch": [
+			{
+				"id": {
+					"kind": "CanTakeAllUntilRevoked"
+				},
+				"slots": [
+					{
+						"kind": "Party",
+						"role": {
+							"kind": "Spender"
+						},
+						"party": {
+							"address": "0x00000000000000000000000000000000000A11cE",
+							"role": {
+								"kind": "Spender"
+							},
+							"name": null,
+							"identity": null,
+							"known": {
+								"kind": "Unnamed"
+							},
+							"is_contract": null,
+							"delegated_to": null,
+							"source": null,
+							"profile": null
+						}
+					},
+					{
+						"kind": "Asset",
+						"role": {
+							"kind": "Permitted"
+						},
+						"asset": {
+							"decimals": 6,
+							"from_list": true,
+							"symbol": "USDC",
+							"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+							"native": false,
+							"token_id": null,
+							"symbol_is_claim": false,
+							"from_directory": false,
+							"identity": null,
+							"unnamed": false
+						},
+						"owner": {
+							"address": "0x72B29E75fF34751c9c5e50e0090eF2065B2675E2",
+							"kind": null,
+							"is_signer": true
+						}
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inference"
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "Risks"
+						},
+						"title": "Grants an unlimited token allowance",
+						"within": null,
+						"nth": null
+					}
+				],
+				"generic": false,
+				"restates_lead": false,
+				"grade": {
+					"kind": "Interpretation"
+				},
+				"call": null
+			},
+			{
+				"id": {
+					"kind": "CounterpartyUnnamed"
+				},
+				"slots": [
+					{
+						"kind": "Party",
+						"role": {
+							"kind": "Subject"
+						},
+						"party": {
+							"address": "0x00000000000000000000000000000000000A11cE",
+							"role": {
+								"kind": "Spender"
+							},
+							"name": null,
+							"identity": null,
+							"known": {
+								"kind": "Unnamed"
+							},
+							"is_contract": null,
+							"delegated_to": null,
+							"source": null,
+							"profile": null
+						}
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inference"
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "Risks"
+						},
+						"title": "Grants an unlimited token allowance",
+						"within": null,
+						"nth": null
+					}
+				],
+				"generic": false,
+				"restates_lead": false,
+				"grade": {
+					"kind": "Interpretation"
+				},
+				"call": null
+			},
+			{
+				"id": {
+					"kind": "Finding"
+				},
+				"slots": [
+					{
+						"kind": "Text",
+						"role": {
+							"kind": "Title"
+						},
+						"text": "Sources could not be looked up"
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inference"
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "ContractInferences"
+						},
+						"title": "Sources could not be looked up",
+						"within": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+						"nth": null
+					}
+				],
+				"generic": false,
+				"restates_lead": false,
+				"grade": {
+					"kind": "Interpretation"
+				},
+				"call": null
+			},
+			{
+				"id": {
+					"kind": "Finding"
+				},
+				"slots": [
+					{
+						"kind": "Text",
+						"role": {
+							"kind": "Title"
+						},
+						"text": "What the token list and the ERC-20 template say this does"
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Claim",
+					"source": "Elume's token list (Circle) naming this address as USDC, and the ERC-20 standard's meaning of approve(address,uint256)",
+					"source_msg": {
+						"id": {
+							"kind": "TemplateBasis"
+						},
+						"slots": [
+							{
+								"name": "named",
+								"value": {
+									"kind": "Nested",
+									"msg": {
+										"id": {
+											"kind": "ElumeListNamesAddressAs"
+										},
+										"slots": [
+											{
+												"name": "issuer",
+												"value": {
+													"kind": "Name",
+													"name": "Circle"
+												}
+											},
+											{
+												"name": "symbol",
+												"value": {
+													"kind": "Name",
+													"name": "USDC"
+												}
+											}
+										]
+									}
+								}
+							},
+							{
+								"name": "signature",
+								"value": {
+									"kind": "Function",
+									"signature": "approve(address,uint256)"
+								}
+							}
+						]
+					}
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "ContractInferences"
+						},
+						"title": "What the token list and the ERC-20 template say this does",
+						"within": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+						"nth": null
+					}
+				],
+				"generic": false,
+				"restates_lead": false,
+				"grade": {
+					"kind": "Interpretation"
+				},
+				"call": null
+			},
+			{
+				"id": {
+					"kind": "Finding"
+				},
+				"slots": [
+					{
+						"kind": "Text",
+						"role": {
+							"kind": "Title"
+						},
+						"text": "Grants an unlimited token allowance"
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inference"
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "Risks"
+						},
+						"title": "Grants an unlimited token allowance",
+						"within": null,
+						"nth": null
+					}
+				],
+				"generic": false,
+				"restates_lead": true,
+				"grade": {
+					"kind": "Interpretation"
+				},
+				"call": null
+			},
+			{
+				"id": {
+					"kind": "Finding"
+				},
+				"slots": [
+					{
+						"kind": "Text",
+						"role": {
+							"kind": "Title"
+						},
+						"text": "contract call"
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inference"
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "Inferences"
+						},
+						"title": "contract call",
+						"within": null,
+						"nth": null
+					}
+				],
+				"generic": true,
+				"restates_lead": false,
+				"grade": {
+					"kind": "Interpretation"
+				},
+				"call": null
+			},
+			{
+				"id": {
+					"kind": "Finding"
+				},
+				"slots": [
+					{
+						"kind": "Text",
+						"role": {
+							"kind": "Title"
+						},
+						"text": "Transaction type: not stated"
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inference"
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "Inferences"
+						},
+						"title": "Transaction type: not stated",
+						"within": null,
+						"nth": null
+					}
+				],
+				"generic": true,
+				"restates_lead": false,
+				"grade": {
+					"kind": "Interpretation"
+				},
+				"call": null
+			}
+		],
+		"unknown": [
+			{
+				"id": {
+					"kind": "Unknown"
+				},
+				"slots": [
+					{
+						"kind": "Text",
+						"role": {
+							"kind": "Title"
+						},
+						"text": "Code on chain not read"
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inconclusive",
+					"reason": "no RPC returned the code",
+					"reason_msg": {
+						"id": {
+							"kind": "BasisNoRPCReturnedTheCode"
+						},
+						"slots": []
+					}
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "ContractRisks"
+						},
+						"title": "Code on chain not read",
+						"within": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+						"nth": null
+					}
+				],
+				"generic": false,
+				"restates_lead": false,
+				"grade": null,
+				"call": null
+			},
+			{
+				"id": {
+					"kind": "Unknown"
+				},
+				"slots": [
+					{
+						"kind": "Text",
+						"role": {
+							"kind": "Title"
+						},
+						"text": "Proxy not checked"
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inconclusive",
+					"reason": "the code on chain could not be read",
+					"reason_msg": {
+						"id": {
+							"kind": "ProxyCodeNotRead"
+						},
+						"slots": []
+					}
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "ContractRisks"
+						},
+						"title": "Proxy not checked",
+						"within": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+						"nth": null
+					}
+				],
+				"generic": false,
+				"restates_lead": false,
+				"grade": null,
+				"call": null
+			},
+			{
+				"id": {
+					"kind": "Unknown"
+				},
+				"slots": [
+					{
+						"kind": "Text",
+						"role": {
+							"kind": "Title"
+						},
+						"text": "The ERC-7730 registry could not be read"
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inconclusive",
+					"reason": "index.calldata.json: offline",
+					"reason_msg": null
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "ReadableRisks"
+						},
+						"title": "The ERC-7730 registry could not be read",
+						"within": "Transaction: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+						"nth": null
+					}
+				],
+				"generic": false,
+				"restates_lead": false,
+				"grade": null,
+				"call": null
+			},
+			{
+				"id": {
+					"kind": "Unknown"
+				},
+				"slots": [
+					{
+						"kind": "Text",
+						"role": {
+							"kind": "Title"
+						},
+						"text": "The simulation is incomplete"
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inconclusive",
+					"reason": "the latest block could not be read: Elume's RPC service: the private RPC is not configured on this server; public RPC (ethereum-rpc.publicnode.com): offline",
+					"reason_msg": {
+						"id": {
+							"kind": "SimLatestBlockUnread"
+						},
+						"slots": [
+							{
+								"name": "why",
+								"value": {
+									"kind": "Nested",
+									"msg": {
+										"id": {
+											"kind": "RpcAttempts"
+										},
+										"slots": [
+											{
+												"name": "attempts",
+												"value": {
+													"kind": "List",
+													"items": [
+														{
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "RpcAttemptFailed"
+																},
+																"slots": [
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "the private RPC is not configured on this server",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														},
+														{
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "RpcAttemptFailed"
+																},
+																"slots": [
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePublic"
+																				},
+																				"slots": [
+																					{
+																						"name": "host",
+																						"value": {
+																							"kind": "Ident",
+																							"ident": "ethereum-rpc.publicnode.com"
+																						}
+																					}
+																				]
+																			}
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													],
+													"sep": {
+														"kind": "Semicolon"
+													}
+												}
+											}
+										]
+									}
+								}
+							}
+						]
+					}
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "SimulationRisks"
+						},
+						"title": "The simulation is incomplete",
+						"within": null,
+						"nth": null
+					},
+					{
+						"section": {
+							"kind": "Gaps"
+						},
+						"title": "The simulation is incomplete",
+						"within": null,
+						"nth": null
+					}
+				],
+				"generic": false,
+				"restates_lead": false,
+				"grade": null,
+				"call": null
+			},
+			{
+				"id": {
+					"kind": "Unknown"
+				},
+				"slots": [
+					{
+						"kind": "Text",
+						"role": {
+							"kind": "Title"
+						},
+						"text": "What the request moves when it runs"
+					}
+				],
+				"conditions": [],
+				"basis": {
+					"kind": "Inconclusive",
+					"reason": "the simulation does not show the request's effects",
+					"reason_msg": {
+						"id": {
+							"kind": "BasisTheSimulationDoesNotShowTheRequest"
+						},
+						"slots": []
+					}
+				},
+				"sources": [
+					{
+						"section": {
+							"kind": "Gaps"
+						},
+						"title": "What the request moves when it runs",
+						"within": null,
+						"nth": null
+					}
+				],
+				"generic": false,
+				"restates_lead": false,
+				"grade": null,
+				"call": null
+			}
+		],
+		"when": {
+			"kind": "OnInclusion"
+		},
+		"conditions": []
+	},
+	"briefLead": {
+		"id": {
+			"kind": "AllowUnlimited"
+		},
+		"slots": [
+			{
+				"kind": "Asset",
+				"role": {
+					"kind": "Permitted"
+				},
+				"asset": {
+					"decimals": 6,
+					"from_list": true,
+					"symbol": "USDC",
+					"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"native": false,
+					"token_id": null,
+					"symbol_is_claim": false,
+					"from_directory": false,
+					"identity": null,
+					"unnamed": false
+				},
+				"owner": {
+					"address": "0x72B29E75fF34751c9c5e50e0090eF2065B2675E2",
+					"kind": null,
+					"is_signer": true
+				}
+			},
+			{
+				"kind": "Amount",
+				"role": {
+					"kind": "Permitted"
+				},
+				"amount": {
+					"near": null,
+					"text": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+					"unlimited": true,
+					"at_most": false,
+					"at_least": false,
+					"raw": true,
+					"increase": false,
+					"value": null,
+					"simulated": false
+				}
+			},
+			{
+				"kind": "Party",
+				"role": {
+					"kind": "Spender"
+				},
+				"party": {
+					"address": "0x00000000000000000000000000000000000A11cE",
+					"role": {
+						"kind": "Spender"
+					},
+					"name": null,
+					"identity": null,
+					"known": {
+						"kind": "Unnamed"
+					},
+					"is_contract": null,
+					"delegated_to": null,
+					"source": null,
+					"profile": null
+				}
+			}
+		],
+		"conditions": [
+			{
+				"kind": "PerElumeList"
+			},
+			{
+				"kind": "RawUnits"
+			}
+		],
+		"basis": {
+			"kind": "Inference"
+		},
+		"sources": [
+			{
+				"section": {
+					"kind": "Risks"
+				},
+				"title": "Grants an unlimited token allowance",
+				"within": null,
+				"nth": null
+			}
+		],
+		"generic": false,
+		"restates_lead": false,
+		"grade": {
+			"kind": "Interpretation"
+		},
+		"call": null
+	},
+	"gist": {
+		"items": [
+			{
+				"grade": {
+					"kind": "Interpretation"
+				},
+				"kind": {
+					"kind": "Allow"
+				},
+				"asset": {
+					"decimals": 6,
+					"from_list": true,
+					"symbol": "USDC",
+					"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+					"native": false,
+					"token_id": null,
+					"symbol_is_claim": false,
+					"from_directory": false,
+					"identity": null,
+					"unnamed": false
+				},
+				"amount": {
+					"near": null,
+					"text": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+					"unlimited": true,
+					"at_most": false,
+					"at_least": false,
+					"raw": true,
+					"increase": false,
+					"value": null,
+					"simulated": false
+				},
+				"party": {
+					"address": "0x00000000000000000000000000000000000A11cE",
+					"role": {
+						"kind": "Spender"
+					},
+					"name": null,
+					"identity": null,
+					"known": {
+						"kind": "Unnamed"
+					},
+					"is_contract": null,
+					"delegated_to": null,
+					"source": null,
+					"profile": null
+				},
+				"until": {
+					"text": "until the allowance is spent or revoked",
+					"text_msg": {
+						"id": {
+							"kind": "UntilAllowanceSpentOrRevoked"
+						},
+						"slots": []
+					},
+					"never": true
+				},
+				"usable_until": null,
+				"counter": null,
+				"counter_source": null,
+				"counter_min": null,
+				"counter_quoted": null,
+				"notes": [
+					{
+						"section": {
+							"kind": "ContractRisks"
+						},
+						"title": "Code on chain not read",
+						"within": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+						"nth": null
+					},
+					{
+						"section": {
+							"kind": "ContractRisks"
+						},
+						"title": "Proxy not checked",
+						"within": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+						"nth": null
+					}
+				],
+				"count": 1,
+				"members": [],
+				"total": null,
+				"operation": null,
+				"control": null,
+				"account_kind": null,
+				"standing": null,
+				"party_basis": null,
+				"scope": null,
+				"through": null,
+				"decoded_call": null,
+				"amount_max": null,
+				"standing_basis": null,
+				"counter_for_all": false,
+				"fields": [],
+				"account": null,
+				"via": null,
+				"usable_from": null,
+				"caller": null,
+				"call": null,
+				"cancel": null,
+				"basis": {
+					"kind": "Inference"
+				},
+				"source": {
+					"section": {
+						"kind": "Risks"
+					},
+					"title": "Grants an unlimited token allowance",
+					"within": null,
+					"nth": null
+				}
+			}
+		],
+		"gaps": [
+			{
+				"title": "The simulation is incomplete",
+				"title_msg": {
+					"id": {
+						"kind": "TitleTheSimulationIsIncomplete"
+					},
+					"slots": []
+				},
+				"detail": "The latest block could not be read: Elume's RPC service: the private RPC is not configured on this server; public RPC (ethereum-rpc.publicnode.com): offline. Nothing is shown rather than a partial result.",
+				"basis": {
+					"kind": "Inconclusive",
+					"reason": "the latest block could not be read: Elume's RPC service: the private RPC is not configured on this server; public RPC (ethereum-rpc.publicnode.com): offline",
+					"reason_msg": {
+						"id": {
+							"kind": "SimLatestBlockUnread"
+						},
+						"slots": [
+							{
+								"name": "why",
+								"value": {
+									"kind": "Nested",
+									"msg": {
+										"id": {
+											"kind": "RpcAttempts"
+										},
+										"slots": [
+											{
+												"name": "attempts",
+												"value": {
+													"kind": "List",
+													"items": [
+														{
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "RpcAttemptFailed"
+																},
+																"slots": [
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePrivate"
+																				},
+																				"slots": []
+																			}
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "the private RPC is not configured on this server",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														},
+														{
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "RpcAttemptFailed"
+																},
+																"slots": [
+																	{
+																		"name": "rpc",
+																		"value": {
+																			"kind": "Nested",
+																			"msg": {
+																				"id": {
+																					"kind": "RpcNamePublic"
+																				},
+																				"slots": [
+																					{
+																						"name": "host",
+																						"value": {
+																							"kind": "Ident",
+																							"ident": "ethereum-rpc.publicnode.com"
+																						}
+																					}
+																				]
+																			}
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													],
+													"sep": {
+														"kind": "Semicolon"
+													}
+												}
+											}
+										]
+									}
+								}
+							}
+						]
+					}
+				},
+				"typed": null,
+				"msg": {
+					"id": {
+						"kind": "SimulationIncomplete"
+					},
+					"slots": [
+						{
+							"name": "reason",
+							"value": {
+								"kind": "Nested",
+								"msg": {
+									"id": {
+										"kind": "SimLatestBlockUnread"
+									},
+									"slots": [
+										{
+											"name": "why",
+											"value": {
+												"kind": "Nested",
+												"msg": {
+													"id": {
+														"kind": "RpcAttempts"
+													},
+													"slots": [
+														{
+															"name": "attempts",
+															"value": {
+																"kind": "List",
+																"items": [
+																	{
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "RpcAttemptFailed"
+																			},
+																			"slots": [
+																				{
+																					"name": "rpc",
+																					"value": {
+																						"kind": "Nested",
+																						"msg": {
+																							"id": {
+																								"kind": "RpcNamePrivate"
+																							},
+																							"slots": []
+																						}
+																					}
+																				},
+																				{
+																					"name": "reason",
+																					"value": {
+																						"kind": "Quote",
+																						"text": "the private RPC is not configured on this server",
+																						"by": {
+																							"kind": "Transport"
+																						}
+																					}
+																				}
+																			]
+																		}
+																	},
+																	{
+																		"kind": "Nested",
+																		"msg": {
+																			"id": {
+																				"kind": "RpcAttemptFailed"
+																			},
+																			"slots": [
+																				{
+																					"name": "rpc",
+																					"value": {
+																						"kind": "Nested",
+																						"msg": {
+																							"id": {
+																								"kind": "RpcNamePublic"
+																							},
+																							"slots": [
+																								{
+																									"name": "host",
+																									"value": {
+																										"kind": "Ident",
+																										"ident": "ethereum-rpc.publicnode.com"
+																									}
+																								}
+																							]
+																						}
+																					}
+																				},
+																				{
+																					"name": "reason",
+																					"value": {
+																						"kind": "Quote",
+																						"text": "offline",
+																						"by": {
+																							"kind": "Transport"
+																						}
+																					}
+																				}
+																			]
+																		}
+																	}
+																],
+																"sep": {
+																	"kind": "Semicolon"
+																}
+															}
+														}
+													]
+												}
+											}
+										}
+									]
+								}
+							}
+						}
+					]
+				}
+			},
+			{
+				"title": "What the request moves when it runs",
+				"title_msg": {
+					"id": {
+						"kind": "TitleWhatTheRequestMovesWhenItRuns"
+					},
+					"slots": []
+				},
+				"detail": "The simulation does not show it, so the items here are what the request's data names, not what running it shows.",
+				"basis": {
+					"kind": "Inconclusive",
+					"reason": "the simulation does not show the request's effects",
+					"reason_msg": {
+						"id": {
+							"kind": "BasisTheSimulationDoesNotShowTheRequest"
+						},
+						"slots": []
+					}
+				},
+				"typed": null,
+				"msg": {
+					"id": {
+						"kind": "ItemsFromRequestData"
+					},
+					"slots": []
+				}
+			}
+		],
+		"pending": [],
+		"refining": [],
+		"needs_chain": false,
+		"every_chain": false,
+		"signer_code_read_at": null,
+		"signer_code_read": false,
+		"order": null,
+		"plain_transfer": false,
+		"when": {
+			"kind": "OnInclusion"
+		},
+		"calls": []
+	},
+	"gistItem": {
+		"grade": {
+			"kind": "Interpretation"
+		},
+		"kind": {
+			"kind": "Allow"
+		},
+		"asset": {
+			"decimals": 6,
+			"from_list": true,
+			"symbol": "USDC",
+			"address": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+			"native": false,
+			"token_id": null,
+			"symbol_is_claim": false,
+			"from_directory": false,
+			"identity": null,
+			"unnamed": false
+		},
+		"amount": {
+			"near": null,
+			"text": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+			"unlimited": true,
+			"at_most": false,
+			"at_least": false,
+			"raw": true,
+			"increase": false,
+			"value": null,
+			"simulated": false
+		},
+		"party": {
+			"address": "0x00000000000000000000000000000000000A11cE",
+			"role": {
+				"kind": "Spender"
+			},
+			"name": null,
+			"identity": null,
+			"known": {
+				"kind": "Unnamed"
+			},
+			"is_contract": null,
+			"delegated_to": null,
+			"source": null,
+			"profile": null
+		},
+		"until": {
+			"text": "until the allowance is spent or revoked",
+			"text_msg": {
+				"id": {
+					"kind": "UntilAllowanceSpentOrRevoked"
+				},
+				"slots": []
+			},
+			"never": true
+		},
+		"usable_until": null,
+		"counter": null,
+		"counter_source": null,
+		"counter_min": null,
+		"counter_quoted": null,
+		"notes": [
+			{
+				"section": {
+					"kind": "ContractRisks"
+				},
+				"title": "Code on chain not read",
+				"within": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+				"nth": null
+			},
+			{
+				"section": {
+					"kind": "ContractRisks"
+				},
+				"title": "Proxy not checked",
+				"within": "Called contract: 0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48 on chain 1",
+				"nth": null
+			}
+		],
+		"count": 1,
+		"members": [],
+		"total": null,
+		"operation": null,
+		"control": null,
+		"account_kind": null,
+		"standing": null,
+		"party_basis": null,
+		"scope": null,
+		"through": null,
+		"decoded_call": null,
+		"amount_max": null,
+		"standing_basis": null,
+		"counter_for_all": false,
+		"fields": [],
+		"account": null,
+		"via": null,
+		"usable_from": null,
+		"caller": null,
+		"call": null,
+		"cancel": null,
+		"basis": {
+			"kind": "Inference"
+		},
+		"source": {
+			"section": {
+				"kind": "Risks"
+			},
+			"title": "Grants an unlimited token allowance",
+			"within": null,
+			"nth": null
+		}
+	},
+	"accounts": [
+		{
+			"address": "0x00000000000000000000000000000000000A11cE",
+			"is_contract": null,
+			"code_basis": null,
+			"identity": null,
+			"profile": {
+				"status": {
+					"kind": "NotAnswered",
+					"url": "https://eth.blockscout.com/api/v2/addresses/0x00000000000000000000000000000000000A11cE",
+					"why": "offline",
+					"reason": {
+						"kind": "NoAnswer"
+					}
+				},
+				"is_contract": null,
+				"creator": null,
+				"creation_tx": null,
+				"created_block": null,
+				"created_at": null,
+				"transactions": null,
+				"basis": {
+					"kind": "Inconclusive",
+					"reason": "offline",
+					"reason_msg": null
+				}
+			},
+			"delegated_to": null,
+			"context": {
+				"profile": {
+					"address": "0x00000000000000000000000000000000000A11cE",
+					"chain": "1",
+					"role": {
+						"kind": "Named"
+					},
+					"deployer_of": null,
+					"at_block": null,
+					"is_contract": null,
+					"code_size": null,
+					"delegated_to": null,
+					"nonce": null,
+					"balance": null,
+					"name": null,
+					"creation": null,
+					"age": null,
+					"deployer": null,
+					"transactions": null,
+					"transactions_at_least": false,
+					"first_transaction": null,
+					"tokens": null,
+					"more_tokens": false,
+					"explorer_mark": null,
+					"goplus": {
+						"kind": "NotAnswered",
+						"why": "offline"
+					},
+					"rows": [],
+					"gaps": [
+						{
+							"field": {
+								"kind": "Code"
+							},
+							"why": "eth_getCode: Elume's RPC service: the private RPC is not configured on this server",
+							"why_msg": {
+								"id": {
+									"kind": "GapRpcFailed"
+								},
+								"slots": [
+									{
+										"name": "method",
+										"value": {
+											"kind": "Ident",
+											"ident": "eth_getCode"
+										}
+									},
+									{
+										"name": "why",
+										"value": {
+											"kind": "Quote",
+											"text": "Elume's RPC service: the private RPC is not configured on this server",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							},
+							"reason": {
+								"kind": "NoAnswer"
+							}
+						},
+						{
+							"field": {
+								"kind": "Nonce"
+							},
+							"why": "eth_getTransactionCount: Elume's RPC service: the private RPC is not configured on this server",
+							"why_msg": {
+								"id": {
+									"kind": "GapRpcFailed"
+								},
+								"slots": [
+									{
+										"name": "method",
+										"value": {
+											"kind": "Ident",
+											"ident": "eth_getTransactionCount"
+										}
+									},
+									{
+										"name": "why",
+										"value": {
+											"kind": "Quote",
+											"text": "Elume's RPC service: the private RPC is not configured on this server",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							},
+							"reason": {
+								"kind": "NoAnswer"
+							}
+						},
+						{
+							"field": {
+								"kind": "Balance"
+							},
+							"why": "eth_getBalance: Elume's RPC service: the private RPC is not configured on this server",
+							"why_msg": {
+								"id": {
+									"kind": "GapRpcFailed"
+								},
+								"slots": [
+									{
+										"name": "method",
+										"value": {
+											"kind": "Ident",
+											"ident": "eth_getBalance"
+										}
+									},
+									{
+										"name": "why",
+										"value": {
+											"kind": "Quote",
+											"text": "Elume's RPC service: the private RPC is not configured on this server",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							},
+							"reason": {
+								"kind": "NoAnswer"
+							}
+						},
+						{
+							"field": {
+								"kind": "Name"
+							},
+							"why": "Blockscout: offline",
+							"why_msg": null,
+							"reason": {
+								"kind": "NoAnswer"
+							}
+						},
+						{
+							"field": {
+								"kind": "Tokens"
+							},
+							"why": "Blockscout: offline",
+							"why_msg": null,
+							"reason": {
+								"kind": "NoAnswer"
+							}
+						},
+						{
+							"field": {
+								"kind": "FirstTransaction"
+							},
+							"why": "Blockscout: offline",
+							"why_msg": null,
+							"reason": {
+								"kind": "NoAnswer"
+							}
+						},
+						{
+							"field": {
+								"kind": "GoPlus"
+							},
+							"why": "GoPlus: offline",
+							"why_msg": null,
+							"reason": {
+								"kind": "NoAnswer"
+							}
+						}
+					],
+					"differences": [],
+					"creator_difference": null,
+					"address_kind": null,
+					"address_kind_basis": null,
+					"at_time": null
+				},
+				"deployer": null,
+				"lists": {
+					"address": "0x00000000000000000000000000000000000A11cE",
+					"chain": "1",
+					"hits": [],
+					"not_loaded": [
+						{
+							"list": "uniswap-default",
+							"title": "Uniswap Labs Default",
+							"kind": {
+								"kind": "TokenList"
+							},
+							"why": "/tokens.uniswap.org: offline",
+							"why_msg": {
+								"id": {
+									"kind": "ListFileFailed"
+								},
+								"slots": [
+									{
+										"name": "file",
+										"value": {
+											"kind": "Ident",
+											"ident": "/tokens.uniswap.org"
+										}
+									},
+									{
+										"name": "reason",
+										"value": {
+											"kind": "Quote",
+											"text": "offline",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							}
+						},
+						{
+							"list": "safe-deployments",
+							"title": "Safe deployments",
+							"kind": {
+								"kind": "AllowList"
+							},
+							"why": "v1.3.0/gnosis_safe.json: offline",
+							"why_msg": {
+								"id": {
+									"kind": "ListFileFailed"
+								},
+								"slots": [
+									{
+										"name": "file",
+										"value": {
+											"kind": "Ident",
+											"ident": "v1.3.0/gnosis_safe.json"
+										}
+									},
+									{
+										"name": "reason",
+										"value": {
+											"kind": "Quote",
+											"text": "offline",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							}
+						},
+						{
+							"list": "uniswap-deployments",
+							"title": "Uniswap deployments",
+							"kind": {
+								"kind": "AllowList"
+							},
+							"why": "json/1.json: offline",
+							"why_msg": {
+								"id": {
+									"kind": "ListFileFailed"
+								},
+								"slots": [
+									{
+										"name": "file",
+										"value": {
+											"kind": "Ident",
+											"ident": "json/1.json"
+										}
+									},
+									{
+										"name": "reason",
+										"value": {
+											"kind": "Quote",
+											"text": "offline",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							}
+						},
+						{
+							"list": "ofac",
+							"title": "OFAC sanctions",
+							"kind": {
+								"kind": "BlockList"
+							},
+							"why": "lists/sanctioned_addresses_ETH.json: offline",
+							"why_msg": {
+								"id": {
+									"kind": "ListFileFailed"
+								},
+								"slots": [
+									{
+										"name": "file",
+										"value": {
+											"kind": "Ident",
+											"ident": "lists/sanctioned_addresses_ETH.json"
+										}
+									},
+									{
+										"name": "reason",
+										"value": {
+											"kind": "Quote",
+											"text": "offline",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							}
+						},
+						{
+							"list": "scamsniffer",
+							"title": "ScamSniffer",
+							"kind": {
+								"kind": "BlockList"
+							},
+							"why": "blacklist/address.json: offline",
+							"why_msg": {
+								"id": {
+									"kind": "ListFileFailed"
+								},
+								"slots": [
+									{
+										"name": "file",
+										"value": {
+											"kind": "Ident",
+											"ident": "blacklist/address.json"
+										}
+									},
+									{
+										"name": "reason",
+										"value": {
+											"kind": "Quote",
+											"text": "offline",
+											"by": {
+												"kind": "Transport"
+											}
+										}
+									}
+								]
+							}
+						}
+					],
+					"asked": [],
+					"coverage": {
+						"kind": "NotOnLoadedLists"
+					},
+					"summary": "on none of the loaded lists; not checked: Uniswap Labs Default could not be loaded (/tokens.uniswap.org: offline); Safe deployments could not be loaded (v1.3.0/gnosis_safe.json: offline); Uniswap deployments could not be loaded (json/1.json: offline); OFAC sanctions could not be loaded (lists/sanctioned_addresses_ETH.json: offline); ScamSniffer could not be loaded (blacklist/address.json: offline)",
+					"summary_msg": {
+						"id": {
+							"kind": "ListsNoneOfLoaded"
+						},
+						"slots": [
+							{
+								"name": "missing",
+								"value": {
+									"kind": "List",
+									"items": [
+										{
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "ListCouldNotLoad"
+												},
+												"slots": [
+													{
+														"name": "title",
+														"value": {
+															"kind": "Quote",
+															"text": "Uniswap Labs Default",
+															"by": {
+																"kind": "List"
+															}
+														}
+													},
+													{
+														"name": "why",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "ListFileFailed"
+																},
+																"slots": [
+																	{
+																		"name": "file",
+																		"value": {
+																			"kind": "Ident",
+																			"ident": "/tokens.uniswap.org"
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												]
+											}
+										},
+										{
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "ListCouldNotLoad"
+												},
+												"slots": [
+													{
+														"name": "title",
+														"value": {
+															"kind": "Quote",
+															"text": "Safe deployments",
+															"by": {
+																"kind": "List"
+															}
+														}
+													},
+													{
+														"name": "why",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "ListFileFailed"
+																},
+																"slots": [
+																	{
+																		"name": "file",
+																		"value": {
+																			"kind": "Ident",
+																			"ident": "v1.3.0/gnosis_safe.json"
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												]
+											}
+										},
+										{
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "ListCouldNotLoad"
+												},
+												"slots": [
+													{
+														"name": "title",
+														"value": {
+															"kind": "Quote",
+															"text": "Uniswap deployments",
+															"by": {
+																"kind": "List"
+															}
+														}
+													},
+													{
+														"name": "why",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "ListFileFailed"
+																},
+																"slots": [
+																	{
+																		"name": "file",
+																		"value": {
+																			"kind": "Ident",
+																			"ident": "json/1.json"
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												]
+											}
+										},
+										{
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "ListCouldNotLoad"
+												},
+												"slots": [
+													{
+														"name": "title",
+														"value": {
+															"kind": "Quote",
+															"text": "OFAC sanctions",
+															"by": {
+																"kind": "List"
+															}
+														}
+													},
+													{
+														"name": "why",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "ListFileFailed"
+																},
+																"slots": [
+																	{
+																		"name": "file",
+																		"value": {
+																			"kind": "Ident",
+																			"ident": "lists/sanctioned_addresses_ETH.json"
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												]
+											}
+										},
+										{
+											"kind": "Nested",
+											"msg": {
+												"id": {
+													"kind": "ListCouldNotLoad"
+												},
+												"slots": [
+													{
+														"name": "title",
+														"value": {
+															"kind": "Quote",
+															"text": "ScamSniffer",
+															"by": {
+																"kind": "List"
+															}
+														}
+													},
+													{
+														"name": "why",
+														"value": {
+															"kind": "Nested",
+															"msg": {
+																"id": {
+																	"kind": "ListFileFailed"
+																},
+																"slots": [
+																	{
+																		"name": "file",
+																		"value": {
+																			"kind": "Ident",
+																			"ident": "blacklist/address.json"
+																		}
+																	},
+																	{
+																		"name": "reason",
+																		"value": {
+																			"kind": "Quote",
+																			"text": "offline",
+																			"by": {
+																				"kind": "Transport"
+																			}
+																		}
+																	}
+																]
+															}
+														}
+													}
+												]
+											}
+										}
+									],
+									"sep": {
+										"kind": "Semicolon"
+									}
+								}
+							}
+						]
+					}
+				},
+				"list_differences": [],
+				"tags": []
+			}
+		}
+	],
+	"evidence": [
+		{
+			"id": "E1",
+			"group": "request",
+			"section": "Request",
+			"label": "Kind of request",
+			"text": "Transaction",
+			"basis": "Verified",
+			"basisDetail": "classified here from the request"
+		},
+		{
+			"id": "E2",
+			"group": "request",
+			"section": "Request",
+			"label": "Method",
+			"text": "eth_sendTransaction",
+			"basis": "Verified",
+			"basisDetail": "read from the request"
+		},
+		{
+			"id": "E3",
+			"group": "request",
+			"section": "Request",
+			"label": "Broadcast",
+			"text": "yes: signed and sent to the network",
+			"basis": "Verified",
+			"basisDetail": "read from the request"
+		}
+	]
+}

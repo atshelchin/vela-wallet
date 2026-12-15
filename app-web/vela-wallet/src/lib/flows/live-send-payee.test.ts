@@ -47,7 +47,7 @@ const identity: WalletIdentity = {
 const USD = { code: 'USD', rate: 1, committed: true, pending: null };
 const IDLE_FEE = { options: [], fee: null, busy: false } as unknown as FeeView;
 
-/** The developer wallet of the pass; the public registry calls it "Wallet". */
+/** The developer wallet of the pass; a name service calls it "Wallet". */
 const DEV = '0x14fB1fB21751E29F7Ec48dC450017552E3D1eA5c';
 
 const XDAI: SendToken = {
@@ -58,7 +58,6 @@ const XDAI: SendToken = {
 	decimals: 18,
 	token_address: null,
 	price_usd: 1,
-	logo_urls: [],
 	spam: false
 };
 const ETH: SendToken = { ...XDAI, network: 'base', chain_id: 8453, symbol: 'ETH', price_usd: 2650 };
@@ -115,15 +114,16 @@ function realSend() {
 	};
 }
 
-const registry = (address: string, name = 'Wallet'): SendPayee => ({
+/** A name service's name — a claim about the address, never the address. */
+const service = (address: string, name = 'Wallet'): SendPayee => ({
 	address,
 	name,
-	name_source: { type: 'registry' },
+	name_source: { type: 'service', label: 'ENS' },
 	first_time: false
 });
 
 describe('S2 — the page that signs never names the payee without the address', () => {
-	it('the real core: a registry name reaches the form and the confirm beside the address', () => {
+	it('the real core: a name service’s name reaches the form and the confirm beside the address', () => {
 		const send = realSend();
 		send.dispatch({
 			type: 'open',
@@ -136,7 +136,8 @@ describe('S2 — the page that signs never names the payee without the address',
 				prefilled_token_address: null,
 				prefilled_amount_base: null,
 				locked: false,
-				preselected_multi: null
+				preselected_multi: null,
+				activate: false
 			},
 			display: { code: 'USD', rate: 1, fiat_decimals: 2, space: 'mainnet' }
 		});
@@ -155,13 +156,13 @@ describe('S2 — the page that signs never names the payee without the address',
 		send.dispatch({ type: 'set_recipient', recipient: DEV });
 		const view = send.answer('resolve_identity', {
 			type: 'identity_resolved',
-			identity: { name: 'Wallet', source: 'passkey' }
+			identity: { name: 'Wallet', source: 'ENS' }
 		});
 
-		expect(view.payees).toEqual([registry(DEV)]);
+		expect(view.payees).toEqual([service(DEV)]);
 
 		const form = liveSendForm(formModel(), inputs(view));
-		expect(form.recipient?.note).toBe(`Wallet · ${m['send.velaUser']}`);
+		expect(form.recipient?.note).toBe(`Wallet · ENS`);
 		expect(form.recipient?.note).not.toContain('passkey');
 
 		const to = liveSendConfirm(confirmModel(), inputs(view)).facts.find(
@@ -171,7 +172,7 @@ describe('S2 — the page that signs never names the payee without the address',
 		// address — never is.
 		expect(to).toMatchObject({
 			value: 'Wallet',
-			detail: `Vela User · ${shortenAddress(DEV)}`,
+			detail: `ENS · ${shortenAddress(DEV)}`,
 			mono: false,
 			lead: { kind: 'identicon', address: DEV }
 		});
@@ -212,13 +213,13 @@ describe('S2 — the page that signs never names the payee without the address',
 		expect(to?.detail).toBeUndefined();
 	});
 
-	it('a long registered name cannot push the tag or the address out of sight', () => {
+	it('a long claimed name cannot push the tag or the address out of sight', () => {
 		const long = 'A'.repeat(64);
 		const view = base({
 			stage: 'confirm',
 			selected_token: XDAI,
 			recipient: DEV,
-			payees: [registry(DEV, long)]
+			payees: [service(DEV, long)]
 		});
 		const to = liveSendConfirm(confirmModel(), inputs(view)).facts.find(
 			(fact) => fact.label === m['send.toLabel']
@@ -226,7 +227,7 @@ describe('S2 — the page that signs never names the payee without the address',
 		// The name is the line a narrow row may cut; the tag rides with the
 		// address on the line it never does.
 		expect(to?.value).toBe(long);
-		expect(to?.detail).toBe(`Vela User · ${shortenAddress(DEV)}`);
+		expect(to?.detail).toBe(`ENS · ${shortenAddress(DEV)}`);
 	});
 
 	it("the sweep's one payee is named the same way (sw-054)", () => {
@@ -238,12 +239,12 @@ describe('S2 — the page that signs never names the payee without the address',
 			tokens: [ETH, USDC],
 			selected_token: ETH,
 			recipient: DEV,
-			payees: [registry(DEV)]
+			payees: [service(DEV)]
 		});
 		const to = liveSendConfirm(confirmModel(), inputs(view)).facts.find(
 			(fact) => fact.label === m['send.toLabel']
 		);
-		expect(to).toMatchObject({ value: 'Wallet', detail: `Vela User · ${shortenAddress(DEV)}` });
+		expect(to).toMatchObject({ value: 'Wallet', detail: `ENS · ${shortenAddress(DEV)}` });
 	});
 
 	it("a split's rows are named by the core's payees, each over its address, and no To row", () => {
@@ -295,8 +296,8 @@ describe('S3 — the success screen lists every coin the operation sent', () => 
 		multi_chain_id: 8453,
 		selected_token: ETH,
 		recipient: DEV,
-		recipient_identity: { name: 'Wallet', source: 'passkey' },
-		payees: [registry(DEV)],
+		recipient_identity: { name: 'Wallet', source: 'ENS' },
+		payees: [service(DEV)],
 		tx_status: 'confirmed',
 		user_op_hash: '0xop',
 		tx_hash: status === 'confirmed' ? '0xtx' : null,
@@ -304,11 +305,10 @@ describe('S3 — the success screen lists every coin the operation sent', () => 
 			status,
 			kind: 'multi_select',
 			coins: [
-				{ amount: '0.000418', symbol: 'ETH', logo_urls: [], token_address: null, usd_value: 1.11 },
+				{ amount: '0.000418', symbol: 'ETH', token_address: null, usd_value: 1.11 },
 				{
 					amount: '0.034929',
 					symbol: 'USDC',
-					logo_urls: [],
 					token_address: USDC.token_address,
 					usd_value: 0.03
 				}
@@ -331,7 +331,7 @@ describe('S3 — the success screen lists every coin the operation sent', () => 
 		// Its one recipient is still the caption — the parts are coins, not people
 		// — named as the confirm named them, with the address (vis-24).
 		expect(model.captions[0]).toBe(
-			`${fill(m['history.toName'], { name: `Wallet · ${m['send.velaUser']} (${shortenAddress(DEV)})` })} · Base`
+			`${fill(m['history.toName'], { name: `Wallet · ENS (${shortenAddress(DEV)})` })} · Base`
 		);
 	});
 
@@ -370,19 +370,16 @@ describe('S3 — the success screen lists every coin the operation sent', () => 
 			receipt: receipt({
 				kind: 'split',
 				transfers: [
-					{ to: DEV, to_name: null, amount: '0.5', symbol: 'xDAI', logo_urls: [], usd_value: 0.5 },
+					{ to: DEV, to_name: null, amount: '0.5', symbol: 'xDAI', usd_value: 0.5 },
 					{
 						to: '0x' + 'cd'.repeat(20),
 						to_name: null,
 						amount: '0.25',
 						symbol: 'xDAI',
-						logo_urls: [],
 						usd_value: 0.25
 					}
 				],
-				coins: [
-					{ amount: '0.75', symbol: 'xDAI', logo_urls: [], token_address: null, usd_value: 0.75 }
-				],
+				coins: [{ amount: '0.75', symbol: 'xDAI', token_address: null, usd_value: 0.75 }],
 				amount: '0.75',
 				usd_value: 0.75
 			})

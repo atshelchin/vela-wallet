@@ -22,12 +22,16 @@
 	 * - **Live**: the network list, its detail editor and the add-network
 	 *   wizard (024); the display currency (024); the connected sites (027);
 	 *   and, since 028, the theme, the language row, the number / date / time
-	 *   presets and "erase this device".
+	 *   presets.
 	 * - **Still canon data**: the latency figures and the storage accounting
 	 *   — those wait for the features that measure them.
 	 */
 	import CoreWaiting from '#lib/ui/CoreWaiting.svelte';
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { keyChange, keyChangeDoor } from '#lib/keys/key-change-deps.ts';
+	import { signThisDoor } from '#lib/signing/signthis-handoff.svelte.ts';
+	import { keyNameFits } from '#lib/keys/new-key.ts';
+	import { withKeyChange } from '#lib/settings/key-change-model.ts';
 	import { storedUnreadable } from '#lib/onboarding/core/storage.ts';
 	import { replaceUrl } from '#lib/ui/history.ts';
 	import { goto } from '$app/navigation';
@@ -41,16 +45,8 @@
 	import { desktopWithIdentity, homeWithIdentity } from '#lib/settings/identity.ts';
 	import { BREAKPOINT_DESKTOP } from '#lib/tokens/tokens.ts';
 	import { session } from '#lib/session/core/session.svelte.ts';
-	import { foundingKeyOf, startEthereumBackup } from '#lib/backup/ethereum-backup.ts';
 	import { FeeQuote } from '#lib/flows/core/fee-quote.svelte.ts';
 	import SigningHost from '#lib/signing/SigningHost.svelte';
-	import { signRequest } from '#lib/signing/core/sign-resident.svelte.ts';
-	import {
-		CHECKING_ROW,
-		checkEthereumBackup,
-		lastBackupRow,
-		type EthereumBackupRow
-	} from '#lib/services/registry-backup.ts';
 	import {
 		deviceOnlyKeys,
 		keysWorthAskingAgain,
@@ -59,41 +55,24 @@
 	} from '#lib/services/wallet-keys.ts';
 	import { networkAdmin } from '#lib/settings/core/network-admin.svelte.ts';
 	import { currency } from '#lib/settings/core/currency.svelte.ts';
-	import { feeTierPreference } from '#lib/settings/core/fee-tier.svelte.ts';
-	import { signingVenueBlock, signingVenueChoices } from '#lib/core/kernels.ts';
-	import { venueModel } from '#lib/settings/venue.ts';
-	import { track } from '#lib/analytics/index.ts';
-	import { analyticsConsent } from '#lib/analytics/consent.svelte.ts';
-	import { refuseBlind } from '#lib/settings/refuse-blind.svelte.ts';
+	import { i18nSystemLanguage } from '#lib/core/kernels.ts';
+	import { loadCore } from '#lib/core/client.ts';
+	import { findSignThisExtension, signThisExtension } from '#lib/signing/signthis-offer.svelte.ts';
+	import SigningDetail from '#lib/settings/ui/SigningDetail.svelte';
 	import {
-		agentSetUp,
-		agentSettings,
-		bridgeUrlProblem,
-		mcpEndpoint
-	} from '#lib/agent/settings.svelte.ts';
-	import { agentLink, type LinkProblem } from '#lib/agent/link.svelte.ts';
-	import type { AgentMessages } from '#lib/agent/messages.ts';
-	import { page } from '$app/state';
+		checkAllEndpoints,
+		checks,
+		signThisEndpointStore
+	} from '#lib/signing/signthis-endpoints.svelte.ts';
 	import { fill } from '#lib/wallet/messages.ts';
-	import type {
-		AgentPanelModel,
-		SettingsRowModel,
-		SitesPanelModel,
-		StatusPillModel,
-		SwitchRowModel
-	} from '#lib/settings/model.ts';
-	import { hostLabel } from '#lib/dapp/host.ts';
+	import type { ServiceRowModel } from '#lib/settings/model.ts';
 	import {
-		accountAmount,
-		accountLoading,
 		switcherBalances,
 		withLiveAccounts,
 		withLiveAccountsDesktop,
 		withLiveConnections,
 		withLiveCurrency,
 		withLiveCurrencyDesktop,
-		withLiveFeeSpeed,
-		withLiveFeeSpeedDesktop,
 		withLiveNetworks,
 		withLiveNetworksDesktop,
 		withLiveStorage
@@ -106,37 +85,19 @@
 		STORAGE_ITEM_IDS,
 		type DeviceStorageReport
 	} from '#lib/services/device-storage.ts';
-	import { ERASE_HELD } from '#lib/services/erase-device.ts';
 	import {
 		addNetworkEntered,
-		type EraseFailure,
-		feedbackLabels,
 		themeFromSegment,
-		withEraseFailure,
-		withEraseFailureDesktop,
-		withEraseUnsynced,
-		withFeedback,
-		withFeedbackDesktop,
 		walletKeysModel,
 		withLivePreferences,
 		withLivePreferencesDesktop
 	} from '#lib/settings/live.ts';
 	import { preferences, TEXT_SCALE_LEVELS } from '#lib/services/preferences.svelte.ts';
 	import { intents } from '#lib/intents/index.svelte.ts';
-	import { screenDesk } from '#lib/flows/screen-desk.svelte.ts';
-	import type { IntentScreen } from '#lib/core/generated/IntentScreen.ts';
+	import { wizardNetwork } from '#lib/intents/networks.ts';
 	import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
 	import { loadCurrencyCodes } from '#lib/settings/core/currency-catalog.ts';
-	import { negotiateLanguages, SUPPORTED_LOCALES, type Locale } from '#lib/i18n/locales.ts';
-	import {
-		AREA_OTHER,
-		buildBugReport,
-		readWorkerFailureLines,
-		type DeviceFacts
-	} from '#lib/services/bug-report.ts';
-	import { reportSend } from '#lib/settings/report-send.svelte.ts';
-	import { deviceFacts as currentDeviceFacts } from '#lib/settings/device-facts.ts';
-	import { fileReport } from '#lib/settings/file-report.ts';
+	import type { Locale } from '#lib/i18n/locales.ts';
 	import type { SettingsPrefEvent } from '#lib/settings/pref-events.ts';
 	import { LOCALE_ENDONYMS } from '#lib/settings/fixtures.ts';
 	import type { SettingsNetEvent } from '#lib/settings/net-events.ts';
@@ -147,14 +108,6 @@
 	import { networkSpace } from '#lib/network-space/network-space.svelte.ts';
 	import type { LiveSpace } from '#lib/settings/live.ts';
 	import type { PageProps } from './$types';
-	import { shownAddress, shownIdentity } from '#lib/multisig/core/shown.ts';
-	import { multisigName } from '#lib/multisig/core/display.ts';
-	import { multisig } from '#lib/multisig/core/store.svelte.ts';
-	import MultisigHost from '#lib/multisig/ui/MultisigHost.svelte';
-	import MultisigRows from '#lib/multisig/ui/MultisigRows.svelte';
-	import MultisigSettings from '#lib/multisig/ui/MultisigSettings.svelte';
-	import { multisigUi } from '#lib/multisig/core/ui.svelte.ts';
-	import Button from '#lib/ui/Button.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -165,16 +118,19 @@
 	const welcome = $derived(resolve(`/[locale]${STAY_QUERY}`, { locale: data.locale }));
 	const createHref = $derived(resolve('/[locale]/create', { locale: data.locale }));
 	const walletHref = $derived(resolve('/[locale]/wallet', { locale: data.locale }));
-	const contactsHref = $derived(resolve('/[locale]/contacts', { locale: data.locale }));
 	const wide = new MediaQuery(`(min-width: ${BREAKPOINT_DESKTOP}px)`, false);
 
 	const view = $derived(session.view);
 	const signedIn = $derived(view.allowed_route === 'wallet');
 
-	// A multisig shown is the account these settings are for, as on the wallet.
-	const shownMultisig = $derived(signedIn ? multisig.active : null);
 	const identity = $derived<WalletIdentity | null>(
-		signedIn ? shownIdentity(view, data.multisigMessages, data.locale) : null
+		signedIn
+			? {
+					name: view.accounts[view.active_index]?.account.name ?? '',
+					address: view.address,
+					identiconSvg: identiconSvgForClient(view.address)
+				}
+			: null
 	);
 
 	/**
@@ -191,9 +147,7 @@
 						name: identity.name,
 						addressDisplay: shortenAddress(identity.address),
 						addressFull: identity.address,
-						identiconSvg: identity.identiconSvg,
-						...(identity.rule ? { rule: identity.rule } : {}),
-						...(identity.waiting ? { waiting: identity.waiting } : {})
+						identiconSvg: identity.identiconSvg
 					}
 					// No network list: it is the wallet's filter (spec 028 Phase 9,
 					// RULING 2), and a click that left this page for the wallet was a
@@ -223,13 +177,8 @@
 		void session.boot();
 		void networkAdmin.boot();
 		void currency.boot();
-		void feeTierPreference.boot();
 		void balance.boot();
 		preferences.boot();
-		analyticsConsent.boot();
-		agentSettings.boot();
-		// The root layout dialled already when it was on; this only learns of the connection.
-		if (agentSettings.enabled) syncAgent();
 		void refreshGrants();
 		void refreshStorage();
 		void loadCurrencyCodes().then((codes) => (currencyCodes = codes));
@@ -246,110 +195,6 @@
 	//
 	// No core rules on any of these, so there is no session to open — only the
 	// stored value, the control that shows it, and the one place that writes it.
-
-	/** Set when an erase ran and something survived. Said, never swallowed. */
-	let eraseFailed = $state<EraseFailure | false>(false);
-
-	// --- The report (spec 081 FR-016; 078) ------------------------------------
-	//
-	// The sheet's 发送 was inert until 081: `FeedbackBody` has always taken an
-	// `onsend` and this page never passed one. What is in flight, how the last
-	// one ended, and what was typed and attached all live in `reportSend` —
-	// app-resident, because the person may close the sheet (or leave this
-	// page) while the report is sending, and the send, its outcome and the
-	// words must all outlive the sheet (078: the outcome is then a toast).
-
-	/**
-	 * What this device is allowed to say about itself, and nothing more.
-	 *
-	 * Five named fields. No address, no balance, no endpoint or RPC URL — the
-	 * last because a self-hosted endpoint carries an API key in its path often
-	 * enough that a public issue tracker is the wrong place for one — and no
-	 * raw `vela.*` value. The failure lines are the net counters' CLASSES
-	 * (`rpc:final_failure ×3`), which say what broke without saying where.
-	 */
-	/** The extension worker's failure counters (spec 082 RB14), read once per visit. */
-	let workerFailures = $state<string[]>([]);
-	onMount(() => {
-		void readWorkerFailureLines().then((lines) => (workerFailures = lines));
-	});
-	const deviceFacts = $derived.by<DeviceFacts>(() =>
-		currentDeviceFacts(data.locale, workerFailures, m.bugReport.chainFallback)
-	);
-
-	/**
-	 * Send it, and say what happened.
-	 *
-	 * Both endings are outcomes, not one success and one error: a report the
-	 * endpoint could not file (503 while the token is unprovisioned, 429, any
-	 * 5xx, no network) still has the prefilled GitHub form, and the sheet
-	 * offers it rather than apologising. The person's typing is already in that
-	 * URL — by the form's FIELD IDS, because `template=bug.yml` makes GitHub
-	 * ignore `&body=` entirely.
-	 */
-	async function sendFeedback(report: { what: string; screenshots: string[] }): Promise<void> {
-		// Read now: the words of the page that sent, for a toast that may be
-		// shown on another page.
-		const copy = {
-			filed: m.bugReport.thanksTitle,
-			view: m.bugReport.viewIssue,
-			fellBack: m.bugReport.fallbackTitle,
-			open: m.bugReport.openGithub,
-			close: m.common.close
-		};
-		const payload = buildBugReport({
-			// One box since round 3: the steps, if any, are in the words —
-			// the payload's `steps` goes as the empty string it always could be.
-			what: report.what,
-			area: AREA_OTHER,
-			labels: feedbackLabels(m),
-			facts: deviceFacts,
-			screenshots: report.screenshots
-		});
-		await reportSend.send(() => fileReport(payload), copy);
-	}
-
-	// --- The Ethereum copy's row (spec 062) ---------------------------------
-	//
-	// Where the active wallet's record stands on Ethereum, asked of the chain
-	// (never of our server) each time this page meets an account — and again
-	// whenever a copy request settles, because the chain is what knows whether
-	// it landed. What is kept is the ROW the core says to draw for where it
-	// stands (`registry_backup::BackupRow`): its words, its tone and what a tap
-	// does. `null` is "draw nothing" (no registry on Ethereum, no record).
-	//
-	// While the chain is asked, the block stands on the row it drew last time
-	// for this account (perf-8): "Checking…" with its paragraph, then nothing
-	// at all for a wallet with no record to copy, dropped everything under it
-	// by a block's height. Asked AGAIN on this visit — a retry, a copy that
-	// settled — it says "Checking…": the person is waiting on that answer.
-	let backupRow = $state<EthereumBackupRow | null>(CHECKING_ROW);
-	let backupAsked = $state(0);
-	// Which account, and which ask, the row was last drawn for. The effect also
-	// re-runs whenever the session's view moves: the same account and the same
-	// ask keep the row on screen while the chain is asked again.
-	let backupDrawn: { account: string; asked: number } | null = null;
-	$effect(() => {
-		const account = session.view.accounts[session.view.active_index]?.account;
-		const asked = backupAsked;
-		if (!account) return;
-		const foundingKey = foundingKeyOf(account);
-		const drawnFor = `${account.address}#${foundingKey}`;
-		const sameAccount = backupDrawn?.account === drawnFor;
-		const sameAsk = sameAccount && backupDrawn?.asked === asked;
-		backupDrawn = { account: drawnFor, asked };
-		let cancelled = false;
-		if (!sameAsk) {
-			const remembered = sameAccount ? undefined : lastBackupRow(account.address, foundingKey);
-			backupRow = remembered === undefined ? CHECKING_ROW : remembered;
-		}
-		void checkEthereumBackup(account.address, foundingKey).then((check) => {
-			if (!cancelled) backupRow = check.row;
-		});
-		return () => {
-			cancelled = true;
-		};
-	});
 
 	// Which passkeys control the active wallet — read from the registry contract
 	// each time this page meets an account. The device's own record stands in
@@ -369,6 +214,16 @@
 		return () => {
 			cancelled = true;
 		};
+	});
+
+	/**
+	 * Spec 112: the active wallet's record on Ethereum — its current keys and
+	 * m, the changes, every network's state — read once per wallet the page
+	 * meets (`keyChange`). Untracked: opening reads the controller's own state.
+	 */
+	$effect(() => {
+		const account = session.view.accounts[session.view.active_index]?.account;
+		if (account) untrack(() => keyChange.open(account));
 	});
 
 	/**
@@ -394,10 +249,10 @@
 	}
 
 	/**
-	 * The backup is signed on THIS page (founder, 2026-09-18: tapping the row
-	 * used to land a person on the wallet home with a sheet over it). The
-	 * signing machine is app-resident; this route mounts a host for its sheet
-	 * and an idle fee session, exactly as the extension's request window does.
+	 * A signing sheet requested while this page is in front is drawn HERE.
+	 * The signing machine is app-resident; this route mounts a host for its
+	 * sheet and an idle fee session, exactly as the extension's request
+	 * window does.
 	 */
 	const feeQuote = new FeeQuote();
 	onMount(() => () => feeQuote.dispose());
@@ -405,36 +260,14 @@
 	let desktopSettings = $state<SettingsDesktop | undefined>();
 	let phoneSettings = $state<SettingsHome | undefined>();
 
-	/** A settings page by name, for the intents (spec 103): the layout's own nav. */
-	async function present(screen: IntentScreen): Promise<string | null> {
-		if (screen.type !== 'settings' || screen.page === null) return null;
+	/** A settings page by name, as a link names it: the layout's own nav. */
+	async function present(page: string): Promise<void> {
 		const layout = () => (wide.current ? desktopSettings : phoneSettings);
 		const deadline = Date.now() + 5_000;
 		while (layout() === undefined && Date.now() < deadline)
 			await new Promise((done) => setTimeout(done, 50));
-		const shown = layout();
-		if (shown === undefined) return 'settings did not open';
-		return shown.open(screen.page) ? null : 'this layout has no such settings page';
+		layout()?.open(page);
 	}
-	onMount(() => screenDesk.attach(['settings'], present));
-
-	// `?addNetwork=<chainId>` (a multisig's proposal on a network this device
-	// lacks): Add network, that chain filled in — the wizard looks it up in
-	// the chain index, and asks for an RPC when the index does not know it.
-	onMount(() => {
-		const asked = new URLSearchParams(location.search).get('addNetwork') ?? '';
-		if (!/^[1-9]\d{0,15}$/.test(asked)) return;
-		const chainId = Number(asked);
-		replaceUrl(location.pathname + location.hash);
-		void present({ type: 'settings', page: 'add-network' }).then((failed) => {
-			if (failed === null)
-				networkAdmin.dispatch({
-					type: 'chain_selected',
-					chain_id: chainId,
-					keep_custom_rpc: false
-				});
-		});
-	});
 
 	// R22: `?network=<chainId>` (the signing sheet's hint under a simulation
 	// nobody independent confirmed): that network's editor, where its RPC and
@@ -460,72 +293,36 @@
 		})();
 	});
 
-	// Spec 106: back from clientmcp.dev — finish the sign-in where it began
-	// (its language), then show the AI agent page with the result.
+	// Spec 111 B18: `?service=<relay|signing>` opens that service's page
+	// under Service endpoints (a refusal's way forward links here). `elume`
+	// (D11: the wallet no longer asks Elume anything) and `agent` (D17: nor
+	// has it an AI-agent connection) open the summary, so an old link still
+	// lands somewhere true.
 	onMount(() => {
-		const back = agentLink.returned();
-		if (!back.here) return;
-		if (back.elsewhere !== null) {
-			location.replace(back.elsewhere);
-			return;
-		}
-		void agentLink
-			.finish(async (linked) => {
-				// E8: the first connection offers the wallet in front; a list the
-				// person already chose is kept.
-				const active = shownAddress(session.view.address);
-				await intents.invoke('person', {
-					type: 'configure_agent',
-					enabled: true,
-					bridge_url: linked.bridge_url,
-					client_token: linked.client_token,
-					...(agentSettings.wallets.length === 0 && active !== '' && { wallets: [active] })
-				});
-				syncAgent();
-			})
-			.then(() => present({ type: 'settings', page: 'agent' }));
+		const asked = new URLSearchParams(location.search).get('service') ?? '';
+		const page = ['relay', 'signing'].includes(asked)
+			? (`service-${asked}` as const)
+			: asked === 'elume' || asked === 'agent'
+				? ('endpoints' as const)
+				: null;
+		if (page === null) return;
+		replaceUrl(location.pathname + location.hash);
+		void present(page);
 	});
-	let backupOpening = false;
-	function startBackup(): void {
-		// What a tap does is the core's (`BackupRow.action`). `retry` — only
-		// "couldn't check" — asks again rather than starting a copy: there is
-		// nothing to sign until we know whether it is already there, and the
-		// effect above does the asking. `none` is a statement: copied, still
-		// checking, or an older wallet that can never be copied — which used
-		// to read "could not check" and be asked again for ever.
-		if (backupRow === null || backupRow.action === 'none') return;
-		if (backupRow.action === 'retry') {
-			backupAsked += 1;
-			return;
-		}
-		const account = session.view.accounts[session.view.active_index]?.account;
-		if (!account || backupOpening) return;
-		backupOpening = true;
-		void (async () => {
-			try {
-				await signRequest.boot();
-				signRequest.syncNetworks();
-				signRequest.syncAccounts();
-				const outcome = await startEthereumBackup(account);
-				// No usage statistics here (§35, review 1-8): the backup is an
-				// on-chain operation, and no event may be linked to one.
-				if (outcome.kind === 'requested') await outcome.settled;
-			} finally {
-				backupOpening = false;
-				backupAsked += 1;
-			}
-		})();
-	}
 
 	/**
 	 * What "Follow system" follows: the browser's own languages, resolved to a
 	 * locale we ship (set-13) — not the page's, which is only where the person
-	 * happens to be. Read on mount: the prerendered page has no navigator.
+	 * happens to be. Read on mount: the prerendered page has no navigator. The
+	 * rule is the core's (`i18nSystemLanguage`, spec 111 B12); until the core
+	 * is up the row says the page's locale.
 	 */
 	let browserLocale = $state<Locale | null>(null);
 	const systemLocale = $derived(browserLocale ?? data.locale);
 	onMount(() => {
-		browserLocale = negotiateLanguages(navigator.languages);
+		void loadCore()
+			.then(() => (browserLocale = i18nSystemLanguage(navigator.languages)))
+			.catch(() => {});
 	});
 
 	/**
@@ -545,20 +342,13 @@
 		switch (event.kind) {
 			case 'theme': {
 				const choice = themeFromSegment(event.id);
-				if (choice !== undefined) {
-					prefer({ kind: 'theme', value: choice });
-					track('setting_theme_changed', { theme: choice });
-				}
+				if (choice !== undefined) prefer({ kind: 'theme', value: choice });
 				return;
 			}
 			case 'language': {
 				// `system` unpins and follows the browser again; anything else is a
 				// locale, and on the web a locale is a route (the intent goes there).
 				const chosen = event.id === 'system' ? 'auto' : event.id;
-				const target = chosen === 'auto' ? systemLocale : chosen;
-				// Before the navigation: the page is about to become another locale's.
-				const locale = SUPPORTED_LOCALES.find((code) => code === target);
-				if (locale !== undefined) track('setting_language_changed', { locale });
 				prefer({ kind: 'language', value: chosen });
 				return;
 			}
@@ -577,108 +367,21 @@
 				prefer({ kind: 'time_format', value: event.id });
 				return;
 			case 'currency':
-				// One of the two preferences with a core behind it: the committed
+				// A preference with a core behind it: the committed
 				// pair reaches every money surface through `display_currency`.
 				chooseCurrency(event.id);
-				return;
-			case 'fee-speed':
-				// The other (spec 068). The core validates the name — an id this
-				// build does not offer is refused there rather than reaching
-				// storage and, later, the relay (which answers -32602).
-				if (event.id === 'fast' || event.id === 'standard' || event.id === 'slow') {
-					prefer({ kind: 'fee_speed', value: event.id });
-					track('setting_fee_speed_changed', { speed: event.id });
-				}
-				return;
-			// Spec 102: where the account reviews and signs — on the web, where
-			// its multisig approvals go (2026-10-29). The core rules (R1).
-			case 'signing-venue':
-				if (view.address !== '') session.chooseVenue(view.address, event.venue);
-				return;
-			case 'analytics':
-				prefer({ kind: 'analytics', value: event.on });
-				return;
-			case 'refuse-blind':
-				// R22: the person's own; what it means is the core's.
-				refuseBlind.set(event.on);
-				return;
-			case 'agent':
-				configureAgent({ enabled: event.on, bridge_url: null, client_token: null });
-				return;
-			case 'agent-url':
-				configureAgent({ enabled: null, bridge_url: event.value, client_token: null });
-				return;
-			case 'agent-token':
-				configureAgent({ enabled: null, bridge_url: null, client_token: event.value });
-				return;
-			case 'agent-link':
-				void agentLink.start(location.pathname, 'Web browser');
-				return;
-			case 'agent-wallet': {
-				// The list whole, as the person now wants it (spec 107 E8).
-				const others = agentSettings.wallets.filter(
-					(w) => w.toLowerCase() !== event.address.toLowerCase()
-				);
-				configureAgent({
-					enabled: null,
-					bridge_url: null,
-					client_token: null,
-					wallets: event.on ? [...others, event.address] : others
-				});
-				return;
-			}
-			case 'agent-use-here':
-				agentBridge?.useHere();
-				return;
-			case 'agent-unlink':
-				// Forgotten here; the client stays on clientmcp.dev until deleted there.
-				configureAgent({ enabled: false, bridge_url: '', client_token: '' });
-				return;
-			case 'erase':
-				void erase();
 				return;
 		}
 	}
 
-	/** A preference, through the intents (spec 103) — the road an agent's takes too. */
+	/** A preference, through the intents (spec 103). */
 	function prefer(preference: IntentPreference): void {
-		void intents.invoke('person', { type: 'set_preference', preference });
-	}
-
-	/** The agent's own connection: the person's alone (spec 103). */
-	function configureAgent(change: {
-		enabled: boolean | null;
-		bridge_url: string | null;
-		client_token: string | null;
-		wallets?: string[];
-	}): void {
-		void intents.invoke('person', { type: 'configure_agent', ...change }).then(syncAgent);
+		void intents.invoke({ type: 'set_preference', preference });
 	}
 
 	/** Both layouts' currency pick (the phone's sheet reports it on its own callback). */
 	function chooseCurrency(code: string): void {
 		prefer({ kind: 'currency', value: code });
-		track('setting_currency_changed', { currency: code });
-	}
-
-	/**
-	 * Erase, then leave (spec 028 T434).
-	 *
-	 * The order matters and it is the module's: the sweep VERIFIES before it
-	 * resolves, so a rejected promise means data is still here — and a person
-	 * sent to first run over a partial wipe would have been told their browser
-	 * is clean when it is not. On failure they stay signed in, on this sheet,
-	 * with the reason in the sheet's own callout, and the button still live.
-	 */
-	async function erase(): Promise<void> {
-		eraseFailed = false;
-		// On success the intent leaves for the first run (`perform.ts`); a
-		// refusal means data is still here, said in the sheet's own callout.
-		const outcome = await intents.invoke('person', { type: 'erase_device' });
-		if (outcome.status === 'rejected') {
-			console.error('[erase] incomplete:', outcome.reason.detail);
-			eraseFailed = outcome.reason.detail === ERASE_HELD ? 'held' : 'incomplete';
-		}
 	}
 
 	/**
@@ -714,13 +417,13 @@
 		}
 		// The intent clears it — the dApp grants too — and has the resident
 		// address book read the cleared stores again.
-		await intents.invoke('person', { type: 'clear_storage_item', item: id });
+		await intents.invoke({ type: 'clear_storage_item', item: id });
 		if (id === 'dapps') await refreshGrants();
 		await refreshStorage();
 	}
 
 	async function clearCaches(): Promise<void> {
-		await intents.invoke('person', { type: 'clear_caches' });
+		await intents.invoke({ type: 'clear_caches' });
 		await refreshStorage();
 	}
 
@@ -732,23 +435,19 @@
 	const accountsInput = $derived.by(() => {
 		// The live total stands in for the active row only while it is a
 		// figure — not hidden, not a home that read nothing (`switcherBalances`).
-		// The live total is the account shown — a multisig's, when one is.
-		const balances = switcherBalances(balance.view, shownAddress(view.address));
+		const balances = switcherBalances(balance.view, view.address);
 		const hidden = balance.view.switcher.hidden;
 		return {
 			rows: view.accounts,
-			// A multisig shown: no Vela row is the active account.
-			activeIndex: shownMultisig ? -1 : view.active_index,
+			activeIndex: view.active_index,
 			balances,
 			hidden,
 			currency: currency.view,
 			identicon: identiconSvgForClient,
-			others: multisig.accounts.map((a) => a.address),
 			// home-9: no figure for test coins in the testnet space.
 			noValue: networkSpace.testnet,
 			// ms-24: a row the core is still reading is drawn as loading.
 			loading: balance.view.switcher.loading,
-			unsynced: view.unsynced,
 			// §18 item 2: a stored record this browser cannot read, said under the list.
 			unreadable: storedUnreadable()
 		};
@@ -756,9 +455,8 @@
 
 	function selectAccount(position: number): void {
 		const row = view.accounts[position];
-		multisig.activate(null);
 		if (row !== undefined)
-			void intents.invoke('person', { type: 'switch_account', address: row.account.address });
+			void intents.invoke({ type: 'switch_account', address: row.account.address });
 	}
 
 	/**
@@ -768,16 +466,12 @@
 	function removeAccount(position: number): void {
 		const row = view.accounts[position];
 		if (row !== undefined)
-			void intents.invoke('person', { type: 'remove_wallet', address: row.account.address });
+			void intents.invoke({ type: 'remove_wallet', address: row.account.address });
 	}
 
 	/** The switcher is on screen: the balance core refreshes every row's total. */
 	function accountsOpen(open: boolean): void {
-		if (open)
-			balance.openSwitcher([
-				...view.accounts.map((row) => row.account.address),
-				...multisig.accounts.map((a) => a.address)
-			]);
+		if (open) balance.openSwitcher(view.accounts.map((row) => row.account.address));
 		else balance.closeSwitcher();
 	}
 
@@ -788,283 +482,71 @@
 	const m = $derived(data.settingsMessages);
 
 	/**
-	 * "Share anonymous usage statistics" — its live state. Beside the AI agent
-	 * and the connected sites (owner, 2026-10-29): in 高级 on the phone, its
-	 * own Privacy panel on the desktop.
-	 */
-	/** R22: Security → "Refuse blind signing", off unless switched on. */
-	const securitySection = $derived({
-		title: m.sections.security,
-		row: {
-			id: 'settings-refuse-blind',
-			title: m.refuseBlind.title,
-			subtitle: m.refuseBlind.subtitle,
-			on: refuseBlind.current()
-		} satisfies SwitchRowModel
-	});
-
-	const analyticsRow = $derived<SwitchRowModel>({
-		id: 'settings-analytics',
-		icon: 'eye-off',
-		title: m.analytics.title,
-		subtitle: m.analytics.subtitle,
-		on: analyticsConsent.enabled
-	});
-
-	// --- The AI agent (spec 103) ----------------------------------------------
-	//
-	// Web only: its row and nav entry are added here, not drawn by the shared
-	// fixtures. The connection lives in `#lib/agent/bridge.svelte.ts`, loaded on
-	// first use so a wallet that never turns the agent on never carries it.
-
-	let agentBridge = $state<(typeof import('#lib/agent/bridge.svelte.ts'))['agentBridge'] | null>(
-		null
-	);
-
-	/** Dial, redial or hang up to match what Settings now says. */
-	function syncAgent(): void {
-		void import('#lib/agent/bridge.svelte.ts').then((bridge) => {
-			agentBridge = bridge.agentBridge;
-			bridge.agentBridge.sync();
-		});
-	}
-
-	const agentStatus = $derived.by((): StatusPillModel => {
-		const a = m.agent;
-		if (!agentSettings.ready) return { tone: 'neutral', label: a.statusOff, dot: true };
-		switch (agentBridge?.status ?? 'connecting') {
-			case 'online':
-				return { tone: 'ok', label: a.statusOnline, dot: true };
-			case 'offline':
-				return { tone: 'warn', label: a.statusOffline, dot: true };
-			case 'closed':
-				return { tone: 'error', label: a.statusRefused, dot: true };
-			// Another tab of this wallet answers the agent (the bridge keeps one).
-			case 'elsewhere':
-				return { tone: 'neutral', label: a.statusElsewhere, dot: true };
-			default:
-				return { tone: 'accent', label: a.statusConnecting, dot: true };
-		}
-	});
-
-	const agentPanel = $derived.by((): AgentPanelModel => {
-		const a = m.agent;
-		const url = agentSettings.url;
-		const invalid = url.trim() !== '' && bridgeUrlProblem(url) !== null;
-		const endpoint = mcpEndpoint(url);
-		// The agent's latest call, by its action's name and how it ended — in
-		// words, as the bar and the approval name it.
-		const latest = intents.activity[0];
-		const names = (page.data as { agent?: AgentMessages } | undefined)?.agent?.actions;
-		const ended =
-			latest?.outcome == null
-				? a.lastWaiting
-				: latest.outcome.status === 'rejected'
-					? a.lastRefused
-					: a.lastDone;
-		const last =
-			latest === undefined ? null : `${names?.[latest.action] ?? latest.action} · ${ended}`;
-		return {
-			title: a.title,
-			description: a.description,
-			enable: {
-				id: 'settings-agent',
-				title: a.enable,
-				subtitle: a.subtitle,
-				on: agentSettings.enabled
-			},
-			bridge: {
-				id: 'agent-bridge',
-				label: a.bridge,
-				value: url,
-				placeholder: 'wss://bridge.example.com/connect',
-				hint: invalid ? a.bridgeInvalid : a.bridgeHint,
-				tone: invalid ? 'error' : 'default'
-			},
-			token: {
-				id: 'agent-token',
-				label: a.token,
-				value: agentSettings.token,
-				hint: a.tokenHint,
-				secret: true
-			},
-			status: agentStatus,
-			useHere: agentBridge?.status === 'elsewhere' ? a.useHere : undefined,
-			endpoint:
-				endpoint === null
-					? undefined
-					: { label: a.endpoint, value: endpoint, hint: a.endpointHint },
-			lastAction: last === null ? undefined : { label: a.lastAction, value: last },
-			link: {
-				connectedAs:
-					agentSettings.linked === null
-						? undefined
-						: fill(a.connectedAs, { login: agentSettings.linked.login }),
-				clientId:
-					agentSettings.linked === null
-						? undefined
-						: fill(a.clientId, { id: agentSettings.linked.clientId }),
-				connect: a.connect,
-				connectHint: a.connectHint,
-				busy: agentLink.phase === 'idle' ? undefined : a.connecting,
-				problem: agentLink.problem === null ? undefined : linkProblem(agentLink.problem),
-				agent:
-					agentSettings.linked === null
-						? undefined
-						: {
-								label: a.connectAgent,
-								hint: a.connectAgentHint,
-								href: `${agentSettings.linked.site}/account`
-							},
-				agentAddress:
-					agentSettings.linked === null || agentSettings.agentUrl === ''
-						? undefined
-						: {
-								label: a.agentAddress,
-								hint: a.agentAddressHint,
-								value: agentSettings.agentUrl,
-								show: a.show,
-								hide: a.hide,
-								copy: a.copy,
-								copied: a.copied,
-								share: a.share
-							},
-				reconnect: a.reconnect,
-				disconnect: a.disconnect,
-				ownBridge: a.ownBridge,
-				// Open while one is configured — an address alone counts (set-10).
-				ownOpen: agentSettings.token.trim() !== '' || agentSettings.url.trim() !== ''
-			},
-			wallets: {
-				title: a.wallets,
-				hint: a.walletsHint,
-				// The red "turn one on" only once there is an agent to turn one on
-				// for: never on a panel the person has not set up.
-				none:
-					agentSettings.wallets.length === 0 && agentSetUp(agentSettings)
-						? a.walletsNone
-						: undefined,
-				// Every account here, multisigs among them.
-				rows: [
-					...session.view.accounts.map((row) => ({
-						address: row.account.address,
-						name: row.account.name
-					})),
-					...multisig.accounts.map((a) => ({
-						address: a.address,
-						name: multisigName(a, data.multisigMessages)
-					}))
-				].map((row) => ({
-					id: `agent-wallet-${row.address}`,
-					title: row.name,
-					subtitle: `${row.address.slice(0, 6)}…${row.address.slice(-4)}`,
-					on: agentSettings.wallets.some((w) => w.toLowerCase() === row.address.toLowerCase())
-				}))
-			}
-		};
-	});
-
-	/** Why connecting with clientmcp.dev did not work, in the person's words. */
-	function linkProblem(problem: LinkProblem): string {
-		const a = m.agent;
-		switch (problem.kind) {
-			case 'refused':
-				return fill(a.linkRefused, { reason: problem.detail });
-			case 'unavailable':
-				return a.linkUnavailable;
-			case 'expired':
-				return a.linkExpired;
-			case 'not_ours':
-				return a.linkNotOurs;
-			case 'network':
-				return a.linkNetwork;
-			default:
-				return a.linkFailed;
-		}
-	}
-
-	/** Its row, in 高级 after the service endpoints — the other "which server" row. */
-	const agentRow = $derived<SettingsRowModel>({
-		id: 'agent',
-		icon: 'link-2',
-		title: m.agent.title,
-		subtitle: m.agent.subtitle,
-		value: agentSettings.enabled ? agentStatus.label : m.agent.statusOff,
-		trailing: 'chevron'
-	});
-
-	/**
-	 * dapp-11: Settings › Connected sites — every site holding a grant, each
-	 * with Disconnect, beside the AI agent row (the other "who may use this
-	 * wallet" row). The extension only: nowhere else holds a grant. The
-	 * device-storage page keeps listing them under its connections group.
-	 */
-	const sitesShown =
-		typeof location !== 'undefined' && location.protocol === __VELA_EXTENSION_PROTOCOL__;
-	const sitesRow = $derived<SettingsRowModel>({
-		id: 'sites',
-		icon: 'globe',
-		title: m.sites.title,
-		subtitle: m.sites.subtitle,
-		value: String(grants.length),
-		trailing: 'chevron'
-	});
-	const sitesPanel = $derived<SitesPanelModel | undefined>(
-		sitesShown
-			? {
-					title: m.sites.title,
-					subtitle: m.sites.subtitle,
-					empty: m.sites.empty,
-					group: {
-						label: m.sites.listLabel,
-						items: grants.map((grant) => ({
-							id: grant.origin,
-							label: hostLabel(grant.origin),
-							meta: shortenAddress(grant.address),
-							action: m.storage.disconnectOne,
-							destructive: true
-						}))
-					}
-				}
-			: undefined
-	);
-
-	function withAgentRow(rows: SettingsRowModel[]): SettingsRowModel[] {
-		const at = rows.findIndex((row) => row.id === 'endpoints');
-		const added = sitesShown ? [agentRow, sitesRow] : [agentRow];
-		return at < 0 ? rows : [...rows.slice(0, at + 1), ...added, ...rows.slice(at + 1)];
-	}
-
-	/**
-	 * Spec 102: where the active account reviews and signs, from the SESSION's
-	 * record (the core's reader migrated it), never the raw store.
-	 *
-	 * A real choice on the web and in the extension (owner, 2026-10-30: the
-	 * page, everywhere): every transaction, batch, message and multisig
-	 * approval of the account goes where it says (`signingRoute`), so the rows
-	 * are an app's (R1 alone decides which can be picked), and the screen says
-	 * what a page protects against and what it does not
-	 * (`settings.venue.pageProtects` / `pageLimit`). The web saves no signing
-	 * pages of its own: the official page, and the account's own.
+	 * Spec 111 B18: the active account, from the SESSION's record (the core's
+	 * reader migrated it), never the raw store — for Service endpoints →
+	 * Signing (which SignThis can sign for it, where it confirms).
 	 */
 	const activeAccount = $derived(view.accounts[view.active_index]?.account);
-	const liveVenue = $derived.by(() => {
-		if (!activeAccount) return undefined;
-		const domain = activeAccount.signing_domain;
-		return venueModel(
-			{
-				domain,
-				choices: signingVenueChoices(domain, activeAccount.signing_venue, []),
-				honest: true
-			},
-			m
-		);
+	// Spec 110 D13: whether the SignThis extension is here, for its switch.
+	$effect(() => {
+		if (activeAccount) void findSignThisExtension();
 	});
-	/** P2-10: the signing domain, for an account whose keys Vela's sheet cannot reach (R1). */
+	// Spec 111 B18: every SignThis endpoint is checked when Settings opens, so
+	// the summary can say whether this wallet has one that is verified (and
+	// the next signature finds the check warm).
+	onMount(() => {
+		void loadCore()
+			.then(() => checkAllEndpoints())
+			.catch(() => {});
+	});
+
+	/**
+	 * Spec 111 B18: Service endpoints' row for signing (the relay's is drawn
+	 * from its field). One line; a dot only when the
+	 * current wallet has no SignThis that is both able to sign for it and
+	 * verified.
+	 */
+	const services = $derived.by((): ServiceRowModel[] => {
+		const s = m.signthis;
+		void signThisEndpointStore.version;
+		const domain = activeAccount?.signing_domain ?? 'signthis.getvela.app';
+		const rows = signThisEndpointStore.rows(domain);
+		const using = rows.find((row) => row.in_use) ?? rows.find((row) => row.default) ?? rows[0];
+		let signing: ServiceRowModel = {
+			id: 'signing',
+			title: s.title,
+			value: using === undefined ? 'SignThis' : `SignThis · ${using.host}`
+		};
+		// Spec 114 (C4): a legacy getvela.app wallet signs in SignThis's
+		// extension only — no web endpoint is meant to serve it.
+		if (activeAccount && domain === 'getvela.app') {
+			return [{ ...signing, value: 'SignThis', dot: 'warn', dotLabel: s.legacyNeedsExtension }];
+		}
+		if (activeAccount) {
+			const able = rows.filter((row) => row.compatible);
+			// Each able endpoint's check, in a word: pending until it lands.
+			const states = able.map((row) => {
+				const state = checks.byOrigin[row.origin];
+				return state === undefined || state === 'checking' ? 'pending' : state.state;
+			});
+			if (able.length === 0) {
+				signing = { ...signing, dot: 'warn', dotLabel: fill(s.noEndpoint, { domain }) };
+			} else if (!states.includes('pending') && !states.includes('verified')) {
+				const line = states[0] === 'not_release' ? s.notRelease : s.unreachable;
+				signing = { ...signing, dot: 'warn', dotLabel: line };
+			}
+		}
+		return [signing];
+	});
+
+	/**
+	 * P2-10: the signing domain, for an account whose passkeys are not Vela's
+	 * (`signthis.getvela.app`, or the legacy `getvela.app`, spec 114).
+	 */
 	const customDomain = $derived.by(() => {
 		if (!activeAccount) return undefined;
 		const domain = activeAccount.signing_domain;
-		return signingVenueBlock(domain, { type: 'in_vela' }) === null ? undefined : domain;
+		return domain === 'getvela.app' || domain === 'signthis.getvela.app' ? undefined : domain;
 	});
 
 	/**
@@ -1087,6 +569,19 @@
 			: { current: networkSpace.current, words: networkSpace.words }
 	);
 
+	/** The keys block, with the record and its changes drawn in (spec 112). */
+	const keysModel = $derived(
+		withKeyChange(walletKeysModel(walletKeys, m, customDomain), {
+			state: keyChange,
+			account: session.view.accounts[session.view.active_index]?.account,
+			words: m.keys.change,
+			keyN: m.keys.keyN,
+			door: keyChangeDoor(keyChange.address),
+			doorExtensionNeeded: signThisDoor.failure === 'extension_needed',
+			nameFits: keyNameFits
+		})
+	);
+
 	/** Fixture base → identity overlay → live network sections (research D7). */
 	const liveHome = $derived.by(() => {
 		if (identity === null) return data.home;
@@ -1102,40 +597,18 @@
 		);
 		if (storageReport !== null) model = withLiveStorage(model, storageReport, m);
 		model = withLiveCurrency(model, currency.view, currencyCatalog);
-		model = withLiveFeeSpeed(model, feeTierPreference.view);
 		// After the storage numbers: the connections row is the grants', not a key count.
 		model = withLiveConnections(model, grants, m);
 		model = withLivePreferences(model, m, languageValue, data.locale, systemLocale);
-		// ob-2: the wallets an erase would take before they sync, by name.
-		model = withEraseUnsynced(model, m, view.unsynced, data.locale);
-		model = withEraseFailure(model, m, eraseFailed);
-		model = withFeedback(model, m, deviceFacts);
 		model = {
 			...model,
-			keys: walletKeysModel(walletKeys, backupRow, m, customDomain),
-			// Where an account signs is a passkey account's choice; a multisig's
-			// members sign where each of them does.
-			venue: shownMultisig ? undefined : liveVenue,
-			// Spec 102: no Signing pages on the web — it opens none, so a list of
-			// pages it trusts would be a list of nothing it does.
-			signingPages: undefined
+			keys: keysModel
 		};
-		// The phone's first block (founder, 2026-09-05): 通讯录 is a tab on the
-		// bar under this very screen, so the block it made up goes with it. The
-		// report (spec 081 FR-016) is in the LAST block, after 关于 — "what is
-		// this" and "something is wrong" are one errand — and Community sits
-		// right above that block; the fixture already orders them so, the same
-		// on all four shells (2026-09-27).
 		return {
 			...model,
-			sections: model.sections
-				.map((section) => ({
-					...section,
-					rows: withAgentRow(
-						section.rows.filter((row) => row.id !== 'contacts' && row.id !== 'signing-pages')
-					)
-				}))
-				.filter((section) => section.rows.length > 0 || section.appearanceControls === true)
+			sections: model.sections.filter(
+				(section) => section.rows.length > 0 || section.appearanceControls === true
+			)
 		};
 	});
 	const liveDesktop = $derived.by(() => {
@@ -1159,73 +632,23 @@
 		// grants', not the drawn "4 sites" (spec 028 Phase 9, T485).
 		model = withLiveConnections(model, grants, m);
 		model = withLiveCurrencyDesktop(model, currency.view, currencyCatalog);
-		// The desktop page reuses the phone sheet's rows — one list of tiers,
-		// one set of words, whichever layout is showing.
-		model = withLiveFeeSpeedDesktop(model, feeTierPreference.view, liveHome.feeSpeedSheet);
 		model = {
 			...model,
 			account: {
 				...model.account,
-				keys: walletKeysModel(walletKeys, backupRow, m, customDomain),
-				// A multisig signs no messages: no venue row for it, as on the phone.
-				venue: shownMultisig ? undefined : liveVenue
-			},
-			// Spec 102: the web opens no signing page — see the phone model above.
-			signingPages: undefined,
-			nav: model.nav.flatMap((item) => {
-				if (item.id === 'signing-pages') return [];
-				// R22: Security, high in the list — before the networks.
-				if (item.id === 'networks') {
-					return [
-						{ id: 'security' as const, icon: 'shield-check' as const, label: m.sections.security },
-						item
-					];
-				}
-				if (item.id !== 'endpoints') return [item];
-				const agentItem = { id: 'agent' as const, icon: 'link-2' as const, label: m.agent.title };
-				const sitesItem = { id: 'sites' as const, icon: 'globe' as const, label: m.sites.title };
-				// Usage statistics, beside the other "who sees this wallet" entries.
-				const privacyItem = {
-					id: 'privacy' as const,
-					icon: 'eye-off' as const,
-					label: m.sections.privacy
-				};
-				return sitesShown
-					? [item, agentItem, sitesItem, privacyItem]
-					: [item, agentItem, privacyItem];
-			})
+				keys: keysModel
+			}
 		};
-		model = withEraseUnsynced(model, m, view.unsynced, data.locale);
-		model = withEraseFailure(model, m, eraseFailed);
-		// Spec 081: the wide layout's own two dead controls — the danger card
-		// with no handler, and a report panel that did not exist.
-		model = withEraseFailureDesktop(model, m, eraseFailed);
-		model = withFeedbackDesktop(model, m, deviceFacts);
 		return withLivePreferencesDesktop(model, m, languageValue, data.locale, systemLocale);
 	});
 
-	/**
-	 * Usage statistics for the network editor, counted when the core says the
-	 * change HELD: an add when the ledger names the chain it added, an RPC
-	 * when the chain-id check let it be written (never on a refusal).
-	 */
+	/** The chain the wizard is adding: marked "just added" when the core names it. */
 	let addingChain: number | null = null;
-	let rpcEdited: number | null = null;
-	let rpcSaving = $state<number | null>(null);
 	$effect(() => {
 		const landed = net.last_added_chain_id;
 		if (addingChain === null || landed !== addingChain) return;
 		addingChain = null;
 		justAdded = landed;
-		track('network_added', { chain: landed });
-	});
-	$effect(() => {
-		const chain = rpcSaving;
-		if (chain === null) return;
-		const row = net.networks.find((candidate) => candidate.chain_id === chain);
-		if (row?.rpc_save_deferred === true) return;
-		rpcSaving = null;
-		if (row !== undefined && row.rpc_chain_mismatch === null) track('network_rpc_set', { chain });
 	});
 
 	/**
@@ -1256,10 +679,8 @@
 			case 'delete-network': {
 				const chain = chainOf(event.id);
 				// Through the intents (spec 103), by the chain the row is.
-				if (chain !== undefined) {
-					void intents.invoke('person', { type: 'remove_network', chain_id: chain });
-					track('network_removed', { chain });
-				} else networkAdmin.dispatch({ type: 'delete_confirmed', id: event.id });
+				if (chain !== undefined) void intents.invoke({ type: 'remove_network', chain_id: chain });
+				else networkAdmin.dispatch({ type: 'delete_confirmed', id: event.id });
 				return;
 			}
 			case 'move-network': {
@@ -1288,7 +709,6 @@
 						field: event.field,
 						value: event.value
 					});
-					if (event.field === 'rpc') rpcEdited = chainId;
 				}
 				return;
 			}
@@ -1303,8 +723,6 @@
 				const chainId = selectedNetworkId === undefined ? undefined : chainOf(selectedNetworkId);
 				if (chainId !== undefined) {
 					networkAdmin.dispatch({ type: 'override_blurred', chain_id: chainId });
-					if (event.field === 'rpc' && rpcEdited === chainId) rpcSaving = chainId;
-					rpcEdited = null;
 				}
 				return;
 			}
@@ -1329,6 +747,12 @@
 					keep_custom_rpc: false
 				});
 				return;
+			case 'describe':
+				// Spec 111 B3: a network Vela does not ship, as the person
+				// described it — the core checks it, nothing is looked up.
+				justAdded = null;
+				networkAdmin.dispatch({ type: 'chain_described', ...event.network });
+				return;
 			case 'custom-rpc':
 				networkAdmin.dispatch({ type: 'custom_rpc_edited', value: event.value });
 				return;
@@ -1344,12 +768,10 @@
 				addingChain = net.wizard.chain_info?.chain_id ?? null;
 				// Through the intents (spec 103): the wizard checked this chain
 				// already, so only the add is sent, as the button always did.
-				if (addingChain !== null)
-					void intents.invoke('person', {
-						type: 'add_network',
-						chain_id: addingChain,
-						rpc_url: null
-					});
+				{
+					const network = wizardNetwork();
+					if (network !== null) void intents.invoke({ type: 'add_network', ...network });
+				}
 				return;
 			case 'recheck':
 				recheckCandidate();
@@ -1364,7 +786,10 @@
 				networkAdmin.dispatch({ type: 'endpoint_blurred', field: event.field });
 				return;
 			case 'endpoints-reset':
-				void intents.invoke('person', { type: 'reset_service_endpoints' });
+				// "Reset all" (spec 111 B18): the relay and the SignThis list
+				// back to Vela's own.
+				void intents.invoke({ type: 'reset_service_endpoints' });
+				signThisEndpointStore.reset();
 				return;
 		}
 	}
@@ -1376,17 +801,13 @@
 		if (view.allowed_route === 'onboarding') void goto(welcome, { replace: true });
 	});
 
-	/**
-	 * The tab bar. 钱包 and 通讯录 have routes (spec 024 gave the book its
-	 * own); 探索 has none on web by decision (spec 022), so it stays put.
-	 */
-	function selectTab(id: 'wallet' | 'contacts' | 'explore' | 'settings') {
+	/** The tab bar: the wallet is its own route; Settings is here. */
+	function selectTab(id: 'wallet' | 'settings') {
 		if (id === 'wallet') void goto(walletHref);
-		else if (id === 'contacts') void goto(contactsHref);
 	}
 
 	function signOut() {
-		void intents.invoke('person', { type: 'sign_out' });
+		void intents.invoke({ type: 'sign_out' });
 	}
 </script>
 
@@ -1409,10 +830,6 @@
 				onsignout={signOut}
 				onnetevent={onNetEvent}
 				onprefevent={onPrefEvent}
-				analytics={analyticsRow}
-				security={securitySection}
-				agent={agentPanel}
-				sites={sitesPanel}
 				onaccountselect={selectAccount}
 				onaccountcreate={() => void goto(createHref)}
 				onaccountsignin={() => void goto(welcome)}
@@ -1420,16 +837,8 @@
 				onaccountsopen={accountsOpen}
 				onstorageclear={clearRow}
 				onclearcaches={clearCaches}
-				onfeedbacksend={(report) => void sendFeedback(report)}
-				feedbackSending={reportSend.sending}
-				feedbackResult={reportSend.result}
-				feedbackDraft={reportSend.draft}
-				onfeedbackopen={(open) => reportSend.surface(open)}
-				onfeedbackdone={() => reportSend.done()}
-				onethereumbackup={startBackup}
-				accountMore={multisigRows}
-				accountExtra={multisigAdd}
-				accountKeys={shownMultisig ? multisigKeys : undefined}
+				{services}
+				signingDetail={signingPage}
 			/>
 		</div>
 	{:else}
@@ -1444,37 +853,17 @@
 				oncurrencyselect={chooseCurrency}
 				onstorageclear={clearRow}
 				onprefevent={onPrefEvent}
-				analytics={analyticsRow}
-				security={securitySection}
-				agent={agentPanel}
-				sites={sitesPanel}
 				onaccountselect={selectAccount}
 				onaccountcreate={() => void goto(createHref)}
 				onaccountsignin={() => void goto(welcome)}
 				onaccountremove={removeAccount}
 				onaccountsopen={accountsOpen}
 				onclearcaches={clearCaches}
-				onfeedbacksend={(report) => void sendFeedback(report)}
-				feedbackSending={reportSend.sending}
-				feedbackResult={reportSend.result}
-				feedbackDraft={reportSend.draft}
-				onfeedbackopen={(open) => reportSend.surface(open)}
-				onfeedbackdone={() => reportSend.done()}
-				onethereumbackup={startBackup}
-				accountMore={multisigRows}
-				accountExtra={multisigWays}
-				accountKeys={shownMultisig ? multisigKeys : undefined}
+				{services}
+				signingDetail={signingPage}
 			/>
 		</main>
 	{/if}
-	<MultisigHost
-		m={data.multisigMessages}
-		signing={data.signingMessages}
-		locale={data.locale}
-		wide={wide.current}
-		closeLabel={liveHome.closeLabel}
-		current={view.address || null}
-	/>
 {:else}
 	<!-- The core has not ruled yet. The shape of a screen, not a fixture account. -->
 	<CoreWaiting rows={5} />
@@ -1483,95 +872,36 @@
 <IdenticonViewerHost copy={data.identiconViewer} />
 
 <!-- The way out of a signed-in wallet. The row is on this route, so the core's
-     sheet — the one carrying the pending-upload warning — has to be here too;
+     sheet — the one carrying the unrecoverable-wallet warning — has to be here too;
      rendering it only on the wallet route left the confirm button doing
      nothing at all (issue 214). -->
 <SignOutHost copy={data.signOut} />
 
-<!--
-	The wallet's own request to copy its keys to Ethereum is answered HERE
-	(spec 062). Same host, same four machines, same sheet as a page's request.
--->
-<!--
-	Spec 077: the backup to Ethereum is a transaction, and it lands here
-	like any other — it posts into the same seam a dApp does, so it gets the
-	same receipt rather than a second one written for it.
--->
 <SigningHost
 	messages={data.signingMessages}
 	fee={feeQuote}
 	receipt={data.signingMessages.receipt}
 />
 
-{#snippet multisigRows()}
-	<MultisigRows
-		m={data.multisigMessages}
-		removeLabel={data.multisigMessages.settings.remove}
-		removeNamed={liveHome.accountsSheet.removeNamed}
-		cancelLabel={liveHome.accountsSheet.removeCancel ?? ''}
-		amount={(address) => accountAmount(accountsInput, address)}
-		loading={(address) => accountLoading(accountsInput, address)}
-		onselect={(account) => multisig.activate(account.address)}
+{#snippet signingPage()}
+	<!-- Spec 111 B18: Service endpoints → Signing. -->
+	<SigningDetail
+		words={m.signthis}
+		account={activeAccount
+			? { domain: activeAccount.signing_domain, venue: activeAccount.signing_venue }
+			: null}
+		signThisExtension={signThisExtension.found === 'accepted'}
+		onvenue={(venue) => {
+			if (activeAccount) session.chooseVenue(activeAccount.address, venue);
+		}}
 	/>
 {/snippet}
 
-{#snippet multisigAdd()}
-	{@render multisigWays(() => {})}
-{/snippet}
-
-{#snippet multisigWays(leave: () => void)}
-	<!-- r4D-19: the two ways to a multisig, here too (the switcher had them alone).
-	     r14-1: on the phone too, under Switch account — `leave` closes that
-	     sheet first; the flow is the switcher's own (`multisigUi`). -->
-	<div class="multisig-add">
-		<Button
-			variant="secondary"
-			shape="rounded"
-			onclick={() => {
-				leave();
-				multisigUi.open({ kind: 'create' });
-			}}>{data.multisigMessages.switcher.create}</Button
-		>
-		<Button
-			variant="secondary"
-			shape="rounded"
-			onclick={() => {
-				leave();
-				multisigUi.open({ kind: 'add' });
-			}}>{data.multisigMessages.switcher.add}</Button
-		>
-	</div>
-{/snippet}
-
-{#snippet multisigKeys()}
-	{#if shownMultisig}
-		<MultisigSettings
-			m={data.multisigMessages}
-			account={shownMultisig}
-			payer={view.address || null}
-			cancelLabel={liveHome.accountsSheet.removeCancel ?? ''}
-			removeNamed={liveHome.accountsSheet.removeNamed}
-		/>
-	{/if}
-{/snippet}
-
 <style>
-	.multisig-add {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--space-sm);
-		margin-block-start: var(--space-sm);
-	}
-
-	.multisig-add > :global(*) {
-		flex: 1;
-	}
-
 	/* The phone screens are `height: 100%` of whatever holds them, and the
 	   root layout only sets a MIN-height — so without a frame the screen
 	   stood as tall as its own rows, the DOCUMENT scrolled, and the tab bar
-	   scrolled away with it (founder, 2026-09-05). The contacts route frames
-	   its phone the same way. */
+	   scrolled away with it (founder, 2026-09-05). */
 	.page {
 		/* home-10: less the testnet bar, when it shows. */
 		height: calc(100dvh - var(--space-bar, 0dvh));

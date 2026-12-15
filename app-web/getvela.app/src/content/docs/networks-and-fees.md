@@ -1,6 +1,6 @@
 ---
 title: Networks & fees
-description: "The 20 networks Vela shows by default, how to add another, exactly how a transaction's fee is calculated and who receives it, and what happens when a relay runs out of gas."
+description: "The six networks built into Vela, how to add another, exactly how a transaction's fee is calculated and who receives it, and what happens when a relay runs out of gas."
 ---
 
 <script>
@@ -17,23 +17,26 @@ disagree, the code is right.
 
 ## Built-in networks
 
-Vela shows **20 networks** by default, all mainnets:
+Vela has **six networks** built in, all mainnets:
 
-| Network         | Gas paid in            | Network     | Gas paid in              |
-| --------------- | ---------------------- | ----------- | ------------------------ |
-| Ethereum        | ETH                    | X Layer     | OKB                      |
-| BNB Chain       | BNB                    | Mantle      | MNT                      |
-| Base            | ETH                    | Gnosis      | xDAI                     |
-| Polygon         | POL                    | Tempo       | pathUSD (no native coin) |
-| Arbitrum        | ETH                    | World Chain | ETH                      |
-| Avalanche       | AVAX                   | Celo        | CELO                     |
-| Optimism        | ETH                    | Unichain    | ETH                      |
-| Monad           | MON                    | Ink         | ETH                      |
-| Robinhood Chain | ETH                    | Soneium     | ETH                      |
-| Arc             | USDC (the native coin) | Kaia        | KAIA                     |
+| Network   | Gas paid in            |
+| --------- | ---------------------- |
+| Ethereum  | ETH                    |
+| BNB Chain | BNB                    |
+| Base      | ETH                    |
+| Polygon   | POL                    |
+| Arbitrum  | ETH                    |
+| Arc       | USDC (the native coin) |
 
-Stable, MegaETH, Plume and XRPL EVM are still supported, hidden by default:
-add them back in **Settings → Add network**.
+Each has its public testnet in the testnet space: Sepolia, BNB Chain Testnet,
+Base Sepolia, Arbitrum Sepolia, Polygon Amoy and Arc Testnet.
+
+Any other EVM network is one you add (below). Vela shipped more networks before
+December 2026. If you used one of them on this device — a balance, a
+transaction, a token you added, a node of your own — it stays in your list as a
+network you added, with Vela's stablecoins on it as tokens you added. You can
+edit or remove it like any network you add. It has no price, because Vela's
+price feeds cover only the built-in networks.
 
 On most of them you can also pay the fee in a USD stablecoin the relay accepts
 on that network (see below).
@@ -65,7 +68,7 @@ be deployed on that network at all.
 
 ## How a transaction is paid for
 
-Vela is an ERC-4337 wallet: you don't broadcast a transaction yourself. The app
+Vela is an ERC-4337 wallet: you don't broadcast a transaction yourself. The wallet
 builds a **UserOperation**, you sign it with one of your keys, and a **relay**
 submits it on-chain and pays the gas up front. (ERC-4337 calls this role a
 bundler.) The relay gets paid back **inside your operation**: the payment is a
@@ -81,8 +84,8 @@ sponsorship policy.
 The confirm screen shows one amount, in the fee coin and in your display
 currency. How it is calculated depends on what the relay publishes.
 
-**Where the relay bills the gas used** (Ethereum, Gnosis, Polygon, BNB Chain and
-their testnets, with Vela's relay):
+**Where the relay bills the gas used** (Ethereum, Polygon, BNB Chain and their
+testnets, with Vela's relay):
 
 - **Gas billed (`settlementGas`).** With its quote the relay says how much gas it
   will bill for this operation: what its simulation measured plus 15% and
@@ -90,7 +93,8 @@ their testnets, with Vela's relay):
 - **Price per gas (`inBandFeePerGas`).** The relay publishes one per speed:
   1.1 × (1.5 × the next block's base fee + a tip) for _slow_ and _standard_, with
   1.75 × the base fee for _fast_, the tips being the 25th, 50th and 70th
-  percentile of recent blocks' rewards. The default speed is _standard_.
+  percentile of recent blocks' rewards. The default speed is _standard_; the speed
+  you pick at confirm is remembered, and your next transactions start at it.
 - **Fee = `settlementGas × inBandFeePerGas`, plus 12.5%**, with a minimum of about
   $0.01. The 12.5% is the most a base fee can rise in one block: it lets the relay's
   quote move a little between the screen and your signature without stopping the
@@ -105,7 +109,8 @@ network. Nothing is signed on a refused quote.
 **Against a relay that publishes neither figure** (other networks, or an older
 relay), the fee is **3 × the operation's gas limits × the higher of the wallet's
 own gas-price reading and the relay's price for the chosen speed**, with the same
-minimum. On Tempo the multiple is 2 and the fee is paid in pathUSD.
+minimum. On Tempo, a network you can add yourself, the multiple is 2 and the fee
+is paid in pathUSD.
 
 Either way the fee is more than the transaction costs on-chain — more again for
 your first transaction on a network, which also deploys your wallet. The relay
@@ -134,14 +139,17 @@ is a bill for more gas than the operation can use.
 - The network's **native coin**, always.
 - A **USD stablecoin** from the relay's list for that network, when the relay can
   price the native coin. Stablecoins you hold none of are hidden.
-- On **Tempo**, which has no native coin, **pathUSD** only.
+- On **Tempo** (a network you add yourself), which has no native coin, **pathUSD**
+  only.
 
 You choose the fee coin, and the speed (_slow_, _standard_ or _fast_), on the
-confirm screen and in Settings.
+confirm screen. The speed you pick there is remembered for your next
+transactions; there is no separate setting for it.
 
 ### Your first transaction on a network
 
-You can receive on any network before your wallet exists there. The first time
+Once your wallet is saved to Ethereum, you can receive on any network before
+your wallet exists there. The first time
 you send from a network, that transaction also deploys your wallet contract (and
 one small signer contract for each extra key). The deployment gas is included in
 that transaction's fee, so the first send on each network costs more than the
@@ -153,10 +161,9 @@ fee.
 ## Who runs the relay — and who gets the fee
 
 By default every network uses **Vela's relay**, and the fee goes to Vela. You can
-point the wallet at a different relay under **Settings → Advanced → Service
-Endpoints**; one address serves every built-in network, and a custom network
+point the wallet at a different relay under **Settings → Service endpoints**; one address serves every built-in network, and a custom network
 keeps the relay address it was added with. The relay must be
-[vela-relay](https://github.com/mondaylabsltd/vela-relay) — Vela's or one you
+[vela-relay](https://github.com/atshelchin/vela-wallet/tree/main/services/vela-relay) — Vela's or one you
 run — because the wallet asks for its fee quote with a Vela-specific method that
 generic bundlers such as Pimlico or Alchemy don't implement. Whoever runs the
 relay you use receives the fee; the [self-hosting guide](/docs/self-hosting#relay)
@@ -178,7 +185,7 @@ the treasury's address with a button to copy it (and, in the web wallet, a QR
 code), how much it has against how much it needs, and in which coin:
 
 - On a network Vela's relay serves, the relay's operator (Vela) needs to top it
-  up; you can report it. If you can't wait, you can **optionally** send a small
+  up. If you can't wait, you can **optionally** send a small
   amount of the native coin to the treasury yourself. That contribution is
   **non-refundable** and does **not** pay for your own transaction.
 - On a network you added, funding the relay is up to whoever runs it — which may
@@ -188,15 +195,15 @@ The wallet checks again every few seconds while that screen is open. Once the
 treasury is funded it carries on by itself; on the confirm screen it only closes
 the notice, because signing is always yours to start.
 
-There is no per-wallet gas account and no activation deposit: an earlier version
-of Vela had one, and it no longer exists.
+There is no per-wallet gas account and no deposit to set a wallet up: an earlier
+version of Vela had one, and it no longer exists.
 
 ### When a relay can't reach a network
 
 A relay can only serve a network it can read. When it can't, the send stops at
 **Continue** and says so — funding would not help.
 
-- On a network Vela ships, that is the operator's to fix; you can report it.
+- On a network Vela ships, that is the operator's to fix.
 - On a network you added, the relay reads it through the RPC address you set for
   it, so that address has to be a public `https` one. A node on your own computer
   or local network (`localhost`, `192.168.…`) can only be served by a relay
@@ -208,10 +215,10 @@ Vela reads balances and simulates transactions through a **pool of RPC
 endpoints** per network — the built-in ones, public fallbacks, and any provider
 keys or endpoints you add — and moves to the next one when an endpoint is slow
 or down. You can set your own endpoint per network under **Settings →
-Networks**, in every app.
+Networks**.
 
-A balance is one node's answer. A **signing check** is not: a simulation, a
-multisig's safety checks and an ownership check count only when two endpoints
+A balance is one node's answer. A **signing check** is not: a simulation and an
+ownership check count only when two endpoints
 from **different providers** agree, each having first reported the right chain.
 One node answering, or two disagreeing, turns the confirm into "… anyway", held
 for 1.5 seconds. With **Only use my node** on, your own node is trusted alone,

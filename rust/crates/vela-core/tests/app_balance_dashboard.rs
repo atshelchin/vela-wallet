@@ -13,12 +13,10 @@ mod support;
 
 use support::DomainDriver;
 use vela_core::app::balance_dashboard::{
-    best_group_price, best_native_dex_price, choose_native_price, first_grouped_quote_price,
-    pegged_native_usd, token_balance_double, token_usd_value, BalanceCacheEntry, BalanceDashboard,
-    BalanceNotice, BalanceOperation as Op, BalanceShellResult as Res, BalanceToken, BalanceView,
-    Event, LastKnown, NativePriceSource, NativeQuoteGroup, FALLBACK_RETRY_DELAY_MS, LAST_SEEN,
-    LAST_SEEN_EMPTY, LAST_SEEN_UNPRICED, MAX_PARTIAL_RETRIES, NOT_READ_YET,
-    PARTIAL_RETRY_DELAYS_MS, RECOVER_DELAYS_MS, UNREACHABLE_MANY, UNREACHABLE_ONE,
+    token_balance_double, token_usd_value, BalanceCacheEntry, BalanceDashboard, BalanceNotice,
+    BalanceOperation as Op, BalanceShellResult as Res, BalanceToken, BalanceView, Event, LastKnown,
+    FALLBACK_RETRY_DELAY_MS, LAST_SEEN, LAST_SEEN_EMPTY, LAST_SEEN_UNPRICED, MAX_PARTIAL_RETRIES,
+    NOT_READ_YET, PARTIAL_RETRY_DELAYS_MS, RECOVER_DELAYS_MS, UNREACHABLE_MANY, UNREACHABLE_ONE,
     UNREACHABLE_RECHECK_MS,
 };
 
@@ -147,193 +145,6 @@ fn token_usd_value_treats_a_missing_price_as_zero() {
     );
     assert_eq!(token_usd_value(&token(1, "MYSTERY", "1000", None)), 0.0);
     assert_eq!(token_usd_value(&token(1, "DUST", "0", Some(5.0))), 0.0);
-}
-
-// ===========================================================================
-// Native-coin pricing — `wallet-api.ts:289-427` vectors
-// ===========================================================================
-
-#[test]
-fn best_group_price_takes_the_deepest_pool_and_skips_zero_quotes() {
-    // Two fee tiers answered; the more-liquid pool returns more output.
-    let group = NativeQuoteGroup {
-        amounts_out: vec!["5000000".to_owned(), "81000000".to_owned()],
-        quote_decimals: Some(6),
-    };
-    assert_eq!(best_group_price(&group), Some(81.0));
-    // `amountOut > 0n`: zero output is not a price.
-    let zeroes = NativeQuoteGroup {
-        amounts_out: vec!["0".to_owned()],
-        quote_decimals: Some(6),
-    };
-    assert_eq!(best_group_price(&zeroes), None);
-    assert_eq!(
-        best_group_price(&NativeQuoteGroup {
-            amounts_out: vec![],
-            quote_decimals: Some(6)
-        }),
-        None
-    );
-    // A failed decimals() read defaults to 6 (`wallet-api.ts:379`).
-    let defaulted = NativeQuoteGroup {
-        amounts_out: vec!["2000000".to_owned()],
-        quote_decimals: None,
-    };
-    assert_eq!(best_group_price(&defaulted), Some(2.0));
-}
-
-/// The X Layer WOKB case: the broken USDC pool quotes OKB at ~$5 while the
-/// liquid USD₮0 pool holds ~$81 — the max across groups routes around the
-/// junk. Each group is normalized by its OWN stable's decimals first.
-#[test]
-fn native_dex_price_maxes_across_stable_groups_with_their_own_decimals() {
-    let groups = vec![
-        NativeQuoteGroup {
-            amounts_out: vec!["5000000".to_owned()], // $5 in 6-dp USDC
-            quote_decimals: Some(6),
-        },
-        NativeQuoteGroup {
-            amounts_out: vec!["81000000".to_owned()], // $81 in 6-dp USD₮0
-            quote_decimals: Some(6),
-        },
-    ];
-    assert_eq!(best_native_dex_price(&groups), Some(81.0));
-
-    // USDC=6 vs DAI=18 must never share one scale: 6e6 @6dp is $6, and
-    // 5e18 @18dp is $5 — the RAW amounts compare the other way around.
-    let mixed = vec![
-        NativeQuoteGroup {
-            amounts_out: vec!["5000000000000000000".to_owned()], // $5 in DAI
-            quote_decimals: Some(18),
-        },
-        NativeQuoteGroup {
-            amounts_out: vec!["6000000".to_owned()], // $6 in USDC
-            quote_decimals: Some(6),
-        },
-    ];
-    assert_eq!(best_native_dex_price(&mixed), Some(6.0));
-    assert_eq!(best_native_dex_price(&[]), None);
-}
-
-#[test]
-fn first_grouped_quote_price_takes_the_preferred_venue_not_the_deepest_pool() {
-    // The two rules answer different questions and must not converge. Groups
-    // arrive in the shell's preference order — native USDC, then any USDC,
-    // then USDT — and the FIRST that answers wins, even when a later one
-    // quotes higher. For an arbitrary token the preferred venue is the
-    // trustworthy one; a deeper pool elsewhere may be a different asset with a
-    // similar ticker.
-    let groups = vec![
-        NativeQuoteGroup {
-            amounts_out: vec!["2000000".to_owned()], // $2 on the preferred stable
-            quote_decimals: Some(6),
-        },
-        NativeQuoteGroup {
-            amounts_out: vec!["9000000".to_owned()], // $9 somewhere else
-            quote_decimals: Some(6),
-        },
-    ];
-    assert_eq!(first_grouped_quote_price(&groups), Some(2.0));
-    // The native rule, on the same input, takes the deepest.
-    assert_eq!(best_native_dex_price(&groups), Some(9.0));
-}
-
-#[test]
-fn first_grouped_quote_price_scales_each_group_by_its_own_decimals() {
-    // **The 10^12 trap.** A chain whose stablecoin list holds both a 6-decimal
-    // USDC and an 18-decimal DAI, where only the DAI pool answers. Scaling that
-    // quote by the neighbouring USDC's decimals prices the token a trillion
-    // times too high — and that number reaches a portfolio total, a sort order
-    // and an ingest valuation.
-    let groups = vec![
-        NativeQuoteGroup {
-            amounts_out: vec![], // USDC: dead pool
-            quote_decimals: Some(6),
-        },
-        NativeQuoteGroup {
-            amounts_out: vec!["250000000000000000".to_owned()], // 0.25 DAI
-            quote_decimals: Some(18),
-        },
-    ];
-    assert_eq!(first_grouped_quote_price(&groups), Some(0.25));
-}
-
-#[test]
-fn first_grouped_quote_price_defaults_within_its_own_group() {
-    // A failed `decimals()` read falls back to THIS group's default, never to
-    // a neighbour's real value.
-    let groups = vec![NativeQuoteGroup {
-        amounts_out: vec!["3000000".to_owned()],
-        quote_decimals: None, // ⇒ DEFAULT_QUOTE_DECIMALS (6)
-    }];
-    assert_eq!(first_grouped_quote_price(&groups), Some(3.0));
-}
-
-#[test]
-fn first_grouped_quote_price_refuses_zero_and_junk() {
-    // A zero-output quote is a dead pool, not a free token; it must not price,
-    // and it must not stop a later group from doing so.
-    let groups = vec![
-        NativeQuoteGroup {
-            amounts_out: vec!["0".to_owned(), "not a number".to_owned()],
-            quote_decimals: Some(6),
-        },
-        NativeQuoteGroup {
-            amounts_out: vec!["1500000".to_owned()],
-            quote_decimals: Some(6),
-        },
-    ];
-    assert_eq!(first_grouped_quote_price(&groups), Some(1.5));
-    assert_eq!(first_grouped_quote_price(&[]), None);
-}
-
-#[test]
-fn choose_native_price_prefers_dex_only_inside_the_sanity_band() {
-    // Inside (0.5, 2.0): DEX wins.
-    let picked = choose_native_price(Some(81.0), Some(80.0), None).unwrap();
-    assert_eq!(picked.price, 81.0);
-    assert_eq!(picked.source, NativePriceSource::Dex);
-    // Broken pool far below Chainlink → Chainlink(sanity).
-    let picked = choose_native_price(Some(5.0), Some(80.0), None).unwrap();
-    assert_eq!(picked.price, 80.0);
-    assert_eq!(picked.source, NativePriceSource::ChainlinkSanity);
-    // Far above → also Chainlink(sanity).
-    let picked = choose_native_price(Some(200.0), Some(80.0), None).unwrap();
-    assert_eq!(picked.source, NativePriceSource::ChainlinkSanity);
-    // The band is EXCLUSIVE at both edges (`ratio > 0.5 && ratio < 2.0`).
-    let picked = choose_native_price(Some(40.0), Some(80.0), None).unwrap();
-    assert_eq!(picked.source, NativePriceSource::ChainlinkSanity);
-    let picked = choose_native_price(Some(160.0), Some(80.0), None).unwrap();
-    assert_eq!(picked.source, NativePriceSource::ChainlinkSanity);
-}
-
-#[test]
-fn choose_native_price_walks_the_source_ladder() {
-    // DEX alone.
-    let picked = choose_native_price(Some(81.0), None, None).unwrap();
-    assert_eq!(
-        (picked.price, picked.source),
-        (81.0, NativePriceSource::Dex)
-    );
-    // Local feed preferred over the Ethereum-mainnet fallback.
-    let picked = choose_native_price(None, Some(80.0), Some(79.0)).unwrap();
-    assert_eq!(
-        (picked.price, picked.source),
-        (80.0, NativePriceSource::ChainlinkLocal)
-    );
-    let picked = choose_native_price(None, None, Some(79.0)).unwrap();
-    assert_eq!(
-        (picked.price, picked.source),
-        (79.0, NativePriceSource::ChainlinkEth)
-    );
-    assert_eq!(choose_native_price(None, None, None), None);
-    // The decode gate travels with the local feed: 0 is not a price, so the
-    // band compares against the Ethereum fallback instead.
-    let picked = choose_native_price(Some(81.0), Some(0.0), Some(80.0)).unwrap();
-    assert_eq!(
-        (picked.price, picked.source),
-        (81.0, NativePriceSource::Dex)
-    );
 }
 
 // ===========================================================================
@@ -839,65 +650,65 @@ fn fetch_generation(sut: &Sut) -> u32 {
         .expect("a fetch is out")
 }
 
-/// Real-device pass 2, D3: the member's fetch was out when the multisig was
-/// switched to, and iOS labelled each of its snapshots with the account in
-/// FRONT (the multisig). The core took them on the address alone: the
-/// member's $2.4M was drawn under the multisig, kept as its rows, and
+/// Real-device pass 2, D3: the member's fetch was out when the other account
+/// was switched to, and iOS labelled each of its snapshots with the account in
+/// FRONT (the other account). The core took them on the address alone: the
+/// member's $2.4M was drawn under the other account, kept as its rows, and
 /// survived a relaunch. A snapshot now paints only the fetch it came from —
 /// the generation is the core's own, whatever address a shell writes on it.
 #[test]
 fn another_accounts_snapshot_never_paints_the_account_in_front_whatever_its_label() {
-    const MULTISIG: &str = "0x1111111111111111111111111111111111111111";
+    const OTHER: &str = "0x1111111111111111111111111111111111111111";
     // The member is in front first (the launch's fallback), its fetch out.
     let mut sut = boot(ADDR_A);
     let member_gen = fetch_generation(&sut);
-    // The multisig is switched to before the member's fetch lands.
+    // The other account is switched to before the member's fetch lands.
     sut.dispatch(Event::AccountChanged {
-        address: MULTISIG.to_owned(),
+        address: OTHER.to_owned(),
     });
-    let multisig_gen = fetch_generation(&sut);
-    assert_ne!(member_gen, multisig_gen);
-    // The member's snapshot, mislabelled with the multisig's address: dropped.
+    let other_gen = fetch_generation(&sut);
+    assert_ne!(member_gen, other_gen);
+    // The member's snapshot, mislabelled with the other account's address: dropped.
     sut.dispatch(Event::ChainAssetsArrived {
-        address: MULTISIG.to_owned(),
+        address: OTHER.to_owned(),
         generation: member_gen,
         tokens: vec![token(1, "ETH", "999.98", Some(2400.0))],
     });
     let view = sut.view();
-    assert_eq!(view.address.as_deref(), Some(MULTISIG));
+    assert_eq!(view.address.as_deref(), Some(OTHER));
     assert!(
         view.tokens.is_empty(),
-        "the member's money is never the multisig's"
+        "the member's money is never the other account's"
     );
     assert_eq!(view.display_total_usd, None);
-    // The multisig's own snapshot paints.
+    // The other account's own snapshot paints.
     sut.dispatch(Event::ChainAssetsArrived {
-        address: MULTISIG.to_owned(),
-        generation: multisig_gen,
+        address: OTHER.to_owned(),
+        generation: other_gen,
         tokens: vec![token(100, "xDAI", "99.75", Some(1.0))],
     });
     assert_eq!(sut.view().tokens.len(), 1);
     assert_eq!(sut.view().tokens[0].balance, "99.75");
-    // A late member snapshot after the multisig's round settled: dropped
-    // too — it never joins the multisig's rows (nor the rows it keeps).
+    // A late member snapshot after the other account's round settled: dropped
+    // too — it never joins the other account's rows (nor the rows it keeps).
     sut.resolve_matching(
-        |op| matches!(op, Op::ReadBalanceCache { address } if address == MULTISIG),
+        |op| matches!(op, Op::ReadBalanceCache { address } if address == OTHER),
         Res::CachedTotalLoaded {
-            address: MULTISIG.to_owned(),
+            address: OTHER.to_owned(),
             usd: None,
         },
     );
     sut.resolve_matching(
-        |op| matches!(op, Op::FetchTokens { address, .. } if address == MULTISIG),
+        |op| matches!(op, Op::FetchTokens { address, .. } if address == OTHER),
         settled(
-            MULTISIG,
+            OTHER,
             vec![token(100, "xDAI", "99.75", Some(1.0))],
             vec![],
             vec![],
         ),
     );
     sut.dispatch(Event::ChainAssetsArrived {
-        address: MULTISIG.to_owned(),
+        address: OTHER.to_owned(),
         generation: member_gen,
         tokens: vec![token(1, "ETH", "999.98", Some(2400.0))],
     });
@@ -908,13 +719,13 @@ fn another_accounts_snapshot_never_paints_the_account_in_front_whatever_its_labe
 }
 
 /// D3, a relaunch: the rows kept for the member are never restored as the
-/// multisig's, and a switch of space is a new generation too — the other
+/// other account's, and a switch of space is a new generation too — the other
 /// space's stream never paints this one.
 #[test]
 fn a_relaunch_and_a_space_switch_keep_each_accounts_rows_its_own() {
-    const MULTISIG: &str = "0x1111111111111111111111111111111111111111";
-    // Relaunch on the multisig: the member's kept rows, handed by mistake.
-    let mut sut = boot(MULTISIG);
+    const OTHER: &str = "0x1111111111111111111111111111111111111111";
+    // Relaunch on the other account: the member's kept rows, handed by mistake.
+    let mut sut = boot(OTHER);
     sut.dispatch(Event::HoldingsRestored {
         address: ADDR_A.to_owned(),
         tokens: vec![token(1, "ETH", "999.98", Some(2400.0))],
@@ -925,7 +736,7 @@ fn a_relaunch_and_a_space_switch_keep_each_accounts_rows_its_own() {
     sut.dispatch(Event::SpaceChanged);
     assert_ne!(fetch_generation(&sut), before);
     sut.dispatch(Event::ChainAssetsArrived {
-        address: MULTISIG.to_owned(),
+        address: OTHER.to_owned(),
         generation: before,
         tokens: vec![token(1, "ETH", "1", Some(2400.0))],
     });
@@ -1536,12 +1347,12 @@ fn a_round_no_network_answered_never_moves_updated() {
     assert_eq!(down, vec![100]);
 }
 
-/// r11 (desktop S4): a multisig used only on Arc Testnet is never said to be
+/// r11 (desktop S4): an account used only on Arc Testnet is never said to be
 /// out of reach because OP Sepolia did not answer — the networks named are
 /// the ones it lives on (`lives_on`) or held something on; an account
 /// nothing was said of keeps every failed network.
 #[test]
-fn unreachable_names_only_the_networks_a_multisig_lives_on() {
+fn unreachable_names_only_the_networks_an_account_lives_on() {
     let mut sut = booted(
         ADDR_A,
         None,
@@ -1590,7 +1401,7 @@ fn unreachable_names_only_the_networks_a_multisig_lives_on() {
     round(&mut sut, vec![11_155_420]);
     assert_eq!(down(&sut), vec![11_155_420]);
     assert!(sut.view().balance_partial);
-    // A multisig on Arc Testnet alone: OP Sepolia is not its network.
+    // An account said to live on Arc Testnet alone: OP Sepolia is not its network.
     sut.dispatch(Event::LivesOn {
         address: ADDR_A.to_ascii_uppercase().replace("0X", "0x"),
         chain_ids: vec![5_042_002],
@@ -2324,64 +2135,21 @@ fn cached_balances_without_a_pending_open_are_ignored() {
         .any(|entry| entry.address == ADDR_A && entry.usd == 1.0));
 }
 
-/// The peg table (spec 060). It exists so the rule is written ONCE: before
-/// this, `symbol == "USD" ⇒ $1` lived in four shells in four languages, and a
-/// second pegged symbol would have meant four chances to disagree about what a
-/// coin is worth.
-#[test]
-fn pegged_native_usd_prices_dollar_native_coins() {
-    // Tempo — unchanged behaviour, the reason the rule existed at all.
-    assert_eq!(pegged_native_usd("USD"), Some(1.0));
-    assert_eq!(pegged_native_usd("usd"), Some(1.0));
-    // Arc — the native coin IS USDC.
-    assert_eq!(pegged_native_usd("USDC"), Some(1.0));
-    // Stable — the native coin IS USDT0.
-    assert_eq!(pegged_native_usd("USDT0"), Some(1.0));
-    assert_eq!(pegged_native_usd("usdc"), Some(1.0));
-    assert_eq!(pegged_native_usd(" USDC "), Some(1.0));
-}
-
-/// A peg that answered for a volatile coin would be far worse than no peg:
-/// every holding of it would read as a dollar.
-#[test]
-fn pegged_native_usd_refuses_everything_it_cannot_prove() {
-    for symbol in [
-        "ETH", "BNB", "POL", "AVAX", "MON", "XDAI", "WLD", "OKB", "MNT", "KAIA", "CELO", "PLUME",
-        "XRP", "", "  ", "USDX", "EURC",
-    ] {
-        assert_eq!(
-            pegged_native_usd(symbol),
-            None,
-            "{symbol} must not be pegged to a dollar"
-        );
-    }
-}
-
-/// The peg feeds the SAME ladder every other chain uses — it supplies a price,
-/// it does not bypass the sanity band or change any rung's precedence.
-#[test]
-fn a_pegged_price_still_flows_through_the_normal_ladder() {
-    let peg = pegged_native_usd("USDC").unwrap();
-    // No DEX and no local feed on Arc: the peg is the answer.
-    let picked = choose_native_price(None, None, Some(peg)).unwrap();
-    assert_eq!(picked.price, 1.0);
-}
-
 /// One coin, one spelling: a built-in chain's own coin takes the registry's
-/// symbol whatever the chain document said ("XDAI" → "xDAI"); a contract
+/// symbol whatever the chain document said ("TBNB" → "tBNB"); a contract
 /// token, and a native row whose symbol is another word, are left as read.
 #[test]
 fn a_chains_own_coin_is_written_the_wallets_way() {
     const ADDR: &str = "0xabc";
-    let mut usdc = token(100, "USDC", "5", Some(1.0));
-    usdc.token_address = Some("0xddafbb505ad214d7b80b1f830fccc89b60fb7a83".to_owned());
+    let mut usdc = token(1, "USDC", "5", Some(1.0));
+    usdc.token_address = Some("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48".to_owned());
     let sut = booted(
         ADDR,
         None,
         settled(
             ADDR,
             vec![
-                token(100, "XDAI", "0.5", Some(1.0)),
+                token(97, "TBNB", "0.5", None),
                 usdc,
                 token(999_999, "ABC", "1", Some(1.0)),
             ],
@@ -2390,10 +2158,10 @@ fn a_chains_own_coin_is_written_the_wallets_way() {
         ),
     );
     let symbols: Vec<String> = sut.view().tokens.iter().map(|t| t.symbol.clone()).collect();
-    assert!(symbols.contains(&"xDAI".to_owned()), "{symbols:?}");
+    assert!(symbols.contains(&"tBNB".to_owned()), "{symbols:?}");
     assert!(symbols.contains(&"USDC".to_owned()), "{symbols:?}");
     assert!(symbols.contains(&"ABC".to_owned()), "{symbols:?}");
-    assert!(!symbols.contains(&"XDAI".to_owned()), "{symbols:?}");
+    assert!(!symbols.contains(&"TBNB".to_owned()), "{symbols:?}");
 }
 
 // ---------------------------------------------------------------------------
@@ -2403,22 +2171,16 @@ fn a_chains_own_coin_is_written_the_wallets_way() {
 
 mod read_plan {
     use vela_core::app::balance_dashboard::{
-        chain_has_native_coin, read_plan, ReadKind, ReadSlot, StableRef, TokenRef,
+        chain_has_native_coin, read_plan, ReadKind, ReadSlot, TokenRef,
     };
 
     const BASE: u32 = 8453;
     const TEMPO: u32 = 4217;
     const CELO: u32 = 42220;
-    const BASE_USDC: &str = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
-    const BASE_WETH: &str = "0x4200000000000000000000000000000000000006";
+    const BASE_USDC: &str = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+    const BASE_USDT: &str = "0xfde4c96c8593536e31f229ea8f37b2ada2699bb2";
+    const BASE_DAI: &str = "0x50c5725949a6f0c72e6c4a641f24049a917db0cb";
     const CELO_GOLD: &str = "0x471EcE3750Da237f93B8E339c536989b8978a438";
-
-    fn stable(symbol: &str, contract: &str) -> StableRef {
-        StableRef {
-            symbol: symbol.to_owned(),
-            contract: contract.to_owned(),
-        }
-    }
 
     fn custom(symbol: &str, name: &str, contract: &str, decimals: u8) -> TokenRef {
         TokenRef {
@@ -2429,18 +2191,6 @@ mod read_plan {
         }
     }
 
-    /// Base's `stables` as ethereum-data.getvela.app served them on
-    /// 2026-09-28 (`chains/eip155-8453.json`), in its order.
-    fn base_stables() -> Vec<StableRef> {
-        vec![
-            stable("USDC", BASE_USDC),
-            stable("USDT", "0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2"),
-            stable("DAI", "0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb"),
-            stable("USDbC", "0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA"),
-            stable("EURC", "0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42"),
-        ]
-    }
-
     fn shape(plan: &[ReadSlot]) -> Vec<(ReadKind, Option<&str>, &str)> {
         plan.iter()
             .map(|slot| (slot.kind, slot.contract.as_deref(), slot.symbol.as_str()))
@@ -2449,82 +2199,77 @@ mod read_plan {
 
     /// G24: the same wallet listed USDC on Base (0.470005) on the desktop and
     /// not on the iPhone, which read only the native coin and custom tokens.
+    /// The stablecoins are the core's own (spec 111 B4) — no chain document —
+    /// each priced by its Chainlink feed, never a peg.
     #[test]
-    fn base_lists_usdc() {
-        let plan = read_plan(BASE, &base_stables(), Some(BASE_WETH), &[]);
+    fn base_lists_its_built_in_stablecoins() {
+        let plan = read_plan(BASE, &[]);
         assert_eq!(
             shape(&plan),
             vec![
                 (ReadKind::Native, None, ""),
+                (ReadKind::Stable, Some(BASE_DAI), "DAI"),
                 (ReadKind::Stable, Some(BASE_USDC), "USDC"),
-                (
-                    ReadKind::Stable,
-                    Some("0xfde4C96c8593536E31F229EA8f37b2ADa2699bb2"),
-                    "USDT"
-                ),
-                (
-                    ReadKind::Stable,
-                    Some("0x50c5725949A6F0c72E6C4a641F24049A917DB0Cb"),
-                    "DAI"
-                ),
-                (
-                    ReadKind::Stable,
-                    Some("0xd9aAEc86B65D86f6A7B5B1b0c42FFA531710b6CA"),
-                    "USDbC"
-                ),
-                (
-                    ReadKind::Stable,
-                    Some("0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42"),
-                    "EURC"
-                ),
-                (ReadKind::Wrapped, Some(BASE_WETH), ""),
+                (ReadKind::Stable, Some(BASE_USDT), "USDT"),
             ]
         );
-        let usdc = &plan[1];
-        assert_eq!(usdc.peg_usd, Some(1.0));
-        assert_eq!(usdc.known_decimals, None, "decimals are read on chain");
+        let usdc = &plan[2];
+        assert_eq!(usdc.price_feed.as_deref(), Some("USDC"));
+        assert_eq!(usdc.known_decimals, Some(6), "the registry's decimals");
         assert_eq!(usdc.name, "USDC");
-        assert!(plan[0].peg_usd.is_none() && plan[6].peg_usd.is_none());
+        assert_eq!(plan[0].price_feed.as_deref(), Some("ETH"));
+        assert_eq!(plan[0].known_decimals, None);
     }
 
     /// Tempo has no native coin: its gas is a stablecoin, and its
-    /// `eth_getBalance` answers a constant for every address.
+    /// `eth_getBalance` answers a constant for every address. Since spec 111
+    /// D14 it is a network a person keeps as their own (`retired_networks`):
+    /// still no native slot, no built-in stablecoin — its USDT0 is a token
+    /// they added — and no feed for anything on it.
     #[test]
     fn tempo_has_no_native_slot() {
         assert!(!chain_has_native_coin(TEMPO));
         assert!(!chain_has_native_coin(42431));
         assert!(chain_has_native_coin(BASE));
-        let plan = read_plan(
-            TEMPO,
-            &[
-                stable("USDC.e", "0x20C000000000000000000000b9537d11c60E8b50"),
-                stable("pathUSD", "0x20C0000000000000000000000000000000000000"),
-            ],
-            None,
-            &[],
+        assert!(read_plan(TEMPO, &[]).is_empty());
+        let usdt0 = custom(
+            "USDT0",
+            "USDT0",
+            "0x20c00000000000000000000014f22ca97301eb73",
+            6,
         );
-        assert!(plan.iter().all(|slot| slot.kind == ReadKind::Stable));
-        assert_eq!(plan.len(), 2);
+        let plan = read_plan(TEMPO, &[usdt0]);
+        assert_eq!(plan.len(), 1);
+        assert_eq!(plan[0].kind, ReadKind::Custom);
+        assert_eq!(plan[0].price_feed, None);
+        let monad = read_plan(143, &[]);
+        assert_eq!(monad[0].kind, ReadKind::Native);
+        assert_eq!(monad[0].price_feed, None, "a network the person keeps");
     }
 
     /// A contract is read once. The person's own entry for a registry
     /// stablecoin lends it their symbol, name and saved decimals; it stays in
-    /// the registry's place, priced at its peg.
+    /// the registry's place, priced by its feed.
     #[test]
     fn a_custom_usdc_entry_wins_over_the_registry_one() {
-        let mine = custom("USDC", "USD Coin (mine)", &BASE_USDC.to_lowercase(), 6);
-        let plan = read_plan(BASE, &base_stables(), Some(BASE_WETH), &[mine]);
-        assert_eq!(plan.len(), 7, "no second USDC slot");
-        let usdc = &plan[1];
+        let mine = custom(
+            "USDC",
+            "USD Coin (mine)",
+            &BASE_USDC.to_uppercase().replacen("0X", "0x", 1),
+            6,
+        );
+        let plan = read_plan(BASE, &[mine]);
+        assert_eq!(plan.len(), 4, "no second USDC slot");
+        let usdc = &plan[2];
         assert_eq!(usdc.kind, ReadKind::Stable);
         assert_eq!(usdc.name, "USD Coin (mine)");
         assert_eq!(usdc.known_decimals, Some(6));
-        assert_eq!(usdc.peg_usd, Some(1.0));
+        assert_eq!(usdc.price_feed.as_deref(), Some("USDC"));
         assert!(plan.iter().all(|slot| slot.kind != ReadKind::Custom));
     }
 
-    /// Native, stables, wrapped, custom — each group in the order given, and
-    /// the same answer every time.
+    /// Native, stables, custom — each group in its order, and the same answer
+    /// every time. A person's own token has no feed.
     #[test]
     fn order_is_stable() {
         let degen = custom(
@@ -2540,7 +2285,7 @@ mod read_plan {
             18,
         );
         let tokens = [degen, brett];
-        let plan = read_plan(BASE, &base_stables(), Some(BASE_WETH), &tokens);
+        let plan = read_plan(BASE, &tokens);
         let kinds: Vec<ReadKind> = plan.iter().map(|slot| slot.kind).collect();
         assert_eq!(
             kinds,
@@ -2549,61 +2294,46 @@ mod read_plan {
                 ReadKind::Stable,
                 ReadKind::Stable,
                 ReadKind::Stable,
-                ReadKind::Stable,
-                ReadKind::Stable,
-                ReadKind::Wrapped,
                 ReadKind::Custom,
                 ReadKind::Custom,
             ]
         );
-        assert_eq!(plan[7].symbol, "DEGEN");
-        assert_eq!(plan[8].symbol, "BRETT");
-        assert_eq!(plan[8].known_decimals, Some(18));
-        assert_eq!(
-            plan,
-            read_plan(BASE, &base_stables(), Some(BASE_WETH), &tokens)
-        );
+        assert_eq!(plan[4].symbol, "DEGEN");
+        assert_eq!(plan[5].symbol, "BRETT");
+        assert_eq!(plan[5].known_decimals, Some(18));
+        assert_eq!(plan[5].price_feed, None);
+        assert_eq!(plan, read_plan(BASE, &tokens));
     }
 
-    /// Celo's "wrapped" native IS the coin (spec 038): no wrapped slot, and a
-    /// custom entry for it is not a second copy of the holding.
+    /// Celo's GoldToken IS the coin (spec 038): a custom entry for it is not
+    /// a second copy of the holding.
     #[test]
     fn celo_s_coin_is_read_once() {
-        let plan = read_plan(
-            CELO,
-            &[stable("USDC", "0xcebA9300f2b948710d2653dD7B07f33A8B32118C")],
-            Some(CELO_GOLD),
-            &[custom("CELO", "Celo", CELO_GOLD, 18)],
+        let plan = read_plan(CELO, &[custom("CELO", "Celo", CELO_GOLD, 18)]);
+        assert!(
+            plan.iter().all(|slot| slot.kind != ReadKind::Custom),
+            "{plan:?}"
         );
-        let kinds: Vec<ReadKind> = plan.iter().map(|slot| slot.kind).collect();
-        assert_eq!(kinds, vec![ReadKind::Native, ReadKind::Stable]);
+        assert_eq!(plan[0].kind, ReadKind::Native);
     }
 
     /// Case never makes two slots; the first entry of a contract keeps its
     /// place; blank contracts are not read.
     #[test]
     fn a_contract_is_read_once_whatever_its_case() {
-        let gnosis_wxdai = "0xe91D153E0b41518A2Ce8Dd3D7944Fa863463a97d";
         let plan = read_plan(
-            100,
-            &[
-                stable("WXDAI", gnosis_wxdai),
-                stable("USDC", "0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83"),
-                stable("USDC", "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83"),
-                stable("?", "  "),
-            ],
-            Some(&gnosis_wxdai.to_lowercase()),
+            BASE,
             &[
                 custom(
-                    "GNO",
-                    "Gnosis",
-                    "0x9C58BAcC331c9aa871AFD802DB6379a98e80CEdb",
+                    "DEGEN",
+                    "Degen",
+                    "0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed",
                     18,
                 ),
                 custom(
-                    "gno",
-                    "gno again",
-                    "0x9c58bacc331c9aa871afd802db6379a98e80cedb",
+                    "degen",
+                    "degen again",
+                    "0x4ed4e862860bed51a9570b96d89af5e1b0efefed",
                     18,
                 ),
                 custom("NONE", "blank", "", 18),
@@ -2613,35 +2343,30 @@ mod read_plan {
             shape(&plan),
             vec![
                 (ReadKind::Native, None, ""),
-                (ReadKind::Stable, Some(gnosis_wxdai), "WXDAI"),
-                (
-                    ReadKind::Stable,
-                    Some("0xDDAfbb505ad214D7b80b1f830fcCc89B60fb7A83"),
-                    "USDC"
-                ),
+                (ReadKind::Stable, Some(BASE_DAI), "DAI"),
+                (ReadKind::Stable, Some(BASE_USDC), "USDC"),
+                (ReadKind::Stable, Some(BASE_USDT), "USDT"),
                 (
                     ReadKind::Custom,
-                    Some("0x9C58BAcC331c9aa871AFD802DB6379a98e80CEdb"),
-                    "GNO"
+                    Some("0x4ed4E862860beD51a9570b96d89aF5E1B0Efefed"),
+                    "DEGEN"
                 ),
             ]
         );
+        assert_eq!(plan[0].price_feed.as_deref(), Some("ETH"));
     }
 
-    /// The shells can hand the chain data's own `stables` JSON over as it is.
+    /// A slot travels as the shells decode it.
     #[test]
-    fn the_chain_data_stables_decode_as_they_are() {
-        let json = r#"[{"symbol":"USDC","type":"native","contract":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913"}]"#;
-        let stables: Vec<StableRef> = serde_json::from_str(json).unwrap_or_default();
-        assert_eq!(stables, vec![stable("USDC", BASE_USDC)]);
+    fn a_slot_travels_as_snake_case_json() {
         let custom: Vec<TokenRef> =
             serde_json::from_str(r#"[{"contract":"0xabc","symbol":"X","decimals":6}]"#)
                 .unwrap_or_default();
         assert_eq!(custom, vec![self::custom("X", "", "0xabc", 6)]);
-        let slot =
-            serde_json::to_value(&read_plan(TEMPO, &stables, None, &[])[0]).unwrap_or_default();
+        let slot = serde_json::to_value(&read_plan(BASE, &[])[2]).unwrap_or_default();
         assert_eq!(slot["kind"], "stable");
-        assert_eq!(slot["peg_usd"], 1.0);
+        assert_eq!(slot["price_feed"], "USDC");
+        assert_eq!(slot["known_decimals"], 6);
     }
 }
 

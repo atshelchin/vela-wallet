@@ -19,14 +19,15 @@
     { "name": "a bare label is not a domain", "ask": { "testBuild": true, "simulator": false, "testDomain": "localhost" }, "error": "test_domain_invalid" }
   ],
   "web": [
-    { "name": "the wallet", "host": "wallet.getvela.app", "packaged": false, "rpId": "getvela.app" },
-    { "name": "the apex", "host": "getvela.app", "packaged": false, "rpId": "getvela.app" },
-    { "name": "the Chrome extension (packaged)", "host": "abcdefghijklmnopabcdefghijklmnop", "packaged": true, "rpId": "getvela.app" },
-    { "name": "the dev server", "host": "localhost", "packaged": false, "rpId": "localhost" },
-    { "name": "the dev server on a loopback address", "host": "127.0.0.1", "packaged": false, "rpId": "127.0.0.1" },
-    { "name": "the dev server on a LAN address", "host": "192.168.1.20", "packaged": false, "rpId": "192.168.1.20" },
-    { "name": "a preview deployment's passkeys are its own", "host": "vela-wallet-web.pages.dev", "packaged": false, "rpId": "vela-wallet-web.pages.dev" },
-    { "name": "a look-alike is not under getvela.app", "host": "getvela.app.evil.example", "packaged": false, "rpId": "getvela.app.evil.example" },
-    { "name": "nor a suffix without the dot", "host": "notgetvela.app", "packaged": false, "rpId": "notgetvela.app" }
+    { "name": "the wallet", "host": "wallet.getvela.app", "rpId": "getvela.app" },
+    { "name": "the apex", "host": "getvela.app", "rpId": "getvela.app" },
+    { "name": "spec 114: SignThis's host is its own rpId, never folded into getvela.app", "host": "signthis.getvela.app", "rpId": "signthis.getvela.app" },
+    { "name": "spec 114: a host under SignThis's is SignThis's", "host": "x.signthis.getvela.app", "rpId": "signthis.getvela.app" },
+    { "name": "the dev server", "host": "localhost", "rpId": "localhost" },
+    { "name": "the dev server on a loopback address", "host": "127.0.0.1", "rpId": "127.0.0.1" },
+    { "name": "the dev server on a LAN address", "host": "192.168.1.20", "rpId": "192.168.1.20" },
+    { "name": "a preview deployment's passkeys are its own", "host": "vela-wallet-web.pages.dev", "rpId": "vela-wallet-web.pages.dev" },
+    { "name": "a look-alike is not under getvela.app", "host": "getvela.app.evil.example", "rpId": "getvela.app.evil.example" },
+    { "name": "nor a suffix without the dot", "host": "notgetvela.app", "rpId": "notgetvela.app" }
   ]
 }

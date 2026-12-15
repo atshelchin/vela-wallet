@@ -16,13 +16,13 @@ export const prerender = false;
 
 const SECURITY_TXT = `# Vela Wallet: how to report a security vulnerability (RFC 9116).
 # Please do not open public issues for security problems.
-Contact: https://github.com/mondaylabsltd/vela-wallet/security/advisories/new
+Contact: https://github.com/atshelchin/vela-wallet/security/advisories/new
 # The address below is being set up and is not confirmed yet. Until it is, use the link above.
 Contact: mailto:security@getvela.app
 Expires: 2027-11-01T00:00:00.000Z
 Preferred-Languages: en, zh
 Canonical: https://getvela.app/.well-known/security.txt
-Policy: https://github.com/mondaylabsltd/vela-wallet/blob/main/SECURITY.md
+Policy: https://github.com/atshelchin/vela-wallet/blob/main/SECURITY.md
 `;
 
 export function GET(): Response {

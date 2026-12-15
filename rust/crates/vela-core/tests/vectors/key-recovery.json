@@ -1,0 +1,344 @@
+{
+ "source": "spec 111 B14 (vela-core safe_config::recover_founding_keys), generated 2026-12-07 from the test keys of tests/support (test_key(n): scalar 0x42\u20160\u2026\u2016n) and frozen; addresses are compute_safe_address_multi of the founding sets (one = [k3], two = [k3,k4], three = [k3,k4,k5], seven = [k11..k17]). Each passkey is the candidate keys its assertion recovers (\u2264 2); `expect` is the founding order (key 0 first) with the passkey index of each key, or null.",
+ "cases": [
+  {
+   "name": "one-key",
+   "note": "a one-key wallet: its key's own Safe (the decoy candidate first)",
+   "input": {
+    "passkeys": [
+     [
+      "045cc257ff45eeeb8c3ef66d138c7e420905d0863e4519ee7cbbce24b1e743a4e6ad57485cddfac120b84872c85fd01eb9c5fffb40fc72534ea5f517226db183b3",
+      "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65"
+     ]
+    ],
+    "address": "0xAd324d6c73c7482c70cf0661F30E2EFE7Efd07A7",
+    "newest": null
+   },
+   "expect": {
+    "keys": [
+     "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65"
+    ],
+    "sources": [
+     0
+    ]
+   }
+  },
+  {
+   "name": "two-keys-key0-first",
+   "note": "each passkey's second candidate has no holder",
+   "input": {
+    "passkeys": [
+     [
+      "045cc257ff45eeeb8c3ef66d138c7e420905d0863e4519ee7cbbce24b1e743a4e6ad57485cddfac120b84872c85fd01eb9c5fffb40fc72534ea5f517226db183b3",
+      "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65"
+     ],
+     [
+      "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ]
+    ],
+    "address": "0x76CE1e860A983c85616b758Fcf845c9F07E6DEc5",
+    "newest": null
+   },
+   "expect": {
+    "keys": [
+     "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65",
+     "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394"
+    ],
+    "sources": [
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "name": "two-keys-key0-last",
+   "note": "key 0 is found whichever passkey was used first",
+   "input": {
+    "passkeys": [
+     [
+      "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "045cc257ff45eeeb8c3ef66d138c7e420905d0863e4519ee7cbbce24b1e743a4e6ad57485cddfac120b84872c85fd01eb9c5fffb40fc72534ea5f517226db183b3",
+      "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65"
+     ]
+    ],
+    "address": "0x76CE1e860A983c85616b758Fcf845c9F07E6DEc5",
+    "newest": null
+   },
+   "expect": {
+    "keys": [
+     "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65",
+     "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394"
+    ],
+    "sources": [
+     1,
+     0
+    ]
+   }
+  },
+  {
+   "name": "stranger-between",
+   "note": "a passkey of another wallet does not spoil the rest",
+   "input": {
+    "passkeys": [
+     [
+      "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65"
+     ],
+     [
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f",
+      "045cc257ff45eeeb8c3ef66d138c7e420905d0863e4519ee7cbbce24b1e743a4e6ad57485cddfac120b84872c85fd01eb9c5fffb40fc72534ea5f517226db183b3"
+     ],
+     [
+      "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394"
+     ]
+    ],
+    "address": "0x76CE1e860A983c85616b758Fcf845c9F07E6DEc5",
+    "newest": null
+   },
+   "expect": {
+    "keys": [
+     "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65",
+     "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394"
+    ],
+    "sources": [
+     0,
+     2
+    ]
+   }
+  },
+  {
+   "name": "three-keys-any-order",
+   "note": "key 0 first, the rest as used (the derivation sorts them)",
+   "input": {
+    "passkeys": [
+     [
+      "04d2f3a7ca6c3f5cede22142c46c838800b71b0bc226dc61e738c594ac7723e6238e4bfec5484741a423de19d51e267215a5e9a6dfba4e26bbcd9404aa6a694ce0",
+      "045cc257ff45eeeb8c3ef66d138c7e420905d0863e4519ee7cbbce24b1e743a4e6ad57485cddfac120b84872c85fd01eb9c5fffb40fc72534ea5f517226db183b3"
+     ],
+     [
+      "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394"
+     ],
+     [
+      "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ]
+    ],
+    "address": "0x74DFa9AE637A23016FD7B642FcF8be56ed69d251",
+    "newest": null
+   },
+   "expect": {
+    "keys": [
+     "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65",
+     "04d2f3a7ca6c3f5cede22142c46c838800b71b0bc226dc61e738c594ac7723e6238e4bfec5484741a423de19d51e267215a5e9a6dfba4e26bbcd9404aa6a694ce0",
+     "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394"
+    ],
+    "sources": [
+     2,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "name": "incomplete",
+   "note": "two of three keys make nothing",
+   "input": {
+    "passkeys": [
+     [
+      "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65"
+     ],
+     [
+      "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394"
+     ]
+    ],
+    "address": "0x74DFa9AE637A23016FD7B642FcF8be56ed69d251",
+    "newest": null
+   },
+   "expect": null
+  },
+  {
+   "name": "newest-restricts",
+   "note": "subsets without the newest passkey were searched before",
+   "input": {
+    "passkeys": [
+     [
+      "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65"
+     ],
+     [
+      "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394"
+     ],
+     [
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ]
+    ],
+    "address": "0x76CE1e860A983c85616b758Fcf845c9F07E6DEc5",
+    "newest": 2
+   },
+   "expect": null
+  },
+  {
+   "name": "newest-included",
+   "note": "the subset with the newest passkey",
+   "input": {
+    "passkeys": [
+     [
+      "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65"
+     ],
+     [
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394"
+     ]
+    ],
+    "address": "0x76CE1e860A983c85616b758Fcf845c9F07E6DEc5",
+    "newest": 2
+   },
+   "expect": {
+    "keys": [
+     "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65",
+     "0479920e1c87ba1331ff4aab44b02f528812e80b789afbec10af34d1466f5a39b3932c86d1d1a5b9ec37d040522004f25eeebeae0e2dfd3de515be3b4b101d1394"
+    ],
+    "sources": [
+     0,
+     2
+    ]
+   }
+  },
+  {
+   "name": "seven-keys-shuffled",
+   "note": "the full bound: 7 passkeys, a shared decoy in each",
+   "input": {
+    "passkeys": [
+     [
+      "04d72dc00dbf23e82cc96833698c9f7817e82185c52a824be0d966afeb85b049683807b034d93ce22581b68d3ce9a62e82889d74bfdadd03d7ca45ae2e9a6bf9a6",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "04a7891d4de755ae89a58705bc46f432997ff3ecbe126ad1a689d1707733b28b04ca1fd38476d6429e1d89f3292ad47933655ce702098a0215e89a47e7b9ae9445",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "04bfcb79cc1cb645d865a7a81b56a25c7e7b43bffe43008026ddd2df29ffeafc18ce48ac4f3ef54828870cda360bd0c5c5852c49551164f3dfb781a1da4359e576",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "04249b9190ba7ca702f757e1c657c86fd281cc47441dcfe4d93bc60d1376169ee67d384dff666df9ab9e3fa248345301b6e257da908120326540bb3dc309ab0d15",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "040dc2bb86fe43abb5f9832f8e319357cb7f12f507aea4761952fca9e16fedab4b11aa5b64c1f47448e9b74b36509b6b07d60817ab1c3d85436f4d5998c0ec7cb9",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "0406cad269add952a4794cc72894f7b085c9a5d4ef55866c37539db22ee32411014173e36e586feb71d19f4169d3cdab8e425b48a9c2bcc24d4b02c6c750b6dd49",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "047068c857fc89c81b7aae3a97392e7e919110d7039561ca39a4e00baad8fb5a6a3c4d1b658f5755df030d6d68908a0e81db0ddca1f437c87af5a0b8ec38b69f40",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ]
+    ],
+    "address": "0x59c2b1fBf5811305f15fA8c59b8F7C9e173c08C9",
+    "newest": null
+   },
+   "expect": {
+    "keys": [
+     "04a7891d4de755ae89a58705bc46f432997ff3ecbe126ad1a689d1707733b28b04ca1fd38476d6429e1d89f3292ad47933655ce702098a0215e89a47e7b9ae9445",
+     "04d72dc00dbf23e82cc96833698c9f7817e82185c52a824be0d966afeb85b049683807b034d93ce22581b68d3ce9a62e82889d74bfdadd03d7ca45ae2e9a6bf9a6",
+     "04bfcb79cc1cb645d865a7a81b56a25c7e7b43bffe43008026ddd2df29ffeafc18ce48ac4f3ef54828870cda360bd0c5c5852c49551164f3dfb781a1da4359e576",
+     "04249b9190ba7ca702f757e1c657c86fd281cc47441dcfe4d93bc60d1376169ee67d384dff666df9ab9e3fa248345301b6e257da908120326540bb3dc309ab0d15",
+     "040dc2bb86fe43abb5f9832f8e319357cb7f12f507aea4761952fca9e16fedab4b11aa5b64c1f47448e9b74b36509b6b07d60817ab1c3d85436f4d5998c0ec7cb9",
+     "0406cad269add952a4794cc72894f7b085c9a5d4ef55866c37539db22ee32411014173e36e586feb71d19f4169d3cdab8e425b48a9c2bcc24d4b02c6c750b6dd49",
+     "047068c857fc89c81b7aae3a97392e7e919110d7039561ca39a4e00baad8fb5a6a3c4d1b658f5755df030d6d68908a0e81db0ddca1f437c87af5a0b8ec38b69f40"
+    ],
+    "sources": [
+     1,
+     0,
+     2,
+     3,
+     4,
+     5,
+     6
+    ]
+   }
+  },
+  {
+   "name": "eight-passkeys-refused",
+   "note": "more than 7 passkeys is never searched",
+   "input": {
+    "passkeys": [
+     [
+      "04d72dc00dbf23e82cc96833698c9f7817e82185c52a824be0d966afeb85b049683807b034d93ce22581b68d3ce9a62e82889d74bfdadd03d7ca45ae2e9a6bf9a6",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "04a7891d4de755ae89a58705bc46f432997ff3ecbe126ad1a689d1707733b28b04ca1fd38476d6429e1d89f3292ad47933655ce702098a0215e89a47e7b9ae9445",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "04bfcb79cc1cb645d865a7a81b56a25c7e7b43bffe43008026ddd2df29ffeafc18ce48ac4f3ef54828870cda360bd0c5c5852c49551164f3dfb781a1da4359e576",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "04249b9190ba7ca702f757e1c657c86fd281cc47441dcfe4d93bc60d1376169ee67d384dff666df9ab9e3fa248345301b6e257da908120326540bb3dc309ab0d15",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "040dc2bb86fe43abb5f9832f8e319357cb7f12f507aea4761952fca9e16fedab4b11aa5b64c1f47448e9b74b36509b6b07d60817ab1c3d85436f4d5998c0ec7cb9",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "0406cad269add952a4794cc72894f7b085c9a5d4ef55866c37539db22ee32411014173e36e586feb71d19f4169d3cdab8e425b48a9c2bcc24d4b02c6c750b6dd49",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "047068c857fc89c81b7aae3a97392e7e919110d7039561ca39a4e00baad8fb5a6a3c4d1b658f5755df030d6d68908a0e81db0ddca1f437c87af5a0b8ec38b69f40",
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ],
+     [
+      "0458a8569f80c5dccd2f24f9aa1b82886b9b950a72c69f84ac1174e7838244fb93121d06a3d50f08a88b94a0132565f96c12ff377b4e068382b1754b7fc8e1c56f"
+     ]
+    ],
+    "address": "0x59c2b1fBf5811305f15fA8c59b8F7C9e173c08C9",
+    "newest": null
+   },
+   "expect": null
+  },
+  {
+   "name": "unparseable-candidate-skipped",
+   "note": "a candidate that is not a key is skipped",
+   "input": {
+    "passkeys": [
+     [
+      "zz",
+      "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65"
+     ]
+    ],
+    "address": "0xAd324d6c73c7482c70cf0661F30E2EFE7Efd07A7",
+    "newest": null
+   },
+   "expect": {
+    "keys": [
+     "04f2996626c119a214ae088908229554b0306b33398263c5ff0bbd0f8914446ee5e5c9ebfce761ec2827756362a4234bc4e4cdeb2f200be7d04edcb93359a3bb65"
+    ],
+    "sources": [
+     0
+    ]
+   }
+  },
+  {
+   "name": "empty",
+   "note": "nothing to search",
+   "input": {
+    "passkeys": [],
+    "address": "0xAd324d6c73c7482c70cf0661F30E2EFE7Efd07A7",
+    "newest": null
+   },
+   "expect": null
+  }
+ ]
+}

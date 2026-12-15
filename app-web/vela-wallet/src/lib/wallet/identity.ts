@@ -15,15 +15,12 @@
  */
 import type { WalletDesktopModel, WalletHeaderModel, WalletHomeModel } from './model';
 import { IDENTICON_PLACEHOLDER_SVG } from './identicon-placeholder';
+import { shortAddress } from '#lib/core/kernels.ts';
 
 export interface WalletIdentity {
 	name: string;
 	address: string;
 	identiconSvg: string;
-	/** A multisig's approval rule, linking to its settings. */
-	rule?: { label: string; title: string; href: string };
-	/** r4D-7: another account has something waiting — the switcher's button says so (these words). */
-	waiting?: string;
 }
 
 /** The header a page carries before the session has answered. */
@@ -35,57 +32,28 @@ export const EMPTY_HEADER: WalletHeaderModel = {
 };
 
 /**
- * `0x14fB1f…D1eA5c` — this client's short form, matching its own fixtures and
- * the desktop app's `Identity::display` (8 leading, 6 trailing). The phones
- * cut 6/4 for a 390pt frame; the web's narrowest layout is the same width but
- * its widest is a 1280px desktop, and one form across both is worth more here
- * than matching the phones digit for digit.
+ * `0x14fB1f…D1eA5c` — THE short form, the core's (`primitives::short_address`,
+ * r11-6): EIP-55, `0x` and six, `…`, six, on every shell. Before the core is
+ * loaded (a frame drawn ahead of the wasm, a gallery fixture) the text is cut
+ * at the same places, unchecksummed — the core's own rule for any text it
+ * cannot checksum — and the core says it from the next frame on.
  */
 export function shortenAddress(address: string): string {
-	if (address.length <= 14) return address;
-	return `${address.slice(0, 8)}…${address.slice(-6)}`;
+	try {
+		return shortAddress(address);
+	} catch {
+		return address.length <= 14 ? address : `${address.slice(0, 8)}…${address.slice(-6)}`;
+	}
 }
 
-/** The wallet header for an identity — also the explore sidebar's (spec 022). */
+/** The wallet header for an identity. */
 export function identityHeader(identity: WalletIdentity): WalletHeaderModel {
 	return {
 		name: identity.name,
 		addressDisplay: shortenAddress(identity.address),
 		addressFull: identity.address,
-		identiconSvg: identity.identiconSvg,
-		...(identity.rule ? { rule: identity.rule } : {}),
-		...(identity.waiting ? { waiting: identity.waiting } : {})
+		identiconSvg: identity.identiconSvg
 	};
-}
-
-/** What the header line under an unsynced wallet says (ob-2). */
-export interface SyncWords {
-	syncing: string;
-	syncStalled: string;
-	syncRetry: string;
-}
-
-/**
- * ob-2: the line for the wallet at `address` when the session core names it
- * unsynced (`SessionView.unsynced`) — "syncing…" while the session is still
- * trying on its own and has not failed for a while (`stalledRounds` of its
- * widening retries), then "not synced yet" with a retry. A wallet the
- * session cannot finish on its own says so, with no retry to offer.
- */
-export function syncLine(
-	unsynced: readonly { address: string; retrying: boolean }[],
-	address: string,
-	words: SyncWords,
-	failedRounds: number,
-	stalledRounds = 2
-): WalletHeaderModel['sync'] {
-	const owed = unsynced.find(
-		(wallet) => wallet.address !== '' && wallet.address.toLowerCase() === address.toLowerCase()
-	);
-	if (!owed) return undefined;
-	if (!owed.retrying) return { text: words.syncStalled, stalled: true };
-	if (failedRounds < stalledRounds) return { text: words.syncing, stalled: false };
-	return { text: words.syncStalled, stalled: true, retry: words.syncRetry };
 }
 
 /** The mobile home model, wearing the signed-in wallet's identity. */
@@ -94,24 +62,6 @@ export function homeWithIdentity(
 	identity: WalletIdentity
 ): WalletHomeModel {
 	return { ...model, header: identityHeader(identity) };
-}
-
-/** The home's header with its sync line (ob-2), when there is one. */
-export function homeWithSync(
-	model: WalletHomeModel,
-	sync: WalletHeaderModel['sync']
-): WalletHomeModel {
-	return sync ? { ...model, header: { ...model.header, sync } } : model;
-}
-
-/** The desktop sidebar's header with its sync line (ob-2). */
-export function desktopWithSync(
-	model: WalletDesktopModel,
-	sync: WalletHeaderModel['sync']
-): WalletDesktopModel {
-	return sync
-		? { ...model, sidebar: { ...model.sidebar, header: { ...model.sidebar.header, sync } } }
-		: model;
 }
 
 /** The desktop model, whose header lives in the sidebar. */

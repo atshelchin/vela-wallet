@@ -1,4 +1,6 @@
-> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet`、`app-desktop/vela-wallet`、`app-ios`、`app-android` 各自的 README，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet` 的 README(`app-ios`、`app-android` 已在 spec 111 D8 删除,`app-desktop` 已在 D9 删除)，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+
+> **勘误(2026-12-06,spec 111)**:iOS / Android 应用、多签、通讯录(联系人)、内置 dApp 浏览器,以及 `ethereum-data`(链信息/代币列表)、`vela-currency`(汇率)、`p256-index`(公钥索引)三个服务均已移除。Vela 现只发 Web 钱包与由它构建、Vela 自行分发的浏览器扩展(不上任何商店;桌面应用也已在同日的 D9 移除);网络信息随构建内置,代币只内置 USDC / USDT(USDT0)/ DAI,价格只来自以太坊主网的 Chainlink;钱包在以太坊上的第一笔交易(激活,账户自付,Vela 不赞助)即是公钥的链上记录,新设备「先填地址」登录,Gnosis 注册表合约只为老钱包只读;语言只剩英文与简体中文。下文凡涉及上述已移除内容(含商店上架、付费下载、原生壳、索引服务恢复链路),均为历史,不是现状——现状见 01 / 02 / 05。
 
 # 07 — 维护指南 (Maintenance Guide)
 
@@ -40,17 +42,17 @@
 | `parseBundlerUnderfunded`(bundler-service.ts:367) | vela-relay handlers.ts | **错误文案字符串** |
 | gas 报价消费逻辑 | vela-relay 报价接口 | `pimlico_getUserOperationGasPrice` 语义/markup |
 | 核心 `send.rs` 金库探针分路(spec 098) | vela-relay `GET /v1/treasury/{chainId}` | **状态码语义**:200+`bootstrapNeeded` → 充值单;404 → 到不了,签名前停;503 → 暂时,继续。中继侧规则 `docs/rpc.md` |
-| 每个中继请求的 `x-vela-rpc-url` 头(四壳) | vela-relay `utils/rpc.rs` / `arms/rpc.rs` | 头名、只收公开 https(除非中继设 `VELA_RELAY_ALLOW_PRIVATE_RPC`)、广播不用它 |
-| `public-key-index.ts` | p256-index(biubiu-projects 仓库) | API 契约 + Idempotency-Key 格式 |
-| `.well-known` 两个路由(getvela.app) | iOS entitlements / Android 签名指纹 | rpId=getvela.app、Team ID、SHA-256 指纹 |
-| WalletPair v1 协议实现 | WalletPair relay | `protocols/{relay,encryption,ethereum}.md` 兼容性 |
+| 每个中继请求的 `x-vela-rpc-url` 头(web) | vela-relay `utils/rpc.rs` / `arms/rpc.rs` | 头名、只收公开 https(除非中继设 `VELA_RELAY_ALLOW_PRIVATE_RPC`)、广播不用它 |
+| ~~`public-key-index.ts`~~ | ~~p256-index~~ | 已作废:spec 111 移除了索引服务 |
+| ~~`.well-known` 两个路由(getvela.app)~~ | ~~iOS entitlements / Android 签名指纹~~ | 已作废:手机应用在 spec 111 移除(官网的 app-link 文件见 01) |
+| ~~WalletPair v1 协议实现~~ | ~~WalletPair relay~~ | 已随 Expo 应用退役(见 01) |
 
 ## 测试策略
 
 - **单测**(`src/__tests__/`,79 套件):纯逻辑,node env,`__DEV__=true`(fixture seam 需要);新增 money-path 代码 → 必须同 PR 带测试
 - **网络集成**:`RUN_NETWORK_TESTS=1 npx jest price-query` —— 只在怀疑链上接口变更时手跑
 - **E2E**(Playwright,parallel space):新用户流程 → 新增 spec;断言**必须限定在语义文本/元素**,不要对整页 body 做否定匹配(2026-07-02 的教训,见 04 §P1-5)
-- **真机**:passkey/相机/键盘类改动无法在 Web 验证,按 `docs/NATIVE-LAUNCH-CHECKLIST.md` D 节执行
+- **真机**:passkey/相机/键盘类改动在真实浏览器(含手机浏览器)上手测(原 `docs/NATIVE-LAUNCH-CHECKLIST.md` 已随手机应用在 spec 111 删除)
 
 ## 依赖管理
 

@@ -15,6 +15,8 @@ import { loadCore } from '#lib/core/client.ts';
 import SigningSheet from './SigningSheet.svelte';
 import type { FeeModel, SigningModel } from './model';
 import { verdictRooms, type VerdictWords } from './verdict';
+import { shortSheet } from './short-sheet';
+import type { SignThisMessages } from './messages';
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -64,6 +66,7 @@ async function drawn(props: {
 	onfeerefresh?: () => void;
 	onretry?: () => void;
 	onconfirm?: () => void;
+	onretrycheck?: () => void;
 }) {
 	const onclose = vi.fn();
 	const screen = render(SigningSheet, {
@@ -73,7 +76,8 @@ async function drawn(props: {
 			onclose,
 			onfeerefresh: props.onfeerefresh,
 			onretry: props.onretry,
-			onconfirm: props.onconfirm
+			onconfirm: props.onconfirm,
+			onretrycheck: props.onretrycheck
 		}
 	});
 	await tick();
@@ -1737,8 +1741,7 @@ describe('the verdict’s place: there from the first frame, and nothing moves f
 
 	/*
 	 * Owner, 2026-10-28: a verdict that lands (or changes) on the open sheet
-	 * holds its confirm a moment (`ARM_MS`, the AI agent approval sheet's
-	 * 700 ms), so a tap already on its way does not confirm a request whose
+	 * holds its confirm a moment (`ARM_MS`, 700 ms), so a tap already on its way does not confirm a request whose
 	 * verdict the person has not yet seen. The core's gate stays the authority.
 	 */
 	it('a verdict that lands over an open confirm holds it a moment: a tap then confirms nothing', async () => {
@@ -1775,6 +1778,186 @@ describe('the verdict’s place: there from the first frame, and nothing moves f
 		expect(button.disabled).toBe(false);
 		await view.screen.unmount();
 	});
+
+	/*
+	 * Spec 110 step 3, the short sheet: a verdict still holds its button —
+	 * "the rules that keep the person from confirming before a verdict is in
+	 * sight are the short sheet's too" — and the page's check is one more
+	 * reason to keep it shut, never a reason to open one the core keeps shut.
+	 */
+	const SIGNTHIS: SignThisMessages = {
+		open: 'Continue in SignThis',
+		checking: 'Checking the signing page…',
+		waiting: 'Waiting for SignThis…',
+		waitingHint: 'Sign in the SignThis window.',
+		unreachable: "Can't reach the signing page.",
+		notAccepted: "The signing page isn't a version this wallet accepts.",
+		slow: 'The signing page took too long to answer.',
+		blocked: 'The browser blocked the SignThis window.',
+		retry: 'Try again',
+		declined: 'You declined in SignThis.',
+		refused: 'SignThis refused this request.',
+		unverified: "SignThis's answer didn't check out.",
+		notOpened: "Couldn't reach or verify the signing page.",
+		closed: 'The SignThis window closed or timed out.',
+		wrongRp: 'The SignThis extension signs for another domain.',
+		extensionGone: "The SignThis extension isn't in this browser any more. Using the web page.",
+		extensionNotAccepted: "This SignThis extension is a version Vela doesn't accept.",
+		ceremonyCreate: 'Create your passkey in SignThis.',
+		ceremonySignIn: 'Find your account in SignThis.',
+		ceremonyConfirm: 'Confirm your passkey in SignThis.',
+		ceremonyOpen: 'Open SignThis',
+		offer: 'SignThis is installed in this browser. Sign with it for this account?',
+		offerUse: 'Use the extension',
+		offerKeep: 'Keep the web page',
+		accountNotHere:
+			"This account isn't on this device, or its record can't be read here. Nothing was signed.",
+		legacyNeedsExtension:
+			'This wallet uses an older passkey. It signs only in the SignThis extension for Chrome on a computer. Open Vela there to move it to a new passkey.',
+		ceremonyLegacy: 'Older passkey for getvela.app? Use the SignThis extension'
+	};
+	const ready = { phase: 'ready' as const, failure: null };
+	const short = (m: SigningModel, door: Parameters<typeof shortSheet>[1] = ready) =>
+		shortSheet(m, door, SIGNTHIS);
+
+	it('the short sheet: a verdict that lands holds its button a moment, as the full sheet does', async () => {
+		const onconfirm = vi.fn();
+		await page.viewport(390, 844);
+		const view = await drawn({ model: short(out()), onconfirm });
+		await entered(view.sheet);
+		const button = confirmOf(view.sheet) as HTMLButtonElement;
+		expect(button.textContent).toContain('Continue in SignThis');
+		expect(button.disabled).toBe(false);
+		await view.screen.rerender({ model: short(sheetWith(SWAP, true)) });
+		await tick();
+		expect(button.disabled).toBe(true);
+		button.click();
+		expect(onconfirm).not.toHaveBeenCalled();
+		await vi.waitFor(() => expect(button.disabled).toBe(false), { timeout: 2000 });
+		button.click();
+		expect(onconfirm).toHaveBeenCalledOnce();
+		await view.screen.unmount();
+	});
+
+	it('the short sheet: shut while the core is, and while the page is checked; a failed check stands in its place', async () => {
+		const onconfirm = vi.fn();
+		const onretrycheck = vi.fn();
+		await page.viewport(390, 844);
+		const gateShut = {
+			...sheetWith(SWAP, true),
+			confirm: { action: 'Send', enabled: false, note: 'Checking what this transaction does…' }
+		};
+		const view = await drawn({ model: short(gateShut), onconfirm, onretrycheck });
+		await entered(view.sheet);
+		const button = () => confirmOf(view.sheet) as HTMLButtonElement | null;
+		// The core's gate shut: shut, in the core's words, whatever the page.
+		expect(button()!.disabled).toBe(true);
+		expect(view.sheet.textContent).toContain('Checking what this transaction does…');
+		// The gate open, the page still checked: shut, and it says so.
+		await view.screen.rerender({
+			model: short(sheetWith(SWAP, true), { phase: 'checking', failure: null })
+		});
+		await tick();
+		expect(button()!.disabled).toBe(true);
+		expect(view.sheet.textContent).toContain('Checking the signing page…');
+		button()!.click();
+		expect(onconfirm).not.toHaveBeenCalled();
+		// Failed: no button at all — what failed, and the way to check again.
+		await view.screen.rerender({
+			model: short(sheetWith(SWAP, true), { phase: 'failed', failure: 'not_accepted' })
+		});
+		await tick();
+		expect(button()).toBeNull();
+		const failed = view.sheet.querySelector('[data-testid="signthis-door-failed"]');
+		expect(failed?.textContent).toContain("isn't a version this wallet accepts");
+		(view.sheet.querySelector('[data-testid="signthis-door-retry"]') as HTMLButtonElement).click();
+		expect(onretrycheck).toHaveBeenCalledOnce();
+		expect(onconfirm).not.toHaveBeenCalled();
+		await view.screen.unmount();
+	});
+
+	it('the short sheet holds no field-by-field reading: no party, no rows, no details, no account row', async () => {
+		await page.viewport(390, 844);
+		const view = await drawn({ model: short(sheetWith(SWAP, true, true)) });
+		await entered(view.sheet);
+		const text = view.sheet.textContent ?? '';
+		expect(text).toContain('1,250');
+		expect(text).not.toContain('Recipient');
+		expect(text).not.toContain('Field 1');
+		expect(text).not.toContain('Signing account');
+		expect(text).not.toContain('Details');
+		expect(view.sheet.querySelector('[data-testid="signing-verdict"]')).not.toBeNull();
+		await view.screen.unmount();
+	});
+
+	it('a failed check says what failed, and Try again — nothing else is offered', async () => {
+		const onconfirm = vi.fn();
+		const onretrycheck = vi.fn();
+		await page.viewport(390, 844);
+		const view = await drawn({
+			model: short(sheetWith(SWAP, true), { phase: 'failed', failure: 'not_accepted' }),
+			onconfirm,
+			onretrycheck
+		});
+		await entered(view.sheet);
+		const failed = view.sheet.querySelector('[data-testid="signthis-door-failed"]');
+		expect(failed?.textContent).toContain(SIGNTHIS.notAccepted);
+		expect(confirmOf(view.sheet)).toBeNull();
+		(view.sheet.querySelector('[data-testid="signthis-door-retry"]') as HTMLButtonElement).click();
+		expect(onretrycheck).toHaveBeenCalledOnce();
+		expect(onconfirm).not.toHaveBeenCalled();
+		await view.screen.unmount();
+	});
+
+	it.each([
+		['the phone sheet', 390, 844],
+		['the centred card', 1440, 900]
+	] as const)(
+		'stage 3: %s — the short sheet keeps no blank room under its fee, and a fee line that comes moves no confirm',
+		async (_name, width, height) => {
+			await page.viewport(width, height);
+			const NO_COIN = 'No token can pay this fee';
+			const SHORT = 'Not enough ETH for the network fee';
+			const fee = (warning?: string) => ({
+				kind: 'onchain' as const,
+				label: 'Network fee',
+				refreshLabel: 'Refresh fee',
+				value: '0.0015 ETH',
+				valueFiat: '≈ $4.50',
+				tappable: false,
+				chevron: false,
+				refreshing: false,
+				moneyLine: true,
+				rooms: [NO_COIN, SHORT],
+				...(warning ? { warning } : {})
+			});
+			// The sheet opens while its page is checked (the confirm's note line
+			// is said from the first frame, as on every live short sheet).
+			const view = await drawn({
+				model: short({ ...sheetWith(SWAP, true), fee: fee() }, { phase: 'checking', failure: null })
+			});
+			await entered(view.sheet);
+			// No room held for what the fee has not said.
+			expect(view.sheet.querySelector('.footer > .said')).toBeNull();
+			const at = () =>
+				Math.round((confirmOf(view.sheet) as HTMLElement).getBoundingClientRect().top);
+			const before = at();
+			await view.screen.rerender({
+				model: short({
+					...sheetWith(SWAP, true),
+					fee: fee(NO_COIN),
+					confirm: { action: 'Send', enabled: false, note: NO_COIN }
+				})
+			});
+			await tick();
+			await pause(120);
+			expect(view.sheet.querySelector('.footer > .said .warning[role="alert"]')?.textContent).toBe(
+				NO_COIN
+			);
+			expect(at()).toBe(before);
+			await view.screen.unmount();
+		}
+	);
 
 	it('the hold never opens a confirm the core keeps shut', async () => {
 		const onconfirm = vi.fn();

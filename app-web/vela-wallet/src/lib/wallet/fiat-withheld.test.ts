@@ -25,18 +25,15 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { BalanceView } from '#lib/core/generated/BalanceView.ts';
-import type { ContactsView } from '#lib/core/generated/ContactsView.ts';
 import type { CurrencyView } from '#lib/core/generated/CurrencyView.ts';
 import type { FeedItem } from '#lib/core/generated/FeedItem.ts';
 import type { FeedView } from '#lib/core/generated/FeedView.ts';
 import type { SessionAccountRow } from '#lib/core/generated/SessionAccountRow.ts';
 import {
-	resolveContactsMessages,
 	resolveSettingsMessages,
 	resolveWalletFlowMessages,
 	resolveWalletMessages
 } from '#lib/i18n/engine.server.ts';
-import { liveContactDetail } from '#lib/contacts/live.ts';
 import { buildFlowState } from '#lib/flows/fixtures.ts';
 import { withLiveFlow } from '#lib/flows/live.ts';
 import {
@@ -103,7 +100,6 @@ const { balance, feed } = FIXTURE.shown;
 
 const m = resolveWalletMessages('en');
 const fm = resolveWalletFlowMessages('en');
-const cm = resolveContactsMessages('en');
 const sm = resolveSettingsMessages('en');
 const rescue = pickRescueMessages(sm);
 const identicon = (seed: string) => `<svg data-seed="${seed}"></svg>`;
@@ -209,7 +205,6 @@ describe('the testnet space', () => {
 			decimals: 6,
 			token_address: stable.token_address,
 			price_usd: 1,
-			logo_urls: [],
 			spam: false
 		};
 		const relayFee = {
@@ -352,7 +347,6 @@ describe('the testnet space', () => {
 					reading: {
 						source: 'vela',
 						descriptor_owner: null,
-						descriptor_path: null,
 						contract_named_by: null,
 						contradictions: [],
 						selector_name: null,
@@ -360,7 +354,6 @@ describe('the testnet space', () => {
 						dust_minimum: false,
 						allowance: false,
 						allowance_adds: false,
-						shape_intent: null,
 						collection_name: null
 					}
 				}
@@ -653,47 +646,13 @@ describe('no fiat figure before the display currency commits — every surface t
 	});
 
 	it('activity_row: the web’s rows carry a token amount and no fiat — nothing to withhold, nothing drawn', () => {
-		const contacts: ContactsView = {
-			loaded: true,
-			contacts: [
-				{
-					address: '0xdddddddddddddddddddddddddddddddddddddddd',
-					name: 'Bea',
-					resolved_name: null,
-					resolved_source: null,
-					kind: 'unknown',
-					favorite: false,
-					note: null,
-					tx_count: 1,
-					last_used_ms: 0,
-					first_seen_ms: 0,
-					source: 'manual'
-				}
-			],
-			sections: [{ letter: 'B', addresses: ['0xdddddddddddddddddddddddddddddddddddddddd'] }],
-			groups: [],
-			last_import: null,
-			import_failure: null,
-			import_failure_key: null,
-			export: null,
-			recipient: null,
-			save_failed: false
-		};
 		expectWithheld(
 			'activity_row',
 			(currency) => {
 				const history = withLiveFlow(buildFlowState('a1', fm, identicon), flowInputs(currency));
-				const contact = liveContactDetail(contacts.contacts[0]!, contacts, cm, identicon, {
-					feed,
-					contactAddress: contacts.contacts[0]!.address,
-					rowMessages: { activity: m.activity },
-					allActivity: true,
-					now: NOW
-				});
 				return [
 					liveActivityGroups(feed.home_rows, m, false),
-					history.base.kind === 'history' ? history.base.model.groups : null,
-					contact.rows
+					history.base.kind === 'history' ? history.base.model.groups : null
 				];
 			},
 			{ figure: false }
@@ -704,10 +663,10 @@ describe('no fiat figure before the display currency commits — every surface t
 		const detail = (item: FeedItem, currency: CurrencyView) =>
 			liveTxDetail(item, { m: fm, wm: m, currency, hidden: false, identicon, now: NOW });
 		// Every priced row: its "≈" line is there before and after.
+		// (The swap is unpriced since spec 111 — no $1 stablecoin peg; the
+		// core's fixture says so — so it carries no "≈" line to withhold.)
 		const priced = items.filter((item) => item.priced);
-		expect(priced.map((item) => item.id)).toEqual(
-			expect.arrayContaining(['received', 'sent', 'swap'])
-		);
+		expect(priced.map((item) => item.id)).toEqual(expect.arrayContaining(['received', 'sent']));
 		expectWithheld('activity_detail', (currency) => priced.map((item) => detail(item, currency)));
 		const received = items.find((item) => item.id === 'received')!;
 		expect(detail(received, ON_ITS_WAY).fiat).toBe(`≈ ${MONEY_PENDING}`);

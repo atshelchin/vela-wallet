@@ -52,7 +52,7 @@ function rasterise(path: string, modules: number, scale = 8, quiet = 4) {
 }
 
 test('the code on the receive screen decodes to this wallet’s address', async ({ page }) => {
-	await seedSignedIn(page);
+	await seedSignedIn(page, undefined, { activated: true }); // every network: active (B14)
 	await denyOffOrigin(page);
 	await page.goto('/en/wallet');
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
@@ -98,7 +98,7 @@ test('the code on the receive screen decodes to this wallet’s address', async 
 test('every network is listed, the tapped one is the code’s, and the image saves', async ({
 	page
 }) => {
-	await seedSignedIn(page);
+	await seedSignedIn(page, undefined, { activated: true }); // every network: active (B14)
 	await denyOffOrigin(page);
 	await page.goto('/en/wallet');
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
@@ -163,7 +163,7 @@ for (const viewport of [
 		test('include network: the code names the network, and the hint says some wallets cannot read it', async ({
 			page
 		}, testInfo) => {
-			await seedSignedIn(page);
+			await seedSignedIn(page, undefined, { activated: true }); // every network: active (B14)
 			await denyOffOrigin(page);
 			await page.goto('/en/wallet');
 			await expect(page.getByText('E2E Wallet').first()).toBeVisible();

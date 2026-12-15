@@ -16,25 +16,14 @@ use vela_core::app::approval_guard::{
     Event as GuardEvent, GuardOperation, GuardShellResult, GuardView,
 };
 use vela_core::app::balance_dashboard::{
-    BalanceOperation, BalanceShellResult, BalanceView, Event as BalanceEvent, ReadSlot, StableRef,
-    TokenRef,
+    BalanceOperation, BalanceShellResult, BalanceView, Event as BalanceEvent, ReadSlot, TokenRef,
 };
 use vela_core::app::batch_import::{
     BatchOperation, BatchShellResult, BatchView, Event as BatchImportEvent,
 };
-use vela_core::app::browser_history::{
-    BhistOperation, BhistShellResult, BhistView, Event as BhistEvent,
-};
-use vela_core::app::browser_tabs::{
-    ExploreEntry, ExploreLanding, ExploreOpenKind, ExploreOpenTarget,
-};
 use vela_core::app::clear_signing::{
     ClearOperation, ClearShellResult, ClearSigningView, Event as ClearSigningEvent,
 };
-use vela_core::app::contacts::{
-    ContactOperation, ContactShellResult, ContactsView, Event as ContactEvent,
-};
-use vela_core::app::dapp_browser::{DbrOperation, DbrShellResult, DbrView, Event as DbrEvent};
 use vela_core::app::dapp_permissions::{
     DpermOperation, DpermShellResult, DpermView, Event as DpermEvent,
 };
@@ -43,9 +32,6 @@ use vela_core::app::dapp_session::{
 };
 use vela_core::app::display_currency::{
     CurrencyOperation, CurrencyShellResult, CurrencyView, Event as CurrencyEvent,
-};
-use vela_core::app::explore_sites::{
-    Event as ExploreEvent, ExploreOperation, ExploreShellResult, ExploreView,
 };
 use vela_core::app::ext_cache::{
     Event as ExtCacheEvent, ExtCacheOperation, ExtCacheShellResult, ExtCacheView,
@@ -61,13 +47,10 @@ use vela_core::app::incoming_scan::{
     IncomingScanPlan, IncomingScanWindows, IncomingScanWindowsAsk, TrustScanFacts,
 };
 use vela_core::app::intent_rules::{
-    Baseline as IntentBaseline, Ceremony as IntentCeremony, Examined as IntentExamined,
-    Preferences as IntentPreferences, Progress as IntentProgress, Verdict as IntentVerdict,
+    Baseline as IntentBaseline, Examined as IntentExamined, Preferences as IntentPreferences,
+    Verdict as IntentVerdict,
 };
-use vela_core::app::intents::{
-    Action as IntentAction, Actor as IntentActor, CatalogEntry as IntentCatalogEntry,
-    Check as IntentCheck, Grants as IntentGrants, Operation as IntentOperation,
-};
+use vela_core::app::intents::{Action as IntentAction, Reason as IntentReason};
 use vela_core::app::manage_tokens::{Event as MtokEvent, MtokOperation, MtokShellResult, MtokView};
 use vela_core::app::network_admin::{Event as NetEvent, NetOperation, NetShellResult, NetView};
 use vela_core::app::payment_request::{
@@ -78,6 +61,7 @@ use vela_core::app::receive_watch::{
     Event as ReceiveWatchEvent, ReceiveWatchOperation, ReceiveWatchShellResult, ReceiveWatchView,
 };
 use vela_core::app::remote_mark::MarkView;
+use vela_core::app::retired_networks::{NetRetireInput, NetRetirement};
 use vela_core::app::rpc_pool::{Event as RpcEvent, RpcOperation, RpcPoolView, RpcShellResult};
 use vela_core::app::send::{Event as SendEvent, SendOperation, SendShellResult, SendView};
 use vela_core::app::session::{
@@ -87,9 +71,6 @@ use vela_core::app::shown_networks::{NetShownSettled, NetUseEvidence};
 use vela_core::app::sign_confirm::ConfirmState;
 use vela_core::app::sign_request::{
     Event as SignEvent, SignEnding, SignEndingState, SignOperation, SignShellResult, SignView,
-};
-use vela_core::app::signing_pages::{
-    Event as SigningPagesEvent, SigningPagesOperation, SigningPagesShellResult, SigningPagesView,
 };
 use vela_core::app::token_trust::{
     Event as TrustEvent, TrustOperation, TrustShellResult, TrustView,
@@ -135,33 +116,29 @@ fn main() -> Result<(), Box<dyn Error>> {
     FeeTierPrefShellResult::export_all(&config)?;
     FeeTierPrefView::export_all(&config)?;
     IntentAction::export_all(&config)?;
-    IntentActor::export_all(&config)?;
-    IntentCatalogEntry::export_all(&config)?;
-    IntentCheck::export_all(&config)?;
-    IntentGrants::export_all(&config)?;
-    IntentOperation::export_all(&config)?;
+    IntentReason::export_all(&config)?;
     IntentExamined::export_all(&config)?;
     IntentBaseline::export_all(&config)?;
     IntentVerdict::export_all(&config)?;
     IntentPreferences::export_all(&config)?;
-    IntentCeremony::export_all(&config)?;
-    IntentProgress::export_all(&config)?;
-    SigningPagesEvent::export_all(&config)?;
-    SigningPagesOperation::export_all(&config)?;
-    SigningPagesShellResult::export_all(&config)?;
-    SigningPagesView::export_all(&config)?;
-    // Spec 102: the JSON the venue doors answer in (`signingPlan`,
-    // `signingVenueChoices`, `signingVenueReachable`) and the integrity line
-    // the hand-off card draws.
+    // The JSON the signing doors answer in (`signingPlan`, `signingRoute`).
     vela_core::signing_venue::SigningPlan::export_all(&config)?;
+    // Spec 112: the account record, m signatures, key changes, the update plan.
+    vela_core::safe_config::RecordOutcome::export_all(&config)?;
+    vela_core::app::AccountKeysState::export_all(&config)?;
+    vela_core::app::StoredFounding::export_all(&config)?;
+    vela_core::safe_config::NetworkReading::export_all(&config)?;
+    vela_core::safe_keys::SignatureRequest::export_all(&config)?;
+    vela_core::safe_keys::SignatureProgress::export_all(&config)?;
+    vela_core::safe_keys::KeyChange::export_all(&config)?;
+    vela_core::safe_keys::KeyChangeRefusal::export_all(&config)?;
+    vela_core::safe_keys::KeyChangePlan::export_all(&config)?;
+    vela_core::safe_keys::NetworkInput::export_all(&config)?;
+    vela_core::safe_keys::NetworkPlan::export_all(&config)?;
+    vela_core::safe_keys::PlanRefusal::export_all(&config)?;
     vela_core::signing_venue::KeyLabel::export_all(&config)?;
-    vela_core::signing_venue::VenueChoice::export_all(&config)?;
-    // R7 (2026-10-30): where each signature goes (`signingRoute`).
     vela_core::signing_venue::SigningRoute::export_all(&config)?;
     vela_core::signing_venue::SignatureKind::export_all(&config)?;
-    // R8: where this build runs (`signingRoute`'s `surface`).
-    vela_core::signing_venue::SigningSurface::export_all(&config)?;
-    vela_core::trusted_signer::launch::IntegrityLine::export_all(&config)?;
     GuardEvent::export_all(&config)?;
     GuardOperation::export_all(&config)?;
     GuardShellResult::export_all(&config)?;
@@ -174,10 +151,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     TrackOperation::export_all(&config)?;
     TrackShellResult::export_all(&config)?;
     TrackView::export_all(&config)?;
-    ContactEvent::export_all(&config)?;
-    ContactOperation::export_all(&config)?;
-    ContactShellResult::export_all(&config)?;
-    ContactsView::export_all(&config)?;
     BatchImportEvent::export_all(&config)?;
     BatchOperation::export_all(&config)?;
     BatchShellResult::export_all(&config)?;
@@ -211,14 +184,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     // The shown-networks kernel's JSON (owner decision 2026-10-29).
     NetUseEvidence::export_all(&config)?;
     NetShownSettled::export_all(&config)?;
+    NetRetireInput::export_all(&config)?;
+    NetRetirement::export_all(&config)?;
     SignEvent::export_all(&config)?;
     SignOperation::export_all(&config)?;
     SignShellResult::export_all(&config)?;
     SignView::export_all(&config)?;
-    DbrEvent::export_all(&config)?;
-    DbrOperation::export_all(&config)?;
-    DbrShellResult::export_all(&config)?;
-    DbrView::export_all(&config)?;
     DpermEvent::export_all(&config)?;
     DpermOperation::export_all(&config)?;
     DpermShellResult::export_all(&config)?;
@@ -231,14 +202,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     MtokOperation::export_all(&config)?;
     MtokShellResult::export_all(&config)?;
     MtokView::export_all(&config)?;
-    BhistEvent::export_all(&config)?;
-    BhistOperation::export_all(&config)?;
-    BhistShellResult::export_all(&config)?;
-    BhistView::export_all(&config)?;
-    ExploreEvent::export_all(&config)?;
-    ExploreOperation::export_all(&config)?;
-    ExploreShellResult::export_all(&config)?;
-    ExploreView::export_all(&config)?;
     ExtCacheEvent::export_all(&config)?;
     ExtCacheOperation::export_all(&config)?;
     ExtCacheShellResult::export_all(&config)?;
@@ -258,7 +221,6 @@ fn main() -> Result<(), Box<dyn Error>> {
     SignEnding::export_all(&config)?; // signEndingOf, signEndingState's input
     SignEndingState::export_all(&config)?; // signEndingState
     TrackStatusAnswer::export_all(&config)?; // parseUserOpStatus
-    StableRef::export_all(&config)?; // balanceReadPlan's inputs
     TokenRef::export_all(&config)?;
     ReadSlot::export_all(&config)?; // balanceReadPlan
     ConfirmState::export_all(&config)?; // signConfirmState (spec 099 R7)
@@ -269,10 +231,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     vela_core::app::passkey_end::CeremonyEnd::export_all(&config)?; // passkeyCeremonyEnd
     vela_core::app::rpc_pool::NodeStanding::export_all(&config)?; // rpcNodeStanding
     MarkView::export_all(&config)?; // tokenMark, chainMark (DESIGN L, 2026-10-08)
-    ExploreEntry::export_all(&config)?; // exploreLanding's question
-    ExploreLanding::export_all(&config)?; // exploreLanding
-    ExploreOpenKind::export_all(&config)?; // browserOpenTarget's question
-    ExploreOpenTarget::export_all(&config)?; // browserOpenTarget
+                                    // Spec 111 step 6: the activation's JSON doors (`activationSubmitGate`,
+                                    // `activationGateView`, `activateCard`, `activationCall`).
+    vela_core::app::activation::SubmitGate::export_all(&config)?;
+    vela_core::app::activation::GateView::export_all(&config)?;
+    vela_core::app::activation::ActivateCard::export_all(&config)?;
+    vela_core::app::activation::PreActivation::export_all(&config)?;
+    vela_core::app::activation::ActivateCoin::export_all(&config)?;
+    vela_core::app::activation::ActivationCall::export_all(&config)?;
+    // `activationFromAnswers`: its input and its ruling.
+    vela_core::app::activation::ActivationAnswers::export_all(&config)?;
+    vela_core::app::activation::ActivationReading::export_all(&config)?;
 
     // Not a type: the core's service defaults as values (§28). The web reads
     // them before the core can load (Welcome loads no wasm), so they are

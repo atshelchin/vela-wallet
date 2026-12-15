@@ -1,0 +1,40 @@
+# Local settings for `vite dev` / `wrangler dev`. Copy to .dev.vars (or put them
+# in .env; both are gitignored). In production: `wrangler secret put <NAME>` for
+# secrets, and the "vars" block of wrangler.jsonc for the rest.
+# Note: when .dev.vars exists, wrangler reads it instead of .env.
+
+# Alchemy API key: elume's private RPC (/api/rpc/{chain}) and the server
+# engine. Optional; without it the core falls through to the user's RPC or
+# the built-in public ones.
+alchemy_key=
+
+# OpenRouter API key: the AI explanation (/api/v1/explain, inspect with
+# explain:true). Optional; without it those answer 503 not_configured.
+openrouter_key=
+
+# --- The paid API (/api/v1) -------------------------------------------------
+# Leave all of these unset and the paid endpoints answer 503 not_configured;
+# /inspect and /api/rpc keep working.
+
+# A) Local development without sub3: everything open, a fixed dev identity,
+#    charged.kind "free". Honoured only in `vite dev` or on localhost.
+# ELUME_BILLING=off
+
+# B) sub3 sandbox billing (Arc Testnet, test USDC). Session tokens are bound
+#    to ONE exact origin: APP_ORIGIN must be exactly the origin in the browser's
+#    address bar (scheme, host, port). http://localhost:5198 and http://[::1]:5199
+#    are different origins. The D1 ledger needs its tables once:
+#      npx wrangler d1 migrations apply DB --local
+# SUB3_SITE=https://sub3.dev/sandbox
+# SUB3_PRODUCT=elume/app
+# APP_ORIGIN=http://localhost:5198
+
+# Optional: the explanation's models (OpenRouter ids; empty: the AI layer's
+# defaults) and whether it may fetch called contracts' sources.
+# ELUME_AI_MODEL=
+# ELUME_AI_VERIFIER_MODEL=
+# ELUME_AI_READER_MODEL=
+# ELUME_AI_SOURCE=off
+
+# Optional: addresses allowed to read GET /api/v1/admin/ai-usage.
+# ELUME_ADMINS=0x…

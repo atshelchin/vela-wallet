@@ -164,3 +164,19 @@ fn an_error_class_decides_not_sent_or_maybe_sent() {
         assert_eq!(verdict, case["submit"].as_str().unwrap(), "{failure:?}");
     }
 }
+
+/// r12 S4: the confirm's fee row, one rule on every shell
+/// (`vectors/fee/confirm-row.json`, through the JSON door the shells call).
+#[test]
+fn the_confirm_fee_row_is_one_rule() {
+    let root: Value =
+        serde_json::from_str(include_str!("vectors/fee/confirm-row.json")).expect("vector parses");
+    for case in root["cases"].as_array().expect("cases") {
+        let name = case["name"].as_str().unwrap_or_default();
+        let got: Value = serde_json::from_str(&vela_core::app::fee_policy::confirm_fee_row_json(
+            &case["args"].to_string(),
+        ))
+        .expect("answer parses");
+        assert_eq!(got, case["expect"], "{name}");
+    }
+}

@@ -14,23 +14,21 @@
  *    `flows/live-send.test.ts`, beside the send builders it drives);
  * 4. a feed row's figure masks exactly when the core's `figure_maskable` says.
  *
- * The web has no Explore network picker (`network_picker`): nothing to replay.
+ * The web has no Explore network picker (`network_picker`) and no address book
+ * (`contact_activity`, spec 111): nothing to replay for either.
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { maskedAmount } from '#lib/core/client.ts';
 import type { BalanceView } from '#lib/core/generated/BalanceView.ts';
-import type { ContactsView } from '#lib/core/generated/ContactsView.ts';
 import type { FeedItem } from '#lib/core/generated/FeedItem.ts';
 import type { FeedView } from '#lib/core/generated/FeedView.ts';
 import type { SessionAccountRow } from '#lib/core/generated/SessionAccountRow.ts';
 import {
-	resolveContactsMessages,
 	resolveSettingsMessages,
 	resolveWalletFlowMessages,
 	resolveWalletMessages
 } from '#lib/i18n/engine.server.ts';
-import { liveContactDetail } from '#lib/contacts/live.ts';
 import { buildFlowState } from '#lib/flows/fixtures.ts';
 import { withLiveFlow } from '#lib/flows/live.ts';
 import {
@@ -79,7 +77,6 @@ const FIXTURE = JSON.parse(
 
 const m = resolveWalletMessages('en');
 const fm = resolveWalletFlowMessages('en');
-const cm = resolveContactsMessages('en');
 const sm = resolveSettingsMessages('en');
 const USD = { code: 'USD', rate: 1, committed: true, pending: null };
 const identicon = (seed: string) => `<svg data-seed="${seed}"></svg>`;
@@ -107,34 +104,8 @@ function sessionRows(balance: BalanceView): SessionAccountRow[] {
 	}));
 }
 
-/** Bea, whose page shows what passed between you (`contact_rows`). */
+/** Bea, one of the split's two payees. */
 const BEA = '0xdddddddddddddddddddddddddddddddddddddddd';
-const CONTACTS: ContactsView = {
-	loaded: true,
-	contacts: [
-		{
-			address: BEA,
-			name: 'Bea',
-			resolved_name: null,
-			resolved_source: null,
-			kind: 'unknown',
-			favorite: false,
-			note: null,
-			tx_count: 1,
-			last_used_ms: 0,
-			first_seen_ms: 0,
-			source: 'manual'
-		}
-	],
-	sections: [{ letter: 'B', addresses: [BEA] }],
-	groups: [],
-	last_import: null,
-	import_failure: null,
-	import_failure_key: null,
-	export: null,
-	recipient: null,
-	save_failed: false
-};
 
 /**
  * Every masked surface the web draws, each as the text its builder hands the
@@ -182,13 +153,6 @@ function maskedSurfaces({ balance, feed }: Side): Record<string, string> {
 		},
 		sm.accounts
 	);
-	const contact = liveContactDetail(CONTACTS.contacts[0]!, CONTACTS, cm, identicon, {
-		feed,
-		contactAddress: BEA,
-		rowMessages: { activity: m.activity },
-		allActivity: true,
-		now: NOW
-	});
 	return {
 		home_total: JSON.stringify(liveBalance(balance, USD, m)),
 		holdings: JSON.stringify(balance.tokens.map((t) => liveAssetRow(t, USD, m, balance.hidden))),
@@ -199,7 +163,6 @@ function maskedSurfaces({ balance, feed }: Side): Record<string, string> {
 		history: JSON.stringify(history.base.kind === 'history' ? history.base.model.groups : null),
 		transfer_detail: JSON.stringify(transfers.map(detail)),
 		dapp_detail: JSON.stringify(dapps.map(detail)),
-		contact_activity: JSON.stringify(contact.rows),
 		account_switcher: JSON.stringify(switcher),
 		balance_detail: JSON.stringify([
 			liveBalanceDetail(balance, USD, rescue, m.balance.unpriced),
@@ -212,9 +175,9 @@ function maskedSurfaces({ balance, feed }: Side): Record<string, string> {
 }
 
 describe('the shared hidden-balance fixture, through every web surface builder', () => {
-	it('names the surfaces the core names, and the web has every masked one but Explore', () => {
+	it('names the surfaces the core names, and the web draws every masked one', () => {
 		const drawn = Object.keys(maskedSurfaces(FIXTURE.shown));
-		expect(FIXTURE.masked_surfaces.filter((s) => !drawn.includes(s))).toEqual(['network_picker']);
+		expect(FIXTURE.masked_surfaces.filter((s) => !drawn.includes(s)).sort()).toEqual([]);
 		expect(drawn.every((s) => FIXTURE.masked_surfaces.includes(s))).toBe(true);
 		expect(FIXTURE.mask).toBe(MASK);
 		expect(FIXTURE.balance_mask).toBe(BALANCE_MASK);
@@ -253,7 +216,7 @@ describe('the shared hidden-balance fixture, through every web surface builder',
 		expect(switcher.summary).toContain(MASK);
 		// The swap's "received" masks with the row (a dApp row's second figure).
 		const swap = feedItems(feed).find((item) => item.id === 'swap')!;
-		expect(liveActivityRow(swap, m, feed.hidden, NOW).received?.amount).toBe(MASK);
+		expect(liveActivityRow(swap, m, feed.hidden).received?.amount).toBe(MASK);
 		expect(feed.toast).toBeNull();
 	});
 
@@ -304,8 +267,7 @@ describe('the shared hidden-balance fixture, through every web surface builder',
 		const row = liveActivityRow(
 			feedItems(feed).find((i) => i.id === 'received')!,
 			m,
-			true,
-			NOW
+			true
 		);
 		expect([row.amount, row.unit]).toEqual([MASK, 'USDT']);
 	});
@@ -421,7 +383,10 @@ describe('the shared hidden-balance fixture, through every web surface builder',
 				unpriced_tokens: [{ ...balance.tokens[0], price_usd: null }]
 			};
 			const detail = liveBalanceDetail(withUnpriced, USD, pickRescueMessages(sm), 'Unpriced');
-			expect(detail.unpriced?.[0]?.detail).toBe(`Gnosis · ${expected[0].amount}`);
+			// The fixture's holding is on Gnosis, which Vela no longer ships (spec
+			// 111 D14): with no network of the person's for it here, it is
+			// named by its id — and keeps its coin.
+			expect(detail.unpriced?.[0]?.detail).toBe(`Chain 100 · ${expected[0].amount}`);
 		});
 	});
 
@@ -434,12 +399,12 @@ describe('the shared hidden-balance fixture, through every web surface builder',
 		for (const item of items) {
 			const maskable = FIXTURE.figure_maskable[item.id];
 			expect(item.figure_maskable, item.id).toBe(maskable);
-			const row = liveActivityRow(item, m, true, NOW);
+			const row = liveActivityRow(item, m, true);
 			expect(row.masked, item.id).toBe(maskable);
 			if (maskable) expect(row.amount, item.id).toBe(MASK);
 			else expect(row.amount, item.id).not.toBe(MASK);
 			// Shown, nothing masks.
-			expect(liveActivityRow(item, m, false, NOW).masked, item.id).toBe(false);
+			expect(liveActivityRow(item, m, false).masked, item.id).toBe(false);
 		}
 	});
 });
@@ -475,7 +440,7 @@ describe('the fixture’s split: one send, two recipients (PR 3 note 15)', () =>
 			identicon,
 			now: NOW
 		});
-	const rowOf = (side: Side) => liveActivityRow(split(side), m, side.feed.hidden, NOW);
+	const rowOf = (side: Side) => liveActivityRow(split(side), m, side.feed.hidden);
 	/** History and the home's cut, as the screens are handed them. */
 	const lists = (side: Side) => {
 		const { balance, feed } = side;

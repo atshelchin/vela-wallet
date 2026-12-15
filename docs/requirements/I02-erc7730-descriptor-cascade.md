@@ -1,5 +1,7 @@
 # I02 · ERC-7730 Descriptor Cascade (Richest-First)
 
+> **Spec 111 (2026-12-06):** no descriptor is fetched. The remote layer (`/erc7730/…` from the chain-data service) is gone with that service; the ERC-7730 documents Vela reads are the ones compiled into the build, beside its standard decoding (`rust/crates/vela-core/src/app/clear_signing.rs`, "No descriptor is fetched").
+
 | | |
 |---|---|
 | **Epic** | I — Clear Signing & Decoding |

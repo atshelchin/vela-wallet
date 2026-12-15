@@ -102,7 +102,8 @@ vi.mock('#lib/services/safe-transaction.ts', () => ({
 	UserOpNotSentError: class extends Error {
 		constructor(
 			readonly rejection: unknown,
-			message: string
+			message: string,
+			readonly productionWriteRefused = false
 		) {
 			super(message);
 		}
@@ -131,6 +132,9 @@ vi.mock('#lib/services/wallet-api.ts', () => ({
 	clearTokenCache: seams.clearTokenCache,
 	fetchTokens: seams.fetchTokens
 }));
+/** Spec 111: the activation reading `ReadActivation` is answered from. */
+const activationReading = vi.hoisted(() => vi.fn());
+vi.mock('#lib/services/activation.ts', () => ({ readActivationReading: activationReading }));
 
 import { createSendExecutor, setSendTrackerSink } from './send-executor';
 import { createSendSession } from './send-session';
@@ -148,7 +152,6 @@ const HELD: SendToken = {
 	decimals: 18,
 	token_address: null,
 	price_usd: 2700,
-	logo_urls: [],
 	spam: false
 };
 
@@ -256,24 +259,24 @@ describe('FetchTokens — one list with the asset screen (spec 078)', () => {
 });
 
 describe('a picker opened while the home’s round is still out', () => {
-	const XDAI: APIToken = {
-		network: 'gnosis-mainnet',
-		chainName: 'Gnosis',
-		symbol: 'xDAI',
+	const POL_COIN: APIToken = {
+		network: 'matic-mainnet',
+		chainName: 'Polygon',
+		symbol: 'POL',
 		balance: '2',
 		decimals: 18,
 		logo: null,
-		name: 'xDAI',
+		name: 'POL',
 		tokenAddress: null,
 		priceUsd: 1,
 		spam: false
 	};
 
-	/** Gnosis has answered; another network is still out (the walk never ends here). */
+	/** Polygon has answered; another network is still out (the walk never ends here). */
 	function roundStillOut() {
 		seams.fetchTokens.mockImplementation(
 			(_address: string, options: { onProgress?: (tokens: APIToken[]) => void }) => {
-				options.onProgress?.([XDAI]);
+				options.onProgress?.([POL_COIN]);
 				return new Promise(() => {});
 			}
 		);
@@ -289,14 +292,13 @@ describe('a picker opened while the home’s round is still out', () => {
 		await vi.waitFor(() =>
 			expect(dispatch).toHaveBeenCalledWith({
 				type: 'tokens_partial',
-				tokens: [expect.objectContaining({ chain_id: 100, symbol: 'xDAI', balance: '2' })]
+				tokens: [expect.objectContaining({ chain_id: 137, symbol: 'POL', balance: '2' })]
 			})
 		);
 	});
 
 	it('lists what has answered, and its row opens the send form — not the asset page', async () => {
-		// The desktop test's path (e2e/onchain/multisig.onchain.ts, "the desktop"):
-		// the home streams its rows (home-20) and Send opens before the round has
+		// The desktop path: the home streams its rows (home-20) and Send opens before the round has
 		// settled, so `FetchTokens` walks. The picker must show the row the home
 		// shows, or the tap meant for it lands on the home's row beside it.
 		roundStillOut();
@@ -313,8 +315,7 @@ describe('a picker opened while the home’s round is still out', () => {
 			account: {
 				id: '',
 				address: ACCOUNT,
-				name: 'Desk fund',
-				multisig: { threshold: 2, owners: 2 }
+				name: 'Desk fund'
 			},
 			params: {
 				preselected_symbol: null,
@@ -324,7 +325,8 @@ describe('a picker opened while the home’s round is still out', () => {
 				prefilled_token_address: null,
 				prefilled_amount_base: null,
 				locked: false,
-				preselected_multi: null
+				preselected_multi: null,
+				activate: false
 			},
 			display: { code: 'USD', rate: 1, fiat_decimals: 2, space: 'mainnet' }
 		});
@@ -334,7 +336,7 @@ describe('a picker opened while the home’s round is still out', () => {
 		expect(shown.loading).toBe(false);
 		session.dispatch({ type: 'select_token', token_id: sendTokenId(shown.tokens[0]) });
 		expect((view as unknown as SendView).stage).toBe('enter_details');
-		expect((view as unknown as SendView).selected_token).toMatchObject({ symbol: 'xDAI' });
+		expect((view as unknown as SendView).selected_token).toMatchObject({ symbol: 'POL' });
 		session.dispose();
 	});
 });
@@ -448,7 +450,6 @@ describe('the wallet’s own Send writes ahead (spec 082 RJ1)', () => {
 					value: '1',
 					symbol: 'xDAI',
 					decimals: 18,
-					logo_urls: [],
 					chain_id: 100,
 					timestamp_s: 1,
 					usd: null,
@@ -596,13 +597,15 @@ describe('the wallet’s own Send writes ahead (spec 082 RJ1)', () => {
 			throw new Error('unreachable');
 		});
 		const { signChallenge } = await import('#lib/signing/sign-challenge.ts');
-		vi.mocked(signChallenge).mockRejectedValueOnce(new VenueBlockedError({ type: 'not_on_web' }));
+		vi.mocked(signChallenge).mockRejectedValueOnce(
+			new VenueBlockedError({ type: 'no_sign_this', domain: 'example.com' })
+		);
 		const executor = createSendExecutor(ports({ credentialId: () => 'cred-1' }), {
 			dispatch: () => {}
 		});
 		await expect(executor.execute(submit)).resolves.toEqual({
 			type: 'submit_failed',
-			failure: { type: 'venue_blocked', block: { type: 'not_on_web' } }
+			failure: { type: 'venue_blocked', block: { type: 'no_sign_this', domain: 'example.com' } }
 		});
 		expect(posted).not.toHaveBeenCalled();
 	});
@@ -688,6 +691,42 @@ describe('the wallet’s own Send writes ahead (spec 082 RJ1)', () => {
 			type: 'submit_failed',
 			failure: { type: 'expired' }
 		});
+	});
+
+	/**
+	 * §28 (r18-8): this test build's guard refused the submission before it
+	 * left. Classified as before — a "not sent" no relay refused is `other` —
+	 * and the executor keeps the reason for the confirm to say, until the
+	 * next submit.
+	 */
+	it('a submit this test build refused stays `other`, and the reason is kept for the confirm', async () => {
+		const { UserOpNotSentError } = await import('#lib/services/safe-transaction.ts');
+		const executor = createSendExecutor(ports({ credentialId: () => 'cred-1' }), {
+			dispatch: () => {}
+		});
+		expect(executor.productionWriteRefused()).toBe(false);
+		vi.mocked(sendBatchCalls).mockRejectedValueOnce(
+			new UserOpNotSentError(null, 'relay unreachable; nothing was sent', true)
+		);
+		await expect(executor.execute(submit)).resolves.toMatchObject({
+			type: 'submit_failed',
+			failure: { type: 'other' }
+		});
+		expect(executor.productionWriteRefused()).toBe(true);
+		// The guard's own throw, reaching the executor unwrapped, is the same.
+		const { ProductionWriteRefused } = await import('#lib/services/production-guard.ts');
+		vi.mocked(sendBatchCalls).mockRejectedValueOnce(new ProductionWriteRefused('relay.example'));
+		await expect(executor.execute(submit)).resolves.toMatchObject({
+			type: 'submit_failed',
+			failure: { type: 'other' }
+		});
+		expect(executor.productionWriteRefused()).toBe(true);
+		// A "not sent" for any other reason is not the guard's.
+		vi.mocked(sendBatchCalls).mockRejectedValueOnce(
+			new UserOpNotSentError(null, 'relay unreachable; nothing was sent')
+		);
+		await executor.execute(submit);
+		expect(executor.productionWriteRefused()).toBe(false);
 	});
 
 	it('a spent nonce fails as nonce_used', async () => {
@@ -1215,5 +1254,24 @@ describe('a known recipient is named as the person knows them (vis-24)', () => {
 			type: 'identity_resolved',
 			identity: { name: 'bob.eth', source: 'ENS' }
 		});
+	});
+});
+
+describe('ReadActivation — the reading and what it stands on (spec 111 B8)', () => {
+	const read = { id: 1, operation: { type: 'read_activation' as const, address: ACCOUNT } };
+
+	it('hands the core the basis, so a Save still confirming is said as such', async () => {
+		activationReading.mockResolvedValueOnce({
+			activation: 'unknown',
+			basis: 'deployment_pending',
+			deployment_lapsed: false
+		});
+		const executor = createSendExecutor(ports());
+		await expect(executor.execute(read)).resolves.toEqual({
+			type: 'activation_read',
+			activation: 'unknown',
+			basis: 'deployment_pending'
+		});
+		expect(activationReading).toHaveBeenCalledWith(ACCOUNT);
 	});
 });

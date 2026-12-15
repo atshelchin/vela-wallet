@@ -4,17 +4,18 @@ nav: 'How a transaction is decoded'
 description: "A transaction is a block of numbers. Before you sign, Vela works out what they mean and shows the action, amounts and addresses, or warns you when it can't."
 facts:
   - 'Description format | ERC-7730'
-  - 'Marked Verified | Built-in, or an identical fetched copy'
+  - 'Marked Verified | Built-in descriptors only'
   - 'If nothing fits | Explicit blind-signing warning'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - specs/080-site-content-accuracy/claim-ledger.md#L30
   - specs/080-site-content-accuracy/claim-ledger.md#L33
   - specs/080-site-content-accuracy/claim-ledger.md#L39
   - rust/crates/vela-core/src/app/clear_signing.rs#L1-L50
   - rust/crates/vela-core/src/app/clear_signing.rs#L157-L175
-  - rust/crates/vela-core/src/app/clear_signing.rs#L730-L760
+  - rust/crates/vela-core/src/app/clear_signing.rs#L733-L760
+  - rust/crates/vela-core/src/app/clear_signing.rs#L84-L87
   - rust/crates/vela-core/src/app/clear_signing.rs#L2833-L2911
   - rust/crates/vela-core/src/app/clear_signing.rs#L2929-L3086
   - rust/crates/vela-core/src/app/clear_signing.rs#L3692-L3725
@@ -26,7 +27,6 @@ docs: clear-signing
 related:
   - how-it-works/what-your-passkey-signs
   - interface/orange-means-money-moves
-  - trusted-signer/trusted-signer-vs-in-app
 order: 12
 draft: true
 ---
@@ -43,30 +43,24 @@ you see is what you sign: the confirm screen is decoded from the exact transacti
 The descriptions use ERC-7730, a standard file format that says what each of a contract's functions
 does and how to show its arguments. Vela tries these sources in order and uses the first that fits:
 
-1. A descriptor built into the app, for common contracts such as the Uniswap routers, WETH and the
-   Aave v3 pool.
+1. A descriptor built into the wallet, for common contracts such as the Uniswap routers, WETH and
+   the Aave v3 pool.
 
-2. A descriptor for that exact contract, fetched from Vela's chain-data server.
+2. The shapes of the token standards, also built in: ERC-20 tokens, and ERC-721 and ERC-1155 NFTs.
+   ERC-20 and ERC-721 share `approve` and `transferFrom`, so Vela asks the contract whether it's an
+   NFT before choosing.
 
-3. The shapes of the token standards, built into the app: ERC-20 tokens, and ERC-721 and ERC-1155
-   NFTs. ERC-20 and ERC-721 share `approve` and `transferFrom`, so Vela asks the contract whether
-   it's an NFT before choosing.
-
-4. Descriptors for other standards, such as ERC-4626 vaults, fetched from the same server.
-
-5. A public database of function selectors. Vela decodes the arguments generically and labels the
+3. A public database of function selectors. Vela decodes the arguments generically and labels the
    result best effort.
 
-If none of these fits, Vela shows an explicit blind-signing warning.
+If none of these fits, Vela shows an explicit blind-signing warning. No descriptor is fetched from a
+server.
 
 ## What "Verified" means
 
-Only a descriptor built into the app, or a fetched one identical to the built-in copy, is marked
-Verified. Changing it would mean changing the app.
-
-Fetched descriptors are not cryptographically authenticated. They're unsigned files from a server
-address you can change. Vela still uses them, with a line saying the description came from Vela's
-descriptor service and nothing authenticated it.
+Only a descriptor built into the wallet is marked Verified. Changing it would mean shipping a new
+release. A token-standard shape describes the standard's method, not the contract, so it vouches
+for nothing about who deployed it.
 
 ## Amounts and risk
 
@@ -84,5 +78,5 @@ A dApp can request a call from your Safe to itself, such as `enableModule`,
 account. Vela refuses them, inside a batch or a `MultiSend` too, along with any leg carrying a
 `delegatecall` and any `SafeTx` typed-data signature. They're shown as refused and can't be signed.
 
-The decoding runs in the same app that asks you to sign. A separate place to check and sign exists
-only if you chose the Trusted Signer.
+The decoding runs in the same wallet that asks you to sign. On the web, you confirm in SignThis, a
+separate page that reads the request and signs on its own.

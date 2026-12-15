@@ -2,8 +2,8 @@
  * A send panel never quotes a balance the account does not have (issue 209).
  *
  * The reported journey: a brand-new account — total $0.00, no assets, "All
- * Networks 0" — and 转账 on a contact. That action navigates to
- * `/wallet?to=0x…` (`contact-handoff.ts`, pinned by its own unit test), and
+ * Networks 0" — and a send handed a recipient. That navigates to
+ * `/wallet?to=0x…` (`flow-handoff.ts`, pinned by its own unit test), and
  * the wallet route opens the send flow with the recipient prefilled. The core
  * steps straight to the form so the person can be shown WHO the money is for
  * before the token list answers — and on an account that holds nothing it
@@ -26,14 +26,13 @@ import {
 	denyOffOrigin,
 	encodeAggregate3Result,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc
 } from './stub-chain';
 
 test.setTimeout(120_000);
 
 const STUB = 'https://stub-rpc.test/rpc';
-/** The contact the hand-off is about — any address the book could carry. */
+/** The recipient the hand-off is about — any address. */
 const RECIPIENT = '0x' + 'ab'.repeat(20);
 
 /** What the drawn SD2 / DSD2 says, and must never say on a live account. */
@@ -43,17 +42,6 @@ const DRAWN_SYMBOL = 'USDT';
 test.beforeEach(async ({ page }) => {
 	await seedSignedIn(page);
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);
@@ -71,12 +59,12 @@ test.beforeEach(async ({ page }) => {
 	});
 });
 
-/** Land on the empty wallet, then arrive the way the address book sends you. */
+/** Land on the empty wallet, then arrive by a `?to=` link. */
 async function handOffToSend(page: Page): Promise<void> {
 	await page.goto('/en/wallet');
 	await expect(page.getByText('E2E Wallet').first()).toBeVisible();
 	// Overrides are read at pool-config time; seed them, then arrive again —
-	// this time carrying the contact, exactly as 转账 on a contact navigates.
+	// this time carrying the recipient.
 	await seedNetworkOverrides(
 		page,
 		CHAINS.map((c) => ({ chainId: c.chainId, rpcURL: `${STUB}/${c.chainId}` }))

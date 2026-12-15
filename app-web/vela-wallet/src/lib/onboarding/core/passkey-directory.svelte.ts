@@ -45,28 +45,34 @@ export function directoryEntry(aaguid: string, dark: boolean): Slot {
 	const key = `${aaguid.toLowerCase()}|${dark}`;
 	const known = entries[key];
 	if (known !== undefined) return known;
-	if (!inFlight.has(key)) {
-		inFlight.add(key);
-		void lookup(aaguid, dark, key);
-	}
-	return undefined;
-}
-
-async function lookup(aaguid: string, dark: boolean, key: string): Promise<void> {
+	if (inFlight.has(key)) return undefined;
 	// Which node: the person's service-endpoint settings (spec 038 #E4). The
 	// core still decides WHETHER to ask and what counts as an answer.
 	const origin = getAaguidDirectoryURL();
 	const url = passkeyDirectoryUrl(aaguid, origin);
-	if (url === undefined) {
-		entries[key] = null;
-		return;
-	}
+	// Not worth asking — a model the catalog names with no mark (AirKeys, spec
+	// 110). Answered here and never written to `entries`: a component reads
+	// this inside a `$derived`, where a write to state is forbidden (Svelte's
+	// `state_unsafe_mutation`), and there is nothing to wait for.
+	if (url === undefined) return null;
+	inFlight.add(key);
+	void lookup(aaguid, dark, key, url, origin);
+	return undefined;
+}
+
+async function lookup(
+	aaguid: string,
+	dark: boolean,
+	key: string,
+	url: string,
+	origin: string
+): Promise<void> {
 	try {
 		// On the app's timeout table (spec 038): the one bare fetch left.
 		const response = await fetchWithTimeout(
 			url,
 			{ headers: { Accept: 'application/json' } },
-			{ timeoutMs: NET_TIMEOUTS.ethereumData }
+			{ timeoutMs: NET_TIMEOUTS.aaguidDirectory }
 		);
 		entries[key] = response.ok
 			? ((passkeyDirectoryEntry(aaguid, await response.text(), dark, origin) as DirectoryEntry) ??

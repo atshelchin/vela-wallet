@@ -13,8 +13,7 @@ granted: Array<string>,
 /**
  * With [`DpermPopupOutcome::Consent`]: the account a Connect would share
  * — the one signed in, which `PopupApproved` pins the grant to — for the
- * consent card to name before anyone presses it (spec 096 F11), as every
- * in-app browser's consent names `DbrConsentView::address`. `None`
+ * consent card to name before anyone presses it (spec 096 F11). `None`
  * otherwise, or when nobody is signed in.
  */
 consent_address: string | null, };

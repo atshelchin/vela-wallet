@@ -10,26 +10,25 @@ export type ReadSlot = { kind: ReadKind,
  */
 contract: string | null, 
 /**
- * The registry's or the person's symbol. Empty for [`ReadKind::Native`]
- * and [`ReadKind::Wrapped`]: the shell names the chain's coin from its
- * own chain data (the wallet's spelling wins — "xDAI"; the wrapped one is
- * "W" + it).
+ * The registry's or the person's symbol. Empty for [`ReadKind::Native`]:
+ * the shell names the chain's coin (the wallet's spelling wins — "xDAI").
  */
 symbol: string, 
 /**
  * The person's saved name for a custom token (or one that overrode a
  * registry entry); the symbol for a registry stablecoin; empty for the
- * native and wrapped coins, which the shell names.
+ * native coin, which the shell names.
  */
 name: string, 
 /**
- * `Some`: known — no `decimals()` read. `None`: read it on chain
- * (stablecoins, the wrapped coin); the native coin takes the chain data's
- * native decimals.
+ * `Some`: known — no `decimals()` read (a registry stablecoin's, a
+ * person's saved ones). `None`: the native coin, 18.
  */
 known_decimals: number | null, 
 /**
- * `Some(1.0)` for a registry stablecoin: membership in the curated list
- * is the price, the same ≈$1 every client already used.
+ * The Chainlink feed that prices the slot ([`super::price_feeds`], by
+ * its `asset`): the chain's coin's, a built-in stablecoin's. `None` is
+ * "price unavailable" — a coin with no feed, a person's own token (spec
+ * 111 B5: prices come only from Chainlink).
  */
-peg_usd: number | null, };
+price_feed: string | null, };

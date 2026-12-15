@@ -38,6 +38,8 @@
 		onfeecoins?: () => void;
 		/** The recipient check's "Check again" (`retry_risk_check`, round 3). */
 		onriskretry?: () => void;
+		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
+		onsignthisretry?: () => void;
 	}
 
 	let {
@@ -48,7 +50,8 @@
 		onretry,
 		onfeeretry,
 		onfeecoins,
-		onriskretry
+		onriskretry,
+		onsignthisretry
 	}: Props = $props();
 
 	/** The action a pressable fact's tap names, if this screen was given it. */
@@ -60,9 +63,6 @@
 
 <div class="confirm">
 	<div class="hero">
-		{#if model.drafted !== undefined}
-			<p class="drafted" data-testid="send-drafted-by-agent">{model.drafted}</p>
-		{/if}
 		{#if model.mark !== undefined}
 			<TokenIcon
 				ticker={model.mark.ticker}
@@ -158,14 +158,34 @@
 				{/if}
 			</div>
 		{/if}
-		<Button
-			variant="value"
-			shape="rounded"
-			disabled={ctaDisabled && !ctaBusy}
-			loading={ctaBusy}
-			testid="send-confirm"
-			onclick={onconfirm}>{model.cta}</Button
-		>
+		{#if model.signthis?.state === 'failed'}
+			<!-- Spec 110 step 3: the signing page did not pass its check, could
+			     not be reached, or its window was blocked. It is never opened:
+			     what failed stands where the button would be. -->
+			<div class="error" role="alert" data-testid="signthis-door-failed">
+				<p>{model.signthis.failure}</p>
+				{#if onsignthisretry !== undefined}
+					<Button
+						variant="secondary"
+						shape="rounded"
+						testid="signthis-door-retry"
+						onclick={onsignthisretry}>{model.signthis.retry}</Button
+					>
+				{/if}
+			</div>
+		{:else}
+			<Button
+				variant="value"
+				shape="rounded"
+				disabled={(ctaDisabled || model.signthis?.state === 'checking') && !ctaBusy}
+				loading={ctaBusy}
+				testid="send-confirm"
+				onclick={onconfirm}>{model.cta}</Button
+			>
+			{#if model.signthis?.note !== undefined && !ctaBusy}
+				<p class="held" role="status">{model.signthis.note}</p>
+			{/if}
+		{/if}
 		<!-- One plain line under the held confirm while the account's last
 		     transaction on this network is in flight — no countdown, nothing in
 		     its place; it goes when the core lets the confirm open. -->
@@ -220,17 +240,6 @@
 		font-size: calc(26em / 46);
 		font-weight: var(--weight-medium);
 		line-height: var(--leading-none);
-		color: var(--color-fg-muted);
-	}
-
-	/* Who put this transfer here: a quiet tag above what it sends. */
-	.drafted {
-		margin: 0 0 var(--space-sm);
-		padding: var(--space-xs) var(--space-md);
-		border: var(--border-hairline) solid var(--color-border-base);
-		border-radius: var(--radius-full);
-		background: var(--color-bg-sunken);
-		font-size: calc(var(--text-sm) * var(--text-scale, 1));
 		color: var(--color-fg-muted);
 	}
 

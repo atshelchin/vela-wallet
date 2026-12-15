@@ -6,8 +6,8 @@
 
 use serde_json::Value;
 use vela_core::service_defaults::{
-    self, is_production_host, opt_in, service_defaults, write_verdict, write_verdict_json,
-    BuildFacts, WriteVerdict, ALLOW_PRODUCTION_WRITES, REFUSED_KEY,
+    self, is_production_host, service_defaults, write_verdict, write_verdict_json, WriteVerdict,
+    ALLOW_PRODUCTION_WRITES, REFUSED_KEY,
 };
 
 const VECTOR: &str = include_str!("vectors/rules/production-writes.json");
@@ -31,31 +31,6 @@ fn the_defaults_are_the_vectors() {
     for (name, url) in defaults.as_object().unwrap() {
         let host = service_defaults::url_host(url.as_str().unwrap()).unwrap();
         assert!(is_production_host(&host), "{name}: {host}");
-    }
-}
-
-#[test]
-fn every_build_fact_makes_a_test_build() {
-    for case in vector()["builds"].as_array().unwrap() {
-        let facts: BuildFacts = serde_json::from_value(case["facts"].clone()).unwrap();
-        assert_eq!(
-            facts.is_test_build(),
-            case["testBuild"].as_bool().unwrap(),
-            "{}",
-            case["about"]
-        );
-    }
-}
-
-#[test]
-fn the_opt_in_reads_as_the_vector_says() {
-    for pair in vector()["optIn"].as_array().unwrap() {
-        assert_eq!(
-            opt_in(pair[0].as_str()),
-            pair[1].as_bool().unwrap(),
-            "{:?}",
-            pair[0]
-        );
     }
 }
 

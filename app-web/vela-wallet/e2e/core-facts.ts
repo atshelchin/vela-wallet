@@ -60,42 +60,35 @@ export async function speedDefaults(): Promise<{ factory: Speed; offered: Speed[
 }
 
 /**
- * One of the core's multisig doors (`multisigCall`: genesis, hashes;
- * `multisigLinkCall`: the links' codec), asked in Node — a suite that needs
- * a multisig's address or its invite builds them as the wallet would.
+ * Spec 111 B14: the address a set of P-256 keys derives (key 0 first), from
+ * the shipped core — what a not-yet-active multi-passkey wallet's address is.
+ * `keysXy`: each key's raw x‖y (64 bytes).
  */
-export async function multisigCore<T>(
-	door: 'multisigCall' | 'multisigLinkCall',
-	method: string,
-	args: Record<string, unknown>
-): Promise<T> {
-	const core = (await shippedCore()) as unknown as Record<
-		string,
-		(method: string, args: string) => string
-	>;
-	return JSON.parse(core[door](method, JSON.stringify(args))) as T;
-}
-
-/**
- * The Safe contracts the core pins (`multisig::CANONICAL`): each one's
- * address and the keccak256 of the runtime code it must hold — for a suite
- * that recomputes them from a chain.
- */
-export async function canonicalSafeContracts(): Promise<
-	{ name: string; address: string; codeHash: string }[]
-> {
+export async function multiKeyAddress(keysXy: Uint8Array[]): Promise<string> {
 	const core = (await shippedCore()) as unknown as {
-		multisigCall(method: string, args: string): string;
+		computeSafeAddressMulti(keys: Uint8Array): { address: string };
 	};
-	return JSON.parse(core.multisigCall('canonicalContracts', '{}'));
+	const all = new Uint8Array(keysXy.length * 64);
+	keysXy.forEach((key, index) => all.set(key, index * 64));
+	return core.computeSafeAddressMulti(all).address;
 }
 
 /**
- * An address in the core's EIP-55 checksum form — what the wallet shows. The
- * app's `eip55()` is the same core call, but it reaches the core through the
- * browser bundle, which Node cannot load.
+ * Which network a JSON-RPC endpoint is, by its host — the core's built-in
+ * endpoints of every network in `chainIds` — so a stand-in chain can answer
+ * `eth_chainId` as that network's node would (the pool checks it).
  */
-export async function checksumAddress(address: string): Promise<string> {
-	const core = (await shippedCore()) as unknown as { checksumAddress(a: string): string };
-	return core.checksumAddress(address);
+export async function rpcHostChains(chainIds: number[]): Promise<Map<string, number>> {
+	const core = (await shippedCore()) as unknown as { builtinRpcUrls(id: number): string[] };
+	const hosts = new Map<string, number>();
+	for (const id of chainIds) {
+		for (const url of core.builtinRpcUrls(id)) {
+			try {
+				hosts.set(new URL(url).host, id);
+			} catch {
+				// Not a URL: nothing to map.
+			}
+		}
+	}
+	return hosts;
 }

@@ -8,6 +8,11 @@
     "labelPrice": "Price",
     "priceValue": "1 {{symbol}} = {{value}}",
     "labelTransactions": "Transactions",
-    "viewOnExplorer": "View on Explorer"
+    "viewOnExplorer": "View on Explorer",
+    "unverified": "Unverified token",
+    "lookalike": "Not the real {{symbol}} — a different contract uses this name",
+    "tokenContract": "Token contract",
+    "copy": "Copy",
+    "explorer": "View on explorer"
   }
 }

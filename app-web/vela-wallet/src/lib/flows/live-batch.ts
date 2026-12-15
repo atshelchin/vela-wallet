@@ -244,7 +244,7 @@ export function liveBatchImport(
 				batch.file_error && seen === 0
 					? `${m['send.batchImportFailedTitle']}. ${
 							batch.file_failure === 'unsupported_encoding'
-								? m['contacts.importFailEncoding']
+								? m['send.batchImportFailedEncoding']
 								: m['send.batchImportFailedBody']
 						}`
 					: undefined

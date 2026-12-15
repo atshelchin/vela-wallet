@@ -62,7 +62,6 @@ const toSend = (token: BalanceToken): SendToken => ({
 	decimals: token.decimals,
 	token_address: token.token_address,
 	price_usd: token.price_usd,
-	logo_urls: [],
 	spam: token.spam
 });
 

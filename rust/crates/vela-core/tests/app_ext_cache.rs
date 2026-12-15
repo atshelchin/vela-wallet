@@ -36,6 +36,10 @@ fn acct(name: &str, address: &str) -> Account {
         signing_domain: "getvela.app".to_owned(),
         signing_venue: vela_core::signing_venue::SigningVenue::InVela,
         identity: Default::default(),
+        activated: false,
+        founding: None,
+        current: None,
+        deployment_block: None,
     }
 }
 

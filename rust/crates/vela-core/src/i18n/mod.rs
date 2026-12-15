@@ -22,8 +22,8 @@ pub use plural::{
 };
 pub use plural::{Category, PluralMode};
 pub use resolve::{
-    apple_localizations, match_system_tag, resolve_language, system_language, Dir, LanguageState,
-    SUPPORTED,
+    endonym, match_system_tag, resolve_language, resolve_locale, system_language, Dir,
+    LanguageState, REMOVED, SUPPORTED,
 };
 
 /// Canonicalise a BCP-47 tag the way i18next's `formatLanguageCode` does — which
@@ -586,7 +586,13 @@ impl I18n {
         let (codes, n_codes) = self.hierarchy(opts);
         // One scratch buffer for the whole candidate sweep, reused across both
         // language codes — six `String`s per call was the bench's biggest finding.
-        let mut scratch = String::with_capacity(key.len() + 24);
+        // Sized for the worst case so it never grows: at most six candidates,
+        // each at most `key` + `_` + context + `_ordinal` + `_other`. It was
+        // `key + 24`, which held the bench's Russian `_one` but not the
+        // `_other` every English and Chinese plural looks up — a third
+        // allocation the bench only saw once Russian went (spec 111 D7).
+        let context_len = opts.context.map_or(0, str::len);
+        let mut scratch = String::with_capacity(6 * (key.len() + context_len + 16));
         for code in &codes[..n_codes] {
             let Some(catalog) = self.catalog_for(code) else {
                 continue;

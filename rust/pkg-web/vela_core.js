@@ -417,110 +417,6 @@ export class BatchImportCore {
 if (Symbol.dispose) BatchImportCore.prototype[Symbol.dispose] = BatchImportCore.prototype.free;
 
 /**
- * r" Browser history policy.
- */
-export class BrowserHistoryCore {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        BrowserHistoryCoreFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_browserhistorycore_free(ptr, 0);
-    }
-    /**
-     * @param {string} event_json
-     * @returns {string}
-     */
-    dispatch(event_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(event_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.browserhistorycore_dispatch(this.__wbg_ptr, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    constructor() {
-        const ret = wasm.browserhistorycore_new();
-        this.__wbg_ptr = ret;
-        BrowserHistoryCoreFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * @param {bigint} effect_id
-     * @param {string} result_json
-     * @returns {string}
-     */
-    resolve_effect(effect_id, result_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(result_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.browserhistorycore_resolve_effect(this.__wbg_ptr, effect_id, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     * @param {boolean} include_volatile
-     */
-    skip_unchanged_views(include_volatile) {
-        wasm.browserhistorycore_skip_unchanged_views(this.__wbg_ptr, include_volatile);
-    }
-    /**
-     * @returns {string}
-     */
-    view() {
-        let deferred2_0;
-        let deferred2_1;
-        try {
-            const ret = wasm.browserhistorycore_view(this.__wbg_ptr);
-            var ptr1 = ret[0];
-            var len1 = ret[1];
-            if (ret[3]) {
-                ptr1 = 0; len1 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred2_0 = ptr1;
-            deferred2_1 = len1;
-            return getStringFromWasm0(ptr1, len1);
-        } finally {
-            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-        }
-    }
-}
-if (Symbol.dispose) BrowserHistoryCore.prototype[Symbol.dispose] = BrowserHistoryCore.prototype.free;
-
-/**
  * r" Clear-signing resolution pipeline and message risk verdicts.
  */
 export class ClearSigningCore {
@@ -623,110 +519,6 @@ export class ClearSigningCore {
     }
 }
 if (Symbol.dispose) ClearSigningCore.prototype[Symbol.dispose] = ClearSigningCore.prototype.free;
-
-/**
- * r" The address book: manual + history-derived merge, tombstones, groups.
- */
-export class ContactsCore {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        ContactsCoreFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_contactscore_free(ptr, 0);
-    }
-    /**
-     * @param {string} event_json
-     * @returns {string}
-     */
-    dispatch(event_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(event_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.contactscore_dispatch(this.__wbg_ptr, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    constructor() {
-        const ret = wasm.contactscore_new();
-        this.__wbg_ptr = ret;
-        ContactsCoreFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * @param {bigint} effect_id
-     * @param {string} result_json
-     * @returns {string}
-     */
-    resolve_effect(effect_id, result_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(result_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.contactscore_resolve_effect(this.__wbg_ptr, effect_id, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     * @param {boolean} include_volatile
-     */
-    skip_unchanged_views(include_volatile) {
-        wasm.contactscore_skip_unchanged_views(this.__wbg_ptr, include_volatile);
-    }
-    /**
-     * @returns {string}
-     */
-    view() {
-        let deferred2_0;
-        let deferred2_1;
-        try {
-            const ret = wasm.contactscore_view(this.__wbg_ptr);
-            var ptr1 = ret[0];
-            var len1 = ret[1];
-            if (ret[3]) {
-                ptr1 = 0; len1 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred2_0 = ptr1;
-            deferred2_1 = len1;
-            return getStringFromWasm0(ptr1, len1);
-        } finally {
-            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-        }
-    }
-}
-if (Symbol.dispose) ContactsCore.prototype[Symbol.dispose] = ContactsCore.prototype.free;
 
 /**
  * r" Creating a wallet: register → prove signing → derive → sync → save.
@@ -1978,530 +1770,6 @@ export class ManageTokensCore {
 if (Symbol.dispose) ManageTokensCore.prototype[Symbol.dispose] = ManageTokensCore.prototype.free;
 
 /**
- * r" The multisigs on this device: create, add, import, records, recheck.
- */
-export class MultisigAccountsCore {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        MultisigAccountsCoreFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_multisigaccountscore_free(ptr, 0);
-    }
-    /**
-     * @param {string} event_json
-     * @returns {string}
-     */
-    dispatch(event_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(event_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.multisigaccountscore_dispatch(this.__wbg_ptr, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    constructor() {
-        const ret = wasm.multisigaccountscore_new();
-        this.__wbg_ptr = ret;
-        MultisigAccountsCoreFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * @param {bigint} effect_id
-     * @param {string} result_json
-     * @returns {string}
-     */
-    resolve_effect(effect_id, result_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(result_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.multisigaccountscore_resolve_effect(this.__wbg_ptr, effect_id, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     * @param {boolean} include_volatile
-     */
-    skip_unchanged_views(include_volatile) {
-        wasm.multisigaccountscore_skip_unchanged_views(this.__wbg_ptr, include_volatile);
-    }
-    /**
-     * @returns {string}
-     */
-    view() {
-        let deferred2_0;
-        let deferred2_1;
-        try {
-            const ret = wasm.multisigaccountscore_view(this.__wbg_ptr);
-            var ptr1 = ret[0];
-            var len1 = ret[1];
-            if (ret[3]) {
-                ptr1 = 0; len1 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred2_0 = ptr1;
-            deferred2_1 = len1;
-            return getStringFromWasm0(ptr1, len1);
-        } finally {
-            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-        }
-    }
-}
-if (Symbol.dispose) MultisigAccountsCore.prototype[Symbol.dispose] = MultisigAccountsCore.prototype.free;
-
-/**
- * r" Who the members are on each network, what a change would be, and
- * r" the waiting changes with their per-network progress.
- */
-export class MultisigMembersCore {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        MultisigMembersCoreFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_multisigmemberscore_free(ptr, 0);
-    }
-    /**
-     * @param {string} event_json
-     * @returns {string}
-     */
-    dispatch(event_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(event_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.multisigmemberscore_dispatch(this.__wbg_ptr, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    constructor() {
-        const ret = wasm.multisigmemberscore_new();
-        this.__wbg_ptr = ret;
-        MultisigMembersCoreFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * @param {bigint} effect_id
-     * @param {string} result_json
-     * @returns {string}
-     */
-    resolve_effect(effect_id, result_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(result_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.multisigmemberscore_resolve_effect(this.__wbg_ptr, effect_id, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     * @param {boolean} include_volatile
-     */
-    skip_unchanged_views(include_volatile) {
-        wasm.multisigmemberscore_skip_unchanged_views(this.__wbg_ptr, include_volatile);
-    }
-    /**
-     * @returns {string}
-     */
-    view() {
-        let deferred2_0;
-        let deferred2_1;
-        try {
-            const ret = wasm.multisigmemberscore_view(this.__wbg_ptr);
-            var ptr1 = ret[0];
-            var len1 = ret[1];
-            if (ret[3]) {
-                ptr1 = 0; len1 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred2_0 = ptr1;
-            deferred2_1 = len1;
-            return getStringFromWasm0(ptr1, len1);
-        } finally {
-            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-        }
-    }
-}
-if (Symbol.dispose) MultisigMembersCore.prototype[Symbol.dispose] = MultisigMembersCore.prototype.free;
-
-/**
- * r" The connect page acting for an outside owner (§11.2, §11.3): the
- * r" approve-later link, verification, the gate, sign / approveHash /
- * r" execute / reject through the injected wallet, its outbox.
- */
-export class MultisigOutsidePageCore {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        MultisigOutsidePageCoreFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_multisigoutsidepagecore_free(ptr, 0);
-    }
-    /**
-     * @param {string} event_json
-     * @returns {string}
-     */
-    dispatch(event_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(event_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.multisigoutsidepagecore_dispatch(this.__wbg_ptr, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    constructor() {
-        const ret = wasm.multisigoutsidepagecore_new();
-        this.__wbg_ptr = ret;
-        MultisigOutsidePageCoreFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * @param {bigint} effect_id
-     * @param {string} result_json
-     * @returns {string}
-     */
-    resolve_effect(effect_id, result_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(result_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.multisigoutsidepagecore_resolve_effect(this.__wbg_ptr, effect_id, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     * @param {boolean} include_volatile
-     */
-    skip_unchanged_views(include_volatile) {
-        wasm.multisigoutsidepagecore_skip_unchanged_views(this.__wbg_ptr, include_volatile);
-    }
-    /**
-     * @returns {string}
-     */
-    view() {
-        let deferred2_0;
-        let deferred2_1;
-        try {
-            const ret = wasm.multisigoutsidepagecore_view(this.__wbg_ptr);
-            var ptr1 = ret[0];
-            var len1 = ret[1];
-            if (ret[3]) {
-                ptr1 = 0; len1 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred2_0 = ptr1;
-            deferred2_1 = len1;
-            return getStringFromWasm0(ptr1, len1);
-        } finally {
-            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-        }
-    }
-}
-if (Symbol.dispose) MultisigOutsidePageCore.prototype[Symbol.dispose] = MultisigOutsidePageCore.prototype.free;
-
-/**
- * r" Vela's side of a live session with an outside owner's wallet.
- */
-export class MultisigOutsideSessionCore {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        MultisigOutsideSessionCoreFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_multisigoutsidesessioncore_free(ptr, 0);
-    }
-    /**
-     * @param {string} event_json
-     * @returns {string}
-     */
-    dispatch(event_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(event_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.multisigoutsidesessioncore_dispatch(this.__wbg_ptr, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    constructor() {
-        const ret = wasm.multisigoutsidesessioncore_new();
-        this.__wbg_ptr = ret;
-        MultisigOutsideSessionCoreFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * @param {bigint} effect_id
-     * @param {string} result_json
-     * @returns {string}
-     */
-    resolve_effect(effect_id, result_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(result_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.multisigoutsidesessioncore_resolve_effect(this.__wbg_ptr, effect_id, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     * @param {boolean} include_volatile
-     */
-    skip_unchanged_views(include_volatile) {
-        wasm.multisigoutsidesessioncore_skip_unchanged_views(this.__wbg_ptr, include_volatile);
-    }
-    /**
-     * @returns {string}
-     */
-    view() {
-        let deferred2_0;
-        let deferred2_1;
-        try {
-            const ret = wasm.multisigoutsidesessioncore_view(this.__wbg_ptr);
-            var ptr1 = ret[0];
-            var len1 = ret[1];
-            if (ret[3]) {
-                ptr1 = 0; len1 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred2_0 = ptr1;
-            deferred2_1 = len1;
-            return getStringFromWasm0(ptr1, len1);
-        } finally {
-            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-        }
-    }
-}
-if (Symbol.dispose) MultisigOutsideSessionCore.prototype[Symbol.dispose] = MultisigOutsideSessionCore.prototype.free;
-
-/**
- * r" A multisig's transactions in flight: read, verify, propose, approve,
- * r" the signing gate, the outbox, execute and follow.
- */
-export class MultisigProposalsCore {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        MultisigProposalsCoreFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_multisigproposalscore_free(ptr, 0);
-    }
-    /**
-     * @param {string} event_json
-     * @returns {string}
-     */
-    dispatch(event_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(event_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.multisigproposalscore_dispatch(this.__wbg_ptr, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    constructor() {
-        const ret = wasm.multisigproposalscore_new();
-        this.__wbg_ptr = ret;
-        MultisigProposalsCoreFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * @param {bigint} effect_id
-     * @param {string} result_json
-     * @returns {string}
-     */
-    resolve_effect(effect_id, result_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(result_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.multisigproposalscore_resolve_effect(this.__wbg_ptr, effect_id, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     * @param {boolean} include_volatile
-     */
-    skip_unchanged_views(include_volatile) {
-        wasm.multisigproposalscore_skip_unchanged_views(this.__wbg_ptr, include_volatile);
-    }
-    /**
-     * @returns {string}
-     */
-    view() {
-        let deferred2_0;
-        let deferred2_1;
-        try {
-            const ret = wasm.multisigproposalscore_view(this.__wbg_ptr);
-            var ptr1 = ret[0];
-            var len1 = ret[1];
-            if (ret[3]) {
-                ptr1 = 0; len1 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred2_0 = ptr1;
-            deferred2_1 = len1;
-            return getStringFromWasm0(ptr1, len1);
-        } finally {
-            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-        }
-    }
-}
-if (Symbol.dispose) MultisigProposalsCore.prototype[Symbol.dispose] = MultisigProposalsCore.prototype.free;
-
-/**
  * r" Network & endpoint configuration: add-network wizard, overrides,
  * r" service endpoints, provider keys.
  */
@@ -3235,112 +2503,6 @@ export class SignRequestCore {
 if (Symbol.dispose) SignRequestCore.prototype[Symbol.dispose] = SignRequestCore.prototype.free;
 
 /**
- * r" Settings → Signing pages (spec 102): the pages this device trusts to
- * r" show and sign requests, the official one always first, and the 071
- * r#" "Trusted Signer page" imported once."#
- */
-export class SigningPagesCore {
-    __destroy_into_raw() {
-        const ptr = this.__wbg_ptr;
-        this.__wbg_ptr = 0;
-        SigningPagesCoreFinalization.unregister(this);
-        return ptr;
-    }
-    free() {
-        const ptr = this.__destroy_into_raw();
-        wasm.__wbg_signingpagescore_free(ptr, 0);
-    }
-    /**
-     * @param {string} event_json
-     * @returns {string}
-     */
-    dispatch(event_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(event_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.signingpagescore_dispatch(this.__wbg_ptr, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    constructor() {
-        const ret = wasm.signingpagescore_new();
-        this.__wbg_ptr = ret;
-        SigningPagesCoreFinalization.register(this, this.__wbg_ptr, this);
-        return this;
-    }
-    /**
-     * @param {bigint} effect_id
-     * @param {string} result_json
-     * @returns {string}
-     */
-    resolve_effect(effect_id, result_json) {
-        let deferred3_0;
-        let deferred3_1;
-        try {
-            const ptr0 = passStringToWasm0(result_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-            const len0 = WASM_VECTOR_LEN;
-            const ret = wasm.signingpagescore_resolve_effect(this.__wbg_ptr, effect_id, ptr0, len0);
-            var ptr2 = ret[0];
-            var len2 = ret[1];
-            if (ret[3]) {
-                ptr2 = 0; len2 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred3_0 = ptr2;
-            deferred3_1 = len2;
-            return getStringFromWasm0(ptr2, len2);
-        } finally {
-            wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-        }
-    }
-    /**
-     * Opt in to lighter answers: from the next one on, each carries
-     * `view_version`, and `view` only when it differs from the last
-     * view this object sent (no `view`: keep the one you hold).
-     * `include_volatile`: also send the machine's volatile fields
-     * apart, in `volatile`, when they move.
-     * @param {boolean} include_volatile
-     */
-    skip_unchanged_views(include_volatile) {
-        wasm.signingpagescore_skip_unchanged_views(this.__wbg_ptr, include_volatile);
-    }
-    /**
-     * @returns {string}
-     */
-    view() {
-        let deferred2_0;
-        let deferred2_1;
-        try {
-            const ret = wasm.signingpagescore_view(this.__wbg_ptr);
-            var ptr1 = ret[0];
-            var len1 = ret[1];
-            if (ret[3]) {
-                ptr1 = 0; len1 = 0;
-                throw takeFromExternrefTable0(ret[2]);
-            }
-            deferred2_0 = ptr1;
-            deferred2_1 = len1;
-            return getStringFromWasm0(ptr1, len1);
-        } finally {
-            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-        }
-    }
-}
-if (Symbol.dispose) SigningPagesCore.prototype[Symbol.dispose] = SigningPagesCore.prototype.free;
-
-/**
  * r" The token trust model: transfer allowlists, auto-add admission,
  * r" asymmetric simulation trust.
  */
@@ -3598,6 +2760,249 @@ export function abiEncodeUint256(value_hex) {
 }
 
 /**
+ * Spec 114 (C3): the stored account once its migration to keys of `rp_id`
+ * confirmed on Ethereum — `resulting_json` the plan's `resulting` set,
+ * `added_json` the `AccountKey[]` made for it (the first signs from now on).
+ * The founding set keeps its rpId. `undefined` for a record this build
+ * cannot read.
+ * @param {string} account_json
+ * @param {string} resulting_json
+ * @param {string} added_json
+ * @param {string} rp_id
+ * @returns {string | undefined}
+ */
+export function accountAfterMigration(account_json, resulting_json, added_json, rp_id) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(resulting_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passStringToWasm0(added_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ptr3 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len3 = WASM_VECTOR_LEN;
+    const ret = wasm.accountAfterMigration(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    let v5;
+    if (ret[0] !== 0) {
+        v5 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v5;
+}
+
+/**
+ * Spec 114 (C2, C3): Ethereum's record (`AccountRecord`) with what this
+ * device knows — both sets' rpIds, and the stored founding set when the
+ * record could not read one and it makes the address. What a key change
+ * and a network plan are built from.
+ * @param {string} account_json
+ * @param {string} record_json
+ * @returns {string | undefined}
+ */
+export function accountAnnotateRecord(account_json, record_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(record_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.accountAnnotateRecord(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * Spec 112: what a stored account says about its keys — `{threshold,
+ * signs_plainly, founding, current, deployment_block}`
+ * (`AccountKeysState`). `undefined` for a record this build cannot read.
+ * @param {string} account_json
+ * @returns {string | undefined}
+ */
+export function accountKeysState(account_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.accountKeysState(ptr0, len0);
+    let v2;
+    if (ret[0] !== 0) {
+        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v2;
+}
+
+/**
+ * **An account's record, read from Ethereum** (spec 112 K3, `vela_core::
+ * safe_config::record_step`): the next reads on chain 1 through the RPC
+ * pool (`eth_getCode`; together `getOwners()`, `getThreshold()`, three
+ * `getStorageAt` slots, `getModulesPaginated`, key 0's `getConfiguration`;
+ * each further owner's `getConfiguration()`; with `deployment_block`, an
+ * `eth_getLogs` of `SafeSetup` at that one block — `{type: "get_logs",
+ * address, topics, from_block, to_block}`, its answer's `body` the logs
+ * array as JSON text), or the verdict: `{type: "done", outcome}` with
+ * `outcome` one of `{type: "record", record: AccountRecord}`,
+ * `{type: "not_deployed"}`, `{type: "unreadable"}`, `{type: "refused",
+ * reason: "not_a_safe"|"not_vela_setup"|"founding_mismatch"}`.
+ * `answers_json` is the transcript (`LookupAnswer[]`; a node's JSON-RPC
+ * error is `outcome: "not_found"`, no answer `"failed"`).
+ * @param {string} address
+ * @param {number | null | undefined} deployment_block
+ * @param {string} answers_json
+ * @returns {string}
+ */
+export function accountRecordStep(address, deployment_block, answers_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.accountRecordStep(ptr0, len0, !isLikeNone(deployment_block), isLikeNone(deployment_block) ? 0 : deployment_block, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Spec 114 (C2): the rpId a request to `signers_json` (an `OwnerSet`, from
+ * `accountSigners`) names for the stored account — its own, or the
+ * founding keys' on a network not updated since a migration.
+ * @param {string} account_json
+ * @param {string} signers_json
+ * @returns {string | undefined}
+ */
+export function accountRpIdOfSigners(account_json, signers_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(signers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.accountRpIdOfSigners(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * Spec 112 (K6, K9): the `OwnerSet` that checks a signature by the stored
+ * account on a network read as `reading_json` (`NetworkReading`, from
+ * `networkOwnersStep`) — that network's owners resolved to the account's
+ * keys, or the founding set where it is not deployed. `undefined` when that
+ * cannot be said.
+ * @param {string} account_json
+ * @param {string} reading_json
+ * @returns {string | undefined}
+ */
+export function accountSigners(account_json, reading_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(reading_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.accountSigners(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * Spec 111: the stored account with its activation cached — `activated: true`
+ * when `activation` is `active`, unchanged otherwise. `undefined` for a
+ * record this build cannot read.
+ * @param {string} account_json
+ * @param {string} activation
+ * @returns {string | undefined}
+ */
+export function accountWithActivation(account_json, activation) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(activation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.accountWithActivation(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * Spec 112 (B12): the stored account with the credential id of a key added
+ * on another device, learned from its first signature here.
+ * @param {string} account_json
+ * @param {string} public_key_hex
+ * @param {string} credential_id
+ * @returns {string | undefined}
+ */
+export function accountWithCredential(account_json, public_key_hex, credential_id) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(public_key_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ptr2 = passStringToWasm0(credential_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len2 = WASM_VECTOR_LEN;
+    const ret = wasm.accountWithCredential(ptr0, len0, ptr1, len1, ptr2, len2);
+    let v4;
+    if (ret[0] !== 0) {
+        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v4;
+}
+
+/**
+ * Spec 112: the stored account once a key change confirmed on Ethereum —
+ * `resulting_json` the plan's `resulting` set, `added_json` the
+ * `AccountKey` it added (empty: none).
+ * @param {string} account_json
+ * @param {string} resulting_json
+ * @param {string | null} [added_json]
+ * @returns {string | undefined}
+ */
+export function accountWithCurrent(account_json, resulting_json, added_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(resulting_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    var ptr2 = isLikeNone(added_json) ? 0 : passStringToWasm0(added_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len2 = WASM_VECTOR_LEN;
+    const ret = wasm.accountWithCurrent(ptr0, len0, ptr1, len1, ptr2, len2);
+    let v4;
+    if (ret[0] !== 0) {
+        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v4;
+}
+
+/**
+ * Spec 112: the stored account with the Ethereum block it was deployed in.
+ * @param {string} account_json
+ * @param {number} block
+ * @returns {string | undefined}
+ */
+export function accountWithDeploymentBlock(account_json, block) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.accountWithDeploymentBlock(ptr0, len0, block);
+    let v2;
+    if (ret[0] !== 0) {
+        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v2;
+}
+
+/**
  * §37: the stored account with `identity` (`confirmed` | `unconfirmed` |
  * `refuted`) — what a confirm step found — and nothing else changed.
  * @param {string} account_json
@@ -3616,6 +3021,208 @@ export function accountWithIdentity(account_json, identity) {
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
     return v3;
+}
+
+/**
+ * Spec 112 (K3): the stored account as Ethereum's record (`AccountRecord`)
+ * has it — founding set, current set, and the current keys it lacked.
+ * `undefined` for a record this build cannot read or another address.
+ * @param {string} account_json
+ * @param {string} record_json
+ * @returns {string | undefined}
+ */
+export function accountWithRecord(account_json, record_json) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(record_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.accountWithRecord(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * The home card while the wallet is not active on Ethereum, or while its
+ * own Save is on its way (`{address, chain_id, coins, enabled, confirming,
+ * lapsed}`), `undefined` when there is none. `reading_json` is
+ * `activationFromAnswers`' answer; `fee_view_json` is the activation
+ * quote's `FeeView`, absent before one.
+ * @param {string} reading_json
+ * @param {string} address
+ * @param {string | null} [fee_view_json]
+ * @returns {string | undefined}
+ */
+export function activateCard(reading_json, address, fee_view_json) {
+    const ptr0 = passStringToWasm0(reading_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    var ptr2 = isLikeNone(fee_view_json) ? 0 : passStringToWasm0(fee_view_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len2 = WASM_VECTOR_LEN;
+    const ret = wasm.activateCard(ptr0, len0, ptr1, len1, ptr2, len2);
+    let v4;
+    if (ret[0] !== 0) {
+        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v4;
+}
+
+/**
+ * The activation's one call: `{chain_id: 1, to, value_wei: "0", data: "0x"}`.
+ * @param {string} address
+ * @returns {string}
+ */
+export function activationCall(address) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.activationCall(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * The activation from the shell's answer to the `eth_getCode(address)` read
+ * on chain 1, as the node gave it — a `ChainAnswer` as JSON (`{"type":"ok",
+ * "result"}` | `{"type":"error","message"}` | `{"type":"unreachable"}`):
+ * `"active"` | `"not_active"` | `"unknown"`. The core's rule
+ * (`activation::activation_from_answer`): a node's error, a non-hex result or
+ * an answer that does not parse is `unknown`, never `not_active` or `active`.
+ * @param {string} answer_json
+ * @returns {string}
+ */
+export function activationFromAnswer(answer_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(answer_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.activationFromAnswer(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * THE activation rule (`activation::activation_from_answers`): every
+ * endpoint's answer to the `eth_getCode(address)` read on chain 1 with its
+ * host, and the wallet's own deploying operation read back through its own
+ * RPC pool — `{address, answers: [{host, answer: ChainAnswer}],
+ * own_node_only, deployments?: [{user_op_hash, logs, code: ChainAnswer,
+ * transaction, submitted_at_ms?}], now_ms?}` as JSON — answered
+ * `{activation, basis, deployment_lapsed}`. Active needs two independent
+ * providers (the same provider twice counts once), the deploying
+ * operation's `UserOperationEvent` (success = 1) and `AccountDeployed` with
+ * the SafeProxy's code (`own_deployment`), or the person's own node alone
+ * by their choice; code against no code is `unknown` (`basis:
+ * "disagreed"`), never a pick. The wallet's own deploying operation the pool
+ * shows no transaction for yet, submitted less than ten minutes ago, is
+ * `unknown` (`basis: "deployment_pending"`), never `not_active`. A bundler's
+ * receipt is not an input: it is the relay's word, and a `receipts` member
+ * is ignored.
+ * @param {string} answers_json
+ * @returns {string}
+ */
+export function activationFromAnswers(answers_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.activationFromAnswers(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * The activation from an `eth_getCode(address)` answer on chain 1
+ * (`undefined` when no RPC answered): `"active"` | `"not_active"` |
+ * `"unknown"`. An `active` one is cached on the account record.
+ * @param {string | null} [code]
+ * @returns {string}
+ */
+export function activationFromCode(code) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        var ptr0 = isLikeNone(code) ? 0 : passStringToWasm0(code, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.activationFromCode(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * A refused submit as a screen draws it (`{refusal, reason_key,
+ * way_forward_key, retry}`), `undefined` when allowed. `basis` as
+ * [`activation_submit_gate`]'s.
+ * @param {number} chain_id
+ * @param {string} activation
+ * @param {string | null} [basis]
+ * @returns {string | undefined}
+ */
+export function activationGateView(chain_id, activation, basis) {
+    const ptr0 = passStringToWasm0(activation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    var ptr1 = isLikeNone(basis) ? 0 : passStringToWasm0(basis, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len1 = WASM_VECTOR_LEN;
+    const ret = wasm.activationGateView(chain_id, ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * THE gate (spec 111 B8): `{"type":"allowed"}` |
+ * `{"type":"refused","refusal":"not_active"|"unknown"|"deployment_pending"}`
+ * for a user operation on `chainId` from a wallet whose activation is
+ * `activation`. `basis`: the reading's (`activationFromAnswers`), when held —
+ * `deployment_pending` says the wallet's own Save is on its way.
+ * @param {number} chain_id
+ * @param {string} activation
+ * @param {string | null} [basis]
+ * @returns {string}
+ */
+export function activationSubmitGate(chain_id, activation, basis) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(activation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        var ptr1 = isLikeNone(basis) ? 0 : passStringToWasm0(basis, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len1 = WASM_VECTOR_LEN;
+        const ret = wasm.activationSubmitGate(chain_id, ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
 }
 
 /**
@@ -3680,6 +3287,24 @@ export function amountTextClean(raw, number, previous, pasted) {
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
     return v4;
+}
+
+/**
+ * Spec 112 (B18): does `assertion_json` (`{credential_id,
+ * signature_der_hex, authenticator_data_hex, client_data_json_hex}`) verify
+ * under `public_key_hex`, as Safe's verifier would accept it? The proof a
+ * new key gives on the Keys screen, as at creation.
+ * @param {string} assertion_json
+ * @param {string} public_key_hex
+ * @returns {boolean}
+ */
+export function assertionSignedBy(assertion_json, public_key_hex) {
+    const ptr0 = passStringToWasm0(assertion_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(public_key_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.assertionSignedBy(ptr0, len0, ptr1, len1);
+    return ret !== 0;
 }
 
 /**
@@ -3814,121 +3439,35 @@ export function balanceChainReadDeadlineMs() {
 
 /**
  * Which balances one chain's read covers, in order —
- * `balance_dashboard::read_plan` (RE9): the native coin, the registry
- * stablecoins, the wrapped native, the person's own tokens, each contract
- * once. `stables_json` is the chain data's `stables[]` (`[{symbol,
- * contract}]`), `custom_json` the person's tokens on this chain
- * (`[{contract, symbol, name?, decimals}]`); `""` is an empty list.
- * Answers a JSON array of `ReadSlot`
- * (`{kind, contract, symbol, name, known_decimals, peg_usd}`).
+ * `balance_dashboard::read_plan` (RE9): the native coin, the chain's
+ * built-in stablecoins (spec 111 B4), the person's own tokens, each contract
+ * once. `custom_json` is the person's tokens on this chain (`[{contract,
+ * symbol, name?, decimals}]`); `""` is an empty list. Answers a JSON array
+ * of `ReadSlot` (`{kind, contract, symbol, name, known_decimals,
+ * price_feed}`).
  * @param {number} chain_id
- * @param {string} stables_json
- * @param {string | null | undefined} wrapped_native
  * @param {string} custom_json
  * @returns {string}
  */
-export function balanceReadPlan(chain_id, stables_json, wrapped_native, custom_json) {
-    let deferred5_0;
-    let deferred5_1;
-    try {
-        const ptr0 = passStringToWasm0(stables_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        var ptr1 = isLikeNone(wrapped_native) ? 0 : passStringToWasm0(wrapped_native, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        var len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(custom_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len2 = WASM_VECTOR_LEN;
-        const ret = wasm.balanceReadPlan(chain_id, ptr0, len0, ptr1, len1, ptr2, len2);
-        var ptr4 = ret[0];
-        var len4 = ret[1];
-        if (ret[3]) {
-            ptr4 = 0; len4 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred5_0 = ptr4;
-        deferred5_1 = len4;
-        return getStringFromWasm0(ptr4, len4);
-    } finally {
-        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
-    }
-}
-
-/**
- * The deepest pool across ALL stable quotes — `best_native_dex_price`, which
- * folds `best_group_price` over each group.
- * @param {NativeQuoteGroups} groups
- * @returns {number | undefined}
- */
-export function bestNativeDexPrice(groups) {
-    const ret = wasm.bestNativeDexPrice(groups);
-    return ret[0] === 0 ? undefined : ret[1];
-}
-
-/**
- * A site's name and the line under it — `browser_load::site_label` (RE7):
- * `{"name","host_line"}`, `host_line` `null` when the name already is the
- * host, so it is said once.
- * @param {string} title
- * @param {string} host
- * @returns {string}
- */
-export function browserSiteLabel(title, host) {
+export function balanceReadPlan(chain_id, custom_json) {
     let deferred3_0;
     let deferred3_1;
     try {
-        const ptr0 = passStringToWasm0(title, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const ptr0 = passStringToWasm0(custom_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(host, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.browserSiteLabel(ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
+        const ret = wasm.balanceReadPlan(chain_id, ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
     } finally {
         wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
-}
-
-/**
- * Derive the one-time group key from a 32-byte seed and build its closing
- * proof over the group's content-hash challenge.
- * @param {string} seed_hex
- * @param {string} rp_id
- * @param {string} challenge_hex
- * @returns {GroupProofJs}
- */
-export function buildGroupProof(seed_hex, rp_id, challenge_hex) {
-    const ptr0 = passStringToWasm0(seed_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passStringToWasm0(challenge_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.buildGroupProof(ptr0, len0, ptr1, len1, ptr2, len2);
-    if (ret[2]) {
-        throw takeFromExternrefTable0(ret[1]);
-    }
-    return takeFromExternrefTable0(ret[0]);
-}
-
-/**
- * Assemble a member passkey's proof from its real WebAuthn assertion.
- * @param {string} authenticator_data_hex
- * @param {string} client_data_json_hex
- * @param {string} signature_der_hex
- * @returns {RegistryProofJs}
- */
-export function buildMemberProof(authenticator_data_hex, client_data_json_hex, signature_der_hex) {
-    const ptr0 = passStringToWasm0(authenticator_data_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passStringToWasm0(client_data_json_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passStringToWasm0(signature_der_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.buildMemberProof(ptr0, len0, ptr1, len1, ptr2, len2);
-    if (ret[2]) {
-        throw takeFromExternrefTable0(ret[1]);
-    }
-    return takeFromExternrefTable0(ret[0]);
 }
 
 /**
@@ -3956,6 +3495,21 @@ export function builtinNetworkDisplayName(chain_id) {
 export function builtinNetworkIds() {
     const ret = wasm.builtinNetworkIds();
     var v1 = getArrayU32FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * The core's built-in public RPCs of a network, in order — the RPC pool's
+ * `builtin` tier, below the curated `public` one (`app::chain_rpcs`, spec
+ * 111 B3: the chain index the shells fetched for this tier is gone). Empty
+ * for a network Vela does not ship.
+ * @param {number} chain_id
+ * @returns {string[]}
+ */
+export function builtinRpcUrls(chain_id) {
+    const ret = wasm.builtinRpcUrls(chain_id);
+    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v1;
 }
@@ -3998,39 +3552,66 @@ export function canonicalizeSignature(sig) {
 }
 
 /**
- * `{base}/chainlogos/eip155-{chainId}.png` on the person's chain-data
- * endpoint ("" = the built-in one); `undefined` for chain 0, which names no
- * network.
- * @param {string} ethereum_data_url
+ * Spec 111 B18 — where a key ceremony runs
+ * (`signing_venue::ceremony_route_for`) for a flow whose person chose
+ * `channel` (`'web'` | `'extension'`: SignThis's extension, by its line on
+ * the first card), for keys of `rp_id` (`undefined`: a new key's,
+ * `signthis.getvela.app`; a legacy `getvela.app` key's ceremony runs in the
+ * extension, spec 114 C4). A `SigningRoute`.
+ * @param {string} shell_rp_id
+ * @param {string | null | undefined} endpoints_raw
+ * @param {string} channel
+ * @param {string | null} [rp_id]
+ * @returns {string}
+ */
+export function ceremonyRoute(shell_rp_id, endpoints_raw, channel, rp_id) {
+    let deferred5_0;
+    let deferred5_1;
+    try {
+        const ptr0 = passStringToWasm0(shell_rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        var ptr1 = isLikeNone(endpoints_raw) ? 0 : passStringToWasm0(endpoints_raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(channel, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        var ptr3 = isLikeNone(rp_id) ? 0 : passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len3 = WASM_VECTOR_LEN;
+        const ret = wasm.ceremonyRoute(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+        deferred5_0 = ret[0];
+        deferred5_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+    }
+}
+
+/**
+ * A network's bundled logo, `logos/chains/eip155-{chainId}.png`
+ * (bundle-relative), or `undefined` for a network with none shipped.
  * @param {number} chain_id
  * @returns {string | undefined}
  */
-export function chainLogoUrl(ethereum_data_url, chain_id) {
-    const ptr0 = passStringToWasm0(ethereum_data_url, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.chainLogoUrl(ptr0, len0, chain_id);
-    let v2;
+export function chainLogoAsset(chain_id) {
+    const ret = wasm.chainLogoAsset(chain_id);
+    let v1;
     if (ret[0] !== 0) {
-        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        v1 = getStringFromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
-    return v2;
+    return v1;
 }
 
 /**
  * A NETWORK drawn as itself, a `MarkView` (`remote_mark::chain_mark`): its
  * own logo, never a badge.
- * @param {string} ethereum_data_url
  * @param {number} chain_id
  * @param {string} native_symbol
  * @returns {any}
  */
-export function chainMark(ethereum_data_url, chain_id, native_symbol) {
-    const ptr0 = passStringToWasm0(ethereum_data_url, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+export function chainMark(chain_id, native_symbol) {
+    const ptr0 = passStringToWasm0(native_symbol, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passStringToWasm0(native_symbol, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.chainMark(ptr0, len0, chain_id, ptr1, len1);
+    const ret = wasm.chainMark(chain_id, ptr0, len0);
     return ret;
 }
 
@@ -4060,18 +3641,6 @@ export function checksumAddress(address_hex) {
 }
 
 /**
- * The source ladder and its sanity band — `choose_native_price`.
- * @param {number | null} [dex]
- * @param {number | null} [chainlink_local]
- * @param {number | null} [chainlink_eth]
- * @returns {NativePriceChoice}
- */
-export function chooseNativePrice(dex, chainlink_local, chainlink_eth) {
-    const ret = wasm.chooseNativePrice(!isLikeNone(dex), isLikeNone(dex) ? 0 : dex, !isLikeNone(chainlink_local), isLikeNone(chainlink_local) ? 0 : chainlink_local, !isLikeNone(chainlink_eth), isLikeNone(chainlink_eth) ? 0 : chainlink_eth);
-    return ret;
-}
-
-/**
  * The relay's sentence as the core reads it — `user_op::classify_relay_rejection`
  * — as the `RelayRejection` JSON a submit verdict carries
  * (`"relayer_unavailable"`, `"nonce_used"`, `{"other": …}`, …). The one
@@ -4091,128 +3660,6 @@ export function classifyRelayRejection(message) {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * A new installation ID from 16 random bytes.
- * @param {Uint8Array} random
- * @returns {string}
- */
-export function clientmcpInstallationId(random) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passArray8ToWasm0(random, wasm.__wbindgen_malloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.clientmcpInstallationId(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * The site's answer: the bridge address and client token, or why not.
- * @param {number} status
- * @param {string} body
- * @returns {string}
- */
-export function clientmcpLinkAccept(status, body) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(body, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.clientmcpLinkAccept(status, ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * Starts a sign-in: the pending sign-in to keep, with the page to open.
- * `random` is at least 64 bytes from `crypto.getRandomValues`.
- * @param {string} site
- * @param {string} redirect_uri
- * @param {string} label
- * @param {string} installation
- * @param {Uint8Array} random
- * @param {number} now_ms
- * @returns {string}
- */
-export function clientmcpLinkBegin(site, redirect_uri, label, installation, random, now_ms) {
-    let deferred6_0;
-    let deferred6_1;
-    try {
-        const ptr0 = passStringToWasm0(site, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(redirect_uri, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(label, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len2 = WASM_VECTOR_LEN;
-        const ptr3 = passStringToWasm0(installation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len3 = WASM_VECTOR_LEN;
-        const ptr4 = passArray8ToWasm0(random, wasm.__wbindgen_malloc);
-        const len4 = WASM_VECTOR_LEN;
-        const ret = wasm.clientmcpLinkBegin(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, now_ms);
-        deferred6_0 = ret[0];
-        deferred6_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
-    }
-}
-
-/**
- * The one request that trades the code: `{url, body}`, POSTed as JSON.
- * @param {string} pending_json
- * @param {string} code
- * @returns {string}
- */
-export function clientmcpLinkExchange(pending_json, code) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(pending_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(code, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.clientmcpLinkExchange(ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * The code in the address the browser came back to, if it is this sign-in's.
- * @param {string} pending_json
- * @param {string} url
- * @param {number} now_ms
- * @returns {string}
- */
-export function clientmcpLinkReturned(pending_json, url, now_ms) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(pending_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(url, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.clientmcpLinkReturned(ptr0, len0, ptr1, len1, now_ms);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -4341,6 +3788,27 @@ export function confirmAgainWindowMs() {
 }
 
 /**
+ * r12 S4: the confirm's fee row (`fee_policy::confirm_fee_row_json`):
+ * `{quoted}` → `{label_key, amount_prefix}`.
+ * @param {string} args_json
+ * @returns {string}
+ */
+export function confirmFeeRow(args_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.confirmFeeRow(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * @param {string} deployer_hex
  * @param {Uint8Array} salt
  * @param {Uint8Array} init_code_hash
@@ -4457,21 +3925,6 @@ export function dappAddOutcomeError(outcome_json, chain_id) {
 }
 
 /**
- * Whether a page at `origin` is offered the wallet (spec 091) — the rule
- * the in-app browsers' gate follows, exported so the web suite can hold the
- * injected script's host test to it.
- * @param {string} origin
- * @param {boolean} debug_mode
- * @returns {boolean}
- */
-export function dappOffersWallet(origin, debug_mode) {
-    const ptr0 = passStringToWasm0(origin, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.dappOffersWallet(ptr0, len0, debug_mode);
-    return ret !== 0;
-}
-
-/**
  * What the address bar's mark says about the connection to a page at
  * `origin` (`dapp_permissions::origin_lock`): `secure` — https, the only
  * padlock; `local` — http on this device or the person's own network;
@@ -4486,30 +3939,6 @@ export function dappOriginLock(origin) {
         const ptr0 = passStringToWasm0(origin, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
         const ret = wasm.dappOriginLock(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * The document-start script an in-app browser injects, for `host`
- * (`"android"` / `"ios"` / `"desktop"`) and Settings' debug mode (spec 091)
- * — exported so the web suite can run the real bridge in a real browser,
- * and the debug script's host test against [`dapp_offers_wallet`].
- * @param {string} host
- * @param {boolean} debug_mode
- * @returns {string}
- */
-export function dappProviderScript(host, debug_mode) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(host, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.dappProviderScript(ptr0, len0, debug_mode);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -4677,87 +4106,6 @@ export function dappRpcClassify(method) {
 }
 
 /**
- * The calls a site's `eth_sendTransaction` or `wallet_sendCalls` asks a
- * multisig to make on `chain_id` (`dapp_rpc::multisig_calls`): answers
- * `{"result":[{to,value,data}]}` or `{"error":{"code","message"}}`.
- * @param {string} method
- * @param {string} params_json
- * @param {number} chain_id
- * @returns {string}
- */
-export function dappRpcMultisigCalls(method, params_json, chain_id) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(params_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.dappRpcMultisigCalls(ptr0, len0, ptr1, len1, chain_id);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * EIP-5792 `wallet_getCallsStatus` for a batch a MULTISIG answered with
- * (its id is the proposal's safeTxHash): `dapp_rpc::multisig_calls_status`
- * over the receipt of the transaction whose `ExecutionSuccess` names it
- * (JSON; `undefined`/`null`: none found) and whether the multisig's nonce is
- * past the proposal's — as JSON.
- * @param {string} id
- * @param {number} chain_id
- * @param {string | null | undefined} execution_receipt_json
- * @param {boolean} number_used
- * @returns {string}
- */
-export function dappRpcMultisigCallsStatus(id, chain_id, execution_receipt_json, number_used) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        var ptr1 = isLikeNone(execution_receipt_json) ? 0 : passStringToWasm0(execution_receipt_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        var len1 = WASM_VECTOR_LEN;
-        const ret = wasm.dappRpcMultisigCallsStatus(ptr0, len0, chain_id, ptr1, len1, number_used);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * EIP-5792 `wallet_sendCalls`'s answer for batch `id`, in the shape the
- * request (`params_json`) declared — `{ "id": … }` for 2.0.0, the bare id
- * for 1.0 or none (spec 097 G) — as JSON. The extension's worker mirrors it
- * for the answer it forms itself (a batch that may have been sent).
- * @param {string} params_json
- * @param {string} id
- * @returns {string}
- */
-export function dappRpcSendCallsResult(params_json, id) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(params_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.dappRpcSendCallsResult(ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
  * @param {string} sig
  * @param {Uint8Array} calldata
  * @returns {AbiValue}
@@ -4775,6 +4123,32 @@ export function decodeCalldata(sig, calldata) {
 }
 
 /**
+ * Spec 112 (B13): the Ethereum block the account was deployed in, found by
+ * bisecting `eth_getCode` — the next read (`{type: "ask", requests}`, one
+ * `block_number` or `get_code_at`) or `{type: "done", block?}` (absent: not
+ * found — a read refused or unanswered).
+ * @param {string} address
+ * @param {string} answers_json
+ * @returns {string}
+ */
+export function deploymentBlockStep(address, answers_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.deploymentBlockStep(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * @param {Uint8Array} der
  * @returns {Uint8Array}
  */
@@ -4788,6 +4162,24 @@ export function derSignatureToRawLowS(der) {
     var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     return v2;
+}
+
+/**
+ * A display currency's rate (US$1 in `code`) from its own feed's raw
+ * `latestRoundData()` answer; USD is 1. `undefined`: no feed, or a stale
+ * round.
+ * @param {string} code
+ * @param {string} result_hex
+ * @param {number} now
+ * @returns {number | undefined}
+ */
+export function displayRateFromRoundData(code, result_hex, now) {
+    const ptr0 = passStringToWasm0(code, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(result_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.displayRateFromRoundData(ptr0, len0, ptr1, len1, now);
+    return ret[0] === 0 ? undefined : ret[1];
 }
 
 /**
@@ -4813,27 +4205,29 @@ export function dpermSettleOnClose() {
 }
 
 /**
- * Encode the wallet's registry metadata blob to `0x`-hex, bounded to the
- * contract's 2048-byte cap.
- * @param {RegistryMetadataInput} input
+ * Spec 112: the gas-estimation dummy for m signatures — `input_json`
+ * `{signers: OwnerSet, rpId, clientDataFields, forOperation}`; `0x` hex.
+ * @param {string} input_json
  * @returns {string}
  */
-export function encodeRegistryMetadata(input) {
-    let deferred2_0;
-    let deferred2_1;
+export function dummySignature(input_json) {
+    let deferred3_0;
+    let deferred3_1;
     try {
-        const ret = wasm.encodeRegistryMetadata(input);
-        var ptr1 = ret[0];
-        var len1 = ret[1];
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.dummySignature(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
         if (ret[3]) {
-            ptr1 = 0; len1 = 0;
+            ptr2 = 0; len2 = 0;
             throw takeFromExternrefTable0(ret[2]);
         }
-        deferred2_0 = ptr1;
-        deferred2_1 = len1;
-        return getStringFromWasm0(ptr1, len1);
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
     } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -5018,7 +4412,7 @@ export function feeQuoteDeadlineMs() {
 /**
  * The wait in ms before automatic fee re-quote `attempt` (1-based) after
  * `failure` (see [`fee_failure_of`]), or `undefined` when no retry can fix
- * it (spec 079 FR-008) — the extension's signing sheet re-asks on the same
+ * it (spec 079 FR-008) — the signing sheet re-asks on the same
  * schedule as every other client: 3 s, 6 s, then every 8 s (spec 082 RJ12).
  * @param {string} failure
  * @param {number} attempt
@@ -5219,33 +4613,6 @@ export function gasSignalsCacheable(eth_gas_price, block_answered, want_tip, pri
 }
 
 /**
- * The uncompressed public key of the one-time group key a 32-byte seed
- * derives — needed before requesting the group's challenge.
- * @param {string} seed_hex
- * @returns {string}
- */
-export function groupPublicKeyFromSeed(seed_hex) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(seed_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.groupPublicKeyFromSeed(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
  * The hand-off card's compact fee + speed row (spec 102, D4) as a
  * `HandoffFee` JSON, or `undefined` for no row. The web's screens keep their
  * own fee row above the hand-off card (D-18), so this is for the gallery's
@@ -5291,6 +4658,27 @@ export function hashTypedData(typed_data_json) {
 export function holdToConfirmMs() {
     const ret = wasm.holdToConfirmMs();
     return ret >>> 0;
+}
+
+/**
+ * What a shipped locale calls itself (`English`, `简体中文`) — a language
+ * picker's row; an unknown tag answers with the tag.
+ * @param {string} tag
+ * @returns {string}
+ */
+export function i18nEndonym(tag) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(tag, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.i18nEndonym(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
 }
 
 /**
@@ -5378,6 +4766,63 @@ export function i18nPluralSuffixesLegacy() {
     var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
     return v1;
+}
+
+/**
+ * Spec 111 B12: the shipped locale (`en` or `zh`) for any language tag —
+ * a browser's, a stored choice, a `lang=` parameter. Any Chinese tag,
+ * Traditional included (`zh-TW`, `zh-HK`, `zh-Hant`), is `zh`; everything
+ * else is `en`. A stored choice that needs rewriting is one where
+ * `i18nResolveLocale(stored) !== stored` (`prefsMigrations` does it).
+ * @param {string} tag
+ * @returns {string}
+ */
+export function i18nResolveLocale(tag) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(tag, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.i18nResolveLocale(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * The shipped locales, in picker order: `["en", "zh"]` (spec 111 D7).
+ * @returns {string[]}
+ */
+export function i18nSupportedLanguages() {
+    const ret = wasm.i18nSupportedLanguages();
+    var v1 = getArrayJsValueFromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 4, 4);
+    return v1;
+}
+
+/**
+ * What "follow the browser" resolves to: the first of the preferred
+ * languages (`navigator.languages`, most preferred first) a shipped locale
+ * serves, else `en` — the same rule the phones apply (spec 095, B12).
+ * @param {string[]} preferred
+ * @returns {string}
+ */
+export function i18nSystemLanguage(preferred) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passArrayJsValueToWasm0(preferred, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.i18nSystemLanguage(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
 }
 
 /**
@@ -5614,141 +5059,34 @@ export function incomingScanWindows(ask_json) {
 }
 
 /**
- * `vela_advise`: the agent's opinion, sanitized and bound to a review digest.
- * @param {string} input_json
+ * Spec 111 B10: the `initCode` (`0x` hex) of the account at `account` from
+ * its key set (`key_hexes_json`: `["04…", …]`, key 0 first). Spec 112: the
+ * founding set inside the keys (key 0, a subset of the rest, and its m) that
+ * makes `account` is what is deployed. Refused when none does.
+ * @param {string} account
+ * @param {string} key_hexes_json
  * @returns {string}
  */
-export function intentAdvice(input_json) {
-    let deferred2_0;
-    let deferred2_1;
+export function initCodeForAccount(account, key_hexes_json) {
+    let deferred4_0;
+    let deferred4_1;
     try {
-        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const ptr0 = passStringToWasm0(account, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.intentAdvice(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * How an opinion on the sheet stands now — its digest, and the fee it was
- * given for against the fee on screen.
- * @param {string} input_json
- * @returns {string}
- */
-export function intentAdviceStanding(input_json) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.intentAdviceStanding(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * Why an agent may not read what `vela_review` (`operation` absent) or
- * `vela_wait` (`operation`) would answer: a reason's JSON, or `null`.
- * @param {string} world_json
- * @param {string | null} [operation]
- * @returns {string}
- */
-export function intentAgentReads(world_json, operation) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(world_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        var ptr1 = isLikeNone(operation) ? 0 : passStringToWasm0(operation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        var len1 = WASM_VECTOR_LEN;
-        const ret = wasm.intentAgentReads(ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * `vela_state`: the wallet as an agent reads it.
- * @param {string} world_json
- * @param {string} page
- * @param {string} approvals_json
- * @param {string} activity_json
- * @returns {string}
- */
-export function intentAgentState(world_json, page, approvals_json, activity_json) {
-    let deferred5_0;
-    let deferred5_1;
-    try {
-        const ptr0 = passStringToWasm0(world_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(page, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const ptr1 = passStringToWasm0(key_hexes_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(approvals_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len2 = WASM_VECTOR_LEN;
-        const ptr3 = passStringToWasm0(activity_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len3 = WASM_VECTOR_LEN;
-        const ret = wasm.intentAgentState(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
-        deferred5_0 = ret[0];
-        deferred5_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
+        const ret = wasm.initCodeForAccount(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
     } finally {
-        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
-    }
-}
-
-/**
- * What an agent's request changes, for its approval: the network, URL or
- * record the action's name does not say (a JSON string, or `null`).
- * @param {string} action_json
- * @returns {string}
- */
-export function intentApprovalDetail(action_json) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(action_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.intentApprovalDetail(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * What an agent's request changes, for its approval, with what the wallet
- * knows around it (`world_json`, as for `intentExamine`).
- * @param {string} action_json
- * @param {string} world_json
- * @returns {string}
- */
-export function intentApprovalDetailIn(action_json, world_json) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(action_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(world_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.intentApprovalDetailIn(ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
     }
 }
 
@@ -5776,45 +5114,22 @@ export function intentBaseline(action_json, world_json) {
 }
 
 /**
- * Every action, with how much it matters and who may ask for it.
- * @returns {string}
- */
-export function intentCatalog() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.intentCatalog();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * Whether `actor` may ask for the action, and whether its input is well formed.
- * @param {string} actor
+ * Whether the action's input is well formed: `null`, or why it is refused.
  * @param {string} action_json
- * @param {string} grants_json
  * @returns {string}
  */
-export function intentCheck(actor, action_json, grants_json) {
-    let deferred4_0;
-    let deferred4_1;
+export function intentCheck(action_json) {
+    let deferred2_0;
+    let deferred2_1;
     try {
-        const ptr0 = passStringToWasm0(actor, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const ptr0 = passStringToWasm0(action_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(action_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(grants_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len2 = WASM_VECTOR_LEN;
-        const ret = wasm.intentCheck(ptr0, len0, ptr1, len1, ptr2, len2);
-        deferred4_0 = ret[0];
-        deferred4_1 = ret[1];
+        const ret = wasm.intentCheck(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
-        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
 }
 
@@ -5838,76 +5153,6 @@ export function intentExamine(action_json, world_json) {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * Where a transfer stands now.
- * @param {string} progress_json
- * @param {string} send_json
- * @param {string} ceremony_json
- * @param {string} tracker_json
- * @returns {string}
- */
-export function intentOperationProgress(progress_json, send_json, ceremony_json, tracker_json) {
-    let deferred5_0;
-    let deferred5_1;
-    try {
-        const ptr0 = passStringToWasm0(progress_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(send_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(ceremony_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len2 = WASM_VECTOR_LEN;
-        const ptr3 = passStringToWasm0(tracker_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len3 = WASM_VECTOR_LEN;
-        const ret = wasm.intentOperationProgress(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
-        deferred5_0 = ret[0];
-        deferred5_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
-    }
-}
-
-/**
- * `vela_review`: what the person is being asked to sign.
- * @param {string} input_json
- * @returns {string}
- */
-export function intentReview(input_json) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.intentReview(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * Where the action's change is seen: the screen to open once an agent's
- * request is done (a screen's JSON, or `null`).
- * @param {string} action_json
- * @returns {string}
- */
-export function intentShows(action_json) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(action_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.intentShows(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
 }
 
@@ -5982,6 +5227,29 @@ export function keccak256(data) {
     var v2 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
     wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     return v2;
+}
+
+/**
+ * Spec 112 (K4, K11): a key change on Ethereum — `input_json` `{record:
+ * AccountRecord | null, change: KeyChange}`; `{type: "plan", plan:
+ * KeyChangePlan}` | `{type: "refused", reason, reason_key}` | `{type:
+ * "error", message}`.
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function keyChangeBuild(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.keyChangeBuild(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
 }
 
 /**
@@ -6060,7 +5328,36 @@ export function launchAnimationStorageKey() {
 }
 
 /**
- * How long a logo that did not load stays failed, ms — `undefined` for the
+ * Spec 112 (K2): the m-of-n account of `keys_json` (`["04…", …]`, key 0
+ * first) — `{address, saltNonce, setupData, initCode}`. m = 1 is every
+ * account made so far.
+ * @param {string} keys_json
+ * @param {number} threshold
+ * @returns {string}
+ */
+export function mOfNAccount(keys_json, threshold) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(keys_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.mOfNAccount(ptr0, len0, threshold);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * How long a remote image that did not load stays failed, ms — `undefined` for the
  * session (asking again will not help), a number for a miss that may heal
  * (RE10). The web's `<img onerror>` has no status: `markMissTtlMs("unknown")`.
  * See [`mark_miss_of`] for `kind` and `status`.
@@ -6181,95 +5478,6 @@ export function minGasPriceWei(chain_id) {
 }
 
 /**
- * Where a multisig member's approval goes — `signingRoute` for
- * `vela_multisigApprove` (`trusted_signer::approval::approval_route`): `{type: 'in_vela'}`,
- * `{type: 'page', url}` or `{type: 'blocked', block}` — `null` for a record
- * this build cannot read. `account_json` is the member's record as stored;
- * `surface` as `signingRoute`'s (R8: on the Safari Web Extension an
- * approval is never answered `in_vela`).
- * @param {string} account_json
- * @param {string | null} [surface]
- * @returns {string | undefined}
- */
-export function multisigApprovalRoute(account_json, surface) {
-    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    var ptr1 = isLikeNone(surface) ? 0 : passStringToWasm0(surface, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    var len1 = WASM_VECTOR_LEN;
-    const ret = wasm.multisigApprovalRoute(ptr0, len0, ptr1, len1);
-    let v3;
-    if (ret[0] !== 0) {
-        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v3;
-}
-
-/**
- * **Multisig accounts** (`vela_core::multisig`): one door, `method` plus its
- * arguments as a JSON object, the answer as JSON — genesis, hashes, approvals,
- * the executor's calls and the review. The shell moves JSON; the rules are
- * the core's.
- * @param {string} method
- * @param {string} args_json
- * @returns {string}
- */
-export function multisigCall(method, args_json) {
-    let deferred4_0;
-    let deferred4_1;
-    try {
-        const ptr0 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.multisigCall(ptr0, len0, ptr1, len1);
-        var ptr3 = ret[0];
-        var len3 = ret[1];
-        if (ret[3]) {
-            ptr3 = 0; len3 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred4_0 = ptr3;
-        deferred4_1 = len3;
-        return getStringFromWasm0(ptr3, len3);
-    } finally {
-        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
-    }
-}
-
-/**
- * **Multisig links** (`vela_core::multisig_link`): the proposal link
- * (`#ms=`), the invite (`#msa=`, networks, member names and kinds, the
- * checksum refusal), the connect page's link (`ms=`, `for=`, damaged),
- * row ids and units — `method` plus its arguments as JSON, as `multisigCall`.
- * @param {string} method
- * @param {string} args_json
- * @returns {string}
- */
-export function multisigLinkCall(method, args_json) {
-    let deferred4_0;
-    let deferred4_1;
-    try {
-        const ptr0 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.multisigLinkCall(ptr0, len0, ptr1, len1);
-        var ptr3 = ret[0];
-        var len3 = ret[1];
-        if (ret[3]) {
-            ptr3 = 0; len3 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred4_0 = ptr3;
-        deferred4_1 = len3;
-        return getStringFromWasm0(ptr3, len3);
-    } finally {
-        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
-    }
-}
-
-/**
  * Whether `chain_id` is a testnet (spec 105).
  * @param {number} chain_id
  * @param {string} custom_json
@@ -6283,25 +5491,81 @@ export function networkChainIsTestnet(chain_id, custom_json) {
 }
 
 /**
- * r13-1: where an account lives when none of its networks is in the space
- * in front (`network_space::lives_elsewhere`): `{chain_ids, here, other,
- * front}` → an `Elsewhere` (its other-space networks, that space, the
- * note's and the switch's keys), or `null`.
- * @param {string} args_json
+ * The describe-a-network form's corpus keys: `{title_key, body_key,
+ * submit_key, labels: [{field, key}]}`.
  * @returns {string}
  */
-export function networkLivesElsewhere(args_json) {
-    let deferred2_0;
-    let deferred2_1;
+export function networkDescribeForm() {
+    let deferred1_0;
+    let deferred1_1;
     try {
-        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.networkLivesElsewhere(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
+        const ret = wasm.networkDescribeForm();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * Spec 111 B3: what a described network still lacks, field by field, as
+ * JSON `[{field, key}]` (`network_admin::describe_issues`). Empty: the
+ * description may be sent.
+ * @param {string} chain_id
+ * @param {string} name
+ * @param {string} native_symbol
+ * @param {string} rpc_url
+ * @param {string} explorer_url
+ * @returns {string}
+ */
+export function networkDescribeIssues(chain_id, name, native_symbol, rpc_url, explorer_url) {
+    let deferred6_0;
+    let deferred6_1;
+    try {
+        const ptr0 = passStringToWasm0(chain_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ptr2 = passStringToWasm0(native_symbol, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len2 = WASM_VECTOR_LEN;
+        const ptr3 = passStringToWasm0(rpc_url, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len3 = WASM_VECTOR_LEN;
+        const ptr4 = passStringToWasm0(explorer_url, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len4 = WASM_VECTOR_LEN;
+        const ret = wasm.networkDescribeIssues(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+        deferred6_0 = ret[0];
+        deferred6_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
+    }
+}
+
+/**
+ * Spec 112 (K6): what `chain_id` holds for the account — the next reads
+ * (`eth_getCode`, then `getOwners()` + `getThreshold()`) or `{type: "done",
+ * reading}`, `reading` one of `{type: "not_deployed"}`, `{type: "deployed",
+ * owners, threshold}`, `{type: "unreadable"}`, `{type: "not_a_safe"}`.
+ * @param {string} address
+ * @param {number} chain_id
+ * @param {string} answers_json
+ * @returns {string}
+ */
+export function networkOwnersStep(address, chain_id, answers_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.networkOwnersStep(ptr0, len0, chain_id, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -6360,6 +5624,46 @@ export function networkSpaceShowsFiat(space) {
     const ptr0 = passStringToWasm0(space, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.networkSpaceShowsFiat(ptr0, len0);
+    return ret !== 0;
+}
+
+/**
+ * Spec 112 (K5–K7): per network, what following Ethereum takes —
+ * `input_json` `{record: AccountRecord | null, networks: [{chain_id,
+ * reading}]}`; `{type: "plans", plans: NetworkPlan[]}` | `{type:
+ * "refused", reason: "not_saved_on_ethereum"}` | `{type: "error", message}`.
+ * @param {string} input_json
+ * @returns {string}
+ */
+export function networkUpdatePlan(input_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.networkUpdatePlan(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * Spec 112 (K11): are `calls_json` (`SelfCall[]`, the batch before its fee
+ * leg) exactly a key change of `account`? The Keys screen's send path asks
+ * before submitting.
+ * @param {string} account
+ * @param {string} calls_json
+ * @returns {boolean}
+ */
+export function ownKeyChange(account, calls_json) {
+    const ptr0 = passStringToWasm0(account, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(calls_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.ownKeyChange(ptr0, len0, ptr1, len1);
     return ret !== 0;
 }
 
@@ -6644,21 +5948,31 @@ export function passkeySignTimeoutMs() {
 }
 
 /**
- * The $1 peg for a native gas coin that IS a dollar stablecoin — Tempo's
- * `USD`, Arc's `USDC`. `None` means "not pegged": the caller falls through to
- * the Chainlink/DEX ladder unchanged.
- *
- * This exists so the rule is written once. It used to be a `symbol == "USD"`
- * literal in each of the four shells, which is four chances to disagree about
- * what a coin is worth.
- * @param {string} symbol
- * @returns {number | undefined}
+ * Spec 111 B14: what a wallet not known to be active may receive where, and
+ * the words for it (`{receive_chain_id, unconfirmed, card_body_key,
+ * receive_title_key, receive_line_key, others_key, storage_key}`),
+ * `undefined` once it is active. `basis` as [`activation_submit_gate`]'s —
+ * `deployment_pending` titles Receive "still confirming", not "can't
+ * confirm". `storageDurable`: the browser's answer to
+ * `navigator.storage.persist()` (`false`: refused or unavailable;
+ * `undefined`: not asked).
+ * @param {string} activation
+ * @param {string | null} [basis]
+ * @param {boolean | null} [storage_durable]
+ * @returns {string | undefined}
  */
-export function peggedNativeUsd(symbol) {
-    const ptr0 = passStringToWasm0(symbol, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+export function preActivation(activation, basis, storage_durable) {
+    const ptr0 = passStringToWasm0(activation, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.peggedNativeUsd(ptr0, len0);
-    return ret[0] === 0 ? undefined : ret[1];
+    var ptr1 = isLikeNone(basis) ? 0 : passStringToWasm0(basis, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len1 = WASM_VECTOR_LEN;
+    const ret = wasm.preActivation(ptr0, len0, ptr1, len1, isLikeNone(storage_durable) ? 0xFFFFFF : storage_durable ? 1 : 0);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
 }
 
 /**
@@ -6701,6 +6015,78 @@ export function prefsRead(entries_json) {
     } finally {
         wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
     }
+}
+
+/**
+ * The asset whose feed prices a holding (`app::price_feeds::token_feed`),
+ * or `undefined`: "price unavailable".
+ * @param {number} chain_id
+ * @param {string | null} [token_address]
+ * @returns {string | undefined}
+ */
+export function priceFeedAsset(chain_id, token_address) {
+    var ptr0 = isLikeNone(token_address) ? 0 : passStringToWasm0(token_address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len0 = WASM_VECTOR_LEN;
+    const ret = wasm.priceFeedAsset(chain_id, ptr0, len0);
+    let v2;
+    if (ret[0] !== 0) {
+        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v2;
+}
+
+/**
+ * Every price feed, as JSON (`app::price_feeds::price_feeds_json`, spec 111
+ * B5): `{chain_id, future_skew_s, feeds: [{asset, pair, address, decimals,
+ * heartbeat_s, max_age_s, kind}], coin_aliases, display_currencies}`.
+ * @returns {string}
+ */
+export function priceFeeds() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.priceFeeds();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * The price a feed's round states, or `undefined` — never a stale or
+ * meaningless one (`app::price_feeds::price_from_round`). `answer`: the
+ * round's `int256` answer in decimal; `updatedAt` and `now`: epoch seconds.
+ * @param {string} answer
+ * @param {number} decimals
+ * @param {number} updated_at
+ * @param {number} now
+ * @param {number} heartbeat_s
+ * @returns {number | undefined}
+ */
+export function priceFromRound(answer, decimals, updated_at, now, heartbeat_s) {
+    const ptr0 = passStringToWasm0(answer, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.priceFromRound(ptr0, len0, decimals, updated_at, now, heartbeat_s);
+    return ret[0] === 0 ? undefined : ret[1];
+}
+
+/**
+ * [`price_from_round`] over `latestRoundData()`'s raw `0x` answer (five ABI
+ * words), decoded by the core.
+ * @param {string} result_hex
+ * @param {number} decimals
+ * @param {number} now
+ * @param {number} heartbeat_s
+ * @returns {number | undefined}
+ */
+export function priceFromRoundData(result_hex, decimals, now, heartbeat_s) {
+    const ptr0 = passStringToWasm0(result_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.priceFromRoundData(ptr0, len0, decimals, now, heartbeat_s);
+    return ret[0] === 0 ? undefined : ret[1];
 }
 
 /**
@@ -6812,180 +6198,6 @@ export function recoverPublicKeyFromAssertions(a_authenticator_data, a_client_da
 }
 
 /**
- * R22: the person's stored "Refuse blind signing" (`vela.refuseBlindSigning`,
- * `on`/`off`) as a switch — off unless it is `on`.
- * @param {string | null} [raw]
- * @returns {boolean}
- */
-export function refuseBlindSigning(raw) {
-    var ptr0 = isLikeNone(raw) ? 0 : passStringToWasm0(raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    var len0 = WASM_VECTOR_LEN;
-    const ret = wasm.refuseBlindSigning(ptr0, len0);
-    return ret !== 0;
-}
-
-/**
- * R22: the store key of "Refuse blind signing".
- * @returns {string}
- */
-export function refuseBlindSigningKey() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.refuseBlindSigningKey();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * **Backing the founding record up to Ethereum — the next step of the walk**
- * (spec 062). Server-free: every request is an `eth_call` against the
- * registry contract, on Gnosis (where the record lives) or Ethereum (where
- * the backup goes). `answers_json` is the transcript (`LookupAnswer[]`, the
- * same shape `registryNameStep` uses); the return is a `BackupStep` as JSON —
- * requests to perform, or the verdict and, when the wallet is not backed up,
- * the one call that would do it. No passkey is involved at any point.
- * `target_chain` is Ethereum when absent; Base (8453) is the operator's
- * rehearsal deployment; anything else is refused.
- * @param {string} address
- * @param {string} founding_public_key_hex
- * @param {string} answers_json
- * @param {number | null} [target_chain]
- * @returns {string}
- */
-export function registryBackupStep(address, founding_public_key_hex, answers_json, target_chain) {
-    let deferred4_0;
-    let deferred4_1;
-    try {
-        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(founding_public_key_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len2 = WASM_VECTOR_LEN;
-        const ret = wasm.registryBackupStep(ptr0, len0, ptr1, len1, ptr2, len2, isLikeNone(target_chain) ? Number.MAX_SAFE_INTEGER : (target_chain) >>> 0);
-        deferred4_0 = ret[0];
-        deferred4_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
-    }
-}
-
-/**
- * **Signing in when the index is gone** (spec 062): the registry contract's
- * side of the index's two read questions, answered in the index's own JSON
- * shapes so a shell's existing parsing runs unchanged. `…Plan` = the chains to
- * try (in order) and the two `eth_call`s to make on one of them; the matching
- * function turns the two raw results into the body, or nothing when that
- * chain did not really answer (the shell then tries the next). Unit ids are
- * per deployment: ask about a key's units on the chain that listed them.
- * @param {string} public_key_hex
- * @returns {string | undefined}
- */
-export function registryChainKeyPlan(public_key_hex) {
-    const ptr0 = passStringToWasm0(public_key_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.registryChainKeyPlan(ptr0, len0);
-    let v2;
-    if (ret[0] !== 0) {
-        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v2;
-}
-
-/**
- * See [`registry_chain_key_plan`].
- * @param {string} has_entry_hex
- * @param {string} groups_hex
- * @returns {string | undefined}
- */
-export function registryChainKeyStatus(has_entry_hex, groups_hex) {
-    const ptr0 = passStringToWasm0(has_entry_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passStringToWasm0(groups_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.registryChainKeyStatus(ptr0, len0, ptr1, len1);
-    let v3;
-    if (ret[0] !== 0) {
-        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v3;
-}
-
-/**
- * See [`registry_chain_key_plan`].
- * @param {number} unit_id
- * @param {string} unit_hex
- * @param {string} members_hex
- * @returns {string | undefined}
- */
-export function registryChainUnit(unit_id, unit_hex, members_hex) {
-    const ptr0 = passStringToWasm0(unit_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passStringToWasm0(members_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.registryChainUnit(unit_id, ptr0, len0, ptr1, len1);
-    let v3;
-    if (ret[0] !== 0) {
-        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v3;
-}
-
-/**
- * See [`registry_chain_key_plan`].
- * @param {number} unit_id
- * @returns {string | undefined}
- */
-export function registryChainUnitPlan(unit_id) {
-    const ret = wasm.registryChainUnitPlan(unit_id);
-    let v1;
-    if (ret[0] !== 0) {
-        v1 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v1;
-}
-
-/**
- * **The registered name behind an address — the next step of the lookup.**
- *
- * The v2 passkey index cannot be asked about an address, so the name is
- * reached through the chain (`vela_core::registry_lookup`). `answers_json` is
- * the transcript so far (`LookupAnswer[]`); the return is a `LookupStep` as
- * JSON: requests to perform (an `eth_call`, a GET against the configured
- * index), or the verdict and how long it may be remembered. The shell owns
- * the transport; every rule is the core's.
- * @param {string} address
- * @param {string} answers_json
- * @returns {string}
- */
-export function registryNameStep(address, answers_json) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.registryNameStep(ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
  * §37 (review 1-7): re-check an unconfirmed account on the chain alone —
  * `ask` with `eth_call`s to perform, or `done` with its `identity`. See
  * `vela_core::registry_resolve::confirm_step`.
@@ -7010,57 +6222,6 @@ export function registryResolveConfirmStep(public_key_hex, address, answers_json
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
-    }
-}
-
-/**
- * Sign-in's first question — which groups does this key belong to? — through
- * the three layers: the index, then the registry contract on Gnosis, then on
- * Ethereum. See `vela_core::registry_resolve`.
- * @param {string} public_key_hex
- * @param {string} answers_json
- * @returns {string}
- */
-export function registryResolveKeyStep(public_key_hex, answers_json) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(public_key_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.registryResolveKeyStep(ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * Sign-in's second question — who are this group's members? — with an index
- * answer PROVED against the chain (`contentHash`), not merely believed.
- * `source` is the token the key step returned.
- * @param {number} unit_id
- * @param {string} source
- * @param {string} answers_json
- * @returns {string}
- */
-export function registryResolveUnitStep(unit_id, source, answers_json) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(source, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(answers_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.registryResolveUnitStep(unit_id, ptr0, len0, ptr1, len1);
-        deferred3_0 = ret[0];
-        deferred3_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
     }
 }
 
@@ -7117,15 +6278,30 @@ export function resolvedNameStep(chain_id, registry, name, answers_json) {
 }
 
 /**
- * How long an endpoint rests after `consecutive_failures` failures in a
- * row, ms: `30 s · 2^(n−1)`, capped at 300 s, `0` for none —
- * `rpc_pool::cooldown_ms`.
- * @param {number} consecutive_failures
- * @returns {number}
+ * The networks Vela stopped shipping (spec 111 D14,
+ * `retired_networks::retire`): the stored `vela.retiredNetworks` bytes
+ * (`""`: none) and what the shell gathered (`NetRetireInput` as JSON). A
+ * `NetRetirement` as JSON — when `write` is true, store its lists, then its
+ * `record`.
+ * @param {string} stored
+ * @param {string} input_json
+ * @returns {string}
  */
-export function rpcCooldownMs(consecutive_failures) {
-    const ret = wasm.rpcCooldownMs(consecutive_failures);
-    return ret;
+export function retiredNetworksSettle(stored, input_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(stored, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(input_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.retiredNetworksSettle(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
 }
 
 /**
@@ -7133,8 +6309,8 @@ export function rpcCooldownMs(consecutive_failures) {
  * node's JSON-RPC body (`undefined`: the pool gave up), the second,
  * independent node's (`undefined`: none answered) and whether the pool holds
  * the person's own node alone ("Only use my node"), and (§39, r22-2) whether the pool
- * holds no other provider to ask (`sole_provider` on the verdict). Pass it to `simOutcome`,
- * or as a multisig `rpc_corroborated` answer. See `vela_core::app::corroborate`.
+ * holds no other provider to ask (`sole_provider` on the verdict). Pass it to `simOutcome`.
+ * See `vela_core::app::corroborate`.
  * @param {string | null | undefined} primary_json
  * @param {string | null | undefined} witness_json
  * @param {boolean} own_node
@@ -7243,9 +6419,9 @@ export function rpcNodeStanding(view_json, chain_id) {
 /**
  * "Only use my node" applied to a collected endpoint list —
  * `rpc_pool::own_only_pool`: `seeds_json` is `[{url, source}]`, the answer
- * `{"endpoints": [...], "own_only": bool}`. For the extension's chain
- * catalog, which is built before the wasm is up and is held to this by its
- * test; `""` for a list the core cannot read.
+ * `{"endpoints": [...], "own_only": bool}`. For the chain catalog Vela
+ * Connect reads, held to this by its test; `""` for a list the core cannot
+ * read.
  * @param {string} seeds_json
  * @param {boolean} own_only
  * @returns {string}
@@ -7351,6 +6527,27 @@ export function sha256(data) {
 }
 
 /**
+ * r11-6: an address in THE short form, on every surface
+ * (`primitives::short_address`: EIP-55, `0x` + 6, `…`, 6).
+ * @param {string} address
+ * @returns {string}
+ */
+export function shortAddress(address) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.shortAddress(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
  * The device's shown Vela networks (owner decision 2026-10-29,
  * `shown_networks::settle`): the stored `vela.shownNetworks` bytes (`""`:
  * none) and the evidence the shell gathered (`NetUseEvidence` as JSON). A
@@ -7406,8 +6603,7 @@ export function signAnswered(payload_json) {
  *
  * R22: `sim_json` is the sheet's own simulation verdict as held (`simOutcome`'s
  * record; `undefined` before it lands — a transaction without one is
- * unread), `refuse_blind` the person's "Refuse blind signing". The state
- * says the confirm's friction: `anyway`, `danger` and `hold_ms`.
+ * unread). The state says the confirm's friction: `anyway`, `danger` and `hold_ms`.
  * @param {string} sign_json
  * @param {string} guard_json
  * @param {string} clear_json
@@ -7415,10 +6611,9 @@ export function signAnswered(payload_json) {
  * @param {string | null} [speed_tier]
  * @param {boolean | null} [message_unread]
  * @param {string | null} [sim_json]
- * @param {boolean | null} [refuse_blind]
  * @returns {string | undefined}
  */
-export function signConfirmState(sign_json, guard_json, clear_json, fee_json, speed_tier, message_unread, sim_json, refuse_blind) {
+export function signConfirmState(sign_json, guard_json, clear_json, fee_json, speed_tier, message_unread, sim_json) {
     const ptr0 = passStringToWasm0(sign_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ptr1 = passStringToWasm0(guard_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
@@ -7431,7 +6626,7 @@ export function signConfirmState(sign_json, guard_json, clear_json, fee_json, sp
     var len4 = WASM_VECTOR_LEN;
     var ptr5 = isLikeNone(sim_json) ? 0 : passStringToWasm0(sim_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     var len5 = WASM_VECTOR_LEN;
-    const ret = wasm.signConfirmState(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, isLikeNone(message_unread) ? 0xFFFFFF : message_unread ? 1 : 0, ptr5, len5, isLikeNone(refuse_blind) ? 0xFFFFFF : refuse_blind ? 1 : 0);
+    const ret = wasm.signConfirmState(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4, isLikeNone(message_unread) ? 0xFFFFFF : message_unread ? 1 : 0, ptr5, len5);
     let v7;
     if (ret[0] !== 0) {
         v7 = getStringFromWasm0(ret[0], ret[1]).slice();
@@ -7552,19 +6747,244 @@ export function signMessageHash(method, params_json) {
 }
 
 /**
- * The page's "not confirmed yet" for an operation that may still land —
- * `sign_request::not_confirmed_detail` (083). The extension's worker, which
- * cannot run the core, mirrors it; `protocol.test.ts` pins the mirror here.
- * @param {string} user_op_hash
+ * SignThis's answer to a signature by a key the account holds
+ * (`signthis::answer::accept`, rules 1–5), as the shell's passkey assertion
+ * (`{credentialId, signatureHex, authenticatorDataHex, clientDataJSONHex}`,
+ * hex, the signature DER) — or an error whose message is the refusal's code
+ * (`not_this_request`, `unknown_version`, `wrong_origin`, `wrong_challenge`,
+ * `foreign_key`, `bad_signature`, `not_verified`, `declined`,
+ * `refused:<the page's code>`, `malformed`, …). Over exactly `digestHex`:
+ * the core's `accept_over` refuses `wrong_challenge` otherwise.
+ * @param {string} args_json
  * @returns {string}
  */
-export function signNotConfirmedDetail(user_op_hash) {
+export function signThisAccept(args_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisAccept(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * SignThis's answer to creating a passkey (`signthis::answer::
+ * accept_create`, rules 1–5): `{credentialId, publicKeyHex,
+ * attestationObjectHex, clientDataJSONHex, transports, attachment}` — or an
+ * error as `signThisAccept`'s.
+ * @param {string} args_json
+ * @returns {string}
+ */
+export function signThisAcceptCreate(args_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisAcceptCreate(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * SignThis's answer to a sign-in or a proof (`signthis::answer::
+ * accept_discovery`, rules 1–4; rule 5 is the caller's once the key is
+ * known): `{credentialId, signatureHex, authenticatorDataHex,
+ * clientDataJSONHex, userHandleHex, attachment}` — or an error as
+ * `signThisAccept`'s.
+ * @param {string} args_json
+ * @returns {string}
+ */
+export function signThisAcceptDiscovery(args_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisAcceptDiscovery(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Spec 110 D16, B48: the record a create or a sign-in saves when the person
+ * took that flow to `channel` (`'web'` | `'extension'`) —
+ * `app::account_after_signthis_flow_json`: the extension's venue for a
+ * `getvela.app` account taken there, else the record as the machine made it.
+ * `null` for a record or channel this build cannot read.
+ * @param {string} account_json
+ * @param {string} channel
+ * @returns {string | undefined}
+ */
+export function signThisAccountAfterFlow(account_json, channel) {
+    const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ptr1 = passStringToWasm0(channel, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len1 = WASM_VECTOR_LEN;
+    const ret = wasm.signThisAccountAfterFlow(ptr0, len0, ptr1, len1);
+    let v3;
+    if (ret[0] !== 0) {
+        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+    }
+    return v3;
+}
+
+/**
+ * The Lumen Code file for a kept request (`signthis::camera::request_file`):
+ * `{name, bytesHex}`, or an error `too_large` past 64 KiB (not shown).
+ * @param {string} kept_json
+ * @returns {string}
+ */
+export function signThisCameraRequestFile(kept_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(kept_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisCameraRequestFile(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The SignThis request for a key ceremony (`signthis::ceremony::request`):
+ * the challenge is the core's (a creation's and a sign-in's from the
+ * shell's clock and 8 random bytes), as
+ * `signThisSignatureRequest` answers. `malformed: …` for an operation that
+ * is not a ceremony.
+ * @param {string} args_json
+ * @param {string} id_hex
+ * @returns {string}
+ */
+export function signThisCeremonyRequest(args_json, id_hex) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(id_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisCeremonyRequest(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * Add `input`: `{ok: newStoredValue}` or `{error: 'invalid' | 'insecure' |
+ * 'duplicate' | 'full', key}` (`key`: the corpus key of the line to show).
+ * @param {string | null | undefined} raw
+ * @param {string} input
+ * @returns {string}
+ */
+export function signThisEndpointAdd(raw, input) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        var ptr0 = isLikeNone(raw) ? 0 : passStringToWasm0(raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(input, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisEndpointAdd(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The core's ruling on a check: `url` is the address fetched, `observed` the
+ * SHA-256 hex of its body (`undefined`: nothing came back). `{state:
+ * 'verified', version, launch} | {state: 'unreachable'} | {state:
+ * 'not_release', observed} | {state: 'invalid'}` — only `verified` opens.
+ * @param {string} url
+ * @param {string | null} [observed]
+ * @returns {string}
+ */
+export function signThisEndpointAdmit(url, observed) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(url, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        var ptr1 = isLikeNone(observed) ? 0 : passStringToWasm0(observed, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisEndpointAdmit(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The addresses a shell fetches, in order, to check `origin` before it opens
+ * it (the first that answers 200 is hashed).
+ * @param {string} origin
+ * @returns {string}
+ */
+export function signThisEndpointCheckUrls(origin) {
     let deferred2_0;
     let deferred2_1;
     try {
-        const ptr0 = passStringToWasm0(user_op_hash, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const ptr0 = passStringToWasm0(origin, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.signNotConfirmedDetail(ptr0, len0);
+        const ret = wasm.signThisEndpointCheckUrls(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -7574,14 +6994,309 @@ export function signNotConfirmedDetail(user_op_hash) {
 }
 
 /**
- * A sign request older than this (ms) is never signed —
- * `sign_request::EXTENSION_REQUEST_TTL_MS`. The extension worker pins its
- * `REQUEST_TTL_MS` to it (RB2).
- * @returns {number}
+ * Make `origin` the default: the new stored value.
+ * @param {string | null | undefined} raw
+ * @param {string} origin
+ * @returns {string}
  */
-export function signRequestTtlMs() {
-    const ret = wasm.signRequestTtlMs();
-    return ret;
+export function signThisEndpointDefault(raw, origin) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        var ptr0 = isLikeNone(raw) ? 0 : passStringToWasm0(raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(origin, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisEndpointDefault(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * Remove `origin` (never Vela's own): the new stored value.
+ * @param {string | null | undefined} raw
+ * @param {string} origin
+ * @returns {string}
+ */
+export function signThisEndpointRemove(raw, origin) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        var ptr0 = isLikeNone(raw) ? 0 : passStringToWasm0(raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(origin, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisEndpointRemove(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The rows of Settings → Service endpoints → SignThis for an account whose
+ * passkeys are under `rp_id`: `[{origin, host, official, default,
+ * compatible, in_use}]`.
+ * @param {string | null | undefined} raw
+ * @param {string} rp_id
+ * @returns {string}
+ */
+export function signThisEndpointRows(raw, rp_id) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        var ptr0 = isLikeNone(raw) ? 0 : passStringToWasm0(raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisEndpointRows(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The endpoints from their stored value (`undefined`: none): `{list,
+ * default}` — Vela's own first, the default one of the list.
+ * @param {string | null} [raw]
+ * @returns {string}
+ */
+export function signThisEndpoints(raw) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        var ptr0 = isLikeNone(raw) ? 0 : passStringToWasm0(raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisEndpoints(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * The store key of the endpoints (`vela.signthis.endpoints`).
+ * @returns {string}
+ */
+export function signThisEndpointsKey() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.signThisEndpointsKey();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * The core's ruling on the extension's page (`handoff::admit_extension`,
+ * spec 110 S6): `observed` is the SHA-256 hex of what `extensionPage`
+ * served, `null` when nothing could be fetched. `{found: 'absent' |
+ * 'accepted' | 'not_accepted', version, launch}` — `launch` (the address
+ * to open) is `null` unless the bytes are a version this build accepts.
+ * @param {string | null} [observed]
+ * @returns {string}
+ */
+export function signThisExtensionAdmit(observed) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        var ptr0 = isLikeNone(observed) ? 0 : passStringToWasm0(observed, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        var len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisExtensionAdmit(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
+}
+
+/**
+ * The paste text for a kept request (`{kind, request}`, as the request
+ * exports return it): `-----BEGIN SIGNTHIS REQUEST-----`, its exact bytes in
+ * base64url lines of 64, `-----END SIGNTHIS REQUEST-----`. Accept its answer
+ * with `byHand: true`.
+ * @param {string} kept_json
+ * @returns {string}
+ */
+export function signThisPasteRequestText(kept_json) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(kept_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisPasteRequestText(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The deployments this build accepts an answer from, as JSON: `{rpId,
+ * legacyRpId, webOrigin, launchVersion, webVersions,
+ * extensionId, extensionOrigin, extensionPage, extensionVersions,
+ * newChannelVersions, webHasPaste}`: `webHasPaste` — the page opened has a
+ * paste screen (spec 110 O5: true since `25768ce` was deployed and opened,
+ * 2026-12-03).
+ * A web endpoint's check is `signThisEndpointCheckUrls` /
+ * `signThisEndpointAdmit` (spec 111 B18).
+ * @returns {string}
+ */
+export function signThisPins() {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.signThisPins();
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
+ * One filmed file, judged (`signthis::camera::read_answer_file`): `{answer,
+ * id}`, or an error `not_the_answer` | `too_large` | `unreadable` — drop it
+ * and keep filming.
+ * @param {string} name
+ * @param {Uint8Array} bytes
+ * @returns {string}
+ */
+export function signThisReadCameraAnswer(name, bytes) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const ptr0 = passStringToWasm0(name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passArray8ToWasm0(bytes, wasm.__wbindgen_malloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisReadCameraAnswer(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * A pasted text, read strictly (`signthis::paste::read_answer_text`):
+ * `{answer, id}` — the answer's JSON verbatim and the `id` it names
+ * (routing only) — or an error `not_an_answer` | `unreadable`.
+ * @param {string} text
+ * @returns {string}
+ */
+export function signThisReadPasteAnswer(text) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisReadPasteAnswer(ptr0, len0);
+        var ptr2 = ret[0];
+        var len2 = ret[1];
+        if (ret[3]) {
+            ptr2 = 0; len2 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred3_0 = ptr2;
+        deferred3_1 = len2;
+        return getStringFromWasm0(ptr2, len2);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
+ * The SignThis request for a transaction, a batch, the wallet's own send
+ * (`method: ""`), a site's message or typed data (`signthis::request`), with
+ * the request
+ * id `id_hex` (16 random bytes from the shell). `{kind, id, expect,
+ * requestHash, request}`, or an error `refused: …` | `unsupported: …` |
+ * `malformed: …` — or `mismatch: …` when `digestHex` is given and the
+ * request's `expect` is not it.
+ * @param {string} args_json
+ * @param {string} id_hex
+ * @returns {string}
+ */
+export function signThisSignatureRequest(args_json, id_hex) {
+    let deferred4_0;
+    let deferred4_1;
+    try {
+        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(id_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.signThisSignatureRequest(ptr0, len0, ptr1, len1);
+        var ptr3 = ret[0];
+        var len3 = ret[1];
+        if (ret[3]) {
+            ptr3 = 0; len3 = 0;
+            throw takeFromExternrefTable0(ret[2]);
+        }
+        deferred4_0 = ptr3;
+        deferred4_1 = len3;
+        return getStringFromWasm0(ptr3, len3);
+    } finally {
+        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
+    }
+}
+
+/**
+ * Spec 112 (K8, K9): k of m collected — `request_json` a `SignatureRequest`
+ * (`{use: {type: "user_operation", valid_after, valid_until} | {type:
+ * "safe_message"}, challenge, signers: OwnerSet, assertions:
+ * CollectedAssertion[]}`); `{type: "progress", progress:
+ * SignatureProgress}` (`collected`, `threshold`, `signed_keys`,
+ * `missing_keys` — what the next SignThis request's `credentials` lists —,
+ * `signature` once k = m, `refused`) or `{type: "error", message}`.
+ * @param {string} request_json
+ * @returns {string}
+ */
+export function signatureProgress(request_json) {
+    let deferred2_0;
+    let deferred2_1;
+    try {
+        const ptr0 = passStringToWasm0(request_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.signatureProgress(ptr0, len0);
+        deferred2_0 = ret[0];
+        deferred2_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+    }
 }
 
 /**
@@ -7608,114 +7323,14 @@ export function signedAmountText(amount, outgoing) {
 }
 
 /**
- * Does a check made at `checked_at_ms` still vouch for a page at `now_ms`
- * (spec 102: a day)?
- * @param {number} checked_at_ms
- * @param {number} now_ms
- * @returns {boolean}
- */
-export function signerCheckFresh(checked_at_ms, now_ms) {
-    const ret = wasm.signerCheckFresh(checked_at_ms, now_ms);
-    return ret !== 0;
-}
-
-/**
- * Is a background check of a page due (spec 102)? `checked_at_ms`: its last
- * admitting check (`undefined`: none); `last_attempt_ms`: when a check last
- * started. See `vela_core::trusted_signer::launch::refresh_due`.
- * @param {number | null | undefined} checked_at_ms
- * @param {number | null | undefined} last_attempt_ms
- * @param {number} now_ms
- * @returns {boolean}
- */
-export function signerCheckRefreshDue(checked_at_ms, last_attempt_ms, now_ms) {
-    const ret = wasm.signerCheckRefreshDue(!isLikeNone(checked_at_ms), isLikeNone(checked_at_ms) ? 0 : checked_at_ms, !isLikeNone(last_attempt_ms), isLikeNone(last_attempt_ms) ? 0 : last_attempt_ms, now_ms);
-    return ret !== 0;
-}
-
-/**
- * `{{time}}` in the integrity line's "… · checked {{time}}" (spec 102) — the
- * one rule every shell draws: the clock time in the person's format when the
- * check ran today, else the date and the time. `utc_offset_minutes` is
- * `-new Date().getTimezoneOffset()`; `date_format` / `time_format` the
- * person's presets as stored, `auto` resolved; `language` the page's.
- * @param {number} checked_at_ms
- * @param {number} now_ms
- * @param {number} utc_offset_minutes
- * @param {string} date_format
- * @param {string} time_format
- * @param {string} language
- * @returns {string}
- */
-export function signerIntegrityTime(checked_at_ms, now_ms, utc_offset_minutes, date_format, time_format, language) {
-    let deferred4_0;
-    let deferred4_1;
-    try {
-        const ptr0 = passStringToWasm0(date_format, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(time_format, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(language, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len2 = WASM_VECTOR_LEN;
-        const ret = wasm.signerIntegrityTime(checked_at_ms, now_ms, utc_offset_minutes, ptr0, len0, ptr1, len1, ptr2, len2);
-        deferred4_0 = ret[0];
-        deferred4_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
-    }
-}
-
-/**
- * The headers a signing page's check sends (spec 102), as a JSON
- * `[[name, value], …]` — a browser's navigation `Accept`.
- * @returns {string}
- */
-export function signerPageCheckHeaders() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.signerPageCheckHeaders();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * The domain whose keys a page at `url` can use (spec 102): its host, or
- * `getvela.app` for every `*.getvela.app` page. Empty for something that is
- * not an address.
- * @param {string} url
- * @returns {string}
- */
-export function signingPageDomain(url) {
-    let deferred2_0;
-    let deferred2_1;
-    try {
-        const ptr0 = passStringToWasm0(url, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.signingPageDomain(ptr0, len0);
-        deferred2_0 = ret[0];
-        deferred2_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
  * How an account signs on this device (spec 102), as JSON — a
- * `SigningPlan`: `{domain, venue, blocked?, key?, key_label}`. `key` is the
+ * `SigningPlan`: `{domain, venue, key?, key_label}`. `key` is the
  * key route (`{credential_id, method, transports, hints}`), absent for a
  * record written before the account named its sign-in key, which signs as it
  * always did; `key_label` the name of that key as the person reads it
  * (`{name?, place_key}`). `null` for a record this build cannot read.
- * `account_json` is the stored account record. The web's plan is the apps'
- * (owner, 2026-10-30: the page is usable everywhere); where a signature goes
- * is `signingRoute`. See `vela_core::app::Account::signing_plan`.
+ * `account_json` is the stored account record; where a signature goes is
+ * `signingRoute`. See `vela_core::app::Account::signing_plan`.
  * @param {string} account_json
  * @returns {string | undefined}
  */
@@ -7732,87 +7347,41 @@ export function signingPlan(account_json) {
 }
 
 /**
- * R7 — where a request of `method` by the stored account goes, on the web and
- * in the Chrome extension as in the apps (`signing_venue::signing_route`):
- * `{type: 'in_vela'}`, `{type: 'page', url}` or `{type: 'blocked', block}`.
- * `method` is the JSON-RPC method (`""` for the wallet's own send,
- * `vela_multisigExecute` for a multisig executor's operation,
- * `vela_multisigApprove` for a member's approval). `null` for a record this
- * build cannot read or a method no venue signs (`eth_sign`) — refuse it.
- *
- * `surface` (R8) is where this build runs: `"safari_extension"` for the
- * Safari Web Extension, whose pages cannot use a `getvela.app` passkey — there
- * nothing is answered `in_vela`, every kind goes to a page (the account's, or
- * the official one). Absent or anything else: the web wallet and the Chrome
- * extension, exactly as before.
+ * Spec 111 B18 — where a request of `method` by the stored account goes
+ * (`signing_venue::signing_route`): `{type: 'signthis', channel, endpoint?}`,
+ * `{type: 'blocked', block}`, or `{type: 'in_vela'}` on a development host
+ * (off Vela's hosts). The web wallet confirms only in SignThis; a legacy
+ * `getvela.app` key only in SignThis's extension (spec 114 C4). `method` is
+ * the JSON-RPC method (`""` for the wallet's own send). `rp_id`: the rpId
+ * of the keys asked when it is not the account's own (spec 114 C2, a
+ * network not yet updated since a migration — `accountRpIdOfSigners`).
+ * `null` for a record this build cannot read or a method nothing signs
+ * (`eth_sign`) — refuse it.
  * @param {string} account_json
  * @param {string} method
- * @param {string | null} [surface]
+ * @param {string} shell_rp_id
+ * @param {string | null} [endpoints_raw]
+ * @param {string | null} [rp_id]
  * @returns {string | undefined}
  */
-export function signingRoute(account_json, method, surface) {
+export function signingRoute(account_json, method, shell_rp_id, endpoints_raw, rp_id) {
     const ptr0 = passStringToWasm0(account_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ptr1 = passStringToWasm0(method, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len1 = WASM_VECTOR_LEN;
-    var ptr2 = isLikeNone(surface) ? 0 : passStringToWasm0(surface, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    var len2 = WASM_VECTOR_LEN;
-    const ret = wasm.signingRoute(ptr0, len0, ptr1, len1, ptr2, len2);
-    let v4;
-    if (ret[0] !== 0) {
-        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v4;
-}
-
-/**
- * R1: why `venue_json` cannot reach the keys of an account on `domain`, as a
- * JSON `VenueBlock` — or `null` when it can (or does not read as a venue,
- * which reaches nothing: the string `"invalid"`).
- * @param {string} domain
- * @param {string} venue_json
- * @returns {string | undefined}
- */
-export function signingVenueBlock(domain, venue_json) {
-    const ptr0 = passStringToWasm0(domain, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passStringToWasm0(venue_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ret = wasm.signingVenueBlock(ptr0, len0, ptr1, len1);
-    let v3;
-    if (ret[0] !== 0) {
-        v3 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v3;
-}
-
-/**
- * Every venue an account on `domain` could pick, as a JSON `VenueChoice[]` —
- * Vela's sheet, the official page, then the saved pages, each reachable or
- * blocked with its reason (spec 102 R1, R2). `active_json` is the account's
- * `signing_venue`; `saved_json` the `SigningPage[]` Settings keeps. `null`
- * when either does not read. The web's rows are the apps' (2026-10-30).
- * @param {string} domain
- * @param {string} active_json
- * @param {string} saved_json
- * @returns {string | undefined}
- */
-export function signingVenueChoices(domain, active_json, saved_json) {
-    const ptr0 = passStringToWasm0(domain, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passStringToWasm0(active_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passStringToWasm0(saved_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const ptr2 = passStringToWasm0(shell_rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len2 = WASM_VECTOR_LEN;
-    const ret = wasm.signingVenueChoices(ptr0, len0, ptr1, len1, ptr2, len2);
-    let v4;
+    var ptr3 = isLikeNone(endpoints_raw) ? 0 : passStringToWasm0(endpoints_raw, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len3 = WASM_VECTOR_LEN;
+    var ptr4 = isLikeNone(rp_id) ? 0 : passStringToWasm0(rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len4 = WASM_VECTOR_LEN;
+    const ret = wasm.signingRoute(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
+    let v6;
     if (ret[0] !== 0) {
-        v4 = getStringFromWasm0(ret[0], ret[1]).slice();
+        v6 = getStringFromWasm0(ret[0], ret[1]).slice();
         wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
     }
-    return v4;
+    return v6;
 }
 
 /**
@@ -7849,10 +7418,35 @@ export function simOutcome(user, reply_json, value_wei) {
 }
 
 /**
+ * A site's name and the line under it — `dapp_site::site_label` (RE7):
+ * `{"name","host_line"}`, `host_line` `null` when the name already is the
+ * host, so it is said once.
+ * @param {string} title
+ * @param {string} host
+ * @returns {string}
+ */
+export function siteLabel(title, host) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const ptr0 = passStringToWasm0(title, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ptr1 = passStringToWasm0(host, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len1 = WASM_VECTOR_LEN;
+        const ret = wasm.siteLabel(ptr0, len0, ptr1, len1);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
+}
+
+/**
  * The chain a site with no chain of its own starts on (dapp-17):
  * `network_space::site_start_chain` — the space's chain ids in the list's
  * order, and the chain the person last put a site on there (`undefined`:
- * none). The extension worker's twin is pinned to this.
+ * none).
  * @param {Uint32Array} space_chain_ids
  * @param {number | null} [last_used]
  * @returns {number}
@@ -7868,7 +7462,7 @@ export function siteStartChain(space_chain_ids, last_used) {
  * [`site_start_chain`] for an account (r9): `network_space::
  * site_start_chain_for` — after the network last used, the first of
  * `account_chains` (where the account holds something, or used) the space
- * offers. The extension worker's twin is pinned to this.
+ * offers.
  * @param {Uint32Array} space_chain_ids
  * @param {number | null | undefined} last_used
  * @param {Uint32Array} account_chains
@@ -7914,17 +7508,6 @@ export function storageIsCacheKey(key) {
 }
 
 /**
- * @param {string} key
- * @returns {boolean}
- */
-export function storageIsErasableKey(key) {
-    const ptr0 = passStringToWasm0(key, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.storageIsErasableKey(ptr0, len0);
-    return ret !== 0;
-}
-
-/**
  * Is this key the wallet's at all (counted in the storage total)?
  * @param {string} key
  * @returns {boolean}
@@ -7933,6 +7516,18 @@ export function storageIsOurs(key) {
     const ptr0 = passStringToWasm0(key, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.storageIsOurs(ptr0, len0);
+    return ret !== 0;
+}
+
+/**
+ * A key of a feature the wallet no longer has (spec 111): delete it on sight.
+ * @param {string} key
+ * @returns {boolean}
+ */
+export function storageIsRetiredKey(key) {
+    const ptr0 = passStringToWasm0(key, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    const len0 = WASM_VECTOR_LEN;
+    const ret = wasm.storageIsRetiredKey(ptr0, len0);
     return ret !== 0;
 }
 
@@ -8119,27 +7714,20 @@ export function toQuantity(value) {
 }
 
 /**
- * A COIN's mark, a `MarkView` (`remote_mark::token_mark`):
- * `ethereumDataUrl` is the person's chain-data endpoint ("" = the built-in
- * one), `tokenAddress` `undefined`/`null` for the chain's native coin, `named`
- * the logo URLs an index already gave (tried first).
- * @param {string} ethereum_data_url
+ * A COIN's mark, a `MarkView` (`remote_mark::token_mark`): `tokenAddress`
+ * `undefined`/`null` for the chain's native coin. Its logos are paths
+ * relative to the app bundle (`logos/…`), never URLs.
  * @param {number} chain_id
  * @param {string} symbol
- * @param {string | null | undefined} token_address
- * @param {string[]} named
+ * @param {string | null} [token_address]
  * @returns {any}
  */
-export function tokenMark(ethereum_data_url, chain_id, symbol, token_address, named) {
-    const ptr0 = passStringToWasm0(ethereum_data_url, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+export function tokenMark(chain_id, symbol, token_address) {
+    const ptr0 = passStringToWasm0(symbol, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passStringToWasm0(symbol, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len1 = WASM_VECTOR_LEN;
-    var ptr2 = isLikeNone(token_address) ? 0 : passStringToWasm0(token_address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    var len2 = WASM_VECTOR_LEN;
-    const ptr3 = passArrayJsValueToWasm0(named, wasm.__wbindgen_malloc);
-    const len3 = WASM_VECTOR_LEN;
-    const ret = wasm.tokenMark(ptr0, len0, chain_id, ptr1, len1, ptr2, len2, ptr3, len3);
+    var ptr1 = isLikeNone(token_address) ? 0 : passStringToWasm0(token_address, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+    var len1 = WASM_VECTOR_LEN;
+    const ret = wasm.tokenMark(chain_id, ptr0, len0, ptr1, len1);
     return ret;
 }
 
@@ -8194,408 +7782,6 @@ export function transportOutcomeOf(failure) {
         return getStringFromWasm0(ret[0], ret[1]);
     } finally {
         wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
-    }
-}
-
-/**
- * The page's answer as the member's approval (`PasskeyApproval`, JSON), or
- * an error whose message is the refusal's code (`wrong_challenge`,
- * `foreign_key`, `bad_signature`, `not_verified`, `malformed`) — accepted
- * only as `trusted_signer::approval::accept` accepts it.
- * @param {string} args_json
- * @returns {string}
- */
-export function trustedSignerApprovalAccept(args_json) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.trustedSignerApprovalAccept(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * The page's `{intent, context}` for a member's approval of a SafeTx
- * (`trusted_signer::approval::request`): the method, the raw SafeTx, the
- * core's safeTxHash, the member, its keys and route, the multisig's name.
- * @param {string} args_json
- * @returns {string}
- */
-export function trustedSignerApprovalRequest(args_json) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.trustedSignerApprovalRequest(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * The key row of a ceremony's card, as JSON `KeyLabel`
- * (`{place_key, label_key}`): "New key on | This device" while a key is made,
- * "Confirm with | USB security key" when one signs in or proves — the page's
- * own row. `null` for an operation that is not a ceremony.
- * @param {string} operation_json
- * @returns {string | undefined}
- */
-export function trustedSignerCeremonyKeyLabel(operation_json) {
-    const ptr0 = passStringToWasm0(operation_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.trustedSignerCeremonyKeyLabel(ptr0, len0);
-    let v2;
-    if (ret[0] !== 0) {
-        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v2;
-}
-
-/**
- * The page request for a key ceremony a machine sent to a page (spec 102 R3,
- * R8) — `RegisterPasskey`, `AuthenticatePasskey`, `SignProof` or
- * `SignMemberProof` as its wire JSON, handed over verbatim
- * (`trusted_signer::ceremony::request`): `{id, intent, context}`, the key's
- * place and hints riding along (R5). `deployment_json` is
- * `{chainId, contract}` for a member proof (the page computes the challenge
- * from it and reaches no network itself, 076), `null` otherwise. `null`
- * for an operation that is not a ceremony.
- * @param {string} operation_json
- * @param {string} id
- * @param {string} wallet_name
- * @param {string} registry
- * @param {string | null} [deployment_json]
- * @returns {string | undefined}
- */
-export function trustedSignerCeremonyRequest(operation_json, id, wallet_name, registry, deployment_json) {
-    const ptr0 = passStringToWasm0(operation_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ptr1 = passStringToWasm0(id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len1 = WASM_VECTOR_LEN;
-    const ptr2 = passStringToWasm0(wallet_name, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len2 = WASM_VECTOR_LEN;
-    const ptr3 = passStringToWasm0(registry, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len3 = WASM_VECTOR_LEN;
-    var ptr4 = isLikeNone(deployment_json) ? 0 : passStringToWasm0(deployment_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    var len4 = WASM_VECTOR_LEN;
-    const ret = wasm.trustedSignerCeremonyRequest(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, ptr4, len4);
-    let v6;
-    if (ret[0] !== 0) {
-        v6 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v6;
-}
-
-/**
- * The corpus key of the title a key ceremony on a self-hosted page is drawn
- * under while it waits (spec 102) — `componentsUi.signing.ceremonyCreate`,
- * `.ceremonySignIn` or `.ceremonyConfirm` — or `null` for an operation that is
- * not a ceremony. The web runs none; its gallery draws the apps' card.
- * @param {string} operation_json
- * @returns {string | undefined}
- */
-export function trustedSignerCeremonyTitleKey(operation_json) {
-    const ptr0 = passStringToWasm0(operation_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.trustedSignerCeremonyTitleKey(ptr0, len0);
-    let v2;
-    if (ret[0] !== 0) {
-        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v2;
-}
-
-/**
- * The page's answer to a ceremony, judged as the apps judge it
- * (`trusted_signer::ceremony::verify`): the ceremony asked for, from
- * `signer_origin` (the page the wallet opened — the origin the authenticator
- * signed), over a challenge the page was allowed to sign, and for a member
- * proof over `expected_member_challenge_hex` (the one the wallet fetched).
- * `{type: 'registered', registration}` or `{type: 'asserted', assertion}` —
- * the machines' own `Registration` / `Assertion` wire JSON — or an error
- * whose message is the refusal's code (`declined`, `refused`,
- * `wrong_challenge`, `foreign_key`, `not_verified`, `malformed`).
- * @param {string} operation_json
- * @param {string} answer_json
- * @param {string} signer_origin
- * @param {string | null} [expected_member_challenge_hex]
- * @returns {string}
- */
-export function trustedSignerCeremonyVerify(operation_json, answer_json, signer_origin, expected_member_challenge_hex) {
-    let deferred6_0;
-    let deferred6_1;
-    try {
-        const ptr0 = passStringToWasm0(operation_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(answer_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(signer_origin, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len2 = WASM_VECTOR_LEN;
-        var ptr3 = isLikeNone(expected_member_challenge_hex) ? 0 : passStringToWasm0(expected_member_challenge_hex, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        var len3 = WASM_VECTOR_LEN;
-        const ret = wasm.trustedSignerCeremonyVerify(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
-        var ptr5 = ret[0];
-        var len5 = ret[1];
-        if (ret[3]) {
-            ptr5 = 0; len5 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred6_0 = ptr5;
-        deferred6_1 = len5;
-        return getStringFromWasm0(ptr5, len5);
-    } finally {
-        wasm.__wbindgen_free(deferred6_0, deferred6_1, 1);
-    }
-}
-
-/**
- * R6's ruling for the web on the bytes `trustedSignerPageTarget`'s URL
- * served (`launch::admit`): `{line, launch, fromBytes, versionToTrust}` —
- * the integrity line (`IntegrityLine`), the address to open with the
- * request handed over by `postMessage` (`CheckedPage::post_launch`; `null`
- * unless the page was admitted and the check is fresh), the fragment to
- * open THE BYTES THAT WERE HASHED with instead (`CheckedPage::bytes_launch`,
- * §38: `null` unless `openerOrigin` — the wallet's own origin — may open
- * this version that way), and the version a self-hosted page asks to be
- * trusted. `observed` is the sha256 of the body (`null` when it could not
- * be fetched); `now_ms` the shell's clock.
- * The published page versions the web wallet may open from the bytes its
- * check hashed (`integrity::FROM_BYTES`, §38), as a JSON array of sha256
- * hex. The wallet's build reads it: a page opened from bytes is a `blob:`
- * document under the WALLET's Content-Security-Policy, so each of these
- * pages' own script hash must be in that policy (`vite.config.ts`) or the
- * page would open and run nothing.
- * @returns {string}
- */
-export function trustedSignerFromBytes() {
-    let deferred1_0;
-    let deferred1_1;
-    try {
-        const ret = wasm.trustedSignerFromBytes();
-        deferred1_0 = ret[0];
-        deferred1_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
-    }
-}
-
-/**
- * @param {string} base
- * @param {string | null | undefined} index_json
- * @param {string} trusted_json
- * @param {string | null | undefined} observed
- * @param {number} now_ms
- * @param {string} lang
- * @param {string | null} [opener_origin]
- * @returns {string}
- */
-export function trustedSignerPageAdmit(base, index_json, trusted_json, observed, now_ms, lang, opener_origin) {
-    let deferred7_0;
-    let deferred7_1;
-    try {
-        const ptr0 = passStringToWasm0(base, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        var ptr1 = isLikeNone(index_json) ? 0 : passStringToWasm0(index_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        var len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(trusted_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len2 = WASM_VECTOR_LEN;
-        var ptr3 = isLikeNone(observed) ? 0 : passStringToWasm0(observed, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        var len3 = WASM_VECTOR_LEN;
-        const ptr4 = passStringToWasm0(lang, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len4 = WASM_VECTOR_LEN;
-        var ptr5 = isLikeNone(opener_origin) ? 0 : passStringToWasm0(opener_origin, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        var len5 = WASM_VECTOR_LEN;
-        const ret = wasm.trustedSignerPageAdmit(ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3, now_ms, ptr4, len4, ptr5, len5);
-        deferred7_0 = ret[0];
-        deferred7_1 = ret[1];
-        return getStringFromWasm0(ret[0], ret[1]);
-    } finally {
-        wasm.__wbindgen_free(deferred7_0, deferred7_1, 1);
-    }
-}
-
-/**
- * R6 for the web: which version of the page at `base` to check and open
- * (`launch::target`) — `{url, version, shortVersion}`, or an error naming
- * why there is none (`nothing_published` | `all_blocked`). `index_json` is
- * the body of the deployment's `index.json`, `null` when it could not be
- * read; `trusted_json` the versions the person trusted for this page.
- * @param {string} base
- * @param {string | null | undefined} index_json
- * @param {string} trusted_json
- * @returns {string}
- */
-export function trustedSignerPageTarget(base, index_json, trusted_json) {
-    let deferred5_0;
-    let deferred5_1;
-    try {
-        const ptr0 = passStringToWasm0(base, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        var ptr1 = isLikeNone(index_json) ? 0 : passStringToWasm0(index_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        var len1 = WASM_VECTOR_LEN;
-        const ptr2 = passStringToWasm0(trusted_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len2 = WASM_VECTOR_LEN;
-        const ret = wasm.trustedSignerPageTarget(ptr0, len0, ptr1, len1, ptr2, len2);
-        var ptr4 = ret[0];
-        var len4 = ret[1];
-        if (ret[3]) {
-            ptr4 = 0; len4 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred5_0 = ptr4;
-        deferred5_1 = len4;
-        return getStringFromWasm0(ptr4, len4);
-    } finally {
-        wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
-    }
-}
-
-/**
- * The relying party a key minted behind `signerOrigin` belongs to, or `null`
- * for a key this wallet's own authenticators made (spec 075).
- *
- * A key made on a Trusted Signer page is signed under THAT page's domain, so a
- * challenge fetched under the wallet's own would never match the answer —
- * 「可信签名器的回复与这笔请求不符」, which is how both phones found this.
- * @param {string | null} [signer_origin]
- * @returns {string | undefined}
- */
-export function trustedSignerRegistryRpId(signer_origin) {
-    var ptr0 = isLikeNone(signer_origin) ? 0 : passStringToWasm0(signer_origin, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    var len0 = WASM_VECTOR_LEN;
-    const ret = wasm.trustedSignerRegistryRpId(ptr0, len0);
-    let v2;
-    if (ret[0] !== 0) {
-        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v2;
-}
-
-/**
- * The page's answer to a signature request, as the shell's passkey
- * assertion (`{credentialId, signatureHex, authenticatorDataHex,
- * clientDataJSONHex}`: hex, the signature DER as WebAuthn gives it) — or an
- * error whose message is the refusal's code (`wrong_challenge`,
- * `foreign_key`, `bad_signature`, `not_verified`, `refused`, `malformed`).
- * Accepted only as `trusted_signer::accept_signature` accepts it: over
- * exactly the bytes the core computes from the request (which must be the
- * bytes the shell signs, `digestHex`), by one of the account's keys,
- * user-verified, under the Safe verifier's client-data rules.
- * @param {string} args_json
- * @returns {string}
- */
-export function trustedSignerSignatureAccept(args_json) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.trustedSignerSignatureAccept(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * The page's `{intent, context}` for a transaction, a batch, the wallet's own
- * send (`method: ""`) or a message (`trusted_signer::request`): the method and
- * params, the ASSEMBLED operation (the SafeOp hash covers that, not the
- * site's call) with its fee leg's index, the account, its key and where it
- * lives. An error for an operation that does not read.
- * @param {string} args_json
- * @returns {string}
- */
-export function trustedSignerSignatureRequest(args_json) {
-    let deferred3_0;
-    let deferred3_1;
-    try {
-        const ptr0 = passStringToWasm0(args_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.trustedSignerSignatureRequest(ptr0, len0);
-        var ptr2 = ret[0];
-        var len2 = ret[1];
-        if (ret[3]) {
-            ptr2 = 0; len2 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred3_0 = ptr2;
-        deferred3_1 = len2;
-        return getStringFromWasm0(ptr2, len2);
-    } finally {
-        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
-    }
-}
-
-/**
- * The ONE relying party a unit is filed under, or an error naming the parties
- * found when its members do not agree (ruling, 2026-09-23).
- *
- * The registry stores a single `rpId` per unit and every member proves under
- * its own, so a mixed set is refused here rather than written and never
- * provable.
- * `member_origins_json` is a JSON array of each member's signer origin, with
- * `null` for a key the wallet's own authenticators made — wasm-bindgen has no
- * `Vec<Option<String>>`, and the phones pass the same shape.
- * @param {string} member_origins_json
- * @param {string} wallet_rp_id
- * @returns {string}
- */
-export function trustedSignerUnitRpId(member_origins_json, wallet_rp_id) {
-    let deferred4_0;
-    let deferred4_1;
-    try {
-        const ptr0 = passStringToWasm0(member_origins_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len0 = WASM_VECTOR_LEN;
-        const ptr1 = passStringToWasm0(wallet_rp_id, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-        const len1 = WASM_VECTOR_LEN;
-        const ret = wasm.trustedSignerUnitRpId(ptr0, len0, ptr1, len1);
-        var ptr3 = ret[0];
-        var len3 = ret[1];
-        if (ret[3]) {
-            ptr3 = 0; len3 = 0;
-            throw takeFromExternrefTable0(ret[2]);
-        }
-        deferred4_0 = ptr3;
-        deferred4_1 = len3;
-        return getStringFromWasm0(ptr3, len3);
-    } finally {
-        wasm.__wbindgen_free(deferred4_0, deferred4_1, 1);
     }
 }
 
@@ -8927,6 +8113,25 @@ export function userOpValidityWindow(now_ms) {
 }
 
 /**
+ * Spec 112 (K10): `[validAfter, validUntil]` for an account of threshold
+ * `threshold` stamped at `now_ms`: m = 1 → now + 1800 s; m > 1 → now +
+ * `lifetime_secs` (default and at most 86,400).
+ * @param {number} now_ms
+ * @param {number} threshold
+ * @param {number | null} [lifetime_secs]
+ * @returns {Float64Array}
+ */
+export function userOpValidityWindowFor(now_ms, threshold, lifetime_secs) {
+    const ret = wasm.userOpValidityWindowFor(now_ms, threshold, !isLikeNone(lifetime_secs), isLikeNone(lifetime_secs) ? 0 : lifetime_secs);
+    if (ret[3]) {
+        throw takeFromExternrefTable0(ret[2]);
+    }
+    var v1 = getArrayF64FromWasm0(ret[0], ret[1]).slice();
+    wasm.__wbindgen_free(ret[0], ret[1] * 8, 8);
+    return v1;
+}
+
+/**
  * How long the page waits for `ClearToPost` after `OpSigned` before it gives
  * up without POSTing (spec 082 RJ1), in ms.
  * @returns {number}
@@ -8968,26 +8173,6 @@ export function venueBlockLine(block_json) {
     const ptr0 = passStringToWasm0(block_json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.venueBlockLine(ptr0, len0);
-    let v2;
-    if (ret[0] !== 0) {
-        v2 = getStringFromWasm0(ret[0], ret[1]).slice();
-        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
-    }
-    return v2;
-}
-
-/**
- * A venue row's words as JSON (`{title_key, line_key, line_name}`) —
- * `"in_vela"`, `"page"`, or `"signing_page"` (the choosers' "Use a trusted
- * signing page", D6; `"own_page"` still reads) — or `null` for a name the
- * core does not know. See `vela_core::app::method_words::venue_words`.
- * @param {string} row
- * @returns {string | undefined}
- */
-export function venueWords(row) {
-    const ptr0 = passStringToWasm0(row, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
-    const len0 = WASM_VECTOR_LEN;
-    const ret = wasm.venueWords(ptr0, len0);
     let v2;
     if (ret[0] !== 0) {
         v2 = getStringFromWasm0(ret[0], ret[1]).slice();
@@ -9077,16 +8262,15 @@ export function walletKeysStep(address, device_keys_json, answers_json, sign_in_
  * (`service_defaults::web_relying_party_id`) — the rule `passkey.ts`
  * follows, replayed against the shared vector.
  * @param {string} host
- * @param {boolean} packaged_extension
  * @returns {string}
  */
-export function webRelyingPartyId(host, packaged_extension) {
+export function webRelyingPartyId(host) {
     let deferred2_0;
     let deferred2_1;
     try {
         const ptr0 = passStringToWasm0(host, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
         const len0 = WASM_VECTOR_LEN;
-        const ret = wasm.webRelyingPartyId(ptr0, len0, packaged_extension);
+        const ret = wasm.webRelyingPartyId(ptr0, len0);
         deferred2_0 = ret[0];
         deferred2_1 = ret[1];
         return getStringFromWasm0(ret[0], ret[1]);
@@ -9115,10 +8299,6 @@ function __wbg_get_imports() {
         __proto__: null,
         __wbg_Error_92b29b0548f8b746: function(arg0, arg1) {
             const ret = Error(getStringFromWasm0(arg0, arg1));
-            return ret;
-        },
-        __wbg_Number_9a4e0ecb0fa16705: function(arg0) {
-            const ret = Number(arg0);
             return ret;
         },
         __wbg_String_8564e559799eccda: function(arg0, arg1) {
@@ -9218,10 +8398,6 @@ function __wbg_get_imports() {
         }, arguments); },
         __wbg_get_unchecked_6e0ad6d2a41b06f6: function(arg0, arg1) {
             const ret = arg0[arg1 >>> 0];
-            return ret;
-        },
-        __wbg_get_with_ref_key_6412cf3094599694: function(arg0, arg1) {
-            const ret = arg0[arg1];
             return ret;
         },
         __wbg_instanceof_ArrayBuffer_4480b9e0068a8adb: function(arg0) {
@@ -9355,15 +8531,9 @@ const BalanceDashboardCoreFinalization = (typeof FinalizationRegistry === 'undef
 const BatchImportCoreFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_batchimportcore_free(ptr, 1));
-const BrowserHistoryCoreFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_browserhistorycore_free(ptr, 1));
 const ClearSigningCoreFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_clearsigningcore_free(ptr, 1));
-const ContactsCoreFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_contactscore_free(ptr, 1));
 const CreateWalletCoreFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_createwalletcore_free(ptr, 1));
@@ -9397,21 +8567,6 @@ const LoginCoreFinalization = (typeof FinalizationRegistry === 'undefined')
 const ManageTokensCoreFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_managetokenscore_free(ptr, 1));
-const MultisigAccountsCoreFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_multisigaccountscore_free(ptr, 1));
-const MultisigMembersCoreFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_multisigmemberscore_free(ptr, 1));
-const MultisigOutsidePageCoreFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_multisigoutsidepagecore_free(ptr, 1));
-const MultisigOutsideSessionCoreFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_multisigoutsidesessioncore_free(ptr, 1));
-const MultisigProposalsCoreFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_multisigproposalscore_free(ptr, 1));
 const NetworkAdminCoreFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_networkadmincore_free(ptr, 1));
@@ -9433,9 +8588,6 @@ const SessionCoreFinalization = (typeof FinalizationRegistry === 'undefined')
 const SignRequestCoreFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_signrequestcore_free(ptr, 1));
-const SigningPagesCoreFinalization = (typeof FinalizationRegistry === 'undefined')
-    ? { register: () => {}, unregister: () => {} }
-    : new FinalizationRegistry(ptr => wasm.__wbg_signingpagescore_free(ptr, 1));
 const TokenTrustCoreFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_tokentrustcore_free(ptr, 1));

@@ -44,8 +44,6 @@ export const SEL = {
 	decimals: '313ce567', // decimals()
 	symbol: '95d89b41', // symbol()
 	name: '06fdde03', // name()
-	quoteV3: 'c6a5026a', // quoteExactInputSingle((address,address,uint256,uint24,uint160))
-	getAmountsOut: '5509a1ac', // getAmountsOut(uint256,(address,address,bool,address)[]) — Aerodrome/Velodrome V2 Router
 	latestRoundData: 'feaf968c' // latestRoundData()
 } as const;
 
@@ -169,67 +167,13 @@ export function encGetEthBalance(a: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Uniswap V3 QuoterV2
-// ---------------------------------------------------------------------------
-
-/**
- * Encode `quoteExactInputSingle((address,address,uint256,uint24,uint160))`.
- * The struct is a static tuple, so encoding is just the concatenation of each field.
- */
-export function encQuoteV3(
-	tokenIn: string,
-	tokenOut: string,
-	amountIn: bigint,
-	fee: number
-): string {
-	return '0x' + SEL.quoteV3 + addr(tokenIn) + addr(tokenOut) + h(amountIn) + h(fee) + h(0n); // sqrtPriceLimitX96 = 0
-}
-
-// ---------------------------------------------------------------------------
-// Aerodrome / Velodrome V2 Router
-// ---------------------------------------------------------------------------
-
-/**
- * Encode `getAmountsOut(uint256 amountIn, Route[] routes)` for a single-hop swap.
- * Route = (address from, address to, bool stable, address factory).
- * factory = 0x0 → use router's default factory.
- */
-export function encGetAmountsOut(
-	amountIn: bigint,
-	tokenIn: string,
-	tokenOut: string,
-	stable: boolean
-): string {
-	return (
-		'0x' +
-		SEL.getAmountsOut +
-		h(amountIn) + // uint256 amountIn
-		h(0x40) + // offset to Route[] (2 head words × 32)
-		h(1) + // routes.length = 1
-		addr(tokenIn) + // route[0].from
-		addr(tokenOut) + // route[0].to
-		h(stable ? 1 : 0) + // route[0].stable
-		h(0)
-	); // route[0].factory = default (0x0)
-}
-
-/**
- * Decode the return of `getAmountsOut → uint256[]`.
- * For a single-hop route: amounts = [amountIn, amountOut].
- * Returns amountOut (the last element).
- */
-export function decAmountsOut(hex: string): bigint {
-	const d = hex.startsWith('0x') ? hex.slice(2) : hex;
-	// Layout: offset(64) + length(64) + amounts[0](64) + amounts[1](64) = 256 hex chars
-	if (d.length < 256) return 0n;
-	return BigInt('0x' + d.slice(192, 256));
-}
-
-// ---------------------------------------------------------------------------
 // Chainlink AggregatorV3
 // ---------------------------------------------------------------------------
 
-/** Encode `latestRoundData()` (no params). */
+/**
+ * Encode `latestRoundData()` (no params). What its answer means — the price,
+ * and whether it is too old to be one — is the core's (`priceFromRoundData`).
+ */
 export function encLatestRound(): string {
 	return '0x' + SEL.latestRoundData;
 }
@@ -314,29 +258,4 @@ function utf8FromHex(dataHex: string): string {
 		}
 	}
 	return out.trim();
-}
-
-/**
- * Decode Chainlink `latestRoundData()` return value.
- * Returns: (uint80 roundId, int256 answer, uint256 startedAt, uint256 updatedAt, uint80 answeredInRound)
- * All Chainlink USD feeds use 8 decimals.
- */
-export function decChainlinkUsd(hex: string): number {
-	const d = hex.startsWith('0x') ? hex.slice(2) : hex;
-	if (d.length < 128) return 0;
-	// answer is the 2nd word (int256, but always positive for USD feeds)
-	const answer = BigInt('0x' + d.slice(64, 128));
-	return Number(answer) / 1e8;
-}
-
-/**
- * Decode the raw `answer` (2nd word, int256) from Chainlink `latestRoundData()`
- * WITHOUT scaling. Pair with the feed's `decimals()` to compute the price
- * (`answer / 10**decimals`) — fiat/USD feeds vary (most are 8, e.g. PHP is 18).
- */
-export function decChainlinkAnswer(hex: string): bigint {
-	const d = hex.startsWith('0x') ? hex.slice(2) : hex;
-	if (d.length < 128) return 0n;
-	const raw = BigInt('0x' + d.slice(64, 128));
-	return raw >= 1n << 255n ? raw - (1n << 256n) : raw; // int256 sign
 }

@@ -82,20 +82,17 @@ can then run a `delegatecall` of its own. And if Vela's own code were replaced,
 as `Safe{Wallet}`'s was, the decoding would be the attacker's too — which is what
 the next point is for.
 
-**An independent path that can check the interface.** Vela's
-[Trusted Signer](/docs/clear-signing-self-host) is a single-file page at
-sign.getvela.app that decodes the request and performs the WebAuthn signature on
-its own — a page you can read end to end, rebuild byte for byte, or serve
-yourself. It is a second opinion that does not share the main app's supply
-chain: the app only hands it the request, and the page computes what gets signed
-itself. _Status (November 2026): published; every Vela app — the web wallet, the
-extensions, desktop, iPhone and Android — can use it, on a device where you chose
-it. Every app checks the page's bytes against the versions it ships with and
-refuses one that doesn't match; the web wallet opens the very bytes it checked.
-For a wallet whose keys belong to getvela.app, the page guarantees that a
-tampered interface can't make you sign something other than what it shows, but
-not that a fully compromised app can't ask your passkey directly — see
-[what it guarantees](/docs/clear-signing-self-host)._
+**An independent path that can check the interface.** Vela asks you to confirm
+in [SignThis](/docs/clear-signing-self-host), an independent single-page signer
+that reads the request and performs the WebAuthn signature on its own — a page
+that does not share the main app's supply chain: the app only hands it the
+request, and the page computes what gets signed itself. _Status (December 2026):
+the web wallet confirms only in SignThis — its web page, or SignThis's own
+extension. Before every signature Vela checks the page's bytes against the
+releases it ships with and refuses one that doesn't match — your own deployment
+too. A tampered interface can't make you sign something other than what
+SignThis shows, but a fully compromised app on the same passkey domain can still
+ask your passkey directly — see [what it guarantees](/docs/clear-signing-self-host)._
 
 **No admin role for us to lose.** Vela's accounts are
 [unmodified Safe v1.4.1](/docs/account-contract), and Vela holds no privileged
@@ -114,7 +111,7 @@ sign on your behalf without you present.
 
 **Self-hosting as the backstop.** The apps and the backend services are open
 source. If you do not want to trust our build pipeline at all, build the
-extension or an app yourself and run the services you need — the
+web wallet yourself and run the services you need — the
 [self-hosting guide](/docs/self-hosting) walks through it. That takes our build
 pipeline out of the chain of trust; you still trust the code you build, so read
 it.

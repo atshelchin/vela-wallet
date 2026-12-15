@@ -1,7 +1,7 @@
 /**
  * The whole translation surface of the onboarding cores.
  *
- * The Rust machines emit semantic variants (`syncing_key`, `recover_offer`) and
+ * The Rust machines emit semantic variants (`computing_address`, `sign_in_refused`) and
  * never a word of user-facing text — that is what keeps 15 locales out of the
  * wasm and makes "the copy did not change" a diff a reviewer can read on one
  * screen.
@@ -11,8 +11,9 @@
  * blank status line in production.
  */
 
+import type { KeyBackup } from '../generated/KeyBackup';
 import type { KeyMethod } from '../generated/KeyMethod';
-import { SAFARI_PASSKEY_REFUSED, SELECTOR_UNRESPONSIVE, SITE_ACCESS_WITHHELD } from './passkey';
+import { SELECTOR_UNRESPONSIVE } from './passkey';
 import type { PromptKind } from '../generated/PromptKind';
 import type { StatusKey } from '../generated/StatusKey';
 import type { SubmitLabel } from '../generated/SubmitLabel';
@@ -27,7 +28,7 @@ function unreachable(value: never): never {
 }
 
 /** The transient status line. */
-export function statusKeyToI18n(status: StatusKey): string {
+export function statusKeyToI18n(status: StatusKey, onSignThis = false): string {
 	switch (status) {
 		case 'setting_up_identity':
 			return 'onboarding.create.statusSettingUpIdentity';
@@ -37,10 +38,11 @@ export function statusKeyToI18n(status: StatusKey): string {
 			return 'onboarding.create.statusExtractingKey';
 		case 'computing_address':
 			return 'onboarding.create.statusComputingAddress';
-		case 'syncing_key':
-			return 'onboarding.create.statusSyncingKey';
 		case 'setup_cancelled':
-			return 'onboarding.create.statusSetupCancelled';
+			// Spec 110 step 3: on SignThis there was no system prompt of ours to close.
+			return onSignThis
+				? 'onboarding.create.statusSetupCancelledSignThis'
+				: 'onboarding.create.statusSetupCancelled';
 		case 'verify_cancelled':
 			return 'onboarding.create.statusVerifyCancelled';
 		default:
@@ -49,20 +51,23 @@ export function statusKeyToI18n(status: StatusKey): string {
 }
 
 /**
- * The progress screen's three task rows, and how far along it is.
+ * The progress screen's task rows, and how far along it is.
  *
  * Derived from the core's reported stage, never from elapsed time: a bar that
  * advances on a timer tells the person something the wallet does not know. The
  * percentage exists because the design shows one; it is a rendering of the same
- * three-step fact, not a second source of truth.
+ * steps, not a second source of truth.
+ *
+ * Spec 111: two steps. The third ("Writing the key index") went with the index:
+ * the wallet is saved the moment its key set is frozen, and its keys reach
+ * Ethereum when it is activated.
  *
  * `setting_up_identity` is absent on purpose — it happens before the key list
  * exists, so it belongs to the form's status line rather than to this screen.
  */
 export const PROGRESS_TASKS = [
 	'onboarding.create.taskVerifyKey',
-	'onboarding.create.taskDeriveAddress',
-	'onboarding.create.taskWriteIndex'
+	'onboarding.create.taskDeriveAddress'
 ] as const;
 
 export type ProgressPosition = { activeTask: number; percent: number };
@@ -71,11 +76,9 @@ export function progressFor(status: StatusKey | null): ProgressPosition | null {
 	switch (status) {
 		case 'verifying_identity':
 		case 'extracting_key':
-			return { activeTask: 0, percent: 33 };
+			return { activeTask: 0, percent: 50 };
 		case 'computing_address':
-			return { activeTask: 1, percent: 62 };
-		case 'syncing_key':
-			return { activeTask: 2, percent: 100 };
+			return { activeTask: 1, percent: 100 };
 		default:
 			return null;
 	}
@@ -119,7 +122,10 @@ export function methodCopy(
 		case 'hybrid':
 			return {
 				title: 'onboarding.create.methodHybridTitle',
-				body: chooser === 'sign_in' ? 'explore.scan' : 'onboarding.create.methodHybridBody'
+				body:
+					chooser === 'sign_in'
+						? 'onboarding.create.methodHybridSignInBody'
+						: 'onboarding.create.methodHybridBody'
 			};
 		case 'security_key':
 			return {
@@ -178,25 +184,45 @@ export function providerLineFor(kind: KeyMethod): string {
  * somebody their wallet is backed up on the strength of a guess.
  */
 export function keyBadge(
-	key: { synced: boolean; synced_known: boolean },
+	key: { synced: boolean; synced_known: boolean; backup?: KeyBackup | null },
 	t: Translate
-): { text: string; tone: 'synced' | 'local' } | undefined {
+): { text: string; tone: 'synced' | 'local' | 'phrase' } | undefined {
 	if (!key.synced_known) return undefined;
-	return key.synced
-		? { text: t('onboarding.create.keySyncedBadge'), tone: 'synced' }
-		: { text: t('onboarding.create.keyDeviceOnlyBadge'), tone: 'local' };
+	// Spec 110: HOW a backed-up key is backed up is the core's answer
+	// (`CreateKeyRow.backup`) — a synced passkey, or one its provider computes
+	// again from a recovery phrase (AirKeys). `synced` alone cannot tell the
+	// two apart; it is only read for a row from a core that predates `backup`.
+	switch (key.backup ?? (key.synced ? 'synced' : 'device_bound')) {
+		case 'synced':
+			return { text: t('onboarding.create.keySyncedBadge'), tone: 'synced' };
+		case 'recovery_phrase':
+			// Neutral, like "Device-bound": the words say how the key comes
+			// back, and only the person knows whether the phrase was kept.
+			return { text: t('onboarding.create.keyPhraseBadge'), tone: 'phrase' };
+		case 'device_bound':
+			return { text: t('onboarding.create.keyDeviceOnlyBadge'), tone: 'local' };
+	}
 }
 
 export type PromptCopy = {
 	title: string;
 	message: string;
-	/** Present only for the prompts whose answer changes the flow: the
-	 *  recovery offer, and the free retry of a lookup nobody answered. */
+	/** Present only for the prompts whose answer changes the flow: the free
+	 *  retry of a chain read nobody answered (`chain_unreachable`). */
 	confirm?: { confirmLabel: string; cancelLabel: string };
+	/** A secondary way on, beside the confirm: the legacy registry unanswered
+	 *  by key (`chain_unreachable` with `address_instead`) — "Enter the address
+	 *  instead". */
+	alternative?: string;
 };
 
 /** One entry per notice or question the core can raise. */
-export function promptCopy(kind: PromptKind, t: Translate): PromptCopy {
+/**
+ * `onSignThis`: the ceremony ran on SignThis (spec 110 step 3) — its failure
+ * is SignThis's own, so no system-prompt or biometric advice is given, and
+ * the place chosen (a hint there) does not make it a phone-link failure.
+ */
+export function promptCopy(kind: PromptKind, t: Translate, onSignThis = false): PromptCopy {
 	switch (kind.type) {
 		case 'not_supported_create':
 		case 'not_supported_login':
@@ -237,74 +263,42 @@ export function promptCopy(kind: PromptKind, t: Translate): PromptCopy {
 				message: t('onboarding.login.alertIncompatibleBody')
 			};
 		case 'create_failed':
-			// ob-4: the new passkey is made and kept — only its confirmation
-			// could not reach the passkey index. Say that, and where to finish
-			// it (the row's Confirm), not "Error" over a raw fetch failure.
-			if (kind.key_kept)
-				return {
-					title: t('onboarding.create.keyKeptTitle'),
-					// S4 (r8): "offline" only when the device says it is — a fetch
-					// the browser refused (CORS, a 404 page) is the index not
-					// answering, never "This device is offline".
-					// r18-8 (§28, §32): the core's own sentence first — this test
-					// build refused to write to the live index — never the network's.
-					message: kind.words_key
-						? t(kind.words_key)
-						: kind.local && deviceOffline()
-							? t('onboarding.create.keyKeptBodyNetwork')
-							: t('onboarding.create.keyKeptBodyIndex')
-				};
 			// The platform's own words. Opaque by nature — it goes straight into
 			// the bug report, and inventing friendlier text here would lose the
 			// detail that makes the report worth filing.
 			return {
 				title: t('onboarding.create.alertErrorTitle'),
-				// Except the one refusal a person can undo in one click (spec 094 S2).
 				message:
-					kind.detail === SITE_ACCESS_WITHHELD
-						? t('onboarding.common.siteAccessBody')
-						: // Safari refuses an extension page any passkey (R8) — said as that.
-							kind.detail === SAFARI_PASSKEY_REFUSED
-							? t('onboarding.common.safariPasskeyBody')
-							: // Issue #446: the link to the other device failed — the core says which.
-								kind.phone_link
-								? t('onboarding.common.phoneLinkFailed')
-								: // Round 10: the core's sentence for the platform's error,
-									// never the browser's English in a translated sheet.
-									kind.words_key
-									? t(kind.words_key)
-									: kind.detail
+					// Issue #446: the link to the other device failed — the core says which.
+					kind.phone_link && !onSignThis
+						? t('onboarding.common.phoneLinkFailed')
+						: // Round 10: the core's sentence for the platform's error,
+							// never the browser's English in a translated sheet.
+							kind.words_key
+							? t(kind.words_key)
+							: kind.detail
 			};
-		case 'recover_offer':
+		case 'chain_unreachable':
+			// Spec 111: no node answered the read of the wallet's keys. Nothing
+			// was saved; "Try again" reads again (no new passkey prompt).
+			// D6: the legacy registry, asked by the passkey's key before any
+			// address, may also be passed by: the address question instead.
 			return {
-				title: t('onboarding.login.recoverOfferTitle'),
-				message: t('onboarding.login.recoverOfferBody'),
-				confirm: {
-					confirmLabel: t('onboarding.login.recoverConfirm'),
-					cancelLabel: t('onboarding.login.recoverCancel')
-				}
-			};
-		case 'recover_failed':
-			return {
-				title: t('onboarding.login.recoverFailedTitle'),
-				message: t('onboarding.login.recoverFailedBody')
-			};
-		case 'registry_unreachable':
-			// Nobody could say which wallet this passkey opens, so nothing is
-			// offered and nothing was saved. "Try again" asks the registry again
-			// from the signature already made — no new passkey. A lookup that
-			// never left the device says so in the network's words.
-			return {
-				title: kind.local
-					? t('onboarding.common.networkTitle')
-					: t('onboarding.login.registryUnreachableTitle'),
-				message: kind.local
-					? t('onboarding.common.networkBody')
-					: t('onboarding.login.registryUnreachableBody'),
+				title: t('onboarding.login.chainUnreachableTitle'),
+				message: t('onboarding.login.chainUnreachableBody'),
 				confirm: {
 					confirmLabel: t('common.tryAgain'),
 					cancelLabel: t('common.cancel')
-				}
+				},
+				...(kind.address_instead ? { alternative: t('onboarding.login.enterAddressInstead') } : {})
+			};
+		case 'sign_in_refused':
+			// Spec 111 (B11): Ethereum and the passkey are the proof; either
+			// failing is a refusal, with the reason the core names. A foreign
+			// owner is named, so the person can see what holds the wallet.
+			return {
+				title: t(kind.title_key),
+				message: kind.owner ? `${t(kind.body_key)}\n${kind.owner}` : t(kind.body_key)
 			};
 		case 'sign_in_failed':
 			return {
@@ -314,27 +308,20 @@ export function promptCopy(kind: PromptKind, t: Translate): PromptCopy {
 				message:
 					kind.detail === SELECTOR_UNRESPONSIVE
 						? t('onboarding.login.alertSelectorUnresponsive')
-						: kind.detail === SITE_ACCESS_WITHHELD
-							? t('onboarding.common.siteAccessBody')
-							: kind.detail === SAFARI_PASSKEY_REFUSED
-								? t('onboarding.common.safariPasskeyBody')
-								: // Issue #446: not "set up Face ID" when it was the phone link.
-									kind.phone_link
-									? t('onboarding.common.phoneLinkFailed')
-									: // Round 10: the core's sentence for the error — the platform's,
-										// or (§39, r22-8) its own, such as a registry group that does
-										// not match its address — never the raw detail, and never the
-										// biometric advice under a failure no biometric had a part in.
-										kind.words_key
-										? t(kind.words_key)
-										: t('onboarding.login.alertSignInFailedBody', { message: kind.detail })
+						: // Issue #446: not "set up Face ID" when it was the phone link.
+							kind.phone_link && !onSignThis
+							? t('onboarding.common.phoneLinkFailed')
+							: // Round 10: the core's sentence for the error — the platform's,
+								// or (§39, r22-8) its own, such as a registry group that does
+								// not match its address — never the raw detail, and never the
+								// biometric advice under a failure no biometric had a part in.
+								kind.words_key
+								? t(kind.words_key)
+								: onSignThis
+									? t('onboarding.login.alertSignInFailedSignThis', { message: kind.detail })
+									: t('onboarding.login.alertSignInFailedBody', { message: kind.detail })
 			};
 		default:
 			return unreachable(kind);
 	}
-}
-
-/** The device says it is offline (`navigator.onLine === false`); unknown is not offline. */
-function deviceOffline(): boolean {
-	return typeof navigator !== 'undefined' && navigator.onLine === false;
 }

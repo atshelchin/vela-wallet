@@ -1,33 +1,5 @@
 {
   "clearSigning": {
-    "title": "Clear Signing Test",
-    "subtitle": "ERC-7730 signing UI scenarios",
-    "hint": "Tap a scenario to open the signing modal with mock data. Clear signing descriptors are fetched live from the ERC-7730 registry.",
-    "modalLoading": "Loading...",
-    "modalLoadingDescriptor": "Loading descriptor...",
-    "modalSignMessage": "Sign Message",
-    "modalMsgTag": "personal_sign · No gas fee",
-    "modalSignTypedData": "Sign Typed Data",
-    "modalNoDescriptor": "No descriptor found. Review carefully.",
-    "modalIntentUnknown": "Unknown",
-    "modalIntentSend": "Send",
-    "modalValueLabel": "Value",
-    "modalUnverifiedContract": "UNVERIFIED CONTRACT",
-    "modalRecipient": "RECIPIENT",
-    "modalSpender": "SPENDER",
-    "modalInteractingWith": "INTERACTING WITH",
-    "modalSigningFor": "SIGNING FOR",
-    "modalTypeLabel": "Type",
-    "modalUnlimitedWarning": "Unlimited — this contract can spend all your tokens",
-    "modalUndecodedWarning": "Unable to decode — no ERC-7730 descriptor ({{bytes}} bytes)",
-    "modalRawCalldata": "Raw calldata",
-    "modalSignatureRequest": "Signature request",
-    "modalBtnReject": "Reject",
-    "modalBtnSign": "Sign",
-    "modalBtnConfirm": "Confirm",
-    "modalBtnApprove": "Approve",
-    "modalBtnConfirmIntent": "Confirm {{intent}}",
-    "alertSignedTitle": "Signed!",
-    "alertSignedBody": "This is a test — no actual signature was created."
+    "alertSignedTitle": "Signed!"
   }
 }

@@ -42,9 +42,15 @@ struct Case {
 /// runner, which every shell replays by name (r9-17's incoming scan,
 /// `app_incoming_scan.rs`; r10-1's balance stamp, `app_balance_dashboard.rs`;
 /// r9 S4's new site's chain, `site_start_chain_vectors.rs`; r12-3's pool
-/// signal, `app_balance_dashboard.rs`).
-const OWN_RUNNER_FILES: [&str; 4] = [
+/// signal, `app_balance_dashboard.rs`; spec 111's price rule,
+/// `price_feed_vectors.rs`; spec 111's activation gate,
+/// `activation_vectors.rs`; spec 111 B14's key collection,
+/// `key_recovery_vectors.rs`).
+const OWN_RUNNER_FILES: [&str; 7] = [
+    "activation.json",
     "incoming-scan.json",
+    "key-recovery.json",
+    "price-feeds.json",
     "balance-stamp.json",
     "site-start-chain.json",
     "balance-pool-unreached.json",
@@ -65,9 +71,9 @@ const REQUIRED_SUITES: [&str; 15] = [
     "i18n-plural-legacy",
     "identicon",
     "identicon-bulk",
-    // What every shell's intents answer (`app::intent_json`): the check, the
-    // judgements over the wallet's state, a transfer's progress, what an
-    // agent reads — hand-written from specs 103/104.
+    // What every shell's intents answer (`app::intent_json`): the check and
+    // the judgements over the wallet's state — hand-written from specs
+    // 103/104 (the agent's parts went with spec 111 D17).
     "intents",
     // Which logo a token or a network wears (`app::remote_mark`), hand-written
     // from the four shells' rule rather than dumped from a TypeScript oracle.
@@ -506,11 +512,15 @@ fn run_case(case: &Case) -> Result<(), String> {
             let owned = i18n_opts(input.get("opts"))?;
             let key = in_key(input, "key")?;
             let lng = in_str(input, "lng").unwrap_or_else(|_| "en".to_owned());
+            // The catalog a host holds is the one `lng` resolves to: a tag
+            // nothing ships for (a locale removed in spec 111 D7) has none, and
+            // renders the fallback.
+            let catalog_lng = i18n::resolve_language(&lng).language;
             let mut scratch = i18n::Scratch::default();
             let opts = owned.as_options(&mut scratch);
             check_string(
                 expect,
-                i18n_engine_for(&key, &lng, &lng, mode).and_then(|e| e.t(&key, &opts)),
+                i18n_engine(&catalog_lng, &lng, mode).and_then(|e| e.t(&key, &opts)),
             )
         }
         "i18n_t_keys" => {
@@ -526,9 +536,9 @@ fn run_case(case: &Case) -> Result<(), String> {
             })
         }
         // Per-call `{lng}` is a DIFFERENT code path in i18next from
-        // init/changeLanguage — proved by the corpus: `zh_TW`, `zh-Hant`,
-        // `zh-Hant-TW` and `es-AR` resolve to a real locale through
-        // changeLanguage but fall through to `en` here. Two arms, deliberately.
+        // init/changeLanguage — proved by the corpus: `zh_TW`, `zh-TW`,
+        // `zh-Hant` and `zh-Hant-TW` resolve to `zh` through changeLanguage
+        // but fall through to `en` here. Two arms, deliberately.
         "i18n_t_lng_option" => {
             let owned = i18n_opts(input.get("opts"))?;
             let key = in_key(input, "key")?;
@@ -550,8 +560,7 @@ fn run_case(case: &Case) -> Result<(), String> {
             };
             check_string(
                 expect,
-                i18n_engine_for(&key, &resident, "en", i18n::PluralMode::Cldr)
-                    .and_then(|e| e.t(&key, &opts)),
+                i18n_engine(&resident, "en", i18n::PluralMode::Cldr).and_then(|e| e.t(&key, &opts)),
             )
         }
         "i18n_interpolate" => {
@@ -642,31 +651,27 @@ fn run_case(case: &Case) -> Result<(), String> {
         "token_mark" => {
             let address = in_opt_str(input, "token_address")?;
             let mark = vela_core::app::remote_mark::token_mark(
-                &in_str(input, "ethereum_data_url")?,
                 in_u32(input, "chain_id")?,
                 &in_str(input, "symbol")?,
                 address.as_deref(),
-                &in_str_list(input, "named")?,
             );
             check_object(expect, Ok(serde_json::to_value(mark).unwrap_or_default()))
         }
         #[cfg(feature = "crux")]
         "chain_mark" => {
             let mark = vela_core::app::remote_mark::chain_mark(
-                &in_str(input, "ethereum_data_url")?,
                 in_u32(input, "chain_id")?,
                 &in_str(input, "native_symbol")?,
             );
             check_object(expect, Ok(serde_json::to_value(mark).unwrap_or_default()))
         }
         #[cfg(feature = "crux")]
-        "chain_logo_url" => check_with(
+        "chain_logo_asset" => check_with(
             expect,
-            Ok(vela_core::app::remote_mark::chain_logo_url(
-                &in_str(input, "ethereum_data_url")?,
-                in_u32(input, "chain_id")?,
-            )
-            .map_or(Value::Null, Value::String)),
+            Ok(
+                vela_core::app::remote_mark::chain_logo_asset(in_u32(input, "chain_id")?)
+                    .map_or(Value::Null, Value::String),
+            ),
         ),
         #[cfg(feature = "crux")]
         intent if intent.starts_with("intent_") => {
@@ -698,24 +703,11 @@ fn intent_case(intent: &str, input: &Value) -> Result<String, String> {
             .ok_or_else(|| format!("missing input `{key}`"))
     };
     Ok(match intent {
-        "intent_check" => ij::check(&in_str(input, "actor")?, &json("action")?, &json("grants")?),
+        "intent_check" => ij::check(&json("action")?),
         "intent_examine" => ij::examine(&json("action")?, &json("world")?),
         "intent_baseline" => ij::baseline(&json("action")?, &json("world")?),
         "intent_verdict" => ij::verdict(&json("action")?, &json("world")?, &json("baseline")?),
         "intent_world_needs" => ij::world_needs(&json("action")?),
-        "intent_operation_progress" => ij::operation_progress(
-            &json("progress")?,
-            &json("send")?,
-            &json("ceremony")?,
-            &json("tracker")?,
-        ),
-        "intent_agent_state" => ij::agent_state(
-            &json("world")?,
-            &in_str(input, "page")?,
-            &json("approvals")?,
-            &json("activity")?,
-        ),
-        "intent_review" => ij::review(&json("input")?),
         other => return Err(format!("no dispatch arm for fn `{other}`")),
     })
 }
@@ -763,70 +755,6 @@ fn i18n_engine(
     engine.change_language(change_lng);
     Ok(engine)
 }
-
-/// The engine a case of `key` runs on: the compiled-in catalogs, or — for a
-/// key of an on-demand namespace, which is not compiled in — catalogs read
-/// from the corpus JSON with that namespace in, as the screens that draw it
-/// load them (`Catalog::from_json`, the runtime route).
-fn i18n_engine_for(
-    key: &str,
-    catalog_lng: &str,
-    change_lng: &str,
-    mode: i18n::PluralMode,
-) -> Result<i18n::I18n, vela_core::CoreError> {
-    if !ON_DEMAND_PREFIXES.iter().any(|p| key.starts_with(p)) {
-        return i18n_engine(catalog_lng, change_lng, mode);
-    }
-    let mut engine = i18n::I18n::new(i18n::Catalog::from_json("en", &corpus_json("en"))?)?
-        .with_plural_mode(mode);
-    if catalog_lng != "en" {
-        let _displaced = engine.load_catalog(i18n::Catalog::from_json(
-            catalog_lng,
-            &corpus_json(catalog_lng),
-        )?);
-    }
-    engine.change_language(change_lng);
-    Ok(engine)
-}
-
-/// A locale's whole corpus, merged as the generator merges it (every
-/// namespace file over the core one), on-demand namespaces included.
-fn corpus_json(lng: &str) -> Vec<u8> {
-    let corpus = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("i18n/locales");
-    let mut out = serde_json::Map::new();
-    let mut absorb = |p: PathBuf| {
-        if let Ok(txt) = fs::read_to_string(&p) {
-            if let Ok(Value::Object(m)) = serde_json::from_str::<Value>(&txt) {
-                out.extend(m);
-            }
-        }
-    };
-    absorb(corpus.join(format!("{lng}.json")));
-    for ns in CORPUS_NAMESPACES {
-        absorb(corpus.join(lng).join(format!("{ns}.json")));
-    }
-    Value::Object(out).to_string().into_bytes()
-}
-
-/// The corpus's namespace files, in the generator's spread order.
-const CORPUS_NAMESPACES: [&str; 16] = [
-    "home",
-    "send",
-    "receive",
-    "assets",
-    "addToken",
-    "tokenDetail",
-    "history",
-    "onboarding",
-    "connect",
-    "about",
-    "clearSigning",
-    "componentsTx",
-    "componentsUi",
-    "settingsModals",
-    "contacts",
-    "explore",
-];
 
 fn json_strings(v: Vec<String>) -> Value {
     Value::Array(v.into_iter().map(Value::String).collect())
@@ -1255,11 +1183,6 @@ fn identicon_bulk_corpus() {
     println!("identicon bulk: {} hashes green", suite.pairs.len());
 }
 
-/// The corpus subtrees that load on demand (`scripts/gen-i18n.mjs`'s
-/// `ON_DEMAND`): left out of the compiled tables and the main runtime
-/// catalog, emitted as `assets/i18n/<name>/<lng>.json`.
-const ON_DEMAND_PREFIXES: [&str; 1] = ["home.multisig."];
-
 /// The exhaustive i18n suite: every key path × every locale, in a columnar
 /// encoding (`{locales, keys, values}`).
 ///
@@ -1300,10 +1223,10 @@ fn i18n_exhaustive_corpus() {
     // silently tests fewer keys and still reports green — the precise false
     // confidence the REQUIRED_SUITES pin exists to prevent, one level down.
     assert_eq!(
-        suite.locales.len(),
-        15,
-        "locale set shrank to {} — the corpus must cover every shipped language",
-        suite.locales.len()
+        suite.locales,
+        i18n::SUPPORTED,
+        "locale set is not the shipped one ({:?}) — the corpus must cover every shipped language (spec 111 D7: en, zh)",
+        suite.locales
     );
     assert!(
         suite.keys.len() >= 1141,
@@ -1344,18 +1267,6 @@ fn i18n_exhaustive_corpus() {
         for (i, key) in suite.keys.iter().enumerate() {
             total += 1;
             let got = engine.t(key, &opts);
-            // Round 5: an on-demand namespace is not compiled in — its keys
-            // must NOT resolve here (the split is real), and are proven by the
-            // runtime-JSON route below, merged as the web app merges them.
-            if ON_DEMAND_PREFIXES.iter().any(|p| key.starts_with(p)) {
-                if matches!(&got, Ok(s) if s != key) {
-                    failed += 1;
-                    if failures.len() < 20 {
-                        failures.push(format!("{lng}::{key}: compiled in, but loads on demand"));
-                    }
-                }
-                continue;
-            }
             let ok = matches!(&got, Ok(s) if s == &column[i]);
             if !ok {
                 failed += 1;
@@ -1437,8 +1348,6 @@ fn i18n_exhaustive_corpus_via_runtime_json() {
             "componentsTx",
             "componentsUi",
             "settingsModals",
-            "contacts",
-            "explore",
         ] {
             absorb(corpus.join(lng).join(format!("{ns}.json")));
         }

@@ -2,7 +2,7 @@
  * The live activity builders (spec 025 Phase 4): the core's grouped rows →
  * the drawn ActivityGroupModel; the shell only words and formats.
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeedDapp } from '#lib/core/generated/FeedDapp.ts';
 import type { FeedItem } from '#lib/core/generated/FeedItem.ts';
 import type { FeedRow } from '#lib/core/generated/FeedRow.ts';
@@ -140,7 +140,6 @@ describe('liveActivityRow', () => {
 					tx_hash: '',
 					user_op_hash: '',
 					symbol: null,
-					logo_urls: null,
 					to: null,
 					to_name: null
 				}
@@ -364,9 +363,6 @@ describe('liveActivityRow', () => {
 				{ kind: 'place', before: '在 ', head: 'arcorbs', tail: '.game3.app', after: ' ' },
 				{ kind: 'action', text: '合约交互' }
 			]);
-			const ja = dappTitleParts(contract('arcorbs.game3.app'), resolveWalletMessages('ja'));
-			expect(ja?.[0]).toMatchObject({ kind: 'place', before: '', after: 'で' });
-			expect(ja?.[1].kind).toBe('action');
 		});
 
 		it('the row carries them only when there is a place to break before', () => {
@@ -428,32 +424,6 @@ describe('liveActivityRow', () => {
 		);
 		// The shell adds nothing the core did not send: no line, no subtitle.
 		expect(liveActivityRow(item({ id: 'n', subtitle: [] }), m, false).subtitle).toBe('');
-	});
-
-	// Spec 093: a contact's rows carry the day instead of headers — worded as
-	// the date headers are: today, yesterday, else the person's date preset.
-	it('the day part reads as the date headers do', () => {
-		const now = new Date(2026, 8, 3, 12).getTime();
-		const today = new Date(2026, 8, 3).getTime();
-		const row = (day: number) =>
-			liveActivityRow(
-				item({
-					id: 'd',
-					subtitle: [
-						{ type: 'network', chain_id: 1 },
-						{ type: 'day', day_start_ms: day }
-					]
-				}),
-				m,
-				false,
-				now
-			).subtitle;
-		expect(row(today)).toBe(`${chainName(1)} · ${m.activity.today}`);
-		expect(row(today - DAY)).toBe(`${chainName(1)} · ${m.activity.yesterday}`);
-		preferences.setDateFormat('iso');
-		expect(row(today - 3 * DAY)).toBe(`${chainName(1)} · 2026-08-31`);
-		expect(row(today - 3 * DAY)).toBe(`${chainName(1)} · ${dayLabel(today - 3 * DAY, m, now)}`);
-		preferences.resetForTests();
 	});
 
 	it('an allowance is the figure: unlimited in red and never masked, a cap like money', () => {
@@ -648,6 +618,14 @@ const ACCOUNT = '0xD400866e00B055B20752a826CD5C89b811de130b';
 const NOW_S = 1_790_000_000;
 
 describe('liveActivityGroups', () => {
+	// The labels read the clock (`dayLabel`'s `Date.now()`): pinned to noon, so
+	// "today" here and there is one day, whenever the suite runs.
+	beforeEach(() => {
+		vi.useFakeTimers({ toFake: ['Date'] });
+		vi.setSystemTime(new Date(2026, 8, 3, 12));
+	});
+	afterEach(() => vi.useRealTimers());
+
 	it('headers open groups, items fill them, in the order the core emitted', () => {
 		const today = new Date(new Date().setHours(0, 0, 0, 0)).getTime();
 		const rows: FeedRow[] = [

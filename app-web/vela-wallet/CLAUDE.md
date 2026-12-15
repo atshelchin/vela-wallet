@@ -23,8 +23,8 @@
    the wasm engine (`src/lib/i18n/engine.server.ts`). Never import that module
    from client code or from the `/` route (the deployed Worker cannot run it),
    and never add a JS-side translation library.
-3. `[locale]` routes stay prerendered. New keys: edit all 15 locale namespace
-   files, bump the path-count pin in `../../scripts/gen-i18n.mjs`, run
+3. `[locale]` routes stay prerendered (en and zh only, spec 111 D7). New
+   keys: edit both locale namespace files (en, zh), bump the path-count pin in `../../scripts/gen-i18n.mjs`, run
    `npm --prefix scripts run gen:i18n` (repo root; it writes the Rust catalogs
    and `../../assets/i18n/`), then `lint:i18n` + `verify:i18n` must pass.
 4. Accent color (`--color-accent-*`) only on the primary action that moves

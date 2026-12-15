@@ -10,7 +10,7 @@
 import { INTENT_TERMS } from '#lib/signing/terms.ts';
 
 export interface WalletMessages {
-	nav: { wallet: string; contacts: string; explore: string; settings: string };
+	nav: { wallet: string; settings: string };
 	balance: {
 		totalLabel: string;
 		liveIndicator: string;
@@ -39,14 +39,6 @@ export interface WalletMessages {
 		 */
 		nodeFallback: string;
 		nodeFallbackOpen: string;
-		/**
-		 * ob-2: under the name of a wallet saved here whose registration has
-		 * not landed — "syncing…", then, once it has failed a while, "not
-		 * synced yet" with a retry.
-		 */
-		syncing: string;
-		syncStalled: string;
-		syncRetry: string;
 		/** Spec 038: nothing could be read and nothing is known. */
 		unreachable: string;
 		noPrice: string;
@@ -70,6 +62,23 @@ export interface WalletMessages {
 		ago: { now: string; minutes: string; hours: string };
 	};
 	actions: { receive: string; send: string; scan: string };
+	/**
+	 * Spec 111 B14: the home's "Save this wallet to Ethereum" card while the
+	 * wallet is not active there (`activation.card.*`; the copy never says
+	 * "activate"): one body for every wallet, `storageAtRisk` when the browser
+	 * refused to keep this site's data, and the button. No address and no
+	 * amounts on it (owner, 2026-12-07). `confirming` stands in place of the
+	 * button while the wallet's own Save is on its way; `lapsed` says, above
+	 * it, that the last one was not confirmed.
+	 */
+	activation: {
+		title: string;
+		body: string;
+		storageAtRisk: string;
+		action: string;
+		confirming: string;
+		lapsed: string;
+	};
 	sections: { activity: string; assets: string; all: string; add: string };
 	activity: {
 		sent: string;
@@ -129,7 +138,7 @@ export interface WalletMessages {
 		/**
 		 * Round 5: a transfer of a token nobody vouches for says so on its row
 		 * — "Unverified token", or "Not the real {{symbol}} — …" — the
-		 * multisig's words (`home.multisig.token`), one set for every surface.
+		 * the words of `tokenDetail.*`, one set for every surface.
 		 * Absent (a drawn fixture): no note.
 		 */
 		tokenUnverified?: string;
@@ -219,7 +228,13 @@ export interface WalletMessages {
 		 *  than one wallet (2026-09-23). */
 		descMany: string;
 		keeps: string;
-		warning: string;
+		/**
+		 * Spec 111: a multi-key wallet here is not active on Ethereum yet —
+		 * `notActiveNamed` with `{{names}}` (an and-list) where the sheet knows
+		 * them, `notActive` where it does not.
+		 */
+		notActive: string;
+		notActiveNamed: string;
 		button: string;
 		anyway: string;
 		cancel: string;
@@ -257,9 +272,14 @@ export const BALANCE_SAID_KEYS = ['componentsUi.funding.checking', 'home.liveInd
 
 /** Every corpus key the wallet screens consume (tests iterate this). */
 export const WALLET_KEYS = [
+	// Spec 111: the home's activation card.
+	'activation.card.title',
+	'activation.card.body',
+	'activation.storageAtRisk',
+	'activation.card.action',
+	'activation.card.confirming',
+	'activation.card.lapsed',
 	'componentsUi.mainNav.wallet',
-	'componentsUi.mainNav.contacts',
-	'componentsUi.mainNav.explore',
 	'componentsUi.mainNav.settings',
 	'home.totalBalance',
 	'home.liveIndicator',
@@ -272,8 +292,6 @@ export const WALLET_KEYS = [
 	'home.currencyUnavailable',
 	'home.nodeFallbackNotice',
 	'home.nodeFallbackOpen',
-	'home.syncingLine',
-	'home.syncStalledLine',
 	'home.balanceDetailRetry',
 	'home.balanceDetailNoPrice',
 	'home.a11yHideBalance',
@@ -353,7 +371,8 @@ export const WALLET_KEYS = [
 	'tokenDetail.viewOnExplorer',
 	'settings.signOut.title',
 	'settings.signOut.keeps',
-	'settings.signOut.warning',
+	'settings.signOut.notActive',
+	'settings.signOut.notActiveNamed',
 	'settings.signOut.button',
 	'settings.signOut.anyway',
 	'settings.signOut.cancel',

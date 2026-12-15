@@ -43,7 +43,6 @@ export const SEND_BASE: SendView = {
 	multi_chain_id: null,
 	multi_specs: [],
 	show_scanner: false,
-	show_contact_picker: false,
 	show_batch_import: false,
 	estimating_gas: false,
 	fee_busy: false,
@@ -72,12 +71,10 @@ export const SEND_BASE: SendView = {
 	receipt: null,
 	treasury_bootstrap: null,
 	relay_unreachable: null,
-	relay_report: null,
 	recipient_identity: null,
 	payees: [],
 	recipient_risk: null,
 	recipient_is_token_contract: false,
 	sim_json: null,
-	multisig: null,
-	proposed: null
+	activating: false
 };

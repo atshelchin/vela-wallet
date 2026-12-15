@@ -16,6 +16,7 @@
  * one more endpoint failure for the core to route around.
  */
 
+import { isProductionWriteRefused } from '#lib/services/production-guard.ts';
 import {
 	rpcEarlyVerdict,
 	rpcHedgeAfterMs,
@@ -85,7 +86,12 @@ function asChainId(value: number): number | null {
 	return Number.isInteger(value) && value >= 0 && value <= 0xffff_ffff ? value : null;
 }
 
-type PostResult = { outcome: RpcTransportOutcome; body?: RPCResponse };
+/**
+ * `refused`: §28's guard refused this POST before it left
+ * (`production-guard.ts`) — told to the call's registry beside the outcome,
+ * so a submit can say why nothing was sent.
+ */
+type PostResult = { outcome: RpcTransportOutcome; body?: RPCResponse; refused?: true };
 
 /** One JSON-RPC POST, classified mechanically; every decision left to Rust. */
 async function post(
@@ -115,6 +121,9 @@ async function post(
 			signal: controller.signal
 		});
 
+		if (import.meta.env.DEV && method === 'eth_sendUserOperation') {
+			console.info(`[rpc-pool] ${method} → ${url} answered HTTP ${res.status}`);
+		}
 		if (!res.ok) {
 			// The status is the core's to route on. A body that is a JSON-RPC
 			// `error` is the endpoint's own words, held beside it (round 3,
@@ -136,7 +145,21 @@ async function post(
 			? { code: body.error.code ?? null, message: body.error.message ?? null }
 			: null;
 		return { outcome: { type: 'response', error }, body };
-	} catch {
+	} catch (thrown) {
+		if (import.meta.env.DEV && method === 'eth_sendUserOperation') {
+			console.error(
+				`[rpc-pool] ${method} → ${url} got no answer (${offline ? 'offline' : timedOut ? `timed out after ${timeoutMs} ms` : 'the request failed'})`,
+				thrown
+			);
+		}
+		// §28: a test build's own refusal to write to the live service is thrown
+		// before any byte leaves (`production-guard.ts`). It is not the network's
+		// answer and nothing can have arrived, so it is `not_connected`, never
+		// "it may have been sent": that kept a refused send on "Checking whether
+		// it went out…" for a minute, for a request that was never made.
+		if (isProductionWriteRefused(thrown)) {
+			return { outcome: transportOutcomeOf('offline'), refused: true };
+		}
 		// r11-9: the class is the browser's to name, what it means the core's.
 		return {
 			outcome: transportOutcomeOf(offline ? 'offline' : timedOut ? 'timeout' : 'unknown')
@@ -366,10 +389,17 @@ export function createRpcPoolExecutor(
 		// never the person's own ask (r17-1 / r17-10, the core's
 		// `must_send`): a local refusal is not the network's answer, and one
 		// Try again after an outage lifts must reach the node.
-		if (!mustSend && skipper.skips(url, method))
+		if (!mustSend && skipper.skips(url, method)) {
+			if (import.meta.env.DEV && method === 'eth_sendUserOperation') {
+				console.warn(
+					`[rpc-pool] ${method} → ${url} was not sent: this endpoint is being skipped after earlier failures`
+				);
+			}
 			return { outcome: { type: 'not_connected' }, latencyMs: 0 };
-		const { outcome, body } = await post(url, method, params, headers, timeoutMs);
+		}
+		const { outcome, body, refused } = await post(url, method, params, headers, timeoutMs);
 		if (body) registry.keepBody(callId, url, body);
+		if (refused) registry.noteRefused?.(callId);
 		skipper.note(url, outcome);
 		return { outcome, latencyMs: Date.now() - t0 };
 	}
@@ -528,7 +558,6 @@ export function createRpcPoolExecutor(
 				return { type: 'jitter', call_id: operation.call_id, value: Math.random() };
 
 			case 'start_backoff': {
-				registry.noteBackoff?.(operation.call_id);
 				await new Promise<void>((resolve) => setTimeout(resolve, operation.delay_ms));
 				return { type: 'backoff_elapsed', call_id: operation.call_id, now_ms: Date.now() };
 			}

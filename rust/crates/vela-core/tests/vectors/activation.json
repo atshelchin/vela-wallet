@@ -1,0 +1,3911 @@
+{
+ "source": "spec 111 step 6 (B8, Activate): the activation and its gate of vela-core app/activation.rs, hand-written 2026-12-06. `activation_from_answer` takes the shell's ChainAnswer as JSON (added 2026-12-06, the web reads activation through it). `activation_from_answers` (added 2026-12-06) takes every endpoint's answer with its host, and the wallet's own deploying operation read back through its own RPC pool when it has one (`deployments`): Active needs two independent providers (or that operation's `UserOperationEvent` with success = 1 and `AccountDeployed` for its userOpHash and the account, in one transaction, with the SafeProxy's code at the address — basis `own_deployment` — or the person's own node alone by their choice); `expect` is `{activation, basis}`. Inputs are as the bindings take them (activation by its wire name; wei as decimal strings, null = unknown); `expect` is the JSON the binding answers, parsed (null = None). `pre_activation` (added 2026-12-07, B14) takes the activation and the browser's answer to `navigator.storage.persist()` (true / false = refused or unavailable / null = not asked) and answers what may be received where and the words' keys (null once active); the words are the owner's (2026-12-07, \"Save to Ethereum\"). `activate_card` (rewritten 2026-12-07) takes the activation quote's FeeView (`fee_view`, null before a quote) and answers each coin's fee and whether Save to Ethereum is shown (some coin's balance covers its fee) — no fee or amount is drawn on the card. Rewritten 2026-12-14: a bundler's receipt (`receipts`, the relay's word) is no longer an input and proves nothing — the client reads its deploying operation's events and code through its own RPC, as A.13.9 requires of agents; events without the SafeProxy's code are `unknown`. Added 2026-12-14: the wallet's own Save on its way. Each deploying operation carries what the pool said of the transaction the relay named (`transaction`: mined | unseen | unanswered — unseen also when none is named yet) and when the wallet submitted it (`submitted_at_ms`, the shell's clock; `now_ms` beside `answers`). Not mined and submitted less than 600,000 ms ago is `unknown`, basis `deployment_pending` — never `not_active`, so Save is not offered twice while the pool lags; a mined transaction proves the deploy or refutes it at once. `not_active` with an own operation behind it (refuted, or unseen past the window, or no time to measure) sets `deployment_lapsed`. `expect` of `activation_from_answers` is `{activation, basis, deployment_lapsed}`. `activate_card` now takes that reading (`reading`; text that is not a reading is no card): `deployment_pending` draws the card as `confirming` (no coins, not enabled), and `lapsed` mirrors `deployment_lapsed`. Added 2026-12-15: `pre_activation` takes the reading's `basis` (wire name, absent = none) as the gate does: `unknown` on `deployment_pending` titles Receive with the gate's `activation.gate.deploymentPendingReason` (\"still confirming\": Ethereum answered, the wallet's own Save is on its way) in place of `unknownReason`; Receive stays Ethereum only. The basis never changes what may be received where, and says nothing beside `not_active`.",
+ "cases": [
+  {
+   "name": "code-present",
+   "fn": "activation_from_code",
+   "input": {
+    "code": "0x6080604052"
+   },
+   "expect": "active"
+  },
+  {
+   "name": "code-empty",
+   "fn": "activation_from_code",
+   "input": {
+    "code": "0x"
+   },
+   "expect": "not_active"
+  },
+  {
+   "name": "code-zeros",
+   "fn": "activation_from_code",
+   "input": {
+    "code": "0x0000"
+   },
+   "expect": "not_active"
+  },
+  {
+   "name": "code-no-answer",
+   "fn": "activation_from_code",
+   "input": {
+    "code": null
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "code-not-hex",
+   "fn": "activation_from_code",
+   "input": {
+    "code": "<html>"
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-code",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok",
+     "result": "0x6080604052"
+    }
+   },
+   "expect": "active"
+  },
+  {
+   "name": "answer-no-code",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok",
+     "result": "0x"
+    }
+   },
+   "expect": "not_active"
+  },
+  {
+   "name": "answer-zeros",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok",
+     "result": "0x0000"
+    }
+   },
+   "expect": "not_active"
+  },
+  {
+   "name": "answer-node-error-is-not-not-active",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "error",
+     "message": "header not found"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-revert-is-not-not-active",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "error",
+     "message": "execution reverted"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-unreachable",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "unreachable"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-not-hex",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok",
+     "result": "<html>"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-malformed-no-result",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-malformed-number",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "ok",
+     "result": 42
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answer-unknown-type",
+   "fn": "activation_from_answer",
+   "input": {
+    "answer": {
+     "type": "maybe"
+    }
+   },
+   "expect": "unknown"
+  },
+  {
+   "name": "answers-two-providers-code",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "corroborated",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-code-and-unreachable",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "unreachable"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-code-and-node-error",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "error",
+        "message": "header not found"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-code-alone",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-disagree",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "disagreed",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-two-empty",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "corroborated",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-one-empty",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-one-empty-one-unreachable",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "unreachable"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-same-host-twice-counts-once",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-same-provider-two-hosts-counts-once",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "eth-mainnet.g.alchemy.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "mainnet.g.alchemy.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-none",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": []
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "unanswered",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-all-unreachable",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "unreachable"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "unreachable"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "unanswered",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-node-only",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "127.0.0.1:8545",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ],
+     "own_node_only": true
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "own_node",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-node-plus-builtin",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "127.0.0.1:8545",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "corroborated",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-relay-receipt-alone-is-no-proof",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "receipts": [
+      {
+       "userOpHash": "0xabababababababababababababababababababababababababababababababab",
+       "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+       "sender": "0x762EdA60D3B68755c271D608644650278f88329F",
+       "success": true,
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "receipt": {
+        "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "logs": [
+         {
+          "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+          "topics": [
+           "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+           "0xabababababababababababababababababababababababababababababababab",
+           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+          ],
+          "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+          "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "removed": false
+         },
+         {
+          "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+          "topics": [
+           "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+           "0xabababababababababababababababababababababababababababababababab",
+           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+           "0x0000000000000000000000000000000000000000000000000000000000000000"
+          ],
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+          "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "removed": false
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "unanswered",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-relay-receipt-and-one-provider-is-no-proof",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ],
+     "receipts": [
+      {
+       "userOpHash": "0xabababababababababababababababababababababababababababababababab",
+       "entryPoint": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+       "sender": "0x762EdA60D3B68755c271D608644650278f88329F",
+       "success": true,
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "receipt": {
+        "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "logs": [
+         {
+          "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+          "topics": [
+           "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+           "0xabababababababababababababababababababababababababababababababab",
+           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+          ],
+          "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+          "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "removed": false
+         },
+         {
+          "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+          "topics": [
+           "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+           "0xabababababababababababababababababababababababababababababababab",
+           "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+           "0x0000000000000000000000000000000000000000000000000000000000000000"
+          ],
+          "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+          "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+          "removed": false
+         }
+        ]
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-deployment-read-through-the-pool",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "own_deployment",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-deployment-events-but-no-code",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "disagreed",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-deployment-events-but-other-code",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "disagreed",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-deployment-events-code-unanswered",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "unreachable"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-deployment-events-but-providers-read-no-code",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.drpc.org",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "disagreed",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-deployment-other-user-op-hash-is-no-proof",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ],
+     "deployments": [
+      {
+       "user_op_hash": "0xefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-deployment-other-user-op-hash-no-code",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "deployments": [
+      {
+       "user_op_hash": "0xefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "single",
+    "deployment_lapsed": true
+   }
+  },
+  {
+   "name": "answers-own-deployment-failed-is-no-proof",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "single",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-someone-elses-deployment-is-no-proof",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x52908400098527886E0F7030069857D2E4169EE7",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       }
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "single",
+    "deployment_lapsed": true
+   }
+  },
+  {
+   "name": "answers-malformed",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": "nonsense"
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "unanswered",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-save-pool-lagging-is-pending",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700015000
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "deployment_pending",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-save-no-transaction-named-yet-is-pending",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700001000
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "deployment_pending",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-save-pool-unanswered-is-pending",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unanswered",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700030000
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "deployment_pending",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-save-just-inside-the-window",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700599999
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "deployment_pending",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-save-unseen-past-the-window-lapses",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700600000
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "corroborated",
+    "deployment_lapsed": true
+   }
+  },
+  {
+   "name": "answers-own-save-relay-named-a-transaction-that-does-not-exist-lapses",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765703600000
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "corroborated",
+    "deployment_lapsed": true
+   }
+  },
+  {
+   "name": "answers-own-save-mined-but-failed-lapses-inside-the-window",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "mined",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700020000
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "corroborated",
+    "deployment_lapsed": true
+   }
+  },
+  {
+   "name": "answers-own-save-mined-with-another-operation-lapses-inside-the-window",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "mined",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700020000
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "corroborated",
+    "deployment_lapsed": true
+   }
+  },
+  {
+   "name": "answers-own-save-mined-reverted-no-logs-lapses",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "mined",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700020000
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "corroborated",
+    "deployment_lapsed": true
+   }
+  },
+  {
+   "name": "answers-own-save-mined-and-proven-is-active",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0xd51a9c61267aa6196961883ecf5ff2da6619c37dac0fa92122513fb32c032d2d",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f"
+         ],
+         "data": "0x0000000000000000000000004e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec670000000000000000000000000000000000000000000000000000000000000000",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        },
+        {
+         "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+         "topics": [
+          "0x49628fd1471006c1482da88028e9ce4dbb080b815c9b0344d39e5a8e6ec1419f",
+          "0xabababababababababababababababababababababababababababababababab",
+          "0x000000000000000000000000762eda60d3b68755c271d608644650278f88329f",
+          "0x0000000000000000000000000000000000000000000000000000000000000000"
+         ],
+         "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002a51a",
+         "transactionHash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+         "removed": false
+        }
+       ],
+       "code": {
+        "type": "ok",
+        "result": "0x608060405273ffffffffffffffffffffffffffffffffffffffff600054167fa619486e0000000000000000000000000000000000000000000000000000000060003514156050578060005260206000f35b3660008037600080366000845af43d6000803e60008114156070573d6000fd5b3d6000f3fea264697066735822122003d1488ee65e08fa41e58e888a9865554c535f2c77126a82cb4c0f917f31441364736f6c63430007060033"
+       },
+       "transaction": "mined",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700020000
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "own_deployment",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-save-pending-never-outranks-two-providers",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x6080604052"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700015000
+    }
+   },
+   "expect": {
+    "activation": "active",
+    "basis": "corroborated",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-save-clock-behind-submit-is-not-pending",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765699999999
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "corroborated",
+    "deployment_lapsed": true
+   }
+  },
+  {
+   "name": "answers-own-save-without-a-submit-time-is-not-pending",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen"
+      }
+     ],
+     "now_ms": 1765700015000
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "corroborated",
+    "deployment_lapsed": true
+   }
+  },
+  {
+   "name": "answers-own-save-without-a-clock-is-not-pending",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765700000000
+      }
+     ]
+    }
+   },
+   "expect": {
+    "activation": "not_active",
+    "basis": "corroborated",
+    "deployment_lapsed": true
+   }
+  },
+  {
+   "name": "answers-own-save-one-pending-among-lapsed-is-pending",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [
+      {
+       "host": "ethereum-rpc.publicnode.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      },
+      {
+       "host": "eth.llamarpc.com",
+       "answer": {
+        "type": "ok",
+        "result": "0x"
+       }
+      }
+     ],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765698200000
+      },
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700015000
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "deployment_pending",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "answers-own-save-lapsed-and-nobody-answered-claims-nothing",
+   "fn": "activation_from_answers",
+   "input": {
+    "answers": {
+     "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+     "answers": [],
+     "own_node_only": false,
+     "deployments": [
+      {
+       "user_op_hash": "0xabababababababababababababababababababababababababababababababab",
+       "logs": [],
+       "code": {
+        "type": "ok",
+        "result": "0x"
+       },
+       "transaction": "unseen",
+       "submitted_at_ms": 1765700000000
+      }
+     ],
+     "now_ms": 1765700600000
+    }
+   },
+   "expect": {
+    "activation": "unknown",
+    "basis": "unanswered",
+    "deployment_lapsed": false
+   }
+  },
+  {
+   "name": "ethereum-always-active",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 1,
+    "activation": "active"
+   },
+   "expect": {
+    "type": "allowed"
+   }
+  },
+  {
+   "name": "ethereum-always-not_active",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 1,
+    "activation": "not_active"
+   },
+   "expect": {
+    "type": "allowed"
+   }
+  },
+  {
+   "name": "ethereum-always-unknown",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 1,
+    "activation": "unknown"
+   },
+   "expect": {
+    "type": "allowed"
+   }
+  },
+  {
+   "name": "base-active",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 8453,
+    "activation": "active"
+   },
+   "expect": {
+    "type": "allowed"
+   }
+  },
+  {
+   "name": "base-not-active",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 8453,
+    "activation": "not_active"
+   },
+   "expect": {
+    "type": "refused",
+    "refusal": "not_active"
+   }
+  },
+  {
+   "name": "gnosis-unknown",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 100,
+    "activation": "unknown"
+   },
+   "expect": {
+    "type": "refused",
+    "refusal": "unknown"
+   }
+  },
+  {
+   "name": "gnosis-unknown-unanswered",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 100,
+    "activation": "unknown",
+    "basis": "unanswered"
+   },
+   "expect": {
+    "type": "refused",
+    "refusal": "unknown"
+   }
+  },
+  {
+   "name": "base-save-confirming",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 8453,
+    "activation": "unknown",
+    "basis": "deployment_pending"
+   },
+   "expect": {
+    "type": "refused",
+    "refusal": "deployment_pending"
+   }
+  },
+  {
+   "name": "ethereum-save-confirming",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 1,
+    "activation": "unknown",
+    "basis": "deployment_pending"
+   },
+   "expect": {
+    "type": "allowed"
+   }
+  },
+  {
+   "name": "unreadable-basis-is-no-basis",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 8453,
+    "activation": "unknown",
+    "basis": "pending"
+   },
+   "expect": {
+    "type": "refused",
+    "refusal": "unknown"
+   }
+  },
+  {
+   "name": "unreadable-word-is-unknown",
+   "fn": "submit_gate",
+   "input": {
+    "chain_id": 137,
+    "activation": "Active"
+   },
+   "expect": {
+    "type": "refused",
+    "refusal": "unknown"
+   }
+  },
+  {
+   "name": "view-not-active",
+   "fn": "gate_view",
+   "input": {
+    "chain_id": 10,
+    "activation": "not_active"
+   },
+   "expect": {
+    "refusal": "not_active",
+    "reason_key": "activation.gate.notActiveReason",
+    "way_forward_key": "activation.gate.notActiveWay",
+    "retry": false
+   }
+  },
+  {
+   "name": "view-unknown",
+   "fn": "gate_view",
+   "input": {
+    "chain_id": 10,
+    "activation": "unknown"
+   },
+   "expect": {
+    "refusal": "unknown",
+    "reason_key": "activation.gate.unknownReason",
+    "way_forward_key": "activation.gate.unknownWay",
+    "retry": true
+   }
+  },
+  {
+   "name": "view-save-confirming",
+   "fn": "gate_view",
+   "input": {
+    "chain_id": 10,
+    "activation": "unknown",
+    "basis": "deployment_pending"
+   },
+   "expect": {
+    "refusal": "deployment_pending",
+    "reason_key": "activation.gate.deploymentPendingReason",
+    "way_forward_key": "activation.gate.deploymentPendingWay",
+    "retry": true
+   }
+  },
+  {
+   "name": "view-allowed",
+   "fn": "gate_view",
+   "input": {
+    "chain_id": 1,
+    "activation": "not_active"
+   },
+   "expect": null
+  },
+  {
+   "name": "card-active-none",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "1000000000000000000",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": null
+  },
+  {
+   "name": "card-unknown-none",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "unknown",
+     "basis": "single",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "1000000000000000000",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": null
+  },
+  {
+   "name": "card-unquoted",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": null
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [],
+    "enabled": false,
+    "confirming": false,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-quote-failed",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": "estimate_failed",
+     "fee": null,
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "1000000000000000000",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": false,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [],
+    "enabled": false,
+    "confirming": false,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-quote-for-another-chain",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 10,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "1000000000000000000",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [],
+    "enabled": false,
+    "confirming": false,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-nothing-held",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "0",
+      "shortfall": "567610990932010"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "0",
+      "shortfall": "895419"
+     }
+    ],
+    "enabled": false,
+    "confirming": false,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-eth-short",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "567610990932009",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "567610990932009",
+      "shortfall": "1"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "0",
+      "shortfall": "895419"
+     }
+    ],
+    "enabled": false,
+    "confirming": false,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-eth-covers",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "567610990932010",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "567610990932010",
+      "shortfall": null
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "0",
+      "shortfall": "895419"
+     }
+    ],
+    "enabled": true,
+    "confirming": false,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-usdc-unmeasured-within-allowance",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "826812",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "0",
+      "shortfall": "567610990932010"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "826812",
+      "shortfall": "68607"
+     }
+    ],
+    "enabled": false,
+    "confirming": false,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-usdc-unmeasured-covers-with-allowance",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "895419",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "0",
+      "shortfall": "567610990932010"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "895419",
+      "shortfall": null
+     }
+    ],
+    "enabled": true,
+    "confirming": false,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-usdc-measured-covers",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "0",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "erc20",
+       "token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "amount": "826812",
+       "symbol": "USDC"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "826812",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "0",
+      "shortfall": "567610990932010"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "826812",
+      "balance": "826812",
+      "shortfall": null
+     }
+    ],
+    "enabled": true,
+    "confirming": false,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-dai-covers-with-allowance",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "895418563498319712",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "895418563498319712",
+      "shortfall": null
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "0",
+      "shortfall": "567610990932010"
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "0",
+      "shortfall": "895419"
+     }
+    ],
+    "enabled": true,
+    "confirming": false,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-own-save-confirming",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "unknown",
+     "basis": "deployment_pending",
+     "deployment_lapsed": false
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "567610990932010",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [],
+    "enabled": false,
+    "confirming": true,
+    "lapsed": false
+   }
+  },
+  {
+   "name": "card-own-save-lapsed-offers-save-again",
+   "fn": "activate_card",
+   "input": {
+    "reading": {
+     "activation": "not_active",
+     "basis": "corroborated",
+     "deployment_lapsed": true
+    },
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "567610990932010",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "chain_id": 1,
+    "coins": [
+     {
+      "symbol": "DAI",
+      "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+      "decimals": 18,
+      "fee": "895418563498319712",
+      "balance": "0",
+      "shortfall": "895418563498319712"
+     },
+     {
+      "symbol": "ETH",
+      "contract": null,
+      "decimals": 18,
+      "fee": "567610990932010",
+      "balance": "567610990932010",
+      "shortfall": null
+     },
+     {
+      "symbol": "USDC",
+      "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "fee": "895419",
+      "balance": "0",
+      "shortfall": "895419"
+     }
+    ],
+    "enabled": true,
+    "confirming": false,
+    "lapsed": true
+   }
+  },
+  {
+   "name": "card-unreadable-reading-none",
+   "fn": "activate_card",
+   "input": {
+    "reading": "not_active",
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "fee_view": {
+     "busy": false,
+     "failed": null,
+     "fee": {
+      "chain_id": 1,
+      "total_wei": "567610990932010",
+      "max_fee_per_gas": "0",
+      "network_fee_per_gas": "523000000",
+      "relayer_fee_per_gas": "238000000",
+      "bundler_gas_price": "523000000",
+      "in_band_gas_basis": "837311709",
+      "effective_gas_price": "517000000",
+      "max_gas_price": "761192462",
+      "total_gas": "602575",
+      "deployed": false,
+      "tier": "standard",
+      "quoted": true,
+      "fee_asset": {
+       "type": "native"
+      },
+      "fee_recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c"
+     },
+     "stale": false,
+     "fee_token": null,
+     "options": [
+      {
+       "symbol": "DAI",
+       "contract": "0x6B175474E89094C44Da98b954EedeAC495271d0F",
+       "decimals": 18,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812000000000000",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "ETH",
+       "contract": null,
+       "decimals": 18,
+       "balance": "567610990932010",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "567610990932010",
+       "insufficient": false,
+       "selected": true,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      },
+      {
+       "symbol": "USDC",
+       "contract": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+       "decimals": 6,
+       "balance": "0",
+       "recipient": "0x3e59292e18417f814112f731e7163534c6d2fe3c",
+       "usd_balance": "0",
+       "usd_price": "1",
+       "amount": "826812",
+       "insufficient": false,
+       "selected": false,
+       "spent_by_operation": false,
+       "short": null,
+       "short_with_amount": false
+      }
+     ],
+     "confirm_fee_ready": true,
+     "no_coin_pays": false,
+     "nothing_to_pay_from": false,
+     "provisional": false,
+     "failure": null
+    }
+   },
+   "expect": null
+  },
+  {
+   "name": "call",
+   "fn": "activation_call",
+   "input": {
+    "address": "0x762EdA60D3B68755c271D608644650278f88329F"
+   },
+   "expect": {
+    "chain_id": 1,
+    "to": "0x762EdA60D3B68755c271D608644650278f88329F",
+    "value_wei": "0",
+    "data": "0x"
+   }
+  },
+  {
+   "name": "pre-active-receives-anywhere",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "active",
+    "storage_durable": false
+   },
+   "expect": null
+  },
+  {
+   "name": "pre-not-active",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "not_active",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": false,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "receive.beforeActivation.notActive",
+    "receive_line_key": null,
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-not-active-storage-kept",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "not_active",
+    "storage_durable": true
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": false,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "receive.beforeActivation.notActive",
+    "receive_line_key": null,
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-not-active-storage-refused",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "not_active",
+    "storage_durable": false
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": false,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "receive.beforeActivation.notActive",
+    "receive_line_key": null,
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": "activation.storageAtRisk"
+   }
+  },
+  {
+   "name": "pre-unknown-is-not-active-here",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.unknownReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-unknown-storage-refused",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "storage_durable": false
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.unknownReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": "activation.storageAtRisk"
+   }
+  },
+  {
+   "name": "pre-own-save-confirming-is-said-so",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "basis": "deployment_pending",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.deploymentPendingReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-own-save-confirming-storage-refused",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "basis": "deployment_pending",
+    "storage_durable": false
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.deploymentPendingReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": "activation.storageAtRisk"
+   }
+  },
+  {
+   "name": "pre-unknown-unanswered-cant-confirm",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "basis": "unanswered",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.unknownReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-unknown-disagreed-cant-confirm",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "basis": "disagreed",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.unknownReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-unknown-garbage-basis-cant-confirm",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "unknown",
+    "basis": "confirming",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.unknownReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-not-active-basis-says-nothing-more",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "not_active",
+    "basis": "deployment_pending",
+    "storage_durable": null
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": false,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "receive.beforeActivation.notActive",
+    "receive_line_key": null,
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  },
+  {
+   "name": "pre-active-pending-basis-receives-anywhere",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "active",
+    "basis": "deployment_pending",
+    "storage_durable": null
+   },
+   "expect": null
+  },
+  {
+   "name": "pre-garbage-wire-is-unknown",
+   "fn": "pre_activation",
+   "input": {
+    "activation": "maybe",
+    "storage_durable": true
+   },
+   "expect": {
+    "receive_chain_id": 1,
+    "unconfirmed": true,
+    "card_body_key": "activation.card.body",
+    "receive_title_key": "activation.gate.unknownReason",
+    "receive_line_key": "receive.beforeActivation.notActive",
+    "others_key": "receive.beforeActivation.othersLocked",
+    "storage_key": null
+   }
+  }
+ ]
+}

@@ -30,13 +30,19 @@
 	import { providerLabel } from '#lib/onboarding/core/passkey-directory.svelte.ts';
 	import { isDarkTheme } from '#lib/theme.svelte.ts';
 	import type { WalletKeysModel } from '../model';
+	import KeyChangePanel, { type KeyChangeActions } from './KeyChangePanel.svelte';
+	import { keyChange } from '#lib/keys/key-change-deps.ts';
 
 	interface Props {
 		model: WalletKeysModel;
-		onbackup?: () => void;
+		/**
+		 * Spec 112: what the change's buttons ask — the Keys screen's
+		 * controller; drawn only while the model carries `change`.
+		 */
+		actions?: KeyChangeActions;
 	}
 
-	let { model, onbackup }: Props = $props();
+	let { model, actions = keyChange }: Props = $props();
 
 	/** A space the template cannot trim (vis-21): a block drops the whitespace it starts with. */
 	const SPACE = ' ';
@@ -65,7 +71,11 @@
 			{model.title}
 			{#if model.count !== ''}<span class="count">{model.count}</span>{/if}
 		</h2>
-		<p class="subtitle">{model.subtitle}</p>
+		{#if model.subtitle}<p class="subtitle">{model.subtitle}</p>{/if}
+		<!-- Spec 112: m of n — never for one key that alone signs. -->
+		{#if model.change?.needed}<p class="subtitle needed" data-testid="keys-needed">
+				{model.change.needed}
+			</p>{/if}
 	</header>
 
 	{#if model.loading}
@@ -99,7 +109,8 @@
 							the registry said "Security key". Until then, their room.
 						-->
 						<span class="mark-slot" class:quiet={model.asking}>
-							{#if !model.asking}
+							<!-- An owner Vela can't sign with is no passkey: no mark (K12). -->
+							{#if !model.asking && !row.other}
 								<PasskeyProviderMark key={row.key} label={holder} glyphFallback />
 							{/if}
 						</span>
@@ -171,6 +182,36 @@
 						<div class="row summary">{@render summary()}</div>
 					{/if}
 
+					{#if row.owner}
+						<!-- Spec 112: founding or added later, and what can be done with it. -->
+						<div class="owner" data-testid="key-owner">
+							{#if row.owner.origin}<span class="origin">{row.owner.origin}</span>{/if}
+							{#if model.change && (row.owner.remove || row.owner.replace)}
+								{@const owner = row.owner.owner}
+								<span class="owner-actions">
+									{#if row.owner.replace}
+										<button
+											type="button"
+											class="owner-action"
+											data-testid="key-replace"
+											onclick={() => actions.startReplace(owner)}
+											>{model.change.rowWords.replace}</button
+										>
+									{/if}
+									{#if row.owner.remove}
+										<button
+											type="button"
+											class="owner-action"
+											data-testid="key-remove"
+											onclick={() => actions.startRemove(owner)}
+											>{model.change.rowWords.remove}</button
+										>
+									{/if}
+								</span>
+							{/if}
+						</div>
+					{/if}
+
 					{#if expandable && isOpen}
 						<dl class="details">
 							{#each row.details as detail (detail.label)}
@@ -197,51 +238,8 @@
 		     answer only on that domain's page. -->
 		{#if model.domain}<p class="note domain">{model.domain}</p>{/if}
 	{/if}
-
-	{#if model.backup}
-		{@const backup = model.backup}
-		<button
-			type="button"
-			class="row backup"
-			data-tone={backup.tone}
-			data-action={backup.action}
-			disabled={backup.action === 'none'}
-			onclick={() => onbackup?.()}
-		>
-			<span class="mark-slot"><Icon icon={UTILITY_ICONS.upload} size="md" /></span>
-			<span class="who">
-				<span class="name">{backup.title}</span>
-				<!--
-					One height through "Checking…" and its answer: every line the
-					row can say is laid in the one cell, unseen, under the one it
-					is saying.
-				-->
-				<span class="lines">
-					{#each model.backupLines as line (line)}
-						<span class="meta room" aria-hidden="true">{line}</span>
-					{/each}
-					<span class="meta state">{backup.subtitle}</span>
-				</span>
-			</span>
-			<!-- …and one width: the glyph's room is kept when there is no glyph. -->
-			{#if backup.action === 'retry'}
-				<Icon icon={UTILITY_ICONS['refresh-cw']} size="sm" />
-			{:else if backup.action === 'copy'}
-				<Icon icon={UTILITY_ICONS['chevron-right']} size="sm" />
-			{:else if backup.tone === 'positive'}
-				<span class="done"><Icon icon={UTILITY_ICONS.check} size="sm" /></span>
-			{:else}
-				<span class="glyph-room" aria-hidden="true"></span>
-			{/if}
-		</button>
-		<!--
-			The core names the paragraph per state and names none for a record
-			that can never be copied (PR 3 note 6): then nothing is drawn here,
-			and no room is kept — the block ends on its row.
-		-->
-		{#if backup.explain !== undefined}
-			<p class="explain">{backup.explain}</p>
-		{/if}
+	{#if model.change}
+		<KeyChangePanel view={model.change} {actions} />
 	{/if}
 </section>
 
@@ -286,6 +284,35 @@
 
 	.note {
 		padding-block: var(--space-md);
+	}
+
+	/* Spec 112: a row's place on Ethereum, under it, with its own actions. */
+	.owner {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-sm) var(--space-lg);
+		padding-inline-start: calc(var(--icon-2xl) + var(--space-lg));
+		padding-bottom: var(--space-md);
+		color: var(--color-fg-muted);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+	}
+
+	.owner-actions {
+		display: flex;
+		gap: var(--space-lg);
+		margin-inline-start: auto;
+	}
+
+	.owner-action {
+		padding: 0;
+		border: none;
+		background: none;
+		color: var(--color-fg-base);
+		font-family: var(--font-ui);
+		font-size: inherit;
+		text-decoration: underline;
+		cursor: pointer;
 	}
 
 	ul {
@@ -373,6 +400,14 @@
 		padding-inline: 0;
 		color: inherit;
 		font-family: var(--font-ui);
+		/*
+			The page's, not a button's: the UA's \`font\` on a button resets it to
+			\`normal\`, where a line is as tall as the tallest font its words fall
+			back to. The holder line went from its room (a space) to Chinese
+			words when the registry answered, and on Linux's CJK font the row
+			grew two pixels — everything under it moved (CI, keys-steady).
+		*/
+		line-height: inherit;
 		text-align: start;
 	}
 
@@ -576,43 +611,6 @@
 		color: var(--color-fg-base);
 	}
 
-	.explain {
-		margin: 0;
-		/* Under the backup's text, not under its icon. */
-		padding-inline-start: calc(var(--icon-2xl) + var(--space-lg));
-		color: var(--color-fg-muted);
-		font-size: calc(var(--text-sm) * var(--text-scale, 1));
-		line-height: var(--leading-relaxed);
-	}
-
-	/* The backup: the block's last row, and its only button. */
-	.backup {
-		padding-inline: 0;
-		border: none;
-		border-bottom: none;
-		color: inherit;
-		background: none;
-		font-family: var(--font-ui);
-		text-align: start;
-		cursor: pointer;
-	}
-
-	.backup:disabled {
-		cursor: default;
-	}
-
-	/* The one tone that is not the row's own: copied. "Not copied yet" is a
-	   state, not a defect — it is optional and costs a fee — so it is never
-	   the warning colour (the core's `BackupTone` has no caution). */
-	.backup[data-tone='positive'] .state,
-	.done {
-		color: var(--color-success-base);
-	}
-
-	.backup:not(:disabled):hover .name {
-		text-decoration: underline;
-	}
-
 	.skeleton .bar {
 		display: block;
 		width: 30%;
@@ -646,21 +644,5 @@
 
 	.ghost.long {
 		width: 9em;
-	}
-
-	/* The copy row's second line, and every line it could be instead. */
-	.lines {
-		display: grid;
-	}
-
-	.lines > * {
-		grid-area: 1 / 1;
-	}
-
-	/* A trailing glyph's box (`Icon`'s `sm`) with no glyph in it. */
-	.glyph-room {
-		flex: none;
-		width: var(--icon-sm);
-		height: var(--icon-sm);
 	}
 </style>

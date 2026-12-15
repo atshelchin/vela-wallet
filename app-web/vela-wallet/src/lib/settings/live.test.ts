@@ -15,17 +15,11 @@ import {
 	liveNetworkRows,
 	liveSpaceHeading,
 	liveRelayer,
-	liveRelayReport,
 	pickRescueMessages,
 	liveUnreachable,
-	withEraseFailure,
-	withEraseFailureDesktop,
-	withEraseUnsynced,
 	chosenCurrency,
 	withLiveCurrency,
 	withLiveCurrencyDesktop,
-	withLiveFeeSpeed,
-	withLiveFeeSpeedDesktop,
 	withLiveNetworks,
 	withLivePreferences,
 	withLivePreferencesDesktop,
@@ -36,8 +30,7 @@ import { buildDesktopState, buildMobileState } from './fixtures';
 import { removeNetworkQuestion } from './questions';
 import { resolveNetworkSpaceMessages } from '#lib/i18n/engine.server.ts';
 import { fill } from '#lib/wallet/messages.ts';
-import { DisplayCurrencyCore, FeeTierPrefCore } from '#lib/core/client.ts';
-import type { FeeTierPrefView } from '#lib/core/generated/FeeTierPrefView.ts';
+import { DisplayCurrencyCore } from '#lib/core/client.ts';
 import type { SendTreasuryStatus } from '#lib/core/generated/SendTreasuryStatus.ts';
 import { resolveSettingsMessages } from '#lib/i18n/engine.server.ts';
 import { SUPPORTED_LOCALES, type Locale } from '#lib/i18n/locales.ts';
@@ -101,16 +94,9 @@ const VIEW: NetView = {
 	wizard: WIZARD_IDLE,
 	endpoints: [
 		{
-			field: 'passkey_index',
-			value: 'https://idx.example',
-			default_value: 'https://p256-index-v2.getvela.app',
-			health: { type: 'ok', latency_ms: 88, rate_count: null },
-			refused: false
-		},
-		{
-			field: 'fiat_rates',
+			field: 'bundler_service',
 			value: '',
-			default_value: 'https://vela-currency.getvela.app/v2/rates?base=USD',
+			default_value: 'https://vela-relay-cf.getvela.app',
 			health: { type: 'unreachable', http_status: null, latency_ms: null },
 			refused: false
 		}
@@ -221,13 +207,15 @@ describe('a Vela network shown on the person’s word (owner decision 2026-10-29
 	});
 
 	it('the list names the ones out of it, under the mainnet heading only', () => {
-		const view: NetView = { ...VIEW, hidden_vela_chain_ids: [988, 4326] };
+		// Since spec 111 D14 the core names none; the builder is held to two
+		// it might name.
+		const view: NetView = { ...VIEW, hidden_vela_chain_ids: [8453, 42161] };
 		const model = withLiveNetworks(buildMobileState('st1', m, IDENTICON), view, m, undefined, {
 			current: 'mainnet',
 			words
 		});
 		expect(model.networks.space?.hint).toBe(
-			`${words.mainnetHint} ${fill(m.networks.moreNetworks, { names: 'Stable, MegaETH' })}`
+			`${words.mainnetHint} ${fill(m.networks.moreNetworks, { names: 'Base, Arbitrum' })}`
 		);
 		const testnet = withLiveNetworks(buildMobileState('st1', m, IDENTICON), view, m, undefined, {
 			current: 'testnet',
@@ -252,9 +240,7 @@ describe('a Vela network shown on the person’s word (owner decision 2026-10-29
 						chain_id: 98866,
 						name: 'Plume',
 						short_name: 'plume',
-						native_currency_symbol: 'PLUME',
-						has_logo: true,
-						vela: true
+						native_currency_symbol: 'PLUME'
 					}
 				]
 			},
@@ -277,7 +263,6 @@ describe('a Vela network shown on the person’s word (owner decision 2026-10-29
 					rpc_url: 'https://rpc.plume.org',
 					rpc_urls: ['https://rpc.plume.org'],
 					explorer_url: 'https://explorer.plume.org',
-					logo_url: '',
 					is_testnet: false
 				},
 				compat: {
@@ -384,7 +369,7 @@ describe('leaving the add-network wizard', () => {
 		expect(liveAddNetwork({ ...WIZARD_IDLE, phase: 'suggested', query: 'gno' }, m).discard).toEqual(
 			asked
 		);
-		expect(liveAddNetwork({ ...WIZARD_IDLE, phase: 'resolving' }, m).discard).toEqual(asked);
+		expect(liveAddNetwork({ ...WIZARD_IDLE, phase: 'checking' }, m).discard).toEqual(asked);
 		expect(
 			liveAddNetwork({ ...WIZARD_IDLE, custom_rpc: 'https://rpc.example' }, m).discard
 		).toEqual(asked);
@@ -422,7 +407,7 @@ describe('the wizard after an add', () => {
 
 	it('says nothing once the person searches again, or with nothing added', () => {
 		expect(
-			liveAddNetwork({ ...WIZARD_IDLE, phase: 'searching', query: 'ba' }, m, words, linea).callout
+			liveAddNetwork({ ...WIZARD_IDLE, phase: 'suggested', query: 'ba' }, m, words, linea).callout
 		).toBeUndefined();
 		expect(liveAddNetwork(WIZARD_IDLE, m, words).callout).toBeUndefined();
 	});
@@ -708,70 +693,20 @@ describe('liveAddNetwork', () => {
 	 * builder only resolves it — `net-stops.test.ts` drives the real core
 	 * through every stop. Here: what the builder does with each shape of view.
 	 */
-	it('a stop with no check kept says the core’s sentence, and invents no reason', () => {
+	it('a stop says the core’s sentence, and invents no reason', () => {
 		const stopped = liveAddNetwork(
 			{
 				...WIZARD_IDLE,
 				phase: 'error',
-				error: { type: 'not_compatible', chain_id: 7777777 },
-				error_key: 'addToken.errorNotCompatible',
+				error: { type: 'not_found', chain_id: 7777777 },
+				error_key: 'addToken.errorChainNotFound',
 				compat: null
 			},
 			m
 		);
-		expect(stopped.callout).toEqual({
-			tone: 'warning',
-			text: 'Not compatible with Vela Wallet'
-		});
+		expect(stopped.callout).toEqual({ tone: 'warning', text: 'Chain info not found' });
 		expect(stopped.secondary).toBeUndefined();
-		// With the check in hand, the same stop says why — and is drawn as the
-		// refused check it is.
-		const known = liveAddNetwork(
-			{
-				...WIZARD_IDLE,
-				phase: 'error',
-				chain_info: info,
-				error: { type: 'not_compatible', chain_id: 7777777 },
-				error_key: 'settingsModals.addNetwork.noP256Hint',
-				compat: NO_P256
-			},
-			m
-		);
-		expect(known.callout?.text).toContain("Vela wallets can't work here");
-		expect(known.candidate?.badge?.label).toBe(m.addNetwork.incompatible);
-		expect(known.secondary).toBeUndefined();
-		const deployable = liveAddNetwork(
-			{
-				...WIZARD_IDLE,
-				phase: 'error',
-				chain_info: info,
-				error: { type: 'not_compatible', chain_id: 7777777 },
-				error_key: 'settingsModals.addNetwork.incompatibleHint',
-				compat: MISSING_CONTRACTS
-			},
-			m
-		);
-		expect(deployable.secondary).toEqual({
-			label: m.addNetwork.openChainSetupTool,
-			href: 'https://getvela.app/chain-setup?chain=7777777'
-		});
-		// Inconclusive is never worded as a refusal (invariant ③), check or no
-		// check — not even with a refusal's check beside it.
-		const failed = liveAddNetwork(
-			{
-				...WIZARD_IDLE,
-				phase: 'error',
-				chain_info: info,
-				error: { type: 'check_failed', chain_id: 7777777 },
-				error_key: 'settingsModals.addNetwork.unableToVerify',
-				compat: MISSING_CONTRACTS
-			},
-			m
-		);
-		expect(failed.callout).toEqual({ tone: 'warning', text: m.addNetwork.unableToVerify });
-		expect(failed.secondary).toBeUndefined();
-		expect(failed.checks).toBeUndefined();
-		expect(failed.candidate?.badge).toBeUndefined();
+		expect(JSON.stringify(stopped)).not.toContain(m.addNetwork.incompatible);
 	});
 
 	it('a stop words nothing itself: no `error_key`, no sentence', () => {
@@ -792,46 +727,42 @@ describe('liveAddNetwork', () => {
 describe('liveEndpoints', () => {
 	it('maps field ids to their corpus labels and words every health state', () => {
 		const model = liveEndpoints(VIEW, m);
+		// Spec 111: the relay is the one service field (no passkey index).
+		expect(model.fields).toHaveLength(1);
 		expect(model.fields[0]).toMatchObject({
-			id: 'passkey_index',
-			label: m.endpoints.passkeyLabel,
-			value: 'https://idx.example',
+			id: 'bundler_service',
+			label: m.endpoints.bundlerLabel
+		});
+		expect(model.fields[0].badge).toMatchObject({ tone: 'error', label: m.networks.offline });
+		// The default rides as the placeholder — an empty override shows it.
+		expect(model.fields[0].placeholder).toContain('vela-relay');
+		expect(model.fields[0].tone).toBe('default');
+		const answering = liveEndpoints(
+			{
+				...VIEW,
+				endpoints: [
+					{
+						field: 'bundler_service',
+						value: 'https://relay.example',
+						default_value: 'https://vela-relay-cf.getvela.app',
+						health: { type: 'ok', latency_ms: 88 },
+						refused: false
+					}
+				]
+			},
+			m
+		);
+		expect(answering.fields[0]).toMatchObject({
+			value: 'https://relay.example',
 			badge: { tone: 'ok', label: '88ms' }
 		});
-		expect(model.fields[1].badge).toMatchObject({ tone: 'error', label: m.networks.offline });
-		// The default rides as the placeholder — an empty override shows it.
-		expect(model.fields[1].placeholder).toContain('vela-currency');
-		expect(model.fields[0].tone).toBe('default');
 	});
 
 	// What a field is for rides behind its ⓘ (`info`); `hint` is for a state.
 	it('keeps what a field is for apart from what state it is in', () => {
 		const model = liveEndpoints(VIEW, m);
-		expect(model.fields[0].info).toBe(m.endpoints.passkeyHint);
+		expect(model.fields[0].info).toBe(m.endpoints.bundlerHint);
 		expect(model.fields[0].hint).toBeUndefined();
-	});
-
-	// The multisig service: one more endpoint (web only), its privacy note its `info`.
-	it('words the multisig service like the others', () => {
-		const view: NetView = {
-			...VIEW,
-			endpoints: [
-				{
-					field: 'genesis_service',
-					value: 'http://127.0.0.1:8788',
-					default_value: 'https://safe-genesis.getvela.app',
-					health: { type: 'ok', latency_ms: 12, rate_count: null },
-					refused: false
-				}
-			]
-		};
-		expect(liveEndpoints(view, m).fields[0]).toMatchObject({
-			id: 'genesis_service',
-			label: m.endpoints.genesisLabel,
-			info: m.endpoints.genesisHint,
-			placeholder: 'https://safe-genesis.getvela.app',
-			badge: { tone: 'ok' }
-		});
 	});
 
 	// set-8: a refused value is not saved, and the field says so.
@@ -840,9 +771,9 @@ describe('liveEndpoints', () => {
 			...VIEW,
 			endpoints: [
 				{
-					field: 'passkey_index',
+					field: 'bundler_service',
 					value: 'javascript:alert(1)',
-					default_value: 'https://p256-index-v2.getvela.app',
+					default_value: 'https://vela-relay-cf.getvela.app',
 					health: { type: 'not_https' },
 					refused: true
 				}
@@ -860,10 +791,10 @@ describe('"Follow system" follows the browser, not the page (set-13)', () => {
 	const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
 
 	it('names the browser’s language beside "Follow system", while the page’s own stays ticked by URL', () => {
-		// On `/ja` in a German browser: following the system means German.
-		const home = withLivePreferences(buildMobileState('st1b', m, IDENTICON), m, '', 'ja', 'de');
+		// On `/en` in a Chinese browser: following the system means Chinese.
+		const home = withLivePreferences(buildMobileState('st1b', m, IDENTICON), m, '', 'en', 'zh');
 		const system = home.languageSheet.rows.find((row) => row.id === 'system');
-		expect(system?.note).toBe(`${m.common.system} · Deutsch`);
+		expect(system?.note).toBe(`${m.common.system} · 简体中文`);
 		// Nothing pinned (the store's default): "Follow system" is the ticked row.
 		expect(system?.selected).toBe(true);
 
@@ -871,11 +802,11 @@ describe('"Follow system" follows the browser, not the page (set-13)', () => {
 			buildDesktopState('dst8', m, IDENTICON),
 			m,
 			'',
-			'ja',
-			'de'
+			'en',
+			'zh'
 		);
 		const options = desktop.appearance.language.options ?? [];
-		expect(options.find((row) => row.id === 'system')?.note).toBe(`${m.common.system} · Deutsch`);
+		expect(options.find((row) => row.id === 'system')?.note).toBe(`${m.common.system} · 简体中文`);
 	});
 });
 
@@ -892,12 +823,9 @@ describe('device storage counts what it lists (set-19)', () => {
 		keyCount: 10,
 		groups: { user: 1024 + 512, cache: 512, sessions: 0 },
 		items: {
-			transactions: item('user', 0, 0),
-			contacts: item('user', 512, 3),
+			transactions: item('user', 512, 3),
 			custom: item('user', 0, 0),
-			browsing: item('user', 0, 0),
-			balances: item('cache', 0, 0),
-			rates: item('cache', 512, 1),
+			balances: item('cache', 512, 1),
 			scan: item('cache', 0, 0),
 			dapps: item('sessions', 0, 0)
 		}
@@ -948,64 +876,6 @@ describe('the network count (spec 072)', () => {
 		const unread = { ...VIEW, loaded: false, networks: [] };
 		const home = withLiveNetworks(buildMobileState('st1b', m, IDENTICON), unread, m);
 		expect(homeCount(home)).toBeUndefined();
-	});
-});
-
-describe('withEraseFailure', () => {
-	it('says a failed erase in the sheet, on either layout', () => {
-		const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
-		const desktop = withEraseFailure(buildDesktopState('dst1', m, IDENTICON), m, 'incomplete');
-		expect(desktop.eraseSheet.callout).toEqual({ tone: 'danger', text: m.erase.failed });
-		const home = withEraseFailure(buildMobileState('st16', m, IDENTICON), m, false);
-		expect(home.eraseSheet.callout?.text).toBe(m.erase.loses);
-	});
-
-	it('held by another tab, says so — and that closing Vela there lets the next try finish', () => {
-		const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
-		const home = withEraseFailure(buildMobileState('st16', m, IDENTICON), m, 'held');
-		expect(home.eraseSheet.callout).toEqual({ tone: 'danger', text: m.erase.failedHeld });
-		expect(m.erase.failedHeld).not.toBe(m.erase.failed);
-		const desktop = withEraseFailureDesktop(buildDesktopState('dst1', m, IDENTICON), m, 'held');
-		expect(desktop.eraseSheet.callout?.text).toBe(m.erase.failedHeld);
-	});
-});
-
-describe('withEraseUnsynced (ob-2)', () => {
-	const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
-
-	it('names every wallet an erase would take before it syncs, and asks for an explicit confirm', () => {
-		const home = withEraseUnsynced(
-			buildMobileState('st16', m, IDENTICON),
-			m,
-			[
-				{ name: 'Everyday', address: '0xAAAA000000000000000000000000000000000001' },
-				{ name: '', address: '0xBBBB000000000000000000000000000000000002' }
-			],
-			'en'
-		);
-		expect(home.eraseSheet.warning).toContain('Everyday');
-		expect(home.eraseSheet.warning).toContain('0xBBBB');
-		expect(home.eraseSheet.warning).not.toContain('{{names}}');
-		expect(home.eraseSheet.ack).toBe(m.erase.unsyncedAck);
-		// A failure says itself in the callout; the warning stays where it was.
-		const failed = withEraseFailure(home, m, 'incomplete');
-		expect(failed.eraseSheet.warning).toBe(home.eraseSheet.warning);
-		expect(failed.eraseSheet.callout?.text).toBe(m.erase.failed);
-	});
-
-	it('leaves the sheet as it was when nothing is owed', () => {
-		const desktop = buildDesktopState('dst1', m, IDENTICON);
-		expect(withEraseUnsynced(desktop, m, [], 'en')).toBe(desktop);
-		expect(desktop.eraseSheet.warning).toBeUndefined();
-		expect(desktop.eraseSheet.ack).toBeUndefined();
-	});
-
-	it('is worded in every locale', () => {
-		for (const locale of SUPPORTED_LOCALES) {
-			const words = resolveSettingsMessages(locale as Locale);
-			expect(words.erase.unsynced, locale).toContain('{{names}}');
-			expect(words.erase.unsyncedAck, locale).not.toBe('');
-		}
 	});
 });
 
@@ -1070,55 +940,6 @@ describe('liveAccountsSheet', () => {
 		expect(sheet.rows[0]!.amount).toContain('100');
 		expect(sheet.summary).toContain('2');
 		expect(sheet.summary).toContain('120');
-	});
-
-	it('says on its row that a wallet saved here has not synced yet (ob-2)', async () => {
-		const { liveAccountsSheet } = await import('./live');
-		const sheet = liveAccountsSheet(
-			{
-				rows,
-				activeIndex: 0,
-				balances: new Map(),
-				hidden: false,
-				currency: usd,
-				identicon: () => '',
-				unsynced: [{ address: rows[1]!.account.address.toLowerCase() }]
-			},
-			m.accounts
-		);
-		expect(m.accounts.syncing).toBe('Saved on this device · syncing…');
-		expect(sheet.rows.map((r) => r.note)).toEqual([undefined, m.accounts.syncing]);
-	});
-
-	// A multisig is an account: counted and summed with the Vela accounts,
-	// and the live total is the shown one's — never pinned on the Vela
-	// account beneath a multisig.
-	it('counts and sums the multisigs, and gives the live total to the account shown', async () => {
-		const { liveAccountsSheet, switcherBalances, accountAmount } = await import('./live');
-		const safe = '0xCCCC000000000000000000000000000000000003';
-		const view = {
-			display_total_usd: 1650.54,
-			switcher: {
-				hidden: false,
-				balances: [{ address: rows[0]!.account.address, usd: 0 }]
-			}
-		} as unknown as Parameters<typeof switcherBalances>[0];
-		const balances = switcherBalances(view, safe);
-		const input = {
-			rows,
-			activeIndex: -1,
-			balances,
-			hidden: false,
-			currency: usd,
-			identicon: () => '',
-			others: [safe]
-		};
-		const sheet = liveAccountsSheet(input, m.accounts);
-		expect(sheet.rows[0]!.amount, 'the Vela account keeps its own total').not.toContain('1,650');
-		expect(accountAmount(input, safe)).toContain('1,650.54');
-		expect(sheet.summary).toContain('3');
-		expect(sheet.summary).toContain('1,650.54');
-		expect(accountAmount({ ...input, hidden: true }, safe)).not.toContain('1,650');
 	});
 
 	it('leaves an unpriced row blank rather than inventing a figure', async () => {
@@ -1193,11 +1014,6 @@ describe('liveAccountsSheet', () => {
 			).summary;
 		expect(summary('en', 1)).toMatch(/^1 account · /);
 		expect(summary('en', 2)).toMatch(/^2 accounts · /);
-		// Russian's corpus sentence is the count-neutral "Accounts: N" in all
-		// four of its forms; every one of them resolves and counts.
-		expect(summary('ru', 1)).toMatch(/^Аккаунтов: 1 · /);
-		expect(summary('ru', 3)).toMatch(/^Аккаунтов: 3 · /);
-		expect(summary('ru', 5)).toMatch(/^Аккаунтов: 5 · /);
 		expect(summary('zh', 1)).toMatch(/^1 个账户 · /);
 		expect(summary('zh', 2)).toMatch(/^2 个账户 · /);
 	});
@@ -1224,50 +1040,18 @@ describe('the relayer bootstrap sheet', () => {
 		}
 	});
 
-	it('leads with telling the operator on a network Vela ships', () => {
+	it('says it is the operator’s on a network Vela ships, and files nothing', () => {
 		const panel = liveRelayer(status(true), m);
-		expect(panel.report).toBeDefined();
 		expect(panel.lead).toBe(m.relayer.operatorLead);
-		expect(panel.report?.label).toBe(m.relayer.reportBtn);
 		// The funding half stays behind a disclosure: it is the operator's bill.
-		expect(panel.report?.selfFundLabel).toBe(m.relayer.selfFundToggle);
+		expect(panel.selfFundLabel).toBe(m.relayer.selfFundToggle);
+		// Spec 111 D18: the wallet files no reports.
+		expect(panel).not.toHaveProperty('report');
 	});
 
-	// Issue 466: "Report this" opens the in-app report in the same sheet. The
-	// wallet route carries only the rescues' slice of the corpus, so the slice
-	// holds the report's words — the same ones Settings → Send feedback reads.
-	it('opens the in-app report, with this device’s lines and the sheet’s own words', () => {
-		const rm = pickRescueMessages(m);
-		const facts = {
-			version: '0.9.7',
-			client: 'web' as const,
-			os: 'Chrome 151 on macOS',
-			commit: 'abc1234',
-			platform: 'Web · Chrome 151 on macOS',
-			language: 'en',
-			unreachable: [],
-			failures: []
-		};
-		const panel = liveRelayReport(rm, facts);
-		expect(panel.send).toBe(m.bugReport.sendHelp);
-		expect(panel.title).toBe(m.bugReport.helpTitle);
-		expect(panel.consent).toBe(m.bugReport.consent);
-		expect(panel.fallback.retry).toBe(m.common.tryAgain);
-		expect(panel.previewLines).toEqual([
-			`${m.bugReport.previewVersion}: v0.9.7 (abc1234)`,
-			`${m.bugReport.previewPlatform}: Web · Chrome 151 on macOS`,
-			`${m.bugReport.previewLanguage}: en`,
-			`${m.bugReport.previewRpc}: ${m.bugReport.previewNone}`,
-			`${m.bugReport.previewFailures}: ${m.bugReport.previewNone}`
-		]);
-		// No address among the device's own lines: the treasury rides in the
-		// report's words, which the person reads in the box above.
-		expect(panel.previewLines.join('\n')).not.toMatch(/0x[0-9a-f]{40}/i);
-	});
-
-	it('asks nobody to report a network only the person can reach', () => {
+	it('opens the funding path at once on a network only the person can reach', () => {
 		const panel = liveRelayer(status(false), m);
-		expect(panel.report).toBeUndefined();
+		expect(panel.selfFundLabel).toBeUndefined();
 		expect(panel.lead).toBe(m.relayer.customLead);
 	});
 
@@ -1439,7 +1223,7 @@ describe('the unreachable-networks list (spec 092)', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Spec 068 — the stored default transaction speed
+// Preferences with a core behind them
 // ---------------------------------------------------------------------------
 
 /**
@@ -1529,17 +1313,13 @@ describe('the currency picker writes each currency the way every figure does', (
 	};
 
 	it('"¥" is the reader’s own of the yen and the yuan; the other carries its country', () => {
-		for (const zh of ['zh', 'zh-TW', 'zh-HK'] as const) {
-			expect(badges(zh, OFFERED)).toMatchObject({ CNY: '¥', JPY: 'JP¥' });
-		}
-		for (const other of ['en', 'ja', 'ko', 'de'] as const) {
-			expect(badges(other, OFFERED)).toMatchObject({ CNY: 'CN¥', JPY: '¥' });
-		}
+		expect(badges('zh', OFFERED)).toMatchObject({ CNY: '¥', JPY: 'JP¥' });
+		expect(badges('en', OFFERED)).toMatchObject({ CNY: 'CN¥', JPY: '¥' });
 	});
 
 	it('"$" is the US dollar’s alone', () => {
 		expect(badges('en', OFFERED)).toMatchObject({ USD: '$', HKD: 'HK$', CAD: 'CA$', AUD: 'A$' });
-		expect(badges('zh-HK', OFFERED)).toMatchObject({ USD: '$', HKD: 'HK$' });
+		expect(badges('zh', OFFERED)).toMatchObject({ USD: '$', HKD: 'HK$' });
 	});
 
 	it('a currency with no glyph of its own shows its code', () => {
@@ -1590,55 +1370,17 @@ describe('the currency picker writes each currency the way every figure does', (
 	});
 });
 
-describe('the default transaction speed, live (spec 068)', () => {
+describe('no transaction-speed setting (spec 111 B17)', () => {
 	const IDENTICON = (seed: string) => `<svg data-seed="${seed}"></svg>`;
-	const view = (tier: FeeTierPrefView['tier'], committed: boolean): FeeTierPrefView => ({
-		tier,
-		committed,
-		offered: ['fast', 'standard', 'slow']
-	});
-	const row = (model: ReturnType<typeof buildMobileState>) =>
-		model.sections.flatMap((section) => section.rows).find((r) => r.id === 'fee-speed');
-
-	it('shows the committed tier on the row and ticks it in the sheet', () => {
-		const model = withLiveFeeSpeed(buildMobileState('st1', m, IDENTICON), view('slow', true));
-		expect(row(model)?.value).toBe(m.feeSpeed.slow);
-		expect(model.feeSpeedSheet.rows.filter((r) => r.selected).map((r) => r.id)).toEqual(['slow']);
-	});
-
-	// A device that never chose still has to read as something, and the
-	// something is the factory default — the core's own view before any read,
-	// `standard` since the Ethereum fee fix (it was `fast`).
-	it('reads as the factory default when nothing was ever chosen', () => {
-		const core = new FeeTierPrefCore();
-		const factory = JSON.parse(core.view()) as FeeTierPrefView;
-		core.free();
-		expect(factory).toMatchObject({ tier: 'standard', committed: false });
-		const model = withLiveFeeSpeed(buildMobileState('st1', m, IDENTICON), factory);
-		expect(row(model)?.value).toBe(m.feeSpeed.standard);
-		expect(model.feeSpeedSheet.rows.filter((r) => r.selected).map((r) => r.id)).toEqual([
-			'standard'
-		]);
-	});
-
-	it('never offers the dead `rapid` tier', () => {
-		const model = withLiveFeeSpeed(buildMobileState('st1', m, IDENTICON), view('standard', true));
-		expect(model.feeSpeedSheet.rows.map((r) => r.id)).toEqual(['fast', 'standard', 'slow']);
-	});
-
-	// One list of tiers for both layouts: the desktop dropdown is filled from
-	// the phone sheet's own rows, so the two surfaces cannot drift apart.
-	it('fills the desktop dropdown from the same rows, with the same tick', () => {
-		const phone = withLiveFeeSpeed(buildMobileState('st1', m, IDENTICON), view('standard', true));
-		const desktop = withLiveFeeSpeedDesktop(
-			buildDesktopState('dst1', m, IDENTICON),
-			view('standard', true),
-			phone.feeSpeedSheet
+	it('has no speed row, sheet or desktop page: the send confirm remembers the pick', () => {
+		const phone = buildMobileState('st1b', m, IDENTICON);
+		expect(phone.sections.flatMap((section) => section.rows).map((r) => r.id)).not.toContain(
+			'fee-speed'
 		);
-		expect(desktop.feeSpeed.rows[0].value).toBe(m.feeSpeed.standard);
-		expect(desktop.feeSpeed.rows[0].options?.filter((r) => r.selected).map((r) => r.id)).toEqual([
-			'standard'
-		]);
+		expect(Object.keys(phone)).not.toContain('feeSpeedSheet');
+		const desktop = buildDesktopState('dst1', m, IDENTICON);
+		expect(desktop.nav.map((item) => item.id)).not.toContain('fee-speed');
+		expect(Object.keys(desktop)).not.toContain('feeSpeed');
 	});
 });
 
@@ -1764,13 +1506,13 @@ describe('the balance breakdown (owner decision 2026-10-28, home-11)', () => {
 	it('lists a network read through public nodes as such, with its real figure', async () => {
 		const { liveBalanceDetail } = await import('./live');
 		const panel = liveBalanceDetail(
-			{ ...base, tokens: [token(100, 'xDAI', '8', 1)], fallback_chain_ids: [100] },
+			{ ...base, tokens: [token(137, 'POL', '8', 1)], fallback_chain_ids: [137] },
 			USD_VIEW,
 			rescue,
 			'unpriced'
 		);
 		expect(panel.done).toEqual([
-			expect.objectContaining({ name: 'Gnosis', amount: '$8.00', note: 'Using public nodes' })
+			expect.objectContaining({ name: 'Polygon', amount: '$8.00', note: 'Using public nodes' })
 		]);
 	});
 
@@ -1814,17 +1556,16 @@ describe('the switcher total while an account is not known yet (ms-24)', () => {
 	it('says the total is only what is known so far, and draws no figure for the unknown one', async () => {
 		const { liveAccountsSheet, accountAmount } = await import('./live');
 		const a = '0xAAAA000000000000000000000000000000000001';
-		const safe = '0xCCCC000000000000000000000000000000000003';
+		const b = '0xBBBB000000000000000000000000000000000002';
 		const input = {
-			rows: [account('a', a)],
+			rows: [account('a', a), account('b', b)],
 			activeIndex: 0,
 			balances: new Map([[a.toLowerCase(), 12]]),
 			hidden: false,
 			currency: usd,
-			identicon: () => '',
-			others: [safe]
+			identicon: () => ''
 		};
-		expect(accountAmount(input, safe)).toBe('');
+		expect(accountAmount(input, b)).toBe('');
 		const sheet = liveAccountsSheet(input, m.accounts);
 		expect(sheet.summary).toContain(fill(m.accounts.totalPartial, { amount: '$12.00' }));
 		// Every figure known: the plain total.
@@ -1833,7 +1574,7 @@ describe('the switcher total while an account is not known yet (ms-24)', () => {
 				...input,
 				balances: new Map([
 					[a.toLowerCase(), 12],
-					[safe.toLowerCase(), 3]
+					[b.toLowerCase(), 3]
 				])
 			},
 			m.accounts
@@ -1845,7 +1586,6 @@ describe('the switcher total while an account is not known yet (ms-24)', () => {
 		const { liveAccountsSheet, accountAmount, accountLoading } = await import('./live');
 		const a = '0xAAAA000000000000000000000000000000000001';
 		const b = '0xBBBB000000000000000000000000000000000002';
-		const safe = '0xCCCC000000000000000000000000000000000003';
 		const input = {
 			rows: [account('a', a), account('b', b)],
 			activeIndex: 0,
@@ -1853,12 +1593,11 @@ describe('the switcher total while an account is not known yet (ms-24)', () => {
 			hidden: false,
 			currency: usd,
 			identicon: () => '',
-			others: [safe],
 			loading: true
 		};
 		// Unread while the core reads: loading, and no figure (no "$0.00").
-		expect(accountLoading(input, safe)).toBe(true);
-		expect(accountAmount(input, safe)).toBe('');
+		expect(accountLoading(input, b)).toBe(true);
+		expect(accountAmount(input, b)).toBe('');
 		const sheet = liveAccountsSheet(input, m.accounts);
 		expect(sheet.rows.map((r) => r.loading)).toEqual([false, true]);
 		expect(sheet.rows[1].amount).toBe('');
@@ -1866,9 +1605,9 @@ describe('the switcher total while an account is not known yet (ms-24)', () => {
 		// A known row is its figure, loading or not.
 		expect(accountLoading(input, a)).toBe(false);
 		// The read is over: a row still without a figure is no longer "loading".
-		expect(accountLoading({ ...input, loading: false }, safe)).toBe(false);
+		expect(accountLoading({ ...input, loading: false }, b)).toBe(false);
 		// Hidden or the testnet space: neither a figure nor a loading bar.
-		expect(accountLoading({ ...input, hidden: true }, safe)).toBe(false);
-		expect(accountLoading({ ...input, noValue: true }, safe)).toBe(false);
+		expect(accountLoading({ ...input, hidden: true }, b)).toBe(false);
+		expect(accountLoading({ ...input, noValue: true }, b)).toBe(false);
 	});
 });

@@ -1,8 +1,7 @@
 /**
- * Where the registries live, and which nodes the site reads them from.
+ * Where the passkey registry lives, and which nodes the site reads it from.
  *
- * Deliberately free of `#lib/evm/index.ts`: the homepage reads two counts from here with
- * plain JSON-RPC and must not pull ABI and signing code into its bundle.
+ * Deliberately free of `#lib/evm/index.ts`: plain data, importable anywhere.
  */
 
 /**
@@ -22,40 +21,29 @@ export const GNOSIS_RPCS = [
 	'https://gnosis.oat.farm'
 ] as const;
 
-/**
- * `SafeGenesisRegistry` v4: a neutral, write-once record of how each Safe was
- * created (factory, singleton, `setup(...)` initializer, salt nonce), with a
- * name. Vela records every multisig account here so any member's device can
- * find it. It is deployed through the deterministic CREATE2 deployer, so it has
- * this same address on every chain — which is exactly why "is there code here?"
- * has to be asked per chain before a list is read: an empty answer from an
- * address with no contract is not "no multisigs".
- */
-export const GENESIS_REGISTRY_ADDRESS = '0xF412388bF908E510066d3Be5c704bd9A327f945d' as const;
+export type RegistryChainKey = 'gnosis' | 'ethereum';
 
-export type MultisigChainKey = 'gnosis' | 'ethereum';
-
-export interface MultisigChain {
-	key: MultisigChainKey;
+export interface RegistryChain {
+	key: RegistryChainKey;
 	chainId: number;
 	label: string;
-	/** A testnet: offered, clearly labelled, never counted as production data. */
-	testnet: boolean;
 	/** Block explorer base, no trailing slash. */
 	explorer: string;
 	/** Vetted public RPCs — hardcoded for the same reason as {@link GNOSIS_RPCS}. */
 	rpcs: readonly string[];
 }
 
-/** Production only (owner, 2026-10-29: the site shows no testnet). Gnosis is
- *  where Vela's service writes; Ethereum is where a wallet's user may write at
- *  their own cost. */
-export const MULTISIG_CHAINS: readonly MultisigChain[] = [
+/**
+ * Where the passkey registry of wallets created before spec 111 lives:
+ * Gnosis, where Vela's service wrote every wallet, and Ethereum, where a
+ * wallet's owner could copy its record at their own cost. Both are read-only
+ * now — nothing new is written (spec 111 D3/D6).
+ */
+export const REGISTRY_CHAINS: readonly RegistryChain[] = [
 	{
 		key: 'gnosis',
 		chainId: 100,
 		label: 'Gnosis',
-		testnet: false,
 		explorer: 'https://gnosisscan.io',
 		rpcs: GNOSIS_RPCS
 	},
@@ -63,7 +51,6 @@ export const MULTISIG_CHAINS: readonly MultisigChain[] = [
 		key: 'ethereum',
 		chainId: 1,
 		label: 'Ethereum',
-		testnet: false,
 		explorer: 'https://etherscan.io',
 		rpcs: [
 			'https://ethereum-rpc.publicnode.com',
@@ -76,15 +63,15 @@ export const MULTISIG_CHAINS: readonly MultisigChain[] = [
 	}
 ];
 
-export const DEFAULT_MULTISIG_CHAIN: MultisigChainKey = 'gnosis';
+export const DEFAULT_REGISTRY_CHAIN: RegistryChainKey = 'gnosis';
 
-export function multisigChain(key: MultisigChainKey): MultisigChain {
-	return MULTISIG_CHAINS.find((c) => c.key === key) ?? MULTISIG_CHAINS[0];
+export function registryChain(key: RegistryChainKey): RegistryChain {
+	return REGISTRY_CHAINS.find((c) => c.key === key) ?? REGISTRY_CHAINS[0];
 }
 
-/** Parse a `?chain=` value; anything unknown is the default (production) chain. */
-export function readMultisigChain(v: string | null): MultisigChainKey {
-	return MULTISIG_CHAINS.some((c) => c.key === v)
-		? (v as MultisigChainKey)
-		: DEFAULT_MULTISIG_CHAIN;
+/** Parse a `?chain=` value; anything unknown is the default chain. */
+export function readRegistryChain(v: string | null): RegistryChainKey {
+	return REGISTRY_CHAINS.some((c) => c.key === v)
+		? (v as RegistryChainKey)
+		: DEFAULT_REGISTRY_CHAIN;
 }

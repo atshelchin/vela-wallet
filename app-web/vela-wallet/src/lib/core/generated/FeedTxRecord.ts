@@ -28,11 +28,7 @@ to_name: string | null,
 /**
  * Token amount, decimal string (`value`).
  */
-value: string, symbol: string, decimals: number, 
-/**
- * Ordered token-logo URL candidates captured at write time.
- */
-logo_urls: Array<string> | null, chain_id: number, 
+value: string, symbol: string, decimals: number, chain_id: number, 
 /**
  * Stored epoch seconds.
  */

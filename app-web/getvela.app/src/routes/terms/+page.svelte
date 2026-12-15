@@ -16,15 +16,14 @@
 
 <main class="container">
 	<h1>Terms of Service</h1>
-	<p class="updated">Last updated: 22 September 2026</p>
+	<p class="updated">Last updated: 15 December 2026</p>
 
 	<section>
 		<h2>1. Who we are, and acceptance</h2>
 		<p>
-			Vela Wallet ("Vela") is made by MONDAY LABS LTD ("we"), a company registered in England and
-			Wales (company number 16988118), 61 Bridge Street, Kington, HR5 3DJ, United Kingdom. These
-			terms cover the website, the Vela apps and browser extension, and the backend services we run.
-			By using any of them you agree to these terms; if you do not agree, do not use them.
+			Vela Wallet ("Vela") is made and run by Shelchin ("we"), an individual developer. These terms
+			cover the website, the Vela web wallet, and the backend services we run. By using any of them
+			you agree to these terms; if you do not agree, do not use them.
 		</p>
 	</section>
 
@@ -32,30 +31,36 @@
 		<h2>2. Self-custody and your keys</h2>
 		<p>
 			Vela is a self-custodial wallet. Your wallet is a smart-contract account controlled only by
-			the keys you create it with — passkeys held by your devices or password manager, other phones,
-			or hardware security keys. We never hold those keys and cannot move, freeze, recover or reset
-			your wallet or its funds.
+			its keys — passkeys held by your devices or password manager, other phones, or hardware
+			security keys. We never hold those keys and cannot move, freeze, recover or reset your wallet
+			or its funds.
 		</p>
 		<ul>
 			<li>
-				A wallet has one to seven keys, chosen when you create it. They cannot be added, removed or
-				replaced afterwards.
+				A wallet has one to seven keys, chosen when you create it. Keys can be added, removed or
+				replaced afterwards, on Ethereum first and then on each other network. Until a network is
+				updated, its old keys still control the wallet there — where the wallet is not yet deployed,
+				the keys you created it with.
 			</li>
 			<li>
-				<strong>Any one of your keys can move all of your funds on its own.</strong> Whoever obtains one
-				of your keys — or control of the account a synced passkey is stored in (for example your Apple
-				or Google account) — may be able to take your funds. Protect every key and every such account.
+				<strong>By default, any one of your keys can move all of your funds on its own.</strong> Whoever
+				obtains one of your keys — or control of the account a synced passkey is stored in (for example
+				your Apple or Google account) — may be able to take your funds. Protect every key and every such
+				account.
 			</li>
 			<li>
-				If you lose every key you created the wallet with, the wallet cannot be recovered by anyone,
-				including us.
+				If you lose so many keys that fewer remain than the signatures your wallet requires, the
+				wallet cannot be recovered by anyone, including us.
 			</li>
 			<li>Blockchain transactions cannot be reversed, cancelled or modified once submitted.</li>
 		</ul>
 		<p>
-			Creating a wallet publishes a permanent public record to a smart contract on the Gnosis
-			blockchain, including your public keys, wallet name, key labels and wallet address. It cannot
-			be edited or deleted. The <a href={resolve('privacy')}>Privacy Policy</a> lists everything it contains.
+			Creating a wallet publishes nothing. Saving it to Ethereum deploys it there, and the
+			deployment is a permanent public record of your public keys, the signatures your wallet needs
+			and its address; a later change of keys is recorded the same way. It cannot be deleted.
+			Wallets created before December 2026 also have a record in a registry contract on Gnosis
+			Chain, which includes their wallet name and key labels. Everything these records contain is
+			listed in the <a href={resolve('privacy')}>Privacy Policy</a>.
 		</p>
 	</section>
 
@@ -78,9 +83,9 @@
 				operator, does not pay for your transaction, and is not refundable.
 			</li>
 			<li>
-				<strong>Apps.</strong> The web wallet, the browser extension and the desktop apps are free. Apps
-				bought from an app store are sold on that store's terms; anything you are entitled to under consumer
-				law is unaffected by these terms. You can also build any Vela app from its source code at no charge.
+				<strong>The wallet.</strong> The web wallet is free, and is offered by us directly, not through
+				an app store. Anything you are entitled to under consumer law is unaffected by these terms. You
+				can also build it from its source code at no charge.
 			</li>
 		</ul>
 	</section>
@@ -96,11 +101,11 @@
 	<section>
 		<h2>5. Services we run</h2>
 		<p>
-			We run the relay, the public-key index, the chain-data service and the exchange-rate service,
-			and we provide them on a best-effort basis. They may be slow, unavailable, rate-limited,
-			changed or discontinued, and the relay may delay or decline to submit a transaction. You can
-			run your own instead; the <a href={resolve('docs/self-hosting')}>self-hosting guide</a> explains
-			how, and what cannot be replaced.
+			We run the relay and the SignThis deployment at signthis.getvela.app, and we provide them on a
+			best-effort basis. They may be slow, unavailable, rate-limited, changed or discontinued, and
+			the relay may delay or decline to submit a transaction. You can run your own instead; the <a
+				href={resolve('docs/self-hosting')}>self-hosting guide</a
+			> explains how, and what cannot be replaced.
 		</p>
 	</section>
 
@@ -138,7 +143,7 @@
 		<p>
 			Vela's source code is published under the licences in its repositories (for the wallet, the
 			<a
-				href="https://github.com/mondaylabsltd/vela-wallet/blob/main/LICENSE"
+				href="https://github.com/atshelchin/vela-wallet/blob/main/LICENSE"
 				target="_blank"
 				rel="noopener">MIT License</a
 			>). The software is provided "as is", without warranty of any kind, to the extent the law
@@ -149,8 +154,8 @@
 	<section>
 		<h2>9. Limitation of liability</h2>
 		<p>
-			To the maximum extent permitted by law, MONDAY LABS LTD is not liable for any loss of funds,
-			data or profits arising from your use of Vela, including losses caused by software defects,
+			To the maximum extent permitted by law, Shelchin is not liable for any loss of funds, data or
+			profits arising from your use of Vela, including losses caused by software defects,
 			smart-contract exploits, compromise of your keys or the accounts that hold them, or
 			unavailability of any service. Nothing in these terms limits or excludes liability that cannot
 			be limited or excluded by law, including liability for death or personal injury caused by
@@ -167,19 +172,24 @@
 	</section>
 
 	<section>
-		<h2>11. Governing law</h2>
+		<h2>11. Where you live</h2>
 		<p>
-			These terms are governed by the laws of England and Wales, and the courts of England and Wales
-			have jurisdiction, without affecting any mandatory consumer protections where you live.
+			Nothing in these terms takes away a protection that the law where you live gives you and does
+			not let anyone waive.
 		</p>
 	</section>
 
 	<section>
 		<h2>12. Contact</h2>
 		<p>
-			Email <a href="mailto:hello@mondaylabs.ltd">hello@mondaylabs.ltd</a>, or open an issue on
-			<a href="https://github.com/mondaylabsltd/vela-wallet/issues" target="_blank" rel="noopener"
-				>GitHub</a
+			Open an issue at
+			<a href="https://github.com/atshelchin/vela-wallet/issues" target="_blank" rel="noopener"
+				>github.com/atshelchin/vela-wallet/issues</a
+			>. Issues are public. To report a security problem privately, follow the
+			<a
+				href="https://github.com/atshelchin/vela-wallet/blob/main/SECURITY.md"
+				target="_blank"
+				rel="noopener">security policy</a
 			>.
 		</p>
 	</section>

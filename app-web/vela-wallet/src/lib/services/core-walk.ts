@@ -1,20 +1,31 @@
 /**
  * The shell's half of a core "walk" — WEB.
  *
- * `vela_core::registry_lookup` and `vela_core::registry_backup` are pure
- * functions of a transcript: the core says what to fetch, the shell fetches it,
- * appends the answer and asks again. Both speak the same request/answer types,
- * so both are carried by this one transport. Every rule — what is asked, in
- * what order, what an answer means — is the core's; nothing here decides.
+ * The core's walks (`wallet_keys`, `name_verify`, `record_step`) are pure
+ * functions of a transcript: the core says what to read, the shell reads it,
+ * appends the answer and asks again. They speak the same request/answer types
+ * (`registry_chain::LookupRequest`), so they are carried by this one
+ * transport. Every rule — what is asked, in what order, what an answer means
+ * — is the core's; nothing here decides. Spec 111: chain reads only — the
+ * passkey index (`index_get`) is gone.
  */
-import { getPasskeyIndexURL } from './endpoints';
-import { fetchWithTimeout, NET_TIMEOUTS } from './net';
 import { poolRpcCall } from './rpc-pool';
 
-/** `registry_lookup::LookupRequest`, as it crosses the boundary. */
+/** `registry_chain::LookupRequest`, as it crosses the boundary. */
 export type WalkRequest =
 	| { type: 'eth_call'; id: string; chain_id: number; to: string; data: string }
-	| { type: 'index_get'; id: string; path: string };
+	| { type: 'get_code'; id: string; chain_id: number; address: string }
+	| {
+			type: 'get_logs';
+			id: string;
+			chain_id: number;
+			address: string;
+			topics: string[];
+			from_block: number;
+			to_block: number;
+	  }
+	| { type: 'block_number'; id: string; chain_id: number }
+	| { type: 'get_code_at'; id: string; chain_id: number; address: string; block: number };
 
 /** `registry_lookup::LookupAnswer`. `not_found` is the other side SAYING no;
  *  `failed` is nobody saying anything — the core's caching rule hangs on it. */
@@ -45,17 +56,50 @@ export async function performWalkRequest(request: WalkRequest): Promise<WalkAnsw
 				? { id, outcome: 'ok', body: response.result }
 				: failed(id);
 		}
-		// Read per call, so a settings edit reaches the next lookup.
-		const baseUrl = getPasskeyIndexURL().trim().replace(/\/$/, '');
-		const response = await fetchWithTimeout(
-			baseUrl + request.path,
-			{},
-			{ timeoutMs: NET_TIMEOUTS.keyIndexRead }
+		if (request.type === 'get_logs') {
+			// Spec 112: the account record's `SafeSetup`, at one block. The answer's
+			// body is the logs array as JSON text.
+			const response = await poolRpcCall(
+				'eth_getLogs',
+				[
+					{
+						address: request.address,
+						topics: request.topics,
+						fromBlock: `0x${request.from_block.toString(16)}`,
+						toBlock: `0x${request.to_block.toString(16)}`
+					}
+				],
+				request.chain_id
+			);
+			if (response.error != null) return { id, outcome: 'not_found', body: null };
+			return Array.isArray(response.result)
+				? { id, outcome: 'ok', body: JSON.stringify(response.result) }
+				: failed(id);
+		}
+		if (request.type === 'block_number') {
+			// Spec 112 (B13): the head, the deployment search's upper end.
+			const response = await poolRpcCall('eth_blockNumber', [], request.chain_id);
+			return response.error == null && typeof response.result === 'string'
+				? { id, outcome: 'ok', body: response.result }
+				: failed(id);
+		}
+		// `get_code_at` (spec 112 B13: the deployment search, an archive read —
+		// a node without old state answers with an error, `not_found`) or
+		// `get_code` at the head.
+		const response = await poolRpcCall(
+			'eth_getCode',
+			[
+				request.address,
+				request.type === 'get_code_at' ? `0x${request.block.toString(16)}` : 'latest'
+			],
+			request.chain_id
 		);
-		// "No such key / unit" is an answer; any other non-OK is the index failing.
-		if (response.status === 404) return { id, outcome: 'not_found', body: null };
-		if (!response.ok) return failed(id);
-		return { id, outcome: 'ok', body: await response.text() };
+		// `0x` (no code) is an answer; a JSON-RPC error is the node saying no
+		// (`not_found`, the core's word for it); no result is a silence.
+		if (response.error != null) return { id, outcome: 'not_found', body: null };
+		return typeof response.result === 'string'
+			? { id, outcome: 'ok', body: response.result }
+			: failed(id);
 	} catch {
 		return failed(id);
 	}
@@ -67,10 +111,12 @@ export async function performWalkRequest(request: WalkRequest): Promise<WalkAnsw
  * or `null` if the core never finished (a contract bug, not a network state).
  */
 export async function runWalk<Done extends { type: 'done' }>(
-	step: (answersJson: string) => string
+	step: (answersJson: string) => string,
+	/** At most this many rounds (the deployment search bisects: up to 40). */
+	maxRounds = MAX_ROUNDS
 ): Promise<Done | null> {
 	const answers: WalkAnswer[] = [];
-	for (let round = 0; round < MAX_ROUNDS; round++) {
+	for (let round = 0; round < maxRounds; round++) {
 		const next = JSON.parse(step(JSON.stringify(answers))) as
 			{ type: 'ask'; requests: WalkRequest[] } | Done;
 		if (next.type === 'done') return next;

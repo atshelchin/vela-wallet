@@ -25,8 +25,6 @@
 # Dependabot cannot run that. Check the PR out, run it, push to the PR branch.
 # The same PR must keep deny.toml green (cargo deny ... check) — delete the
 # ignore entries the bump makes unused.
-#
-# app-desktop/vela-wallet/Cargo.lock has no such coupling.
 # ---------------------------------------------------------------------------
 
 version: 2
@@ -49,65 +47,10 @@ updates:
       rust-minor-patch:
         applies-to: version-updates
         update-types: [minor, patch]
-        # uniffi is excluded below: it must never move alone.
       rust-security:
         applies-to: security-updates
         patterns: ["*"]
-    ignore:
-      # rust/Cargo.toml: "NEVER bump uniffi alone: Kotlin/Swift/wasm bindings
-      # must regenerate together (checksum coupling)". A uniffi bump is a
-      # hand-made PR that regenerates the Kotlin and Swift bindings.
-      - dependency-name: "uniffi"
-      - dependency-name: "uniffi_*"
 
-  - package-ecosystem: cargo
-    # The desktop app, and the Windows passkey crate's own lockfile (used by
-    # its cross-check; the app itself builds it from the desktop lock).
-    directories:
-      - /app-desktop/vela-wallet
-      - /app-desktop/vela-passkey-win
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-      semver-major-days: 30
-    labels: [dependencies, rust, desktop]
-    commit-message:
-      prefix: "build(deps/desktop)"
-    groups:
-      desktop-minor-patch:
-        applies-to: version-updates
-        update-types: [minor, patch]
-      desktop-security:
-        applies-to: security-updates
-        patterns: ["*"]
-    ignore:
-      # Git dependencies pinned to a commit (deny.toml: required-git-spec =
-      # "rev"). Moving gpui means refreshing app-desktop/vendor/gpui_macos
-      # from the new commit and re-running the private-API check
-      # (app-desktop/vela-wallet/scripts/check-store-binary.sh) — a person's PR,
-      # not a bot's.
-      - dependency-name: "gpui"
-      - dependency-name: "gpui_platform"
-      # Pinned to the exact versions wry resolves (Cargo.toml: "Bump the
-      # three together"); they move with a wry update, not on their own.
-      - dependency-name: "webview2-com"
-      - dependency-name: "windows-core"
-      # Pinned to the objc2 generation gpui uses so no second copy enters
-      # the tree; they move with the gpui pin.
-      - dependency-name: "objc2"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "objc2-*"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-      - dependency-name: "block2"
-        update-types: ["version-update:semver-major", "version-update:semver-minor"]
-
-  # ---- JavaScript ---------------------------------------------------------
-  # The web wallet and extension. Bun version updates read bun.lock.
-  # Security-update PRs are not supported for Bun; CI runs both prod-high
-  # and whole-tree-critical audits.
   - package-ecosystem: bun
     directory: /app-web/vela-wallet
     schedule:
@@ -175,44 +118,6 @@ updates:
         applies-to: version-updates
         update-types: [minor, patch]
 
-  # ---- Android ------------------------------------------------------------
-  # gradle/libs.versions.toml and the build scripts. Security updates for
-  # Gradle need the dependency graph submitted (a workflow step), so only
-  # version updates are reliable here.
-  - package-ecosystem: gradle
-    directory: /app-android/vela-wallet
-    schedule:
-      interval: weekly
-      day: monday
-    open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-      semver-major-days: 30
-    labels: [dependencies, android]
-    commit-message:
-      prefix: "build(deps/android)"
-    # The app compiles against API 36 (app/build.gradle.kts: plain compileSdk
-    # 36, because the minor-SDK form broke activity resolution on devices).
-    # These versions declare minCompileSdk=37 in their AAR metadata and fail
-    # checkDebugAarMetadata — #528/#529 merged them and turned the android job
-    # red. Lift these when compileSdk moves to 37.
-    ignore:
-      - dependency-name: "androidx.compose:compose-bom"
-        versions: [">=2026.08.00"] # Compose 1.12
-      - dependency-name: "com.squareup.okhttp3:okhttp"
-        versions: [">=5.5.0"]
-    groups:
-      android-minor-patch:
-        applies-to: version-updates
-        update-types: [minor, patch]
-
-  # ---- iOS ----------------------------------------------------------------
-  # No entry: the iOS app has no remote SwiftPM package. Its last one,
-  # lottie-ios, went with the Lottie runtimes (2026-11-14; the launch
-  # animation is drawn by SwiftUI from a generated scene), and
-  # app-ios/VelaCoreKit is a local package with no remote dependencies. A new
-  # remote package brings this entry back.
-
   # ---- CI -----------------------------------------------------------------
   # Every third-party action in .github/workflows is pinned to a full commit
   # SHA with its release tag as a comment (`uses: o/r@<40-hex> # v4.4.0`); a
@@ -222,7 +127,7 @@ updates:
   # has no release tags for Dependabot to follow: move it by hand
   # (`git ls-remote https://github.com/dtolnay/rust-toolchain refs/heads/stable`).
   # Every step that uses it names its toolchain (1.100.0, the pin in
-  # rust/rust-toolchain.toml), the desktop packaging workflows included.
+  # rust/rust-toolchain.toml).
   - package-ecosystem: github-actions
     directory: /
     schedule:

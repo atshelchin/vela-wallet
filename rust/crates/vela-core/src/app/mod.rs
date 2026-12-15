@@ -36,34 +36,26 @@ use crate::safe;
 use crate::types::{ClientDataKind, WebAuthnAssertion};
 use crate::webauthn;
 
+pub mod activation;
 pub mod activity_feed;
-pub mod agent_review;
 pub mod approval_guard;
 pub mod balance_dashboard;
 pub mod batch_import;
-pub mod browser_history;
-pub mod browser_load;
-pub mod browser_tabs;
+pub mod chain_rpcs;
 pub mod clear_signing;
-pub mod contacts;
-pub mod contacts_initials;
-pub mod contacts_io;
 /// R22: a plain verdict stands on two independent sources (§36).
 pub mod corroborate;
 pub mod create_wallet;
 pub mod dapp_activity;
-pub mod dapp_browser;
 pub mod dapp_permissions;
-pub mod dapp_record;
 pub mod dapp_rpc;
 pub mod dapp_session;
+pub mod dapp_site;
 pub mod display_currency;
-pub mod explore_sites;
 pub mod ext_cache;
 pub mod fee_policy;
 pub mod fee_speed;
 pub mod fee_tier_pref;
-pub mod genesis_service;
 /// The incoming-funds scan: networks, windows, cadence — one rule (r9-17).
 pub mod incoming_scan;
 pub mod intent_json;
@@ -74,25 +66,6 @@ pub mod login;
 pub mod manage_tokens;
 pub mod method_words;
 pub mod money;
-pub mod multisig_accounts;
-/// A dApp's request from a multisig (docs/multisig-vault-design.md §6).
-pub mod multisig_dapp;
-/// What a failed multisig action says: a stable kind, worded from the catalog (round 16 leftover 4).
-pub mod multisig_failure;
-/// The one review's reads and the one gate, shared by every multisig signer (§3.5, §3.6).
-pub mod multisig_gather;
-pub mod multisig_members;
-/// An owner whose wallet is not Vela: the connect page and Vela's live session (§11.2, §11.3).
-pub mod multisig_outside;
-/// What waits per multisig, and a proposal's story (presence, timeline).
-pub mod multisig_presence;
-pub mod multisig_proposals;
-/// Where a reviewed thing's one review stands: loading, ready, failed (§12).
-pub mod multisig_review_state;
-/// The multisig machines (F0.4): one shell vocabulary, four machines.
-pub mod multisig_shell;
-/// What a multisig member is and how it signs: one rule over facts, for every machine.
-pub mod multisig_signers;
 pub mod name_verify;
 pub mod net_health;
 pub mod network_admin;
@@ -101,9 +74,11 @@ pub mod parent_safe_guard;
 pub mod passkey_end;
 pub mod passkey_error;
 pub mod payment_request;
+pub mod price_feeds;
 pub mod privacy;
 pub mod receive_watch;
 pub mod remote_mark;
+pub mod retired_networks;
 pub mod rpc_pool;
 pub mod self_call_guard;
 pub mod send;
@@ -112,7 +87,6 @@ pub mod shell;
 pub mod shown_networks;
 pub mod sign_confirm;
 pub mod sign_request;
-pub mod signing_pages;
 pub mod sim_outcome;
 pub mod stored_accounts;
 pub mod token_provenance;
@@ -277,7 +251,8 @@ pub struct Account {
     pub sign_in_key: Option<SignInKey>,
     /// Spec 102: the RP ID this account's keys live under — `getvela.app` for
     /// every account made in the apps or on the official page, the person's
-    /// own domain for one made on a self-hosted page.
+    /// own domain for one made on a self-hosted page (before B18) or in
+    /// Vela's retired extension (before D15).
     pub signing_domain: String,
     /// Spec 102 (D1): where this account's transactions and messages are
     /// previewed and signed on THIS device. Always one that can reach the
@@ -294,6 +269,211 @@ pub struct Account {
         ts(as = "Option<crate::registry_resolve::Identity>", optional)
     )]
     pub identity: crate::registry_resolve::Identity,
+    /// Spec 111: the wallet's Safe has code on Ethereum — it is ACTIVE
+    /// (`activation::Activation::Active`). Permanent once true (a Safe cannot
+    /// be undeployed), so it is cached here and never read again; `false`
+    /// means "not known to be active" and is re-read. Absent on the wire
+    /// reads `false`, and `false` is not written.
+    #[cfg_attr(feature = "bindings", ts(as = "Option<bool>", optional))]
+    pub activated: bool,
+    /// Spec 112: the keys and m the address was made from — what every
+    /// network where the account is not deployed answers to (K6, K7).
+    /// `None` when this device has not read it (a sign-in whose record could
+    /// not name it, B1); a record written before spec 112 reads as its keys
+    /// with m = 1, which every account made before then was.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub founding: Option<StoredFounding>,
+    /// Spec 112: the owners and m on Ethereum as this device last read or
+    /// made them — `None` while they are still the founding set. Ethereum
+    /// decides (K3); this is what the device knows without asking.
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub current: Option<crate::safe_config::OwnerSet>,
+    /// Spec 112: the Ethereum block the account was deployed in, when known
+    /// (its own deploying operation's receipt, or found by
+    /// [`crate::safe_config::deployment_block_step`]) — where `SafeSetup` is
+    /// read when the founding set cannot be derived (B1).
+    #[cfg_attr(feature = "bindings", ts(optional = nullable, type = "number"))]
+    pub deployment_block: Option<u64>,
+}
+
+/// Spec 112: the founding set as an account stores it — keys in founding
+/// order (key 0 first), uncompressed `04‖x‖y` lowercase hex, and m.
+///
+/// Spec 114 (C2): and the rpId its keys are under. Absent on every record
+/// written before C1, and on any whose keys never moved to another rpId:
+/// then it is the account's own [`Account::signing_domain`] (every account
+/// made before C1 is `getvela.app`'s). Written when a migration moves the
+/// current set to another rpId (the founding keys still deploy the account
+/// on networks not yet updated, K6).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct StoredFounding {
+    pub keys: Vec<String>,
+    pub threshold: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "bindings", ts(optional))]
+    pub rp_id: Option<String>,
+}
+
+/// Spec 111: the stored account with its activation cached — `activated`
+/// set when `activation` is `active`, the record returned unchanged
+/// otherwise (an Active account never goes back). `None` for a record this
+/// build cannot read.
+#[must_use]
+pub fn account_with_activation_json(account_json: &str, activation: &str) -> Option<String> {
+    let mut account: Account = serde_json::from_str(account_json).ok()?;
+    if activation::activation_of_wire(activation).is_active() {
+        account.activated = true;
+    }
+    serde_json::to_string(&account).ok()
+}
+
+/// Spec 112: what a stored account says about its keys, for the shells —
+/// m, whether it signs as before m-of-n (nothing read first), its founding
+/// set and current set as known here.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct AccountKeysState {
+    pub threshold: u32,
+    pub signs_plainly: bool,
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub founding: Option<StoredFounding>,
+    #[cfg_attr(feature = "bindings", ts(optional = nullable))]
+    pub current: Option<crate::safe_config::OwnerSet>,
+    #[cfg_attr(feature = "bindings", ts(optional = nullable, type = "number"))]
+    pub deployment_block: Option<u64>,
+}
+
+/// Spec 112: [`AccountKeysState`] of a stored account's JSON — `None` for a
+/// record this build cannot read.
+#[must_use]
+pub fn account_keys_state_json(account_json: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    serde_json::to_string(&AccountKeysState {
+        threshold: account.threshold(),
+        signs_plainly: account.signs_plainly(),
+        founding: account.founding.clone(),
+        current: account.current.clone(),
+        deployment_block: account.deployment_block,
+    })
+    .ok()
+}
+
+/// Spec 112: [`Account::signers_for`] over JSON — the `OwnerSet` that checks
+/// a signature on a network read as `reading_json` (a `NetworkReading`), or
+/// `None`.
+#[must_use]
+pub fn account_signers_json(account_json: &str, reading_json: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let reading: crate::safe_config::NetworkReading = serde_json::from_str(reading_json).ok()?;
+    serde_json::to_string(&account.signers_for(&reading)?).ok()
+}
+
+/// Spec 112: [`Account::with_record`] over JSON (`record_json` an
+/// `AccountRecord` for this account's address) — `None` for a record this
+/// build cannot read or one for another address.
+#[must_use]
+pub fn account_with_record_json(account_json: &str, record_json: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let record: crate::safe_config::AccountRecord = serde_json::from_str(record_json).ok()?;
+    if !record.address.eq_ignore_ascii_case(account.address.trim()) {
+        return None;
+    }
+    serde_json::to_string(&account.with_record(&record)).ok()
+}
+
+/// Spec 112: [`Account::with_current`] over JSON — `resulting_json` the key
+/// change's resulting `OwnerSet`, `added_json` the `AccountKey` it added (or
+/// empty).
+#[must_use]
+pub fn account_with_current_json(
+    account_json: &str,
+    resulting_json: &str,
+    added_json: Option<&str>,
+) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let resulting: crate::safe_config::OwnerSet = serde_json::from_str(resulting_json).ok()?;
+    let added = match added_json.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(json) => Some(serde_json::from_str::<AccountKey>(json).ok()?),
+        None => None,
+    };
+    serde_json::to_string(&account.with_current(&resulting, added)).ok()
+}
+
+/// Spec 114 (C3): [`Account::after_migration`] over JSON — `resulting_json`
+/// the migration's resulting `OwnerSet`, `added_json` the `AccountKey[]` it
+/// added, `rp_id` theirs.
+#[must_use]
+pub fn account_after_migration_json(
+    account_json: &str,
+    resulting_json: &str,
+    added_json: &str,
+    rp_id: &str,
+) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let resulting: crate::safe_config::OwnerSet = serde_json::from_str(resulting_json).ok()?;
+    let added: Vec<AccountKey> = serde_json::from_str(added_json).ok()?;
+    serde_json::to_string(&account.after_migration(&resulting, added, rp_id)).ok()
+}
+
+/// Spec 114 (C2, C3): [`Account::annotate_record`] over JSON — `None` for a
+/// record this build cannot read.
+#[must_use]
+pub fn account_annotate_record_json(account_json: &str, record_json: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let record: crate::safe_config::AccountRecord = serde_json::from_str(record_json).ok()?;
+    serde_json::to_string(&account.annotate_record(record)).ok()
+}
+
+/// Spec 114 (C2): [`Account::rp_id_of_signers`] over JSON — the rpId a
+/// request to `signers_json` (an `OwnerSet`) names; `None` for a record
+/// this build cannot read.
+#[must_use]
+pub fn account_rp_id_of_signers_json(account_json: &str, signers_json: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let signers: crate::safe_config::OwnerSet = serde_json::from_str(signers_json).ok()?;
+    Some(account.rp_id_of_signers(&signers))
+}
+
+/// Spec 112 (B18): does the assertion (`Assertion` JSON) verify under
+/// `public_key_hex`, in a form Safe's verifier accepts? The proof a key added
+/// on the Keys screen gives before the change is built — the same rule a key
+/// made at creation passes.
+#[must_use]
+pub fn assertion_signed_by_json(assertion_json: &str, public_key_hex: &str) -> bool {
+    serde_json::from_str::<Assertion>(assertion_json)
+        .is_ok_and(|a| create_wallet::signed_by(&a, public_key_hex))
+}
+
+/// Spec 112: the stored account with the block it was deployed in on
+/// Ethereum — `None` for a record this build cannot read.
+#[must_use]
+pub fn account_with_deployment_block_json(account_json: &str, block: u64) -> Option<String> {
+    let mut account: Account = serde_json::from_str(account_json).ok()?;
+    account.deployment_block = Some(block);
+    serde_json::to_string(&account).ok()
+}
+
+/// Spec 112 (B12): the stored account with `credential_id` learned for the
+/// key `public_key_hex` — a key added on another device, first seen signing
+/// here. Unchanged when the key is not listed or already has an id.
+#[must_use]
+pub fn account_with_credential_json(
+    account_json: &str,
+    public_key_hex: &str,
+    credential_id: &str,
+) -> Option<String> {
+    let mut account: Account = serde_json::from_str(account_json).ok()?;
+    let wanted = crate::safe_config::normalized_key(public_key_hex);
+    if !credential_id.trim().is_empty() && !account.matches_credential(credential_id) {
+        if let Some(key) = account.keys.iter_mut().find(|k| {
+            k.credential_id.is_empty()
+                && crate::safe_config::normalized_key(&k.public_key_hex) == wanted
+        }) {
+            key.credential_id = credential_id.trim().to_owned();
+        }
+    }
+    serde_json::to_string(&account).ok()
 }
 
 /// §37 (review 1-7): whether an account may be received at, and what the
@@ -364,39 +544,50 @@ pub fn signing_plan_json(account_json: &str) -> Option<String> {
     serde_json::to_string(&account.signing_plan()).ok()
 }
 
-/// Where a request of `method` by the stored account goes (R7,
-/// [`crate::signing_venue::signing_route_for_method`]) — the JSON of a
-/// `SigningRoute`: `{type: 'in_vela'}`, `{type: 'page', url}` or
-/// `{type: 'blocked', block}`. The same answer on every surface (owner,
-/// 2026-10-30): the web wallet and the Chrome extension follow it as the apps
-/// do. `None` for a record this build cannot read, or a method no venue signs
-/// (`eth_sign`, anything unknown) — the shell refuses it.
+/// Where a request of `method` by the stored account goes from `here`
+/// ([`crate::signing_venue::signing_route_for_method`], spec 111 B18) — the
+/// JSON of a `SigningRoute`: `{type: 'in_vela', rp_id?}`, `{type:
+/// 'signthis', channel, endpoint?}` or `{type: 'blocked', block}`. `None` for
+/// a record this build cannot read, or a method nothing signs (`eth_sign`,
+/// anything unknown) — the shell refuses it.
 #[must_use]
-pub fn signing_route_json(account_json: &str, method: &str) -> Option<String> {
-    signing_route_json_on(
-        account_json,
-        method,
-        crate::signing_venue::SigningSurface::Standard,
-    )
-}
-
-/// [`signing_route_json`] on `surface` (R8,
-/// [`crate::signing_venue::signing_route_for_method_on`]): on the Safari Web
-/// Extension, whose pages cannot use a `getvela.app` passkey, every method
-/// that R7 would sign in Vela goes to a page.
-#[must_use]
-pub fn signing_route_json_on(
+pub fn signing_route_json(
     account_json: &str,
     method: &str,
-    surface: crate::signing_venue::SigningSurface,
+    here: &crate::signing_venue::Here,
+) -> Option<String> {
+    signing_route_for_rp_json(account_json, method, here, None)
+}
+
+/// [`signing_route_json`] for a request to keys of `rp_id` (spec 114 C2:
+/// after a migration, a network not yet updated answers to the founding
+/// keys' rpId, [`Account::rp_id_of_signers`]); `None`: the account's own.
+#[must_use]
+pub fn signing_route_for_rp_json(
+    account_json: &str,
+    method: &str,
+    here: &crate::signing_venue::Here,
+    rp_id: Option<&str>,
 ) -> Option<String> {
     let account: Account = serde_json::from_str(account_json).ok()?;
-    let route = crate::signing_venue::signing_route_for_method_on(
-        &account.signing_plan(),
-        method,
-        surface,
-    )?;
+    let mut plan = account.signing_plan();
+    if let Some(rp) = rp_id.map(str::trim).filter(|rp| !rp.is_empty()) {
+        plan.domain = rp.to_ascii_lowercase();
+    }
+    let route = crate::signing_venue::signing_route_for_method(&plan, method, here)?;
     serde_json::to_string(&route).ok()
+}
+
+/// Spec 110 D16, B48: [`Account::after_signthis_flow`] over a record's JSON —
+/// what a flow the person took to `channel` (`"web"` | `"extension"`) saves.
+/// `None` for a record or a channel this build cannot read: the shell then
+/// saves the machine's record as it is.
+#[must_use]
+pub fn account_after_signthis_flow_json(account_json: &str, channel: &str) -> Option<String> {
+    let account: Account = serde_json::from_str(account_json).ok()?;
+    let channel: crate::signing_venue::SignThisChannel =
+        serde_json::from_value(serde_json::Value::String(channel.to_owned())).ok()?;
+    serde_json::to_string(&account.after_signthis_flow(channel)).ok()
 }
 
 /// Which of the wallet's keys this device signs with, and where that key
@@ -450,18 +641,13 @@ impl Account {
         ))
     }
 
-    /// How this account signs on this device: its signing domain, the venue
-    /// its transactions and messages go to (R4), and its key route (R5).
-    ///
-    /// The venue the reader produced always reaches the keys when anything
-    /// can; [`crate::signing_venue::SigningPlan::blocked`] is set only when
-    /// nothing on this device can — and then the shell signs nothing.
+    /// How this account signs on this device: its signing domain, where it
+    /// confirms (as stored — the route decides per surface,
+    /// [`crate::signing_venue::signing_route`]), and its key route (R5).
     #[must_use]
     pub fn signing_plan(&self) -> crate::signing_venue::SigningPlan {
         crate::signing_venue::SigningPlan {
             domain: self.signing_domain.clone(),
-            blocked: crate::signing_venue::reachability(&self.signing_domain, &self.signing_venue)
-                .err(),
             venue: self.signing_venue.clone(),
             key: self.key_route(),
             key_label: self.key_label(),
@@ -501,26 +687,35 @@ impl Account {
         )
     }
 
-    /// Choose where this account reviews and signs (D1) — refused, and nothing
-    /// changed, when the venue cannot reach the account's keys (R1).
+    /// Choose where this account confirms — refused, and nothing changed,
+    /// when it is not a SignThis that can reach the account's keys: SignThis's
+    /// Chrome extension signs for `getvela.app` only (spec 110 D13), and no
+    /// shell confirms outside SignThis (D15).
     ///
     /// # Errors
     ///
-    /// Why that venue cannot be used for this account.
-    pub fn choose_venue(
-        &mut self,
-        venue: crate::signing_venue::SigningVenue,
-    ) -> Result<(), crate::signing_venue::VenueBlock> {
-        let venue = match venue {
-            crate::signing_venue::SigningVenue::Page { url } => {
-                crate::signing_venue::SigningVenue::page(&url)
-                    .unwrap_or(crate::signing_venue::SigningVenue::Page { url })
-            }
-            in_vela => in_vela,
-        };
-        crate::signing_venue::reachability(&self.signing_domain, &venue)?;
+    /// `Err(())` when that venue cannot be used for this account.
+    #[allow(clippy::result_unit_err)]
+    pub fn choose_venue(&mut self, venue: crate::signing_venue::SigningVenue) -> Result<(), ()> {
+        if !crate::signing_venue::venue_allowed(&self.signing_domain, &venue) {
+            return Err(());
+        }
         self.signing_venue = venue;
         Ok(())
+    }
+
+    /// Spec 110 D16, B48: the record a create or a sign-in saves when the
+    /// person took that flow to SignThis's `channel`. The extension: the
+    /// account signs there from now on, `SignThis { extension }`, if that venue
+    /// can reach its keys (a `getvela.app` account); anything else is saved as
+    /// the machine made it.
+    #[must_use]
+    pub fn after_signthis_flow(mut self, channel: crate::signing_venue::SignThisChannel) -> Self {
+        if channel == crate::signing_venue::SignThisChannel::Extension {
+            // Refused: nothing changes, the record stays as made.
+            let _ = self.choose_venue(crate::signing_venue::SigningVenue::SignThis { channel });
+        }
+        self
     }
 
     /// The full key set in founding order; a legacy account projects its
@@ -536,202 +731,398 @@ impl Account {
     /// Does this credential belong to the wallet — as the legacy sole key or
     /// as any founding member?
     pub(crate) fn matches_credential(&self, credential_id: &str) -> bool {
-        self.id == credential_id || self.keys.iter().any(|k| k.credential_id == credential_id)
+        !credential_id.is_empty()
+            && (self.id == credential_id
+                || self.keys.iter().any(|k| k.credential_id == credential_id))
     }
 
-    /// The origin every key of a custom-domain account carries ([`AccountKey::
-    /// signer_origin`]) — its page's — so an older build, which opens the page
-    /// the first key names, keeps signing for it. Keys of a `getvela.app`
-    /// account are left as they are.
-    pub(crate) fn stamp_page_origin(&mut self) {
-        if !crate::signing_venue::locked_to_page(&self.signing_domain) {
-            return;
+    /// Spec 112: m on Ethereum as this device knows it — the current set's,
+    /// else the founding set's, else 1.
+    #[must_use]
+    pub fn threshold(&self) -> u32 {
+        self.current
+            .as_ref()
+            .map(|set| set.threshold)
+            .or_else(|| self.founding.as_ref().map(|f| f.threshold))
+            .unwrap_or(1)
+            .max(1)
+    }
+
+    /// Spec 112: the account signs exactly as every account did before
+    /// m-of-n — one key, the founding owners everywhere — so nothing about
+    /// its owners is read before it signs: m = 1 and its keys never changed
+    /// as far as this device knows.
+    #[must_use]
+    pub fn signs_plainly(&self) -> bool {
+        self.current.is_none() && self.founding.as_ref().is_some_and(|f| f.threshold == 1)
+    }
+
+    /// Spec 114 (C2): the rpId of the current set's keys — every key this
+    /// account signs with on Ethereum. One rpId: a wallet never mixes them.
+    #[must_use]
+    pub fn rp_id(&self) -> &str {
+        &self.signing_domain
+    }
+
+    /// Spec 114 (C2): the rpId of the founding set's keys — the current
+    /// set's unless a migration moved it ([`StoredFounding::rp_id`]).
+    #[must_use]
+    pub fn founding_rp_id(&self) -> String {
+        self.founding
+            .as_ref()
+            .and_then(|f| f.rp_id.clone())
+            .filter(|rp| !rp.trim().is_empty())
+            .unwrap_or_else(|| self.signing_domain.clone())
+    }
+
+    /// Spec 114 (C1, C4): are this account's current keys legacy
+    /// `getvela.app` passkeys (extension only; to be moved to new ones)?
+    #[must_use]
+    pub fn is_legacy(&self) -> bool {
+        crate::signing_venue::is_legacy_domain(&self.signing_domain)
+    }
+
+    /// Spec 114 (C2): the rpId of the keys `signers` (one network's owners,
+    /// [`Self::signers_for`]) are under — the current set's when each key it
+    /// names is a current key, else the founding set's (a network not yet
+    /// updated since a migration: its owners are the keys from before).
+    #[must_use]
+    pub fn rp_id_of_signers(&self, signers: &crate::safe_config::OwnerSet) -> String {
+        let founding = self.founding_rp_id();
+        if founding.eq_ignore_ascii_case(&self.signing_domain) {
+            return self.signing_domain.clone();
         }
-        let Some(url) = self.signing_venue.page_url() else {
-            return;
+        let current: Vec<String> = match &self.current {
+            Some(set) => set
+                .signable()
+                .iter()
+                .filter_map(|o| o.key.clone())
+                .collect(),
+            None => self
+                .founding
+                .as_ref()
+                .map(|f| f.keys.clone())
+                .unwrap_or_default(),
         };
-        let origin = crate::trusted_signer::ws::origin_of(url);
-        if origin.is_empty() {
-            return;
+        let all_current = signers
+            .signable()
+            .iter()
+            .filter_map(|o| o.key.as_deref())
+            .all(|k| current.iter().any(|c| c.eq_ignore_ascii_case(k)));
+        if all_current {
+            self.signing_domain.clone()
+        } else {
+            founding
         }
-        for key in &mut self.keys {
-            if key.signer_origin.as_deref().is_none_or(str::is_empty) {
-                key.signer_origin = Some(origin.clone());
+    }
+
+    /// Spec 114 (C3): this account once its migration to keys of `rp_id`
+    /// confirmed on Ethereum — `resulting` the new current set, `added` the
+    /// new keys as this device made them (the first is the one it signs with
+    /// from now on). The founding set keeps the rpId it had, so networks not
+    /// yet updated are still asked with the keys they answer to.
+    #[must_use]
+    pub fn after_migration(
+        mut self,
+        resulting: &crate::safe_config::OwnerSet,
+        added: Vec<AccountKey>,
+        rp_id: &str,
+    ) -> Self {
+        let founding_rp = self.founding_rp_id();
+        if let Some(f) = self.founding.as_mut() {
+            f.rp_id = Some(founding_rp);
+        }
+        let first = added.first().cloned();
+        let mut it = added.into_iter();
+        let one = it.next();
+        self = self.with_current(resulting, one);
+        for key in it {
+            let norm = crate::safe_config::normalized_key(&key.public_key_hex);
+            if !self
+                .keys
+                .iter()
+                .any(|k| crate::safe_config::normalized_key(&k.public_key_hex) == norm)
+            {
+                self.keys.push(AccountKey {
+                    public_key_hex: norm,
+                    ..key
+                });
             }
         }
-    }
-}
-
-/// How an account signs, settled for a new record by the machine that makes
-/// it: the domain its keys live under and the venue it starts with. A page
-/// the person chose (`page`) is the venue — locked to it when it is on a
-/// custom domain (R2) — and otherwise Vela's own sheet.
-pub(crate) fn new_signing(page: Option<&str>) -> (String, crate::signing_venue::SigningVenue) {
-    use crate::signing_venue::{domain_of_page, SigningVenue, APP_DOMAIN};
-    match page.and_then(SigningVenue::page) {
-        Some(venue) => {
-            let domain = venue
-                .page_url()
-                .map(domain_of_page)
-                .filter(|domain| !domain.is_empty())
-                .unwrap_or_else(|| APP_DOMAIN.to_owned());
-            (domain, venue)
+        self.signing_domain = rp_id.trim().to_ascii_lowercase();
+        if let Some(first) = first {
+            let method = crate::passkey::reported_method("", &first.transports).unwrap_or_default();
+            self.sign_in_key = Some(SignInKey {
+                credential_id: first.credential_id.clone(),
+                method,
+                transports: first.transports.clone(),
+            });
         }
-        None => (APP_DOMAIN.to_owned(), SigningVenue::InVela),
-    }
-}
-
-/// One draft key inside a multi-member [`PendingUpload`], founding order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct PendingUploadMember {
-    pub credential_id: String,
-    pub name: String,
-    pub public_key_hex: String,
-    pub attestation_object_hex: String,
-    #[serde(default)]
-    pub authenticator_attachment: String,
-    #[serde(default)]
-    pub transports: String,
-    /// See [`AccountKey::signer_origin`] — kept for the same older builds,
-    /// which retry an interrupted publish from this record.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub signer_origin: Option<String>,
-}
-
-/// A key set that still owes the index server a successful publish. Written
-/// *before* the first upload attempt so an interrupted creation is retried on a
-/// later launch.
-///
-/// The scalar fields mirror `members[0]` (legacy single-key records have no
-/// `members` and the scalars are the whole story). A record without
-/// [`Self::publish`] must never be retried silently — replaying its publish
-/// takes one passkey prompt per member. One WITH it is retried by the session
-/// on its own (ob-2): every member's creation-time proof rides in it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct PendingUpload {
-    pub id: String,
-    pub name: String,
-    pub public_key_hex: String,
-    pub attestation_object_hex: String,
-    pub created_at_iso: String,
-    /// Browser-reported display hints captured at creation, preserved so an
-    /// interrupted publish retried on a later launch keeps them (they are not
-    /// recoverable from the attestation object).
-    #[serde(default)]
-    pub authenticator_attachment: String,
-    #[serde(default)]
-    pub transports: String,
-    /// Full founding key set. Empty ⇒ legacy single-key record.
-    #[serde(default)]
-    pub members: Vec<PendingUploadMember>,
-    /// Issue 409: the registry task a ONE-key wallet's publish was accepted
-    /// under. Present ⇒ the registry holds the registration, signed and
-    /// queued, and this record is waiting only for the landing to be
-    /// confirmed — which the session's landing watch does by reading that
-    /// task: a read, no passkey. Absent on every multi-key record (those are
-    /// entered only after the landing, and the record goes with it) and on any
-    /// record whose publish was never accepted.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub task_id: Option<String>,
-    /// ob-2: the publish itself, exactly as the create flow sends it — so a
-    /// wallet whose sync failed, or whose page closed mid-sync, is published
-    /// by the session on its next try (and the next launch) with no prompt.
-    /// Absent on records written before it, which still need a sign-in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub publish: Option<PendingPublish>,
-}
-
-/// A registry publish that can be replayed later without a single prompt
-/// (ob-2): every member carries the possession proof it made at creation, and
-/// the one-time group key those proofs bind to travels with them.
-///
-/// The group key is single-purpose — it closes THIS group over its content
-/// hash and nothing else — and the record holding it goes once the group has
-/// landed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct PendingPublish {
-    pub metadata_hex: String,
-    pub members: Vec<RegistryPublishMember>,
-    pub group_seed_hex: String,
-    pub group_public_key_hex: String,
-    /// Spec 102 R3: the page the unit is filed under, as the create's own
-    /// publish names it. `None`: the app.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub page: Option<String>,
-}
-
-impl PendingPublish {
-    /// Can it be sent with no prompt at all? Every member proven, and the
-    /// group key present.
-    #[must_use]
-    pub fn replayable(&self) -> bool {
-        !self.members.is_empty()
-            && !self.group_seed_hex.is_empty()
-            && !self.group_public_key_hex.is_empty()
-            && self.members.iter().all(|member| member.proof.is_some())
-    }
-}
-
-impl PendingUpload {
-    /// Is this record waiting ONLY for its registry landing to be confirmed —
-    /// a one-key wallet whose publish the registry already accepted? Those are
-    /// the records a read can settle (issue 409). Everything else still owes
-    /// the registry a publish, and a publish takes a passkey.
-    #[must_use]
-    pub fn awaits_landing(&self) -> Option<&str> {
-        if self.members.len() > 1 {
-            return None;
+        if self.signing_venue != crate::signing_venue::SigningVenue::InVela
+            && !crate::signing_venue::venue_allowed(&self.signing_domain, &self.signing_venue)
+        {
+            self.signing_venue = crate::signing_venue::SigningVenue::default();
         }
-        self.task_id.as_deref().filter(|task| !task.is_empty())
+        self
     }
 
-    /// ob-2: the publish this record still owes, when it can be sent with no
-    /// prompt. A record waiting only on its landing has nothing to send.
+    /// Spec 114 (C2, C3): Ethereum's `record` of this account with what only
+    /// this device knows — the rpId of the current set's keys and of the
+    /// founding set's — and, when the record could not read the founding
+    /// set (a migration removed every founding key, B1), the founding set
+    /// this device stored, **only if it makes the address** (verified, not
+    /// trusted). A record of another address is returned unchanged.
     #[must_use]
-    pub fn replayable_publish(&self) -> Option<&PendingPublish> {
-        if self.awaits_landing().is_some() {
-            return None;
+    pub fn annotate_record(
+        &self,
+        mut record: crate::safe_config::AccountRecord,
+    ) -> crate::safe_config::AccountRecord {
+        if !record.address.eq_ignore_ascii_case(self.address.trim()) {
+            return record;
         }
-        self.publish.as_ref().filter(|publish| publish.replayable())
+        if record.founding.is_none() {
+            record.founding = self
+                .founding_set()
+                .filter(|f| crate::safe_keys::founding_init_code(&record.address, f).is_ok());
+        }
+        record.rp_id = Some(self.signing_domain.clone());
+        record.founding_rp_id = Some(self.founding_rp_id());
+        record
     }
 
-    /// The wallet this record is for, derived from its whole founding set
-    /// (the scalar key alone for a legacy record); `None` when the keys
-    /// derive none.
+    /// Spec 112: the founding set as the record walk names it.
     #[must_use]
-    pub fn address(&self) -> Option<String> {
-        let keys: Vec<String> = if self.members.is_empty() {
-            vec![self.public_key_hex.clone()]
-        } else {
-            self.members
+    pub fn founding_set(&self) -> Option<crate::safe_config::FoundingSet> {
+        self.founding
+            .as_ref()
+            .map(|f| crate::safe_config::FoundingSet {
+                keys: f.keys.clone(),
+                threshold: f.threshold,
+                source: crate::safe_config::FoundingSource::Derived,
+            })
+    }
+
+    /// Spec 112 (K6, K9): the owners that check a signature on a network as
+    /// `reading` found it — that network's owners, each resolved to a key
+    /// this account knows (key 0 for the shared signer, a stored key whose
+    /// signer proxy it is, else an owner Vela cannot sign with), or, where
+    /// the account is not deployed, the founding set. `None` when that cannot
+    /// be said: a reading that is not an answer, or an undeployed network and
+    /// a founding set this device has not read.
+    #[must_use]
+    pub fn signers_for(
+        &self,
+        reading: &crate::safe_config::NetworkReading,
+    ) -> Option<crate::safe_config::OwnerSet> {
+        use crate::safe_config::{NetworkReading, Owner, OwnerKind, OwnerSet};
+        match reading {
+            NetworkReading::NotDeployed => self
+                .founding_set()
+                .map(|f| crate::safe_keys::founding_signers(&f)),
+            NetworkReading::Deployed { owners, threshold } => {
+                let mut known: Vec<String> = self
+                    .key_hexes()
+                    .iter()
+                    .map(|k| crate::safe_config::normalized_key(k))
+                    .collect();
+                for key in self.founding.iter().flat_map(|f| f.keys.iter()) {
+                    if !known.contains(key) {
+                        known.push(key.clone());
+                    }
+                }
+                let key0 = known.first().cloned();
+                let shared = safe::WEBAUTHN_SIGNER.to_ascii_lowercase();
+                let owners = owners
+                    .iter()
+                    .map(|address| {
+                        let address = address.to_ascii_lowercase();
+                        if address == shared {
+                            return Owner {
+                                address,
+                                kind: OwnerKind::SharedSigner,
+                                key: key0.clone(),
+                            };
+                        }
+                        let key = known.iter().find(|k| {
+                            crate::safe_config::proxy_of_key(k).as_deref() == Some(address.as_str())
+                        });
+                        match key {
+                            Some(key) => Owner {
+                                address,
+                                kind: OwnerKind::SignerProxy,
+                                key: Some(key.clone()),
+                            },
+                            None => Owner {
+                                address,
+                                kind: OwnerKind::Other,
+                                key: None,
+                            },
+                        }
+                    })
+                    .collect();
+                Some(OwnerSet {
+                    owners,
+                    threshold: *threshold,
+                })
+            }
+            NetworkReading::Unreadable | NetworkReading::NotASafe => None,
+        }
+    }
+
+    /// Spec 112 (K3): this account as Ethereum's record has it — the
+    /// founding set when the record names it, the current set (`None` again
+    /// once it is the founding set), and every current key Vela can sign
+    /// with that the stored list does not hold yet, added after the founding
+    /// keys with no credential id (this device has not seen it sign; a
+    /// signature by it is found by its key, B12). An added key that is no
+    /// longer an owner leaves the list; key 0 and the founding keys never do.
+    #[must_use]
+    pub fn with_record(mut self, record: &crate::safe_config::AccountRecord) -> Self {
+        if let Some(founding) = &record.founding {
+            // The chain knows no rpId: the one this device knew stays.
+            let rp_id = self.founding.as_ref().and_then(|f| f.rp_id.clone());
+            self.founding = Some(StoredFounding {
+                keys: founding.keys.clone(),
+                threshold: founding.threshold,
+                rp_id,
+            });
+        }
+        let unchanged = record.unchanged() == Some(true);
+        self.current = (!unchanged).then(|| record.current.clone());
+        let current = record.current.clone();
+        self.apply_current_keys(&current);
+        self
+    }
+
+    /// Spec 112: this account once a key change confirmed on Ethereum —
+    /// `resulting` is the plan's current set, and `added` the key it added
+    /// (with the credential id and name this device made it with).
+    #[must_use]
+    pub fn with_current(
+        mut self,
+        resulting: &crate::safe_config::OwnerSet,
+        added: Option<AccountKey>,
+    ) -> Self {
+        let founding_owners = self.founding.as_ref().and_then(|f| {
+            crate::safe_config::founding_owner_addresses(&f.keys).map(|a| (a, f.threshold))
+        });
+        let unchanged = founding_owners.is_some_and(|(mut then, m)| {
+            let mut now = resulting.addresses();
+            now.sort();
+            then.sort();
+            now == then && m == resulting.threshold
+        });
+        self.current = (!unchanged).then(|| resulting.clone());
+        if let Some(added) = added {
+            let key = crate::safe_config::normalized_key(&added.public_key_hex);
+            if !self
+                .keys
                 .iter()
-                .map(|member| member.public_key_hex.clone())
-                .collect()
+                .any(|k| crate::safe_config::normalized_key(&k.public_key_hex) == key)
+            {
+                if self.keys.is_empty() {
+                    self.keys = self.legacy_key_row();
+                }
+                self.keys.push(AccountKey {
+                    public_key_hex: key,
+                    ..added
+                });
+            }
+        }
+        self.apply_current_keys(resulting);
+        self
+    }
+
+    /// A legacy one-key record's sole key as a row, so a list can grow.
+    fn legacy_key_row(&self) -> Vec<AccountKey> {
+        vec![AccountKey {
+            credential_id: self.id.clone(),
+            public_key_hex: self.public_key_hex.clone(),
+            name: self.name.clone(),
+            transports: String::new(),
+            signer_origin: None,
+        }]
+    }
+
+    /// The stored list follows `current`: a current key it lacks is added,
+    /// an added key no longer current is dropped; founding keys stay.
+    fn apply_current_keys(&mut self, current: &crate::safe_config::OwnerSet) {
+        let norm = crate::safe_config::normalized_key;
+        // A founding set this device has not read: nothing is dropped, since
+        // any stored key may be one of it.
+        let Some(founding) = self.founding.as_ref().map(|f| f.keys.clone()) else {
+            let missing: Vec<String> = current
+                .signable()
+                .iter()
+                .filter_map(|o| o.key.clone())
+                .filter(|k| !self.key_hexes().iter().any(|h| norm(h) == *k))
+                .collect();
+            if !missing.is_empty() && self.keys.is_empty() {
+                self.keys = self.legacy_key_row();
+            }
+            for key in missing {
+                self.keys.push(AccountKey {
+                    credential_id: String::new(),
+                    public_key_hex: key,
+                    name: String::new(),
+                    transports: String::new(),
+                    signer_origin: None,
+                });
+            }
+            return;
         };
-        address_from_public_key_hexes(&keys).ok()
+        let current_keys: Vec<String> = current
+            .signable()
+            .iter()
+            .filter_map(|o| o.key.clone())
+            .collect();
+        let missing: Vec<String> = current_keys
+            .iter()
+            .filter(|k| !self.key_hexes().iter().any(|h| norm(h) == **k))
+            .cloned()
+            .collect();
+        if missing.is_empty()
+            && self.keys.iter().enumerate().all(|(i, k)| {
+                let k = norm(&k.public_key_hex);
+                i == 0 || founding.contains(&k) || current_keys.contains(&k)
+            })
+        {
+            return;
+        }
+        if self.keys.is_empty() {
+            self.keys = self.legacy_key_row();
+        }
+        let keep: Vec<AccountKey> = self
+            .keys
+            .iter()
+            .enumerate()
+            .filter(|(i, k)| {
+                let k = norm(&k.public_key_hex);
+                *i == 0 || founding.contains(&k) || current_keys.contains(&k)
+            })
+            .map(|(_, k)| k.clone())
+            .collect();
+        self.keys = keep;
+        for key in missing {
+            self.keys.push(AccountKey {
+                credential_id: String::new(),
+                public_key_hex: key,
+                name: String::new(),
+                transports: String::new(),
+                signer_origin: None,
+            });
+        }
     }
 }
 
-/// One record of the pending-upload outbox as a reader finds it on disk
-/// (issue 409). `None` when this build cannot read it.
-///
-/// The outbox is the shells' JSON, written by every build that ever ran on
-/// the device — and by tests that seed it with whatever shape they need. One
-/// record that will not parse must cost only itself: the landing watch that
-/// reads the outbox would otherwise refuse the whole answer, and with it every
-/// record it could have settled.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct OutboxRecord(pub Option<PendingUpload>);
-
-impl<'de> Deserialize<'de> for OutboxRecord {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let raw = serde_json::Value::deserialize(d)?;
-        Ok(Self(serde_json::from_value(raw).ok()))
-    }
+/// How a new account signs, settled by the machine that makes it: the domain
+/// its keys live under — `signthis.getvela.app` since spec 114 (C1) — and
+/// the default venue.
+pub(crate) fn new_signing() -> (String, crate::signing_venue::SigningVenue) {
+    (
+        crate::signing_venue::APP_DOMAIN.to_owned(),
+        crate::signing_venue::SigningVenue::default(),
+    )
 }
 
 // ---------------------------------------------------------------------------
@@ -814,6 +1205,18 @@ impl<'de> Deserialize<'de> for Account {
             /// strictest one it can — never `confirmed`.
             #[serde(default)]
             identity: Option<serde_json::Value>,
+            /// Spec 111. Read loosely: anything but `true` is "not known".
+            #[serde(default)]
+            activated: Option<serde_json::Value>,
+            /// Spec 112. Absent beside an absent `current`: a record from
+            /// before m-of-n — its keys, m = 1. One this build cannot read is
+            /// not known (`None`), never guessed.
+            #[serde(default)]
+            founding: Option<serde_json::Value>,
+            #[serde(default)]
+            current: Option<serde_json::Value>,
+            #[serde(default)]
+            deployment_block: Option<serde_json::Value>,
         }
         let w = Wire::deserialize(d)?;
         let identity = match w.identity {
@@ -838,6 +1241,30 @@ impl<'de> Deserialize<'de> for Account {
             signing_domain: String::new(),
             signing_venue: crate::signing_venue::SigningVenue::InVela,
             identity,
+            activated: w.activated.and_then(|v| v.as_bool()).unwrap_or(false),
+            founding: None,
+            current: w
+                .current
+                .and_then(|raw| serde_json::from_value::<crate::safe_config::OwnerSet>(raw).ok())
+                .filter(|set| set.threshold >= 1),
+            deployment_block: w.deployment_block.and_then(|v| v.as_u64()),
+        };
+        account.founding = match w.founding {
+            Some(raw) => serde_json::from_value::<StoredFounding>(raw)
+                .ok()
+                .filter(|f| !f.keys.is_empty() && f.threshold >= 1),
+            // Spec 112 migration: every account stored before m-of-n was made
+            // from exactly its keys with m = 1, and its keys could not change.
+            None if account.current.is_none() => Some(StoredFounding {
+                keys: account
+                    .key_hexes()
+                    .iter()
+                    .map(|k| crate::safe_config::normalized_key(k))
+                    .collect(),
+                threshold: 1,
+                rp_id: None,
+            }),
+            None => None,
         };
         let stored = w
             .signing_venue
@@ -859,7 +1286,6 @@ impl<'de> Deserialize<'de> for Account {
             .filter(|domain| !domain.is_empty())
             .unwrap_or(migrated.domain);
         account.signing_venue = settle_venue(&account, stored, migrated.venue);
-        account.stamp_page_origin();
         Ok(account)
     }
 }
@@ -921,7 +1347,7 @@ fn origin_of_record(origin: Option<&String>) -> Option<&str> {
 /// - no sign-in key at all → the route builds before it always took: the first
 ///   key's page if it lives behind one, else Vela's sheet.
 fn migrate(account: &Account, legacy: Option<&LegacySignIn>) -> Migrated {
-    use crate::signing_venue::{SigningVenue, APP_DOMAIN};
+    use crate::signing_venue::{SigningVenue, LEGACY_DOMAIN};
     let held = |credential_id: &str| {
         account
             .keys
@@ -938,7 +1364,7 @@ fn migrate(account: &Account, legacy: Option<&LegacySignIn>) -> Migrated {
                 })
                 // Empty: "the person's page from Settings" — the official one
                 // (spec 102, Migration).
-                .unwrap_or(crate::trusted_signer::DEFAULT_SIGNER_URL)
+                .unwrap_or("https://sign.getvela.app/")
                 .to_owned(),
         ),
         Some(_) => None,
@@ -953,29 +1379,24 @@ fn migrate(account: &Account, legacy: Option<&LegacySignIn>) -> Migrated {
     // keys all share one), else the apps'.
     let domain = page_origin
         .as_deref()
-        .and_then(|origin| crate::trusted_signer::registry_rp_id(Some(origin)))
+        .and_then(domain_of_origin)
         .or_else(|| {
             account
                 .keys
                 .iter()
                 .filter_map(|key| origin_of_record(key.signer_origin.as_ref()))
-                .find_map(|origin| crate::trusted_signer::registry_rp_id(Some(origin)))
+                .find_map(domain_of_origin)
         })
-        .unwrap_or_else(|| APP_DOMAIN.to_owned());
-    let venue = page_origin
-        .as_deref()
-        .and_then(SigningVenue::page)
-        .filter(|venue| crate::signing_venue::reachability(&domain, venue).is_ok())
-        .or_else(|| {
-            crate::signing_venue::default_venue(
-                &domain,
-                account
-                    .keys
-                    .iter()
-                    .filter_map(|key| origin_of_record(key.signer_origin.as_ref())),
-            )
-        })
-        .unwrap_or(SigningVenue::InVela);
+        // Spec 114: every record from before spec 102 is a legacy one.
+        .unwrap_or_else(|| LEGACY_DOMAIN.to_owned());
+    // A record that signed on a trusted page signs on SignThis now (B18).
+    let venue = if page_origin.is_some() {
+        SigningVenue::SignThis {
+            channel: crate::signing_venue::SignThisChannel::Web,
+        }
+    } else {
+        SigningVenue::InVela
+    };
     let sign_in_key = legacy.map(|sign_in| {
         let stored = held(&sign_in.credential_id)
             .map(|key| key.transports.as_str())
@@ -1011,32 +1432,52 @@ fn migrate(account: &Account, legacy: Option<&LegacySignIn>) -> Migrated {
     }
 }
 
-/// The venue a record is read with: the stored one when it can reach the
-/// account's keys (R1); otherwise the migrated one, then the domain's default.
-/// A record never comes out of the reader pointing at a venue that cannot
-/// sign for it, unless nothing can — a custom domain with no page known —
-/// and then [`Account::signing_plan`] says so.
+/// The RP ID a retired signing page at `origin` minted and used keys for —
+/// its host, except that every `*.getvela.app` page folded to `getvela.app`
+/// (but `signthis.getvela.app` and the hosts under it, spec 114).
+/// `None` for something that is not an address.
+fn domain_of_origin(origin: &str) -> Option<String> {
+    let host = crate::service_defaults::url_host(origin)?;
+    // Spec 114: `signthis.getvela.app` is a key's rpId of its own, never
+    // folded into the legacy `getvela.app` (no retired page lived there).
+    let signthis = crate::signing_venue::APP_DOMAIN;
+    let legacy = crate::signing_venue::LEGACY_DOMAIN;
+    Some(
+        if host == signthis || host.ends_with(&format!(".{signthis}")) {
+            signthis.to_owned()
+        } else if host == legacy || host.ends_with(&format!(".{legacy}")) {
+            legacy.to_owned()
+        } else {
+            host
+        },
+    )
+}
+
+/// The venue a record is read with: the stored one (a retired page reads as
+/// SignThis, [`crate::signing_venue::SigningVenue`]'s reader), else the
+/// migrated one. SignThis's Chrome extension signs for Vela's domains only: a
+/// record of another domain that names it reads as a SignThis web endpoint.
+/// Spec 114 C4: a legacy `getvela.app` record reads as the extension,
+/// whatever it says — its keys sign nowhere else.
 fn settle_venue(
     account: &Account,
     stored: Option<crate::signing_venue::SigningVenue>,
     migrated: crate::signing_venue::SigningVenue,
 ) -> crate::signing_venue::SigningVenue {
-    use crate::signing_venue::reachability;
-    let domain = &account.signing_domain;
-    stored
-        .into_iter()
-        .chain(std::iter::once(migrated.clone()))
-        .find(|venue| reachability(domain, venue).is_ok())
-        .or_else(|| {
-            crate::signing_venue::default_venue(
-                domain,
-                account
-                    .keys
-                    .iter()
-                    .filter_map(|key| origin_of_record(key.signer_origin.as_ref())),
-            )
-        })
-        .unwrap_or(migrated)
+    use crate::signing_venue::{is_app_domain, is_legacy_domain, SignThisChannel, SigningVenue};
+    if is_legacy_domain(&account.signing_domain) {
+        return SigningVenue::SignThis {
+            channel: SignThisChannel::Extension,
+        };
+    }
+    match stored.unwrap_or(migrated) {
+        SigningVenue::SignThis {
+            channel: SignThisChannel::Extension,
+        } if !is_app_domain(&account.signing_domain) => SigningVenue::SignThis {
+            channel: SignThisChannel::Web,
+        },
+        venue => venue,
+    }
 }
 
 impl Serialize for Account {
@@ -1073,11 +1514,20 @@ impl Serialize for Account {
             signed_in_with: Option<OlderBuildsCopy<'a>>,
             #[serde(skip_serializing_if = "crate::registry_resolve::Identity::is_confirmed")]
             identity: crate::registry_resolve::Identity,
+            #[serde(skip_serializing_if = "std::ops::Not::not")]
+            activated: bool,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            founding: Option<&'a StoredFounding>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            current: Option<&'a crate::safe_config::OwnerSet>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            deployment_block: Option<u64>,
         }
         let copy = self
             .sign_in_key
             .as_ref()
-            .filter(|_| !crate::signing_venue::locked_to_page(&self.signing_domain))
+            // Only a legacy account: an older build knows no other Vela rpId.
+            .filter(|_| crate::signing_venue::is_legacy_domain(&self.signing_domain))
             .map(|key| OlderBuildsCopy {
                 credential_id: &key.credential_id,
                 method: key.method,
@@ -1095,145 +1545,13 @@ impl Serialize for Account {
             signing_venue: &self.signing_venue,
             signed_in_with: copy,
             identity: self.identity,
+            activated: self.activated,
+            founding: self.founding.as_ref(),
+            current: self.current.as_ref(),
+            deployment_block: self.deployment_block,
         }
         .serialize(s)
     }
-}
-
-impl<'de> Deserialize<'de> for PendingUploadMember {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        struct Wire {
-            credential_id: Option<String>,
-            #[serde(rename = "credentialId")]
-            credential_id_camel: Option<String>,
-            #[serde(default)]
-            name: String,
-            public_key_hex: Option<String>,
-            #[serde(rename = "publicKeyHex")]
-            public_key_hex_camel: Option<String>,
-            attestation_object_hex: Option<String>,
-            #[serde(rename = "attestationObjectHex")]
-            attestation_object_hex_camel: Option<String>,
-            #[serde(default)]
-            authenticator_attachment: String,
-            #[serde(default, rename = "authenticatorAttachment")]
-            authenticator_attachment_camel: String,
-            #[serde(default)]
-            transports: String,
-            #[serde(default)]
-            signer_origin: Option<String>,
-        }
-        let w = Wire::deserialize(d)?;
-        Ok(PendingUploadMember {
-            credential_id: either(w.credential_id, w.credential_id_camel, "credential_id")?,
-            name: w.name,
-            public_key_hex: either(w.public_key_hex, w.public_key_hex_camel, "public_key_hex")?,
-            attestation_object_hex: either(
-                w.attestation_object_hex,
-                w.attestation_object_hex_camel,
-                "attestation_object_hex",
-            )?,
-            authenticator_attachment: if w.authenticator_attachment.is_empty() {
-                w.authenticator_attachment_camel
-            } else {
-                w.authenticator_attachment
-            },
-            transports: w.transports,
-            signer_origin: w.signer_origin.filter(|o| !o.is_empty()),
-        })
-    }
-}
-
-impl<'de> Deserialize<'de> for PendingUpload {
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        #[derive(Deserialize)]
-        struct Wire {
-            id: String,
-            #[serde(default)]
-            name: String,
-            public_key_hex: Option<String>,
-            #[serde(rename = "publicKeyHex")]
-            public_key_hex_camel: Option<String>,
-            attestation_object_hex: Option<String>,
-            #[serde(rename = "attestationObjectHex")]
-            attestation_object_hex_camel: Option<String>,
-            created_at_iso: Option<String>,
-            #[serde(rename = "createdAt")]
-            created_at_camel: Option<String>,
-            #[serde(default)]
-            authenticator_attachment: String,
-            #[serde(default, rename = "authenticatorAttachment")]
-            authenticator_attachment_camel: String,
-            #[serde(default)]
-            transports: String,
-            #[serde(default)]
-            members: Vec<PendingUploadMember>,
-            #[serde(default)]
-            task_id: Option<String>,
-            #[serde(default)]
-            publish: Option<PendingPublish>,
-        }
-        let w = Wire::deserialize(d)?;
-        Ok(PendingUpload {
-            id: w.id,
-            name: w.name,
-            public_key_hex: either(w.public_key_hex, w.public_key_hex_camel, "public_key_hex")?,
-            attestation_object_hex: either(
-                w.attestation_object_hex,
-                w.attestation_object_hex_camel,
-                "attestation_object_hex",
-            )?,
-            created_at_iso: either(w.created_at_iso, w.created_at_camel, "created_at_iso")?,
-            authenticator_attachment: if w.authenticator_attachment.is_empty() {
-                w.authenticator_attachment_camel
-            } else {
-                w.authenticator_attachment
-            },
-            transports: w.transports,
-            members: w.members,
-            task_id: w.task_id.filter(|task| !task.is_empty()),
-            publish: w.publish,
-        })
-    }
-}
-
-/// One member passkey to include in a possession-proven registry publish, in
-/// canonical founding order. The executor signs each with its credential.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct RegistryPublishMember {
-    pub credential_id: String,
-    /// Uncompressed P-256 point, `04‖x‖y` hex.
-    pub public_key_hex: String,
-    /// Empty, or 20 versioned attestation bytes (hex).
-    pub attestation_hex: String,
-    /// Browser-reported display hints (not signed): the
-    /// `authenticatorAttachment` token and the comma-joined transports list.
-    #[serde(default)]
-    pub authenticator_attachment: String,
-    #[serde(default)]
-    pub transports: String,
-    /// The possession proof collected AT CREATION (interleaved flow). Absent
-    /// on the login re-publish, whose executor signs the member live.
-    #[serde(default)]
-    pub proof: Option<crate::registry_proof::RegistryProof>,
-}
-
-/// One founding member of a registry group (Unit), as fetched back from the
-/// index. The mirror of [`RegistryPublishMember`] on the read side; ascending
-/// fetch order IS the canonical founding order.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct RegistryUnitMember {
-    pub credential_id: String,
-    /// Uncompressed P-256 point, `04‖x‖y` hex.
-    pub public_key_hex: String,
-    /// Browser-reported display hints recorded at registration.
-    #[serde(default)]
-    pub authenticator_attachment: String,
-    #[serde(default)]
-    pub transports: String,
 }
 
 /// Where a key lives — how the person chose to mint a founding key, or which
@@ -1295,7 +1613,10 @@ pub enum FailureKind {
 }
 
 /// The transient line under the create form. Semantic — the shell owns the
-/// words, so 14 locales stay out of the wasm.
+/// words, so the languages stay out of the wasm.
+///
+/// Spec 111: `SyncingKey` went — nothing is published at creation, so no
+/// machine reports it — and its sentence left the corpus with it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -1304,13 +1625,12 @@ pub enum StatusKey {
     VerifyingIdentity,
     ExtractingKey,
     ComputingAddress,
-    SyncingKey,
     SetupCancelled,
     VerifyCancelled,
 }
 
 /// A question or notice for the user. One variant per existing `showAlert` call
-/// site; `RecoverOffer` is the only one whose answer changes the flow.
+/// site; `ChainUnreachable` is the only one whose answer changes the flow.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -1335,22 +1655,11 @@ pub enum PromptKind {
     CreateFailed {
         detail: String,
         /// The link to the other device failed, not the authenticator
-        /// ([`crate::cable::conn::is_link_failure`]): the sheet says to scan
+        /// ([`passkey_error::is_link_failure`]): the sheet says to scan
         /// again (issue #446). `#[serde(default)]`: a reader that predates it
         /// reads `false`.
         #[serde(default)]
         phone_link: bool,
-        /// ob-4: the passkey WAS made and stays on the key list, unconfirmed —
-        /// only its membership confirmation could not reach the passkey index.
-        /// The sheet says the key is kept and that its row's Confirm finishes
-        /// it, instead of the index's raw words under "Error". Omitted when
-        /// false, so a reader that predates it reads the old sheet.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        key_kept: bool,
-        /// With `key_kept`: the request never left this device (offline), so
-        /// the sheet says "check your connection" rather than blame the index.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        local: bool,
         /// Round 10 (real-device S3): the corpus key of the sentence for the
         /// platform's error, when the shell passed its facts
         /// ([`ShellResult::PasskeyFailed`]'s `error`; the rule is
@@ -1362,20 +1671,31 @@ pub enum PromptKind {
         #[cfg_attr(feature = "bindings", ts(optional))]
         words_key: Option<String>,
     },
-    /// Only on Gnosis's verdict that the passkey has no record: the rebuild
-    /// makes a ONE-key wallet, and nobody else's "no record" can rule out a
-    /// multi-key one.
-    RecoverOffer,
-    RecoverFailed,
-    /// Sign-in could not find out whether this passkey has a wallet record:
-    /// a lookup failed, or nobody but the index vouched for its answer.
-    /// Nothing was saved. Confirmable — "Try again" asks again from the
-    /// signature already made (no new passkey prompt); "Cancel" ends it.
-    /// `local`: every failed lookup never left this device, so the sheet says
-    /// "check your connection" rather than blame the registry.
-    RegistryUnreachable {
-        #[serde(default)]
-        local: bool,
+    /// Spec 111: sign-in could not read the wallet's keys from the chain
+    /// (Ethereum, or the legacy registry on Gnosis): no RPC answered. Nothing
+    /// was saved. Confirmable — "Try again" reads again, from the signature
+    /// already made when there is one (no new passkey prompt); "Cancel" ends it.
+    ChainUnreachable {
+        /// The read was the legacy registry's, asked by the signing key alone
+        /// before any address (spec 111 D6): the sheet also offers "Enter the
+        /// address instead" ([`ShellResult::PromptAlternative`]), which goes on
+        /// to the address question. Omitted when `false`.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        #[cfg_attr(feature = "bindings", ts(as = "Option<bool>", optional))]
+        address_instead: bool,
+    },
+    /// Spec 111 (B11): sign-in refused, and why — the chain and the passkey
+    /// are the proof, and one of them did not hold. Nothing was saved.
+    /// `title_key` / `body_key` are the corpus keys the sheet says it in;
+    /// `owner` is kept on the wire for older shells; no refusal names one
+    /// since spec 112 (an owner Vela cannot sign with is counted, K12).
+    SignInRefused {
+        refusal: SignInRefusal,
+        title_key: String,
+        body_key: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "bindings", ts(optional))]
+        owner: Option<String>,
     },
     SignInFailed {
         detail: String,
@@ -1389,52 +1709,95 @@ pub enum PromptKind {
     },
 }
 
+/// Why an address-first sign-in was refused (spec 111, "Signing in on a new
+/// device").
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum SignInRefusal {
+    /// What was entered is not an address.
+    InvalidAddress,
+    /// The address holds code that is not a Safe.
+    NotAWallet,
+    /// A Safe, but not one Vela set up: another module, guard, fallback
+    /// handler or singleton, no passkey key 0, or a founding record that does
+    /// not make its address (spec 112: changed keys are not a refusal).
+    NotVelaSetup,
+    /// The passkey that signed is not one of the account's current keys on
+    /// Ethereum (spec 112 K13: a removed key does not sign in).
+    NotOneOfKeys,
+    /// No Safe on Ethereum, the passkeys used do not make the address (alone
+    /// or together — spec 111 B14's key collection, stopped or at its bound),
+    /// and the legacy registry holds no record of it. Use every one of the
+    /// wallet's passkeys, or activate it from a device that has it.
+    MultiKeyNotActive,
+    /// B14: this passkey was already used in this key collection. Not an end:
+    /// the collection waits for another passkey.
+    KeyAlreadyUsed,
+}
+
+impl SignInRefusal {
+    /// The sheet's title and body corpus keys (`onboarding.login.refused.*`).
+    #[must_use]
+    pub fn keys(self) -> (&'static str, &'static str) {
+        match self {
+            Self::InvalidAddress => (
+                "onboarding.login.refused.invalidAddressTitle",
+                "onboarding.login.refused.invalidAddressBody",
+            ),
+            Self::NotAWallet => (
+                "onboarding.login.refused.notAWalletTitle",
+                "onboarding.login.refused.notAWalletBody",
+            ),
+            Self::NotVelaSetup => (
+                "onboarding.login.refused.notVelaSetupTitle",
+                "onboarding.login.refused.notVelaSetupBody",
+            ),
+            Self::NotOneOfKeys => (
+                "onboarding.login.refused.notOneOfKeysTitle",
+                "onboarding.login.refused.notOneOfKeysBody",
+            ),
+            Self::MultiKeyNotActive => (
+                "onboarding.login.refused.multiKeyNotActiveTitle",
+                "onboarding.login.refused.multiKeyNotActiveBody",
+            ),
+            Self::KeyAlreadyUsed => (
+                "onboarding.login.refused.keyAlreadyUsedTitle",
+                "onboarding.login.refused.keyAlreadyUsedBody",
+            ),
+        }
+    }
+}
+
 impl PromptKind {
+    /// Spec 111: a refused sign-in, said in the corpus's words.
+    #[must_use]
+    pub fn sign_in_refused(refusal: SignInRefusal, owner: Option<String>) -> Self {
+        let (title, body) = refusal.keys();
+        Self::SignInRefused {
+            refusal,
+            title_key: title.to_owned(),
+            body_key: body.to_owned(),
+            owner,
+        }
+    }
+
     /// A failed create, classified: the detail is the platform's (or the
     /// core's own) words, kept for the technical details.
     #[must_use]
     pub fn create_failed(detail: String) -> Self {
-        let phone_link = crate::cable::conn::is_link_failure(&detail);
+        let phone_link = passkey_error::is_link_failure(&detail);
         Self::CreateFailed {
             detail,
             phone_link,
-            key_kept: false,
-            local: false,
             words_key: None,
-        }
-    }
-
-    /// ob-4: a drafted key's membership confirmation could not reach the
-    /// passkey index. The key is kept; `local` = never left this device.
-    #[must_use]
-    pub fn key_kept_unconfirmed(detail: String, local: bool) -> Self {
-        Self::CreateFailed {
-            detail,
-            phone_link: false,
-            key_kept: true,
-            local,
-            words_key: None,
-        }
-    }
-
-    /// r18-8 (§28, §32): the member challenge to the live index was refused
-    /// by this test build before it left. The key is kept; the sheet says
-    /// the test build's sentence, never the index or the network.
-    #[must_use]
-    pub fn key_kept_refused(detail: String) -> Self {
-        Self::CreateFailed {
-            detail,
-            phone_link: false,
-            key_kept: true,
-            local: false,
-            words_key: Some(crate::service_defaults::REFUSED_KEY.to_owned()),
         }
     }
 
     /// A failed sign-in, classified as [`PromptKind::create_failed`].
     #[must_use]
     pub fn sign_in_failed(detail: String) -> Self {
-        let phone_link = crate::cable::conn::is_link_failure(&detail);
+        let phone_link = passkey_error::is_link_failure(&detail);
         Self::SignInFailed {
             detail,
             phone_link,
@@ -1449,21 +1812,18 @@ impl PromptKind {
     /// and still said to set up Face ID here (issue #446).
     #[must_use]
     pub fn create_failed_via(detail: String, method: KeyMethod) -> Self {
-        let phone_link =
-            method == KeyMethod::Hybrid || crate::cable::conn::is_link_failure(&detail);
+        let phone_link = method == KeyMethod::Hybrid || passkey_error::is_link_failure(&detail);
         Self::CreateFailed {
             detail,
             phone_link,
-            key_kept: false,
-            local: false,
             words_key: None,
         }
     }
 
     /// The sentence for the platform's error (round 10, real-device S3):
     /// with the shell's facts, a failed create or sign-in names the corpus
-    /// key a sheet draws instead of the platform's raw words. A kept key
-    /// (ob-4) keeps its own words; without facts nothing changes.
+    /// key a sheet draws instead of the platform's raw words; without facts
+    /// nothing changes.
     #[must_use]
     pub fn with_error_words(self, facts: Option<&passkey_error::PasskeyErrorFacts>) -> Self {
         let Some(facts) = facts else {
@@ -1472,16 +1832,10 @@ impl PromptKind {
         let key = Some(passkey_error::words_of(facts).key);
         match self {
             Self::CreateFailed {
-                detail,
-                phone_link,
-                key_kept: false,
-                local,
-                ..
+                detail, phone_link, ..
             } => Self::CreateFailed {
                 detail,
                 phone_link,
-                key_kept: false,
-                local,
                 words_key: key,
             },
             Self::SignInFailed {
@@ -1515,8 +1869,7 @@ impl PromptKind {
     /// [`PromptKind::create_failed_via`].
     #[must_use]
     pub fn sign_in_failed_via(detail: String, method: KeyMethod) -> Self {
-        let phone_link =
-            method == KeyMethod::Hybrid || crate::cable::conn::is_link_failure(&detail);
+        let phone_link = method == KeyMethod::Hybrid || passkey_error::is_link_failure(&detail);
         Self::SignInFailed {
             detail,
             phone_link,
@@ -1542,22 +1895,21 @@ pub(crate) fn public_key_hex_from_attestation(
     ))
 }
 
-/// The counterfactual Safe address for a public key — the wallet's identity.
-pub(crate) fn address_from_public_key_hex(public_key_hex: &str) -> Result<String, CoreError> {
-    let key = safe::parse_public_key(public_key_hex)?;
-    Ok(safe::compute_safe_address(&key.x, &key.y)?.address)
-}
-
-/// The counterfactual Safe address for a founding key set. Byte-identical to
-/// [`address_from_public_key_hex`] for a single key (the release-gated
+/// The counterfactual Safe address for a founding key set — the wallet's
+/// identity. Byte-identical to `safe::compute_safe_address` for a single key (the release-gated
 /// `compute_safe_address_multi` N=1 equivalence); `keys[0]` is the pinned
-/// shared-signer key, the rest are canonically ordered inside.
-pub(crate) fn address_from_public_key_hexes(hexes: &[String]) -> Result<String, CoreError> {
+/// shared-signer key, the rest are canonically ordered inside. Spec 112 (K2):
+/// with threshold `threshold` (m), which the address commits to; m = 1 is
+/// every address made before.
+pub(crate) fn address_from_public_key_hexes_m(
+    hexes: &[String],
+    threshold: u32,
+) -> Result<String, CoreError> {
     let keys = hexes
         .iter()
         .map(|hex| safe::parse_public_key(hex))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(safe::compute_safe_address_multi(&keys)?.address)
+    Ok(safe::compute_safe_address_m_of_n(&keys, threshold as usize)?.address)
 }
 
 impl Assertion {
@@ -1702,6 +2054,14 @@ mod tests {
             signing_domain: crate::signing_venue::APP_DOMAIN.to_owned(),
             signing_venue: crate::signing_venue::SigningVenue::InVela,
             identity: Default::default(),
+            activated: false,
+            founding: Some(StoredFounding {
+                keys: vec!["04ab".to_owned(), "04ab".to_owned()],
+                threshold: 1,
+                rp_id: None,
+            }),
+            current: None,
+            deployment_block: None,
         }
     }
 
@@ -1776,40 +2136,30 @@ mod tests {
         );
     }
 
-    /// The plan answers venue and key together, and a `getvela.app` account
-    /// is never blocked.
+    /// The plan answers venue and key together; choosing where to confirm
+    /// changes nothing else.
     #[test]
     fn the_plan_is_venue_domain_and_key() {
+        use crate::signing_venue::{SignThisChannel, SigningVenue};
         let mut account = two_keys(signed_in("second", KeyMethod::SecurityKey));
         let plan = account.signing_plan();
-        assert_eq!(plan.domain, "getvela.app");
-        assert_eq!(plan.venue, crate::signing_venue::SigningVenue::InVela);
-        assert_eq!(plan.blocked, None);
+        assert_eq!(plan.domain, "signthis.getvela.app");
+        assert_eq!(plan.venue, SigningVenue::InVela);
         assert_eq!(plan.key, account.key_route());
-
-        // Choosing the official page: allowed, nothing else changes.
-        assert_eq!(
-            account.choose_venue(crate::signing_venue::SigningVenue::official()),
-            Ok(())
-        );
-        assert_eq!(
-            account.signing_plan().venue,
-            crate::signing_venue::SigningVenue::official()
-        );
-        assert_eq!(account.signing_plan().key, plan.key);
-
-        // A page on another domain: refused, and the venue stands (R1).
-        let other = crate::signing_venue::SigningVenue::Page {
-            url: "https://sign.example.com".to_owned(),
+        let ext = SigningVenue::SignThis {
+            channel: SignThisChannel::Extension,
         };
-        assert!(matches!(
-            account.choose_venue(other),
-            Err(crate::signing_venue::VenueBlock::PageOnOtherDomain { .. })
-        ));
-        assert_eq!(
-            account.signing_venue,
-            crate::signing_venue::SigningVenue::official()
-        );
+        assert_eq!(account.choose_venue(ext.clone()), Ok(()));
+        assert_eq!(account.signing_plan().venue, ext);
+        assert_eq!(account.signing_plan().key, plan.key);
+        // SignThis's extension signs for getvela.app only: refused elsewhere.
+        account.signing_domain = "example.com".to_owned();
+        account.signing_venue = SigningVenue::InVela;
+        assert_eq!(account.choose_venue(ext), Err(()));
+        assert_eq!(account.signing_venue, SigningVenue::InVela);
+        // D15: no shell confirms outside SignThis, so none may be chosen.
+        account.signing_domain = "getvela.app".to_owned();
+        assert_eq!(account.choose_venue(SigningVenue::InVela), Err(()));
     }
 
     /// A record this build wrote reads back as it was — and carries, beside
@@ -1817,11 +2167,24 @@ mod tests {
     #[test]
     fn a_record_round_trips_with_its_copy_for_older_builds() {
         let mut account = two_keys(signed_in("second", KeyMethod::Hybrid));
-        account.signing_venue = crate::signing_venue::SigningVenue::official();
+        account.signing_venue = crate::signing_venue::SigningVenue::SignThis {
+            channel: crate::signing_venue::SignThisChannel::Web,
+        };
+        // A new account (spec 114): an older build knows no key of it, so
+        // it gets no copy.
+        let value = serde_json::to_value(&account).unwrap_or_default();
+        assert_eq!(read(&value), account);
+        assert_eq!(value["signing_domain"], "signthis.getvela.app");
+        assert!(value.get("signed_in_with").is_none(), "{value}");
+        // A legacy one does — and signs in the extension (C4).
+        account.signing_domain = crate::signing_venue::LEGACY_DOMAIN.to_owned();
+        account.signing_venue = crate::signing_venue::SigningVenue::SignThis {
+            channel: crate::signing_venue::SignThisChannel::Extension,
+        };
         let value = serde_json::to_value(&account).unwrap_or_default();
         assert_eq!(read(&value), account);
         assert_eq!(value["signing_domain"], "getvela.app");
-        assert_eq!(value["signing_venue"]["type"], "page");
+        assert_eq!(value["signing_venue"]["type"], "signthis");
         // The copy: the sign-in key in the shape a build before 102 reads.
         assert_eq!(value["signed_in_with"]["credential_id"], "second");
         assert_eq!(value["signed_in_with"]["method"], "hybrid");
@@ -1859,45 +2222,43 @@ mod tests {
         );
     }
 
-    /// A stored venue that cannot reach the keys is never read back (R1): the
-    /// reader falls to one that can.
+    /// Spec 111 B18, the migration: a record that signed on the retired
+    /// trusted page (official or self-hosted) reads as SignThis; "in Vela"
+    /// stays as stored (the extension honours it, the web reads it as
+    /// SignThis); SignThis's extension on another domain reads as a web
+    /// endpoint; garbage costs only the venue.
     #[test]
-    fn a_stored_venue_that_cannot_reach_the_keys_is_replaced() {
+    fn a_retired_page_venue_reads_as_signthis_and_the_rest_as_stored() {
+        use crate::signing_venue::{SignThisChannel, SigningVenue};
+        let web = SigningVenue::SignThis {
+            channel: SignThisChannel::Web,
+        };
         let account = two_keys(None);
         let mut value = serde_json::to_value(&account).unwrap_or_default();
-        value["signing_venue"] =
-            serde_json::json!({ "type": "page", "url": "https://sign.example.com/" });
-        assert_eq!(
-            read(&value).signing_venue,
-            crate::signing_venue::SigningVenue::InVela
-        );
-        // Garbage costs only the venue.
+        for page in ["https://sign.getvela.app/", "https://sign.example.com/"] {
+            value["signing_venue"] = serde_json::json!({ "type": "page", "url": page });
+            assert_eq!(read(&value).signing_venue, web, "{page}");
+        }
+        value["signing_venue"] = serde_json::json!({ "type": "in_vela" });
+        assert_eq!(read(&value).signing_venue, SigningVenue::InVela);
+        value["signing_domain"] = "example.com".into();
+        value["signing_venue"] = serde_json::json!({ "type": "signthis", "channel": "extension" });
+        let custom = read(&value);
+        assert_eq!(custom.signing_venue, web);
+        assert_eq!(custom.signing_domain, "example.com");
         value["signing_venue"] = serde_json::json!(42);
-        assert_eq!(
-            read(&value).signing_venue,
-            crate::signing_venue::SigningVenue::InVela
-        );
+        assert_eq!(read(&value).signing_venue, SigningVenue::InVela);
     }
 
-    /// A custom-domain account: no copy for older builds (they would sign
-    /// natively with keys they cannot reach), and every key names the page —
-    /// which is what an older build follows.
+    /// A custom-domain account gets no copy for older builds (they would
+    /// sign natively with keys they cannot reach), and reads back as it was.
     #[test]
-    fn a_custom_domain_account_keeps_older_builds_on_its_page() {
+    fn a_custom_domain_account_writes_no_copy_for_older_builds() {
         let mut account = two_keys(signed_in("first", KeyMethod::Platform));
-        account.signing_domain = "sign.example.com".to_owned();
-        account.signing_venue = crate::signing_venue::SigningVenue::Page {
-            url: "https://sign.example.com/".to_owned(),
-        };
-        account.stamp_page_origin();
+        account.signing_domain = "example.com".to_owned();
         let value = serde_json::to_value(&account).unwrap_or_default();
         assert!(value.get("signed_in_with").is_none(), "{value}");
-        for key in value["keys"].as_array().into_iter().flatten() {
-            assert_eq!(key["signer_origin"], "https://sign.example.com");
-        }
-        let back = read(&value);
-        assert_eq!(back, account);
-        assert!(back.signing_plan().blocked.is_none());
+        assert_eq!(read(&value), account);
     }
 
     /// The door the web and the phones call: the stored record in, the plan
@@ -1914,30 +2275,48 @@ mod tests {
     }
 
     #[test]
-    fn a_new_record_starts_in_vela_or_on_the_page_the_person_chose() {
+    fn a_new_record_is_on_signthis_getvela_app() {
         use crate::signing_venue::SigningVenue;
         assert_eq!(
-            new_signing(None),
-            ("getvela.app".to_owned(), SigningVenue::InVela)
+            new_signing(),
+            ("signthis.getvela.app".to_owned(), SigningVenue::InVela)
         );
+    }
+
+    /// Spec 114 (C1, C4): a record from before (no domain) is legacy and
+    /// reads as the extension, whatever venue it stored; a web venue stays
+    /// for a new one.
+    #[test]
+    fn a_legacy_record_signs_in_the_extension() {
+        use crate::signing_venue::{SignThisChannel, SigningVenue};
+        let account = two_keys(signed_in("second", KeyMethod::Hybrid));
+        let mut value = serde_json::to_value(&account).unwrap_or_default();
+        value["signing_domain"] = "getvela.app".into();
+        value["signing_venue"] = serde_json::json!({"type": "signthis", "channel": "web"});
+        let legacy = read(&value);
+        assert!(legacy.is_legacy());
         assert_eq!(
-            new_signing(Some("https://sign.getvela.app")),
-            ("getvela.app".to_owned(), SigningVenue::official())
+            legacy.signing_venue,
+            SigningVenue::SignThis {
+                channel: SignThisChannel::Extension
+            }
         );
+        if let Some(map) = value.as_object_mut() {
+            map.remove("signing_domain");
+            map.remove("signing_venue");
+        }
+        assert_eq!(read(&value).signing_domain, "getvela.app");
+        value["signing_domain"] = "signthis.getvela.app".into();
+        value["signing_venue"] = serde_json::json!({"type": "signthis", "channel": "web"});
+        let new = read(&value);
+        assert!(!new.is_legacy());
         assert_eq!(
-            new_signing(Some("http://localhost:8140")),
-            (
-                "localhost".to_owned(),
-                SigningVenue::Page {
-                    url: "http://localhost:8140/".to_owned()
-                }
-            )
+            new.signing_venue,
+            SigningVenue::SignThis {
+                channel: SignThisChannel::Web
+            }
         );
-        // Not a page: nothing to lock to.
-        assert_eq!(
-            new_signing(Some("ftp://nope")),
-            ("getvela.app".to_owned(), SigningVenue::InVela)
-        );
+        assert_eq!(new.founding_rp_id(), "signthis.getvela.app");
     }
 
     #[test]

@@ -22,8 +22,8 @@ pub fn service_defaults() -> String {
 /// follows, replayed against the shared vector.
 #[wasm_bindgen(js_name = webRelyingPartyId)]
 #[must_use]
-pub fn web_relying_party_id(host: &str, packaged_extension: bool) -> String {
-    vela_core::service_defaults::web_relying_party_id(host, packaged_extension)
+pub fn web_relying_party_id(host: &str) -> String {
+    vela_core::service_defaults::web_relying_party_id(host)
 }
 
 /// `service_defaults::relying_party_id` over JSON (the native rule, for the

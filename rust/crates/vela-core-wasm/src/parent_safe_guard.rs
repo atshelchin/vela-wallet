@@ -1,7 +1,7 @@
 //! §31: the parent-Safe guard's pure rule (`vela_core::app::parent_safe_guard`)
 //! for the web's vector replay (`verify-web`) and any page with the core
 //! aboard. The uniffi twin is `vela-core-uniffi/src/parent_safe_guard_bridge.rs`.
-//! The machines (`SignRequestCore`, the multisig proposals) apply it
+//! The machine (`SignRequestCore`) applies it
 //! themselves; nothing in a shell decides from this.
 
 use wasm_bindgen::prelude::*;

@@ -108,6 +108,50 @@ fn resolve_tx(sut: &mut Sut, to: &str, data: &str, value: &str) -> Vec<Op> {
     sut.resolve(Res::Clock { now_ms: NOW })
 }
 
+/// The chain's answers to the `decimals()` and `symbol()` reads outstanding,
+/// as `tokens` (`(address without 0x, decimals, symbol)`) says — a token
+/// outside the built-in registry is read on chain like any contract.
+fn answer_token_reads(sut: &mut Sut, tokens: &[(&str, u64, &str)]) {
+    loop {
+        let next = sut.outstanding().into_iter().find_map(|op| match op {
+            Op::RpcEthCall {
+                chain_id,
+                to,
+                probe: probe @ (ClearProbe::Decimals | ClearProbe::Symbol),
+                ..
+            } => Some((chain_id, to, probe)),
+            _ => None,
+        });
+        let Some((chain_id, to, probe)) = next else {
+            return;
+        };
+        let token = tokens
+            .iter()
+            .find(|(address, ..)| to.trim_start_matches("0x").eq_ignore_ascii_case(address));
+        let result = token.map(|(_, decimals, symbol)| match probe {
+            ClearProbe::Decimals => format!("0x{decimals:064x}"),
+            _ => {
+                let mut body: String = symbol.bytes().map(|b| format!("{b:02x}")).collect();
+                while body.len() % 64 != 0 {
+                    body.push('0');
+                }
+                format!("0x{:064x}{:064x}{body}", 32, symbol.len())
+            }
+        });
+        let (want_to, want_probe) = (to.clone(), probe);
+        sut.resolve_matching(
+            |op| matches!(op, Op::RpcEthCall { to, probe, .. } if *to == want_to && *probe == want_probe),
+            Res::RpcAnswer {
+                probe,
+                chain_id,
+                to,
+                rpc_error: result.is_none(),
+                result,
+            },
+        );
+    }
+}
+
 fn message_view(
     method: ClearSignMethod,
     payload: &str,
@@ -695,32 +739,41 @@ fn the_plain_send_is_reset_by_every_later_request() {
 }
 
 /// 082 RC1 — one request, one answer. A contract call that is still
-/// resolving when a plain send replaces it must not land its late
-/// descriptor answer on the plain send: `confirm_of` reads `result` first,
-/// so a stray USDC transfer result would put "Confirm Send" for 1,000 USDC
-/// under a card that says 1 wei of the native coin.
+/// resolving when a plain send replaces it must not land its late answer on
+/// the plain send: `confirm_of` reads `result` first, so a stray USDC
+/// approval result would put "Confirm Approve" under a card that says 1 wei
+/// of the native coin.
 #[test]
 fn a_superseded_call_never_answers_onto_a_plain_send() {
     let mut sut = Sut::new();
-    let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
-    let ops = resolve_tx(&mut sut, USDC, &transfer, "0x0");
-    assert_eq!(
-        ops,
-        vec![Op::HttpGet {
-            path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        }]
+    let approve = format!("0x095ea7b3{}{}", pad(SPENDER), pad_u128(1_000_000_000));
+    let ops = resolve_tx(&mut sut, USDC, &approve, "0x0");
+    assert!(
+        ops.iter().any(|op| matches!(
+            op,
+            Op::RpcEthCall {
+                probe: ClearProbe::SupportsErc721,
+                ..
+            }
+        )),
+        "approve shares a selector with ERC-721: the chain is asked"
     );
     assert!(sut.view().resolving);
 
     let ops = sut.dispatch(plain_tx(Some(VITALIK), None, Some("0x1")));
     assert!(ops.is_empty(), "a plain send asks the shell for nothing");
 
-    // The superseded run's descriptor answer arrives late.
-    let late = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
-    assert!(late.is_empty(), "a stale answer starts nothing: {late:?}");
+    // The superseded run's probe answers arrive late.
+    for probe in [ClearProbe::SupportsErc721, ClearProbe::SupportsErc1155] {
+        let late = sut.resolve(Res::RpcAnswer {
+            probe,
+            chain_id: 1,
+            to: USDC.to_owned(),
+            result: None,
+            rpc_error: true,
+        });
+        assert!(late.is_empty(), "a stale answer starts nothing: {late:?}");
+    }
 
     let view = sut.view();
     assert!(!view.resolving && view.resolved);
@@ -814,19 +867,14 @@ fn raw_create_renders_calm_without_prediction() {
     assert!(result.contract_address.is_none());
 }
 
-/// SigningSheet.tsx:441-447 (invariant ⑦) — while the descriptor resolves,
+/// SigningSheet.tsx:441-447 (invariant ⑦) — while the reading resolves,
 /// the view is "resolving", never a blind view that flashes first.
 #[test]
 fn resolving_never_flashes_blind() {
     let mut sut = Sut::new();
-    let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
-    let ops = resolve_tx(&mut sut, USDC, &transfer, "0x0");
-    assert_eq!(
-        ops,
-        vec![Op::HttpGet {
-            path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        }]
-    );
+    let approve = format!("0x095ea7b3{}{}", pad(SPENDER), pad_u128(1_000_000_000));
+    let ops = resolve_tx(&mut sut, USDC, &approve, "0x0");
+    assert!(!ops.is_empty(), "the ERC-165 probes are out");
     let view = sut.view();
     assert!(view.resolving);
     assert!(!view.resolved);
@@ -841,11 +889,7 @@ fn resolving_never_flashes_blind() {
 fn erc20_transfer_decodes_with_known_decimals_and_usd() {
     let mut sut = Sut::new();
     let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
-    resolve_tx(&mut sut, USDC, &transfer, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, USDC, &transfer, "0x0");
     assert!(ops.is_empty(), "known token: no probes, no warm");
 
     let result = sut.view().result.expect("clear-sign result");
@@ -863,7 +907,8 @@ fn erc20_transfer_decodes_with_known_decimals_and_usd() {
     assert_eq!(amount.value, "1,000 USDC");
     assert_eq!(amount.role, ClearFieldRole::SendAmount);
     assert_eq!(amount.token_address.as_deref(), Some(USDC));
-    assert_eq!(amount.usd_value, Some(1000.0));
+    // Spec 111 B5: no $1 peg — no figure no feed gave.
+    assert_eq!(amount.usd_value, None);
     assert!(!amount.unverified);
 
     let to = &result.fields[1];
@@ -873,45 +918,11 @@ fn erc20_transfer_decodes_with_known_decimals_and_usd() {
     assert_eq!(to.address.as_deref(), Some(VITALIK));
 }
 
-/// cs-21: a descriptor host that answers a miss with 200 — its HTML page, or
-/// an error object — has sent no descriptor: the call reads exactly as it
-/// does after a 404.
-#[test]
-fn a_page_or_an_error_answered_200_is_no_descriptor() {
-    let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
-    let read = |json: Option<&str>| {
-        let mut sut = Sut::new();
-        resolve_tx(&mut sut, USDC, &transfer, "0x0");
-        let ops = sut.resolve(Res::DescriptorFetched {
-            path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-            json: json.map(str::to_owned),
-        });
-        (ops, sut.view().result.expect("clear-sign result"))
-    };
-    let (miss_ops, miss) = read(None);
-    for body in [
-        "<!doctype html><html><head><title>Vela</title></head><body></body></html>",
-        r#"{"error":"not found"}"#,
-        r#"{"display":"not an object"}"#,
-    ] {
-        let (ops, result) = read(Some(body));
-        assert_eq!(ops, miss_ops, "{body}");
-        assert_eq!(result.intent, miss.intent, "{body}");
-        assert_eq!(result.reading.source, miss.reading.source, "{body}");
-        assert_eq!(result.fields.len(), miss.fields.len(), "{body}");
-    }
-    assert_eq!(miss.intent, "Send");
-}
-
 #[test]
 fn unlimited_approve_reads_danger() {
     let mut sut = Sut::new();
     let approve = format!("0x095ea7b3{}{}", pad(SPENDER), "f".repeat(64));
-    resolve_tx(&mut sut, USDC, &approve, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, USDC, &approve, "0x0");
     // approve shares a selector with ERC-721 — the chain is asked first.
     assert_eq!(
         ops,
@@ -986,10 +997,6 @@ fn approve_result(amount_word: &str) -> ClearSignResult {
     let mut sut = Sut::new();
     let approve = format!("0x095ea7b3{}{}", pad(SPENDER), amount_word);
     resolve_tx(&mut sut, USDC, &approve, "0x0");
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
     for probe in [ClearProbe::SupportsErc721, ClearProbe::SupportsErc1155] {
         sut.resolve(Res::RpcAnswer {
             probe,
@@ -1044,48 +1051,11 @@ fn unlimited_starts_at_the_guards_line_not_the_registrys() {
     ));
 }
 
-/// A registry descriptor's threshold may name a constant, and a uint160-scale
-/// one (Permit2's 2^160-1) is lowered to the guard's line, 2^128 (§37).
-#[test]
-fn a_named_uint160_threshold_is_read_and_lowered_to_the_guards_line() {
-    let sig = "setAllowance(uint160 amount)";
-    let selector = compute_selector(sig).expect("selector");
-    let target = "0x9999999999999999999999999999999999999999";
-    let descriptor = json!({
-        "metadata": { "constants": { "usdc": USDC, "max": format!("0x{}", "f".repeat(40)) } },
-        "display": { "formats": { sig: { "intent": "Approve", "fields": [
-            { "path": "amount", "label": "Amount", "format": "tokenAmount",
-              "params": { "token": "$.metadata.constants.usdc", "threshold": "$.metadata.constants.max" } },
-        ] } } }
-    })
-    .to_string();
-    let read = |word: String| {
-        let mut sut = Sut::new();
-        resolve_tx(&mut sut, target, &format!("{selector}{word}"), "0x0");
-        sut.resolve(Res::DescriptorFetched {
-            path: format!("/erc7730/calldata/eip155-1/{target}.json"),
-            json: Some(descriptor.clone()),
-        });
-        sut.view().result.expect("result").fields[0].clone()
-    };
-
-    let at_line = read(format!("{}1{}", "0".repeat(31), "0".repeat(32))); // 2^128
-    assert_eq!(at_line.value, "Unlimited");
-    assert!(at_line.warning);
-    let below = read(format!("{}{}", "0".repeat(32), "f".repeat(32))); // 2^128 - 1
-    assert_ne!(below.value, "Unlimited");
-    assert!(!below.warning);
-}
-
 #[test]
 fn limited_approve_reads_caution() {
     let mut sut = Sut::new();
     let approve = format!("0x095ea7b3{}{}", pad(SPENDER), pad_u128(500_000_000));
     resolve_tx(&mut sut, USDC, &approve, "0x0");
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
     sut.resolve(Res::RpcAnswer {
         probe: ClearProbe::SupportsErc721,
         chain_id: 1,
@@ -1104,7 +1074,8 @@ fn limited_approve_reads_caution() {
     assert_eq!(result.risk, ClearRisk::Caution);
     assert!(!result.fields.iter().any(|f| f.warning));
     assert_eq!(result.fields[0].value, "500 USDC");
-    assert_eq!(result.fields[0].usd_value, Some(500.0));
+    // Spec 111 B5: no $1 peg — no figure no feed gave.
+    assert_eq!(result.fields[0].usd_value, None);
 }
 
 // ---------------------------------------------------------------------------
@@ -1123,11 +1094,7 @@ fn shared_selector_transfer_from_is_judged_before_rendering() {
         pad(VITALIK),
         pad_u128(6529)
     );
-    resolve_tx(&mut sut, BAYC, &transfer_from, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{BAYC}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, BAYC, &transfer_from, "0x0");
     let token = timer_token(&ops);
     let yes = format!("0x{}", pad("1"));
     sut.resolve(Res::RpcAnswer {
@@ -1178,11 +1145,7 @@ fn erc165_definitive_verdict_is_cached() {
         pad(VITALIK),
         pad_u128(6529)
     );
-    resolve_tx(&mut sut, BAYC, &transfer_from, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{BAYC}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, BAYC, &transfer_from, "0x0");
     let token = timer_token(&ops);
     sut.resolve(Res::RpcAnswer {
         probe: ClearProbe::SupportsErc721,
@@ -1216,11 +1179,7 @@ fn erc165_definitive_verdict_is_cached() {
 fn erc165_unreachable_is_never_cached_as_a_verdict() {
     let mut sut = Sut::new();
     let approve = format!("0x095ea7b3{}{}", pad(SPENDER), pad_u128(1));
-    resolve_tx(&mut sut, UNKNOWN_TOKEN, &approve, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{UNKNOWN_TOKEN}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, UNKNOWN_TOKEN, &approve, "0x0");
     let token = timer_token(&ops);
     // Both probes unreachable → render as ERC-20 now, cache NOTHING.
     sut.resolve(Res::RpcAnswer {
@@ -1292,11 +1251,7 @@ fn erc165_timeout_falls_back_and_late_answers_still_cache() {
         pad(VITALIK),
         pad_u128(7)
     );
-    resolve_tx(&mut sut, BAYC, &transfer_from, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{BAYC}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, BAYC, &transfer_from, "0x0");
     let token = timer_token(&ops);
 
     // Supersede the run before the probes answer — their answers arrive
@@ -1336,10 +1291,6 @@ fn erc165_timeout_falls_back_and_late_answers_still_cache() {
 
     // Finish the superseding USDC run.
     sut.resolve(Res::Clock { now_ms: NOW });
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
     assert_eq!(sut.view().result.expect("usdc transfer").intent, "Send");
 
     // A fresh BAYC request now hits the cache the late answers filled.
@@ -1353,11 +1304,7 @@ fn erc165_timeout_falls_back_and_late_answers_still_cache() {
 fn erc165_timeout_renders_erc20_without_caching() {
     let mut sut = Sut::new();
     let approve = format!("0x095ea7b3{}{}", pad(SPENDER), pad_u128(5));
-    resolve_tx(&mut sut, UNKNOWN_TOKEN, &approve, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{UNKNOWN_TOKEN}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, UNKNOWN_TOKEN, &approve, "0x0");
     let token = timer_token(&ops);
     // The probes never answer.
     sut.drop_oldest();
@@ -1403,11 +1350,7 @@ fn unknown_token_decimals_are_never_assumed_silently() {
         pad(VITALIK),
         pad_u128(500_000_000_000_000_000)
     );
-    resolve_tx(&mut sut, UNKNOWN_TOKEN, &transfer, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{UNKNOWN_TOKEN}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, UNKNOWN_TOKEN, &transfer, "0x0");
     assert_eq!(
         ops[0],
         Op::RpcEthCall {
@@ -1465,11 +1408,7 @@ fn unknown_token_decimals_are_never_assumed_silently() {
 fn onchain_decimals_resolve_scale_and_cache() {
     let mut sut = Sut::new();
     let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(500_000_000));
-    resolve_tx(&mut sut, UNKNOWN_TOKEN, &transfer, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{UNKNOWN_TOKEN}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, UNKNOWN_TOKEN, &transfer, "0x0");
     let warm_token = timer_token(&ops);
     let ops = sut.resolve(Res::RpcAnswer {
         probe: ClearProbe::Decimals,
@@ -1513,11 +1452,7 @@ fn onchain_decimals_resolve_scale_and_cache() {
 fn a_symbol_arriving_after_the_decimals_is_still_on_the_sheet() {
     let mut sut = Sut::new();
     let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(500_000_000));
-    resolve_tx(&mut sut, UNKNOWN_TOKEN, &transfer, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{UNKNOWN_TOKEN}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, UNKNOWN_TOKEN, &transfer, "0x0");
     let warm_token = timer_token(&ops);
 
     let ops = sut.resolve(Res::RpcAnswer {
@@ -1565,11 +1500,7 @@ fn a_symbol_arriving_after_the_decimals_is_still_on_the_sheet() {
 fn decimals_timeout_shows_safe_fallback_and_late_answer_caches() {
     let mut sut = Sut::new();
     let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(500_000_000));
-    resolve_tx(&mut sut, UNKNOWN_TOKEN, &transfer, "0x0");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{UNKNOWN_TOKEN}.json"),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, UNKNOWN_TOKEN, &transfer, "0x0");
     let warm_token = timer_token(&ops);
 
     // Supersede so the decimals answer arrives stale, then time the warm out.
@@ -1622,137 +1553,6 @@ fn decimals_timeout_shows_safe_fallback_and_late_answer_caches() {
 // Blind-over-half-truth + partial (invariants ③ and ④)
 // ---------------------------------------------------------------------------
 
-/// clear-signing.ts:587-590 (invariant ④) — zero resolved fields is a blind
-/// sign; the pipeline walks every remaining level and honestly gives up.
-#[test]
-fn zero_resolved_fields_falls_through_to_blind() {
-    let mut sut = Sut::new();
-    let sig = "doThing(uint256 a)";
-    let selector = compute_selector(sig).expect("selector");
-    let data = format!("{selector}{}", pad_u128(1));
-    let target = "0x9999999999999999999999999999999999999999";
-
-    resolve_tx(&mut sut, target, &data, "0x0");
-    let descriptor = json!({
-        "display": { "formats": { sig: { "intent": "Do thing", "fields": [
-            { "path": "missing1", "label": "X", "format": "raw" },
-            { "path": "missing2", "label": "Y", "format": "raw" },
-        ] } } }
-    })
-    .to_string();
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{target}.json"),
-        json: Some(descriptor),
-    });
-    // 0/2 fields resolved → null → not a token selector → ERC fallbacks.
-    assert_eq!(
-        ops,
-        vec![Op::HttpGet {
-            path: "/erc7730/ercs/calldata-erc20-tokens.json".to_owned(),
-        }]
-    );
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: "/erc7730/ercs/calldata-erc20-tokens.json".to_owned(),
-        json: None,
-    });
-    assert_eq!(
-        ops,
-        vec![Op::HttpGet {
-            path: "/erc7730/ercs/calldata-erc721-nfts.json".to_owned(),
-        }]
-    );
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: "/erc7730/ercs/calldata-erc721-nfts.json".to_owned(),
-        json: None,
-    });
-    assert_eq!(
-        ops,
-        vec![Op::HttpGet {
-            path: "/erc7730/ercs/calldata-erc4626-vaults.json".to_owned(),
-        }]
-    );
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: "/erc7730/ercs/calldata-erc4626-vaults.json".to_owned(),
-        json: None,
-    });
-    // 4. Last resort: the 4-byte selector database.
-    assert_eq!(
-        ops,
-        vec![Op::SelectorDbLookup {
-            selector: selector.clone(),
-        }]
-    );
-    let ops = sut.resolve(Res::SelectorCandidates { sigs: vec![] });
-    assert!(ops.is_empty());
-    let view = sut.view();
-    assert!(view.resolved);
-    assert!(view.result.is_none(), "honest blind sign, not a half-truth");
-}
-
-/// clear-signing.ts:1266-1270 (invariant ③) — an incomplete decode shows
-/// what resolved but flags `partial` and floors risk at caution.
-#[test]
-fn partial_decode_floors_risk_at_caution() {
-    let mut sut = Sut::new();
-    // Not a token-standard method: those Vela decodes itself (cs-3).
-    let sig = "lodge(address _to,uint256 _value)";
-    let selector = compute_selector(sig).expect("selector");
-    let call = format!("{selector}{}{}", pad(VITALIK), pad_u128(1_000_000_000));
-    resolve_tx(&mut sut, USDC, &call, "0x0");
-    let descriptor = json!({
-        "context": { "contract": {} },
-        "display": { "formats": { "lodge(address _to, uint256 _value)": {
-            "intent": "Send",
-            "fields": [
-                { "path": "_value", "label": "Amount", "format": "tokenAmount", "visible": "always", "params": { "tokenPath": "@.to" } },
-                { "path": "_to", "label": "To", "format": "addressName", "visible": "always" },
-                { "path": "nonexistent1", "label": "Field 3", "format": "raw", "visible": "always" },
-                { "path": "nonexistent2", "label": "Field 4", "format": "raw", "visible": "always" },
-                { "path": "nonexistent3", "label": "Field 5", "format": "raw", "visible": "always" },
-                { "path": "nonexistent4", "label": "Field 6", "format": "raw", "visible": "always" },
-            ],
-        } } }
-    })
-    .to_string();
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: Some(descriptor),
-    });
-    assert!(ops.is_empty());
-    let result = sut.view().result.expect("partial result");
-    assert!(result.partial);
-    assert!(!result.fields.is_empty());
-    assert_eq!(result.risk, ClearRisk::Caution);
-    // Contract-specific, and fetched: nobody authenticated it (FR-008).
-    assert_eq!(result.provenance, ClearProvenance::Fetched);
-    assert!(!result.verified);
-}
-
-/// An already-expired deadline can't be trusted either — caution, and the
-/// field carries the `expired` flag (invariant ③).
-#[test]
-fn expired_deadline_floors_risk_at_caution() {
-    let mut sut = Sut::new();
-    let sig = "queueThing(uint256 deadline)";
-    let selector = compute_selector(sig).expect("selector");
-    let data = format!("{selector}{}", pad_u128(1_750_000_000)); // past vs NOW
-    let target = "0x8888888888888888888888888888888888888888";
-    resolve_tx(&mut sut, target, &data, "0x0");
-    let descriptor = json!({
-        "display": { "formats": { sig: { "intent": "Queue", "fields": [
-            { "path": "deadline", "label": "Deadline", "format": "date" },
-        ] } } }
-    })
-    .to_string();
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{target}.json"),
-        json: Some(descriptor),
-    });
-    let result = sut.view().result.expect("result");
-    assert!(result.fields[0].expired);
-    assert_eq!(result.risk, ClearRisk::Caution);
-}
-
 // ---------------------------------------------------------------------------
 // Local descriptors (clear-signing.test.ts wave-2 ports)
 // ---------------------------------------------------------------------------
@@ -1773,11 +1573,9 @@ fn local_uniswap_v2_swap_renders_richly_without_network() {
         pad(USDC),
         pad(weth),
     );
-    let ops = resolve_tx(&mut sut, UNIV2, &swap, "0x0");
-    assert!(
-        ops.is_empty(),
-        "local descriptor + known tokens: zero round-trips"
-    );
+    resolve_tx(&mut sut, UNIV2, &swap, "0x0");
+    // USDC is built in; WETH is not (spec 111 B4) and is read on chain.
+    answer_token_reads(&mut sut, &[(weth, 18, "WETH")]);
 
     let result = sut.view().result.expect("swap result");
     assert_eq!(result.intent, "Swap");
@@ -1797,7 +1595,7 @@ fn local_uniswap_v2_swap_renders_richly_without_network() {
         .iter()
         .find(|f| f.role == ClearFieldRole::ReceiveAmount)
         .expect("receive field");
-    assert!(recv.value.contains("WETH"));
+    assert!(recv.value.contains("WETH?"), "its own word, so marked");
     assert!(recv.value.contains("0.5"));
 }
 
@@ -1828,7 +1626,15 @@ fn wsteth_wrap_resolves_token_from_metadata_constant() {
         &data,
         "0x0",
     );
-    assert!(ops.is_empty());
+    assert!(
+        ops.iter()
+            .all(|op| matches!(op, Op::RpcEthCall { .. } | Op::Timer { .. })),
+        "only stETH's own reads: {ops:?}"
+    );
+    answer_token_reads(
+        &mut sut,
+        &[("ae7ab96520de3a18e5e111b5eaab095312d7fe84", 18, "stETH")],
+    );
     let result = sut.view().result.expect("wrap result");
     assert_eq!(result.intent, "Wrap");
     assert!(result.fields[0].value.contains("stETH"));
@@ -1850,23 +1656,7 @@ fn best_effort_decode_never_blind_signs_silently() {
     let data = format!("{selector}{}{}", pad(VITALIK), pad_u128(1_000_000));
     let target = "0x7777777777777777777777777777777777777777";
 
-    resolve_tx(&mut sut, target, &data, "0x0");
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{target}.json"),
-        json: None,
-    });
-    sut.resolve(Res::DescriptorFetched {
-        path: "/erc7730/ercs/calldata-erc20-tokens.json".to_owned(),
-        json: None,
-    });
-    sut.resolve(Res::DescriptorFetched {
-        path: "/erc7730/ercs/calldata-erc721-nfts.json".to_owned(),
-        json: None,
-    });
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: "/erc7730/ercs/calldata-erc4626-vaults.json".to_owned(),
-        json: None,
-    });
+    let ops = resolve_tx(&mut sut, target, &data, "0x0");
     assert_eq!(ops, vec![Op::SelectorDbLookup { selector }]);
 
     // The first candidate is garbage; the machine keeps the one that decodes.
@@ -1937,29 +1727,6 @@ fn permit_typed_data() -> String {
     .to_string()
 }
 
-/// The universal ERC-2612 file as the descriptor service publishes it — and,
-/// word for word, as `clear_signing::permit_descriptor` ships it. A fetched
-/// copy equal to this one is pinned (spec 081 FR-008), so this fixture must
-/// stay an exact mirror: the pinning test is what would catch it drifting.
-fn permit_descriptor() -> String {
-    json!({
-        "context": { "eip712": {} },
-        "display": { "formats": {
-            "Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)": {
-                "intent": "Authorize spending of tokens",
-                "fields": [
-                    { "path": "spender", "label": "Spender", "format": "addressName", "visible": "always" },
-                    { "path": "value", "label": "Max spending amount", "format": "tokenAmount", "params": { "tokenPath": "@.to", "threshold": "0x8000000000000000000000000000000000000000000000000000000000000000" }, "visible": "always" },
-                    { "path": "deadline", "label": "Valid until", "format": "date", "params": { "encoding": "timestamp" } },
-                    { "path": "owner", "label": "Owner", "visible": "never" },
-                    { "path": "nonce", "label": "Nonce", "visible": "never" },
-                ],
-            },
-        } },
-    })
-    .to_string()
-}
-
 /// The ERC-2612 permit is described by bytes that ship with the app (spec 081
 /// T031), so the sheet the wallet shows most often for a signature needs no
 /// round trip at all and can say "verified" honestly. It takes precedence
@@ -2003,7 +1770,8 @@ fn eip712_permit_resolves_from_the_built_in_erc2612_descriptor() {
         amount.value, "1,000 USDC",
         "@.to binds the verifying contract"
     );
-    assert_eq!(amount.usd_value, Some(1000.0));
+    // Spec 111 B5: no $1 peg — no figure no feed gave.
+    assert_eq!(amount.usd_value, None);
 
     let deadline = result
         .fields
@@ -2012,76 +1780,6 @@ fn eip712_permit_resolves_from_the_built_in_erc2612_descriptor() {
         .expect("deadline field");
     assert!(deadline.expired, "June 2025 deadline is past NOW");
     assert_eq!(result.risk, ClearRisk::Caution);
-}
-
-#[test]
-fn eip712_contract_entry_is_keyed_by_typehash_and_named() {
-    let mut sut = Sut::new();
-    // A message of the contract's own — not the ERC-2612 permit, which this
-    // build describes itself and never asks the server about.
-    let encode_type = "Order(address maker,address taker,uint256 amount)";
-    let type_hash = {
-        let hash = vela_core::primitives::keccak256(encode_type.as_bytes());
-        hash.iter().map(|b| format!("{b:02x}")).collect::<String>()
-    };
-    let mut root = serde_json::Map::new();
-    root.insert(
-        type_hash,
-        json!({
-            "metadata": { "contractName": "Exchange", "owner": "Somebody" },
-            "display": { "formats": {
-                encode_type: {
-                    "intent": "Authorize order",
-                    "fields": [
-                        { "path": "taker", "label": "Spender", "format": "addressName" },
-                    ],
-                },
-            } },
-        }),
-    );
-    let body = serde_json::Value::Object(root).to_string();
-    let typed = json!({
-        "types": {
-            "EIP712Domain": [
-                { "name": "name", "type": "string" },
-                { "name": "chainId", "type": "uint256" },
-                { "name": "verifyingContract", "type": "address" },
-            ],
-            "Order": [
-                { "name": "maker", "type": "address" },
-                { "name": "taker", "type": "address" },
-                { "name": "amount", "type": "uint256" },
-            ],
-        },
-        "primaryType": "Order",
-        "domain": { "name": "Exchange", "chainId": 1, "verifyingContract": USDC },
-        "message": { "maker": VITALIK, "taker": SPENDER, "amount": "1000000000" },
-    })
-    .to_string();
-
-    sut.dispatch(Event::ResolveTypedData {
-        typed_data_json: typed,
-        chain_id: 1,
-        locale: ClearLocale::default(),
-        from: None,
-    });
-    sut.resolve(Res::Clock { now_ms: NOW });
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/eip712/eip155-1/{USDC}.json"),
-        json: Some(body),
-    });
-    assert!(ops.is_empty(), "entry matched — no permit fallback fetch");
-
-    let result = sut.view().result.expect("entry result");
-    assert_eq!(result.intent, "Authorize order");
-    // It is about this contract — its name and owner are shown — and it is
-    // still only the descriptor service's word (FR-008).
-    assert_eq!(result.provenance, ClearProvenance::Fetched);
-    assert!(!result.verified);
-    assert_eq!(result.contract_name.as_deref(), Some("Exchange"));
-    assert_eq!(result.owner.as_deref(), Some("Somebody"));
-    assert_eq!(result.fields[0].role, ClearFieldRole::Spender);
-    assert_eq!(result.risk, ClearRisk::Caution, "an authorization");
 }
 
 // ---------------------------------------------------------------------------
@@ -2108,37 +1806,6 @@ fn a_built_in_descriptor_is_verified() {
     assert!(result.verified);
 }
 
-/// The same descriptor, fetched. Accurate it may well be; authenticated it is
-/// not, and the sheet may not say otherwise.
-#[test]
-fn a_fetched_contract_descriptor_is_not_verified() {
-    let mut sut = Sut::new();
-    let target = "0x9999999999999999999999999999999999999999";
-    let sig = "stake(uint256 amount)";
-    let selector = compute_selector(sig).expect("selector");
-    let data = format!("{selector}{}", pad_u128(5));
-    resolve_tx(&mut sut, target, &data, "0x0");
-    let descriptor = json!({
-        "metadata": { "contractName": "Staking Pool", "owner": "Somebody" },
-        "display": { "formats": { sig: { "intent": "Stake", "fields": [
-            { "path": "amount", "label": "Amount", "format": "raw" },
-        ] } } }
-    })
-    .to_string();
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{target}.json"),
-        json: Some(descriptor),
-    });
-    assert!(ops.is_empty());
-
-    let result = sut.view().result.expect("fetched result");
-    assert_eq!(result.intent, "Stake");
-    // Contract-specific — the name is shown — and unauthenticated all the same.
-    assert_eq!(result.contract_name.as_deref(), Some("Staking Pool"));
-    assert_eq!(result.provenance, ClearProvenance::Fetched);
-    assert!(!result.verified);
-}
-
 /// A token-standard shape is the app's own, but it describes the standard's
 /// method, not this contract: it vouches for nothing. The contract is named
 /// only by Vela's own token registry — USDC on this chain — never by the
@@ -2148,10 +1815,6 @@ fn a_token_standard_shape_is_graded_as_the_standard_it_is() {
     let mut sut = Sut::new();
     let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
     resolve_tx(&mut sut, USDC, &transfer, "0x0");
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
 
     let result = sut.view().result.expect("transfer result");
     assert_eq!(result.provenance, ClearProvenance::Standard);
@@ -2198,48 +1861,14 @@ fn a_permit2_allowance_is_described_by_the_app_itself() {
     assert_eq!(spender.role, ClearFieldRole::Spender);
 }
 
-/// A fetched file that says, word for word, what this build ships is pinned:
-/// believing it costs nothing the app has not already committed to. The
-/// grade is of the BYTES — how well they fit this message is `partial`'s
-/// business, and it still says its piece.
-#[test]
-fn a_fetched_file_equal_to_the_built_in_copy_is_pinned() {
-    let mut sut = Sut::new();
-    resolve_dai_style_permit(&mut sut);
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: "/erc7730/ercs/eip712-erc2612-permit.json".to_owned(),
-        json: Some(permit_descriptor()),
-    });
-    assert!(ops.is_empty());
-
-    let result = sut.view().result.expect("permit result");
-    assert_eq!(result.provenance, ClearProvenance::PinnedMatch);
-    assert!(result.verified, "the bytes are the app's own");
-    assert!(result.partial, "a DAI permit is not an ERC-2612 permit");
-}
-
-/// One byte apart from the built-in copy is a different document, and a
-/// different document is only the server's word.
-#[test]
-fn a_fetched_file_that_differs_is_only_fetched() {
-    let mut sut = Sut::new();
-    resolve_dai_style_permit(&mut sut);
-    let edited = permit_descriptor().replace("Max spending amount", "Amount");
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: "/erc7730/ercs/eip712-erc2612-permit.json".to_owned(),
-        json: Some(edited),
-    });
-    assert!(ops.is_empty());
-
-    let result = sut.view().result.expect("permit result");
-    assert_eq!(result.provenance, ClearProvenance::Fetched);
-    assert!(!result.verified);
-}
-
 /// DAI's permit shares the primary type name `Permit` and nothing else — it
-/// takes `allowed`, not `value`. It gets the ladder's lower rungs, never the
-/// built-in ERC-2612 descriptor, which is matched on the whole `encodeType`.
-fn resolve_dai_style_permit(sut: &mut Sut) {
+/// takes `allowed`, not `value`. The built-in ERC-2612 descriptor, matched on
+/// the whole `encodeType`, does not apply: DAI's own reading does, which says
+/// what `allowed: true` grants — no amount, every DAI — rather than reading a
+/// `value` the message does not have. (Its cases: `app_clear_signing_dai_permit`.)
+#[test]
+fn a_dai_style_permit_is_not_the_standards_permit() {
+    let mut sut = Sut::new();
     let dai = "0x6b175474e89094c44da98b954eedeac495271d0f";
     let typed = json!({
         "types": {
@@ -2273,18 +1902,19 @@ fn resolve_dai_style_permit(sut: &mut Sut) {
         locale: ClearLocale::default(),
         from: None,
     });
-    sut.resolve(Res::Clock { now_ms: NOW });
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/eip712/eip155-1/{dai}.json"),
-        json: None,
-    });
-    assert_eq!(
-        ops,
-        vec![Op::HttpGet {
-            path: "/erc7730/ercs/eip712-erc2612-permit.json".to_owned(),
-        }],
-        "not the standard's Permit: the built-in descriptor does not apply"
-    );
+    let ops = sut.resolve(Res::Clock { now_ms: NOW });
+    assert!(ops.is_empty(), "nothing is fetched");
+    let view = sut.view();
+    assert!(view.resolved);
+    assert_eq!(view.surface, ClearSurface::ClearSign);
+    let result = view.result.expect("DAI's own reading");
+    let amount = result
+        .fields
+        .iter()
+        .find(|f| f.label == "Max spending amount")
+        .expect("what it grants");
+    assert_eq!(amount.value, "Unlimited", "no `value` read where none is");
+    assert_eq!(result.risk, ClearRisk::Danger);
 }
 
 fn permit2_single_typed_data() -> String {
@@ -2371,10 +2001,10 @@ fn eip712_unparseable_json_is_blind() {
 #[test]
 fn stale_resolution_result_is_dropped() {
     let mut sut = Sut::new();
-    let transfer_a = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
-    resolve_tx(&mut sut, USDC, &transfer_a, "0x0");
+    let approve_a = format!("0x095ea7b3{}{}", pad(SPENDER), pad_u128(1_000_000_000));
+    resolve_tx(&mut sut, USDC, &approve_a, "0x0");
 
-    // Request B supersedes while A's descriptor fetch is in flight.
+    // Request B supersedes while A's ERC-165 probes are in flight.
     let transfer_b = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(77_000_000));
     let ops = sut.dispatch(Event::ResolveTransaction {
         to: Some(UNKNOWN_TOKEN.to_owned()),
@@ -2387,20 +2017,17 @@ fn stale_resolution_result_is_dropped() {
     });
     assert_eq!(ops, vec![Op::Now]);
 
-    // A's answer lands late — with a descriptor that WOULD have resolved.
-    let descriptor = json!({
-        "display": { "formats": { "transfer(address to,uint256 amount)": {
-            "intent": "Send", "fields": [
-                { "path": "amount", "label": "Amount", "format": "raw" },
-            ],
-        } } }
-    })
-    .to_string();
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: Some(descriptor),
-    });
-    assert!(ops.is_empty(), "stale answer drives nothing");
+    // A's answers land late — answers that WOULD have resolved it.
+    for probe in [ClearProbe::SupportsErc721, ClearProbe::SupportsErc1155] {
+        let ops = sut.resolve(Res::RpcAnswer {
+            probe,
+            chain_id: 1,
+            to: USDC.to_owned(),
+            result: None,
+            rpc_error: true,
+        });
+        assert!(ops.is_empty(), "stale answer drives nothing");
+    }
     let view = sut.view();
     assert!(view.resolving, "run B is still in flight");
     assert!(view.result.is_none(), "A's late result never lands");
@@ -2410,8 +2037,8 @@ fn stale_resolution_result_is_dropped() {
 #[test]
 fn message_presented_cancels_inflight_resolution() {
     let mut sut = Sut::new();
-    let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
-    resolve_tx(&mut sut, USDC, &transfer, "0x0");
+    let approve = format!("0x095ea7b3{}{}", pad(SPENDER), pad_u128(1_000_000_000));
+    resolve_tx(&mut sut, USDC, &approve, "0x0");
 
     sut.dispatch(Event::MessagePresented {
         method: ClearSignMethod::PersonalSign,
@@ -2422,10 +2049,13 @@ fn message_presented_cancels_inflight_resolution() {
     assert!(!view.resolving);
     assert!(view.message.is_some());
 
-    // The abandoned descriptor answer changes nothing.
-    let ops = sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
+    // The abandoned probe answer changes nothing.
+    let ops = sut.resolve(Res::RpcAnswer {
+        probe: ClearProbe::SupportsErc721,
+        chain_id: 1,
+        to: USDC.to_owned(),
+        result: None,
+        rpc_error: true,
     });
     assert!(ops.is_empty());
     let view = sut.view();
@@ -2438,10 +2068,6 @@ fn cleared_resets_the_surface() {
     let mut sut = Sut::new();
     let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
     resolve_tx(&mut sut, USDC, &transfer, "0x0");
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
     assert!(sut.view().result.is_some());
 
     let _ = sut.dispatch(Event::Cleared);
@@ -2485,19 +2111,18 @@ fn start_typed(sut: &mut Sut, raw: &str) -> Vec<Op> {
     })
 }
 
-/// ⑨ — a descriptor still resolving holds the sheet on `Loading`. A blind
+/// ⑨ — a reading still resolving holds the sheet on `Loading`. A blind
 /// surface must never flash before the clear one.
 #[test]
 fn surface_holds_loading_until_resolution_concludes() {
     let mut sut = Sut::new();
-    let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
-    resolve_tx(&mut sut, USDC, &transfer, "0x0");
+    let approve = format!("0x095ea7b3{}{}", pad(SPENDER), pad_u128(1_000_000_000));
+    resolve_tx(&mut sut, USDC, &approve, "0x0");
     assert_eq!(sut.view().surface, ClearSurface::Loading);
 
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
+    while let Some(op) = sut.outstanding().first().cloned() {
+        sut.resolve(answer_knowing_nothing(&op));
+    }
     assert_eq!(sut.view().surface, ClearSurface::ClearSign);
 }
 
@@ -2516,10 +2141,6 @@ fn blind_outcomes_split_by_request_kind() {
             break;
         }
         match &outstanding[0] {
-            Op::HttpGet { path } => {
-                let path = path.clone();
-                sut.resolve(Res::DescriptorFetched { path, json: None });
-            }
             Op::SelectorDbLookup { .. } => {
                 sut.resolve(Res::SelectorCandidates { sigs: vec![] });
             }
@@ -2701,10 +2322,6 @@ fn confirm_semantics_follow_the_resolved_request() {
     let mut sut = Sut::new();
     let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
     resolve_tx(&mut sut, USDC, &transfer, "0x0");
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
     let view = sut.view();
     let intent = view.result.expect("decoded").intent;
     assert_eq!(
@@ -2843,10 +2460,6 @@ fn transfer_to_the_token_itself_is_flagged_as_a_burn() {
     let mut sut = Sut::new();
     let transfer = format!("0xa9059cbb{}{}", pad(USDC), pad_u128(1_000_000_000));
     resolve_tx(&mut sut, USDC, &transfer, "0x0");
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
 
     let result = sut.view().result.expect("clear-sign result");
     assert_eq!(result.fields[1].role, ClearFieldRole::Recipient);
@@ -2868,10 +2481,6 @@ fn a_checksummed_tx_to_does_not_hide_the_burn() {
     let mut sut = Sut::new();
     let transfer = format!("0xa9059cbb{}{}", pad(USDC_EIP55), pad_u128(1_000_000_000));
     resolve_tx(&mut sut, USDC_EIP55, &transfer, "0x0");
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
 
     let result = sut.view().result.expect("clear-sign result");
     assert_eq!(
@@ -2889,10 +2498,6 @@ fn transfer_to_a_wallet_is_not_a_burn() {
     let mut sut = Sut::new();
     let transfer = format!("0xa9059cbb{}{}", pad(VITALIK), pad_u128(1_000_000_000));
     resolve_tx(&mut sut, USDC, &transfer, "0x0");
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
 
     assert!(!sut.view().result.expect("result").to_own_token);
 }
@@ -2905,10 +2510,6 @@ fn a_spender_equal_to_the_contract_is_not_a_burn() {
     let mut sut = Sut::new();
     let approve = format!("0x095ea7b3{}{}", pad(USDC), pad_u128(1_000_000));
     resolve_tx(&mut sut, USDC, &approve, "0x0");
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{USDC}.json"),
-        json: None,
-    });
     // approve shares its selector with ERC-721 — settle the disambiguation.
     for probe in [ClearProbe::SupportsErc721, ClearProbe::SupportsErc1155] {
         sut.resolve(Res::RpcAnswer {
@@ -2929,165 +2530,6 @@ fn a_spender_equal_to_the_contract_is_not_a_burn() {
         "approve resolves a spender, never a recipient",
     );
     assert!(!result.to_own_token);
-}
-
-// ---------------------------------------------------------------------------
-// The registry backup (spec 062) — the wallet's one first-party contract call
-// ---------------------------------------------------------------------------
-
-/// The verbatim `register(...)` calldata Gnosis holds for the golden multi-key
-/// Safe (unit 10), captured 2026-09-17 — the bytes the backup replays.
-fn registry_backup_calldata() -> String {
-    format!(
-        "0x{}",
-        include_str!("fixtures/registry-register-unit10.hex").trim()
-    )
-}
-
-#[test]
-fn the_registry_backup_is_drawn_as_what_it_is_with_nothing_to_fetch() {
-    let mut sut = Sut::new();
-    let ops = sut.dispatch(Event::ResolveTransaction {
-        // EIP-55, as the wallet's own request carries it.
-        to: Some("0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9".to_owned()),
-        data: Some(registry_backup_calldata()),
-        value: Some("0x0".to_owned()),
-        chain_id: 1,
-        locale: ClearLocale::default(),
-        from: None,
-        probe_code: false,
-    });
-    assert!(
-        ops.is_empty(),
-        "no clock, no descriptor, no signature database"
-    );
-    let view = sut.view();
-    assert!(view.resolved);
-    let result = view.result.expect("a first-party result");
-    assert_eq!(result.intent, "Copy this wallet's record");
-    assert_eq!(
-        result.contract_name.as_deref(),
-        Some("Vela passkey registry")
-    );
-    assert_eq!(result.owner.as_deref(), Some("Vela"));
-    assert!(result.verified, "our contract, the record's own bytes");
-    assert!(!result.best_effort && !result.partial);
-    assert_eq!(result.risk, ClearRisk::Safe);
-    // The wallet's own sheet draws no header chip, so the rows say the
-    // network first. The wallet's name has a row: it goes public with the
-    // record, and the sheet says what goes public.
-    let rows: Vec<(&str, &str)> = result
-        .fields
-        .iter()
-        .map(|f| (f.label.as_str(), f.value.as_str()))
-        .collect();
-    let name = vela_core::registry_backup::describe_register_call(
-        &vela_core::primitives::from_hex(&registry_backup_calldata()).unwrap(),
-    )
-    .unwrap()
-    .wallet_name;
-    assert!(!name.is_empty());
-    assert_eq!(
-        rows,
-        vec![
-            ("Network", "Ethereum"),
-            ("Address", "0x88cCA0…266894"),
-            ("Wallet name", name.as_str()),
-            ("Keys included", "3"),
-        ]
-    );
-    assert_eq!(
-        result.fields[1].address.as_deref(),
-        Some("0x88cca0eedbf2c4426110bbfc998f048689266894")
-    );
-    // Every word is a term, so each shell says it in the reader's language
-    // with no relabelling of its own.
-    assert_eq!(result.intent_term, Some(ClearTerm::IntentBackUpPublicKeys));
-    let terms: Vec<Option<ClearTerm>> = result.fields.iter().map(|f| f.label_term).collect();
-    assert_eq!(
-        terms,
-        vec![
-            Some(ClearTerm::LabelNetwork),
-            Some(ClearTerm::LabelAddress),
-            Some(ClearTerm::LabelWalletName),
-            Some(ClearTerm::LabelPublicKeys),
-        ]
-    );
-    assert_eq!(
-        ClearTerm::IntentBackUpPublicKeys.leaf(),
-        "intentBackUpPublicKeys"
-    );
-    assert_eq!(ClearTerm::LabelNetwork.leaf(), "labelNetwork");
-    assert_eq!(ClearTerm::LabelAddress.leaf(), "labelAddress");
-    assert_eq!(ClearTerm::LabelPublicKeys.leaf(), "labelPublicKeys");
-    assert_eq!(ClearTerm::LabelWalletName.leaf(), "labelWalletName");
-    // A receipt written before the rename still reads as the same intent.
-    assert_eq!(
-        ClearTerm::of("Back up public keys"),
-        Some(ClearTerm::IntentBackUpPublicKeys)
-    );
-    // The confirm reads the intent — "Copy this wallet's record", not a
-    // bare "Confirm".
-    assert_eq!(
-        view.confirm,
-        ClearConfirm::ConfirmIntent {
-            intent: "Copy this wallet's record".to_owned(),
-            intent_term: Some(ClearTerm::IntentBackUpPublicKeys),
-        }
-    );
-}
-
-/// The Network row is a built-in chain's own name: the Base rehearsal says
-/// "Base", and a chain this build does not ship gets no row rather than a
-/// number.
-#[test]
-fn the_registry_backup_names_the_network_it_goes_to() {
-    let rows_on = |chain_id: u32| {
-        let mut sut = Sut::new();
-        sut.dispatch(Event::ResolveTransaction {
-            to: Some("0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9".to_owned()),
-            data: Some(registry_backup_calldata()),
-            value: Some("0x0".to_owned()),
-            chain_id,
-            locale: ClearLocale::default(),
-            from: None,
-            probe_code: false,
-        });
-        sut.view()
-            .result
-            .expect("a first-party result")
-            .fields
-            .into_iter()
-            .map(|f| (f.label, f.value))
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(
-        rows_on(8453).first(),
-        Some(&("Network".to_owned(), "Base".to_owned()))
-    );
-    let unknown = rows_on(31_337);
-    assert_eq!(
-        unknown
-            .iter()
-            .map(|(label, _)| label.as_str())
-            .collect::<Vec<_>>(),
-        vec!["Address", "Wallet name", "Keys included"],
-        "no Network row on a chain the wallet does not ship"
-    );
-}
-
-#[test]
-fn another_call_into_the_registry_takes_the_ordinary_ladder() {
-    let mut sut = Sut::new();
-    // `refer(...)`-shaped garbage: same contract, not a register call.
-    let ops = resolve_tx(
-        &mut sut,
-        "0x94fD1A891EB6c5F340622Baf2F3A0cb70A941EA9",
-        "0xdeadbeef00000000000000000000000000000000000000000000000000000000",
-        "0x0",
-    );
-    assert!(!ops.is_empty(), "the ladder asks for a descriptor");
-    assert!(!sut.view().resolved);
 }
 
 #[test]
@@ -3120,7 +2562,6 @@ fn a_struct_in_a_best_effort_decode_is_summarised_not_object_object() {
         };
         match op {
             Op::RpcGetCode { .. } => unreachable!("not asked here"),
-            Op::HttpGet { path } => sut.resolve(Res::DescriptorFetched { path, json: None }),
             Op::SelectorDbLookup { .. } => {
                 sut.resolve(Res::SelectorCandidates {
                     sigs: vec!["f((uint256,uint256),(uint256,uint256)[])".to_owned()],
@@ -3196,10 +2637,6 @@ fn answer_knowing_nothing(op: &Op) -> Res {
             to: address.clone(),
             result: None,
             rpc_error: false,
-        },
-        Op::HttpGet { path } => Res::DescriptorFetched {
-            path: path.clone(),
-            json: None,
         },
         Op::RpcEthCall {
             chain_id,
@@ -3364,7 +2801,7 @@ fn a_batch_never_shows_its_first_call_while_a_later_one_resolves() {
     ));
     // Call 1 concluded at once; call 2 is asking the clock.
     assert_eq!(sut.outstanding(), vec![Op::Now]);
-    for _ in 0..2 {
+    while !sut.outstanding().is_empty() {
         let view = sut.view();
         assert_eq!(view.surface, ClearSurface::Loading);
         assert!(view.resolving);
@@ -3677,307 +3114,4 @@ fn a_batch_headline_sets_its_approvals_aside() {
         Some("Wrap ETH")
     );
     assert_eq!(view.record_intent, None);
-}
-
-// ---------------------------------------------------------------------------
-// The Safe Genesis Registry (v4) — a multisig's setup, and a Safe's rename
-// ---------------------------------------------------------------------------
-
-/// The sheet of a call to the Safe Genesis Registry, as Vela's own request
-/// carries it (EIP-55 `to`).
-fn genesis_registry_sheet(data: String, chain_id: u32) -> (Vec<Op>, ClearSigningView) {
-    let mut sut = Sut::new();
-    let ops = sut.dispatch(Event::ResolveTransaction {
-        to: Some(vela_core::multisig::GENESIS_REGISTRY.to_owned()),
-        data: Some(data),
-        value: Some("0x0".to_owned()),
-        chain_id,
-        locale: ClearLocale::default(),
-        from: None,
-        probe_code: false,
-    });
-    (ops, sut.view())
-}
-
-/// "Save its setup to Ethereum": the multisig's `record(...)`, read in full
-/// by this build — the address the registry will file it under (derived from
-/// the call's own proxy code) and the name it carries.
-#[test]
-fn a_multisig_setup_record_is_drawn_as_what_it_is_with_nothing_to_fetch() {
-    let ms = vela_core::multisig::multisig_genesis(
-        &[
-            "0x1111111111111111111111111111111111111111".to_owned(),
-            "0x2222222222222222222222222222222222222222".to_owned(),
-        ],
-        2,
-        "Team fund",
-        "0x7",
-    )
-    .unwrap();
-    let call = vela_core::multisig::record_call(&ms.genesis).unwrap();
-    let (ops, view) = genesis_registry_sheet(call.data, 1);
-    assert!(
-        ops.is_empty(),
-        "no clock, no descriptor, no signature database"
-    );
-    assert!(view.resolved);
-    let result = view.result.expect("a first-party result");
-    assert_eq!(result.intent, "Save this multisig's setup");
-    assert_eq!(
-        result.contract_name.as_deref(),
-        Some("Safe Genesis Registry")
-    );
-    assert_eq!(result.owner.as_deref(), Some("Vela"));
-    assert!(
-        result.verified,
-        "our contract, read from the call's own bytes"
-    );
-    assert_eq!(result.risk, ClearRisk::Safe);
-    let rows: Vec<(&str, &str)> = result
-        .fields
-        .iter()
-        .map(|f| (f.label.as_str(), f.value.as_str()))
-        .collect();
-    assert_eq!(
-        rows,
-        vec![
-            ("Network", "Ethereum"),
-            ("Address", "0x485111…003359"),
-            ("Name", "Team fund"),
-        ]
-    );
-    assert_eq!(
-        result.fields[1].address.as_deref(),
-        Some(ms.address.to_lowercase().as_str())
-    );
-    assert_eq!(result.intent_term, Some(ClearTerm::IntentSaveMultisigSetup));
-    let terms: Vec<Option<ClearTerm>> = result.fields.iter().map(|f| f.label_term).collect();
-    assert_eq!(
-        terms,
-        vec![
-            Some(ClearTerm::LabelNetwork),
-            Some(ClearTerm::LabelAddress),
-            Some(ClearTerm::LabelName),
-        ]
-    );
-    assert_eq!(
-        ClearTerm::IntentSaveMultisigSetup.leaf(),
-        "intentSaveMultisigSetup"
-    );
-    assert_eq!(ClearTerm::LabelName.leaf(), "labelName");
-    assert_eq!(
-        view.confirm,
-        ClearConfirm::ConfirmIntent {
-            intent: "Save this multisig's setup".to_owned(),
-            intent_term: Some(ClearTerm::IntentSaveMultisigSetup),
-        }
-    );
-}
-
-/// A `rename(string)` to the registry: the calling account's own record gets
-/// the name — the one row the call carries.
-#[test]
-fn a_registry_rename_is_drawn_as_what_it_is() {
-    let call = vela_core::multisig::rename_call("Team fund").unwrap();
-    let (ops, view) = genesis_registry_sheet(call.data, 100);
-    assert!(ops.is_empty());
-    let result = view.result.expect("a first-party result");
-    assert_eq!(result.intent, "Rename in the registry");
-    assert_eq!(result.intent_term, Some(ClearTerm::IntentRenameInRegistry));
-    assert_eq!(
-        ClearTerm::IntentRenameInRegistry.leaf(),
-        "intentRenameInRegistry"
-    );
-    let rows: Vec<(&str, &str)> = result
-        .fields
-        .iter()
-        .map(|f| (f.label.as_str(), f.value.as_str()))
-        .collect();
-    assert_eq!(rows, vec![("Network", "Gnosis"), ("Name", "Team fund")]);
-}
-
-/// Anything else to the registry address is no first-party reading: it takes
-/// the ordinary ladder (asks for the clock first, as every unknown call does).
-#[test]
-fn another_call_to_the_registry_takes_the_ordinary_ladder() {
-    let (ops, view) = genesis_registry_sheet("0xf6913a5d".to_owned() + &"0".repeat(64), 1);
-    assert!(!ops.is_empty(), "the ordinary reading asks for something");
-    assert!(view.result.is_none());
-}
-
-// ---------------------------------------------------------------------------
-// A Safe's own member changes, sent by the Safe to itself (r4a-15)
-// ---------------------------------------------------------------------------
-
-const SAFE_SELF: &str = "0x00000000000000000000000000000000000000aa";
-const MEMBER: &str = "0x4444444444444444444444444444444444444444";
-const OLD_MEMBER: &str = "0x1111111111111111111111111111111111111111";
-
-fn owner_call(signature: &str, words: &[String]) -> String {
-    let selector = vela_core::primitives::keccak256(signature.as_bytes());
-    let mut data = vela_core::primitives::to_hex(&selector[..4], true);
-    for w in words {
-        data.push_str(w);
-    }
-    data
-}
-
-fn addr_word(a: &str) -> String {
-    format!("{:0>64}", a.trim_start_matches("0x"))
-}
-
-fn num_word(n: u64) -> String {
-    format!("{n:064x}")
-}
-
-fn safe_self_sheet(data: String, from: Option<&str>) -> (Vec<Op>, ClearSigningView) {
-    let mut sut = Sut::new();
-    let ops = sut.dispatch(Event::ResolveTransaction {
-        to: Some(SAFE_SELF.to_owned()),
-        data: Some(data),
-        value: Some("0x0".to_owned()),
-        chain_id: 100,
-        locale: ClearLocale::default(),
-        from: from.map(str::to_owned),
-        probe_code: false,
-    });
-    (ops, sut.view())
-}
-
-/// Safe's own owner management on the Safe itself is read by Vela from the
-/// bytes — never a name from the public selector database.
-#[test]
-fn a_safes_own_member_change_is_read_by_vela() {
-    let cases = [
-        (
-            owner_call(
-                "addOwnerWithThreshold(address,uint256)",
-                &[addr_word(MEMBER), num_word(2)],
-            ),
-            "Add a member",
-            ClearTerm::IntentAddMember,
-            vec![
-                ("Network", "Gnosis"),
-                ("Member", "0x444444…444444"),
-                ("Approvals required", "2"),
-            ],
-        ),
-        (
-            owner_call(
-                "removeOwner(address,address,uint256)",
-                &[addr_word("0x1"), addr_word(MEMBER), num_word(1)],
-            ),
-            "Remove a member",
-            ClearTerm::IntentRemoveMember,
-            vec![
-                ("Network", "Gnosis"),
-                ("Member", "0x444444…444444"),
-                ("Approvals required", "1"),
-            ],
-        ),
-        (
-            owner_call(
-                "swapOwner(address,address,address)",
-                &[addr_word("0x1"), addr_word(OLD_MEMBER), addr_word(MEMBER)],
-            ),
-            "Replace a member",
-            ClearTerm::IntentReplaceMember,
-            vec![
-                ("Network", "Gnosis"),
-                ("Member", "0x111111…111111"),
-                ("New member", "0x444444…444444"),
-            ],
-        ),
-        (
-            owner_call("changeThreshold(uint256)", &[num_word(3)]),
-            "Change approvals required",
-            ClearTerm::IntentChangeThreshold,
-            vec![("Network", "Gnosis"), ("Approvals required", "3")],
-        ),
-    ];
-    for (data, intent, term, rows) in cases {
-        let (ops, view) = safe_self_sheet(data, Some(SAFE_SELF));
-        assert!(
-            ops.is_empty(),
-            "{intent}: nothing to fetch, no selector database"
-        );
-        let result = view.result.expect("a certain reading");
-        assert_eq!(result.intent, intent);
-        assert_eq!(result.intent_term, Some(term));
-        assert_eq!(result.reading.source, ClearLineSource::Vela, "{intent}");
-        assert_eq!(result.reading.selector_name, None, "{intent}");
-        let got: Vec<(&str, &str)> = result
-            .fields
-            .iter()
-            .map(|f| (f.label.as_str(), f.value.as_str()))
-            .collect();
-        assert_eq!(got, rows, "{intent}");
-        assert!(
-            result.fields.iter().all(|f| f.label_term.is_some()),
-            "{intent}"
-        );
-    }
-}
-
-/// The same bytes sent anywhere but to the sender itself are somebody
-/// else's contract: they take the ordinary ladder.
-#[test]
-fn owner_management_bytes_to_another_contract_are_no_member_change() {
-    let data = owner_call("changeThreshold(uint256)", &[num_word(3)]);
-    let (ops, view) = safe_self_sheet(data.clone(), None);
-    assert!(!ops.is_empty(), "no sender: the ordinary ladder");
-    assert!(view.result.is_none());
-    let (ops, view) = safe_self_sheet(data, Some(MEMBER));
-    assert!(!ops.is_empty(), "another sender: the ordinary ladder");
-    assert!(view.result.is_none());
-}
-
-/// Inside a batch the multisig sends (`from` itself), every member change is
-/// Vela's own reading too.
-#[test]
-fn a_batchs_member_changes_are_read_by_vela() {
-    let mut sut = Sut::new();
-    let add = owner_call(
-        "addOwnerWithThreshold(address,uint256)",
-        &[addr_word(MEMBER), num_word(2)],
-    );
-    let swap = owner_call(
-        "swapOwner(address,address,address)",
-        &[addr_word("0x1"), addr_word(OLD_MEMBER), addr_word(MEMBER)],
-    );
-    let calls = json!([
-        {"to": SAFE_SELF, "value": "0x0", "data": add},
-        {"to": SAFE_SELF, "value": "0x0", "data": swap},
-    ]);
-    let params = json!([{
-        "version": "2.0.0",
-        "chainId": "0x64",
-        "from": SAFE_SELF,
-        "atomicRequired": true,
-        "calls": calls,
-    }]);
-    let ops = sut.dispatch(Event::ResolveBatch {
-        params_json: params.to_string(),
-        chain_id: 100,
-        locale: ClearLocale::default(),
-        from: Some(SAFE_SELF.to_owned()),
-        probe_code: false,
-    });
-    assert!(ops.is_empty(), "nothing to fetch for either call");
-    let batch = sut.view().batch.expect("both calls read");
-    let read: Vec<(String, ClearLineSource)> = batch
-        .calls
-        .iter()
-        .map(|c| {
-            let r = c.result.as_ref().expect("a reading");
-            (r.intent.clone(), r.reading.source)
-        })
-        .collect();
-    assert_eq!(
-        read,
-        vec![
-            ("Add a member".to_owned(), ClearLineSource::Vela),
-            ("Replace a member".to_owned(), ClearLineSource::Vela),
-        ]
-    );
 }

@@ -200,13 +200,6 @@ pub const UNFOLLOWED_AFTER_MS: f64 = 3.0 * super::sign_request::PAGE_WAIT_CAP_MS
 /// allocation from a number read off the disk.
 pub const MAX_DAPP_DECIMALS: u32 = 36;
 
-/// Symbols treated as ≈ $1 so stablecoin transfers are never shown as $0.00
-/// (`activity.ts:150-152`, verbatim).
-pub const STABLE_SYMBOLS: [&str; 15] = [
-    "USDT", "USDT0", "USDC", "USDC.E", "DAI", "BUSD", "TUSD", "FDUSD", "USDE", "PYUSD", "USDP",
-    "GUSD", "LUSD", "FRAX", "USDD",
-];
-
 // ---------------------------------------------------------------------------
 // Wire value types
 // ---------------------------------------------------------------------------
@@ -270,8 +263,6 @@ pub struct FeedTxRecord {
     pub value: String,
     pub symbol: String,
     pub decimals: u32,
-    /// Ordered token-logo URL candidates captured at write time.
-    pub logo_urls: Option<Vec<String>>,
     pub chain_id: u32,
     /// Stored epoch seconds.
     pub timestamp: f64,
@@ -468,7 +459,6 @@ pub struct FeedBatchTransfer {
     pub symbol: String,
     pub decimals: u32,
     pub usd_value: f64,
-    pub logo_urls: Option<Vec<String>>,
     /// The line's token contract, as its record stored it ([`FeedTxRecord::token`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
@@ -491,9 +481,8 @@ pub struct FeedBatch {
     pub status: FeedTxStatus,
     pub tx_hash: String,
     pub user_op_hash: String,
-    /// split only: the single token symbol + its logo.
+    /// split only: the single token symbol.
     pub symbol: Option<String>,
-    pub logo_urls: Option<Vec<String>>,
     /// multi_select only: the single recipient.
     pub to: Option<String>,
     pub to_name: Option<String>,
@@ -529,7 +518,7 @@ pub struct FeedItem {
     /// face-value fallback included (invariant ⑧).
     pub usd_value: f64,
     /// `usd_value` is a figure the wallet knows: a price stored with the
-    /// record, or a stablecoin's face value (spec 097 N7). `false` when no
+    /// record (spec 097 N7; no stablecoin peg since spec 111). `false` when no
     /// price is known — the shell draws NO fiat figure then, never
     /// "≈ $0.00": unknown is not zero.
     #[serde(default)]
@@ -583,8 +572,7 @@ pub struct FeedItem {
     #[serde(default)]
     pub figure_maskable: bool,
     /// A transfer's token contract (round 5), as its record stored it
-    /// ([`FeedTxRecord::token`]): a received or sent token's — a multisig's
-    /// executed transfers too — so the shell draws the core's provenance
+    /// ([`FeedTxRecord::token`]): a received or sent token's — so the shell draws the core's provenance
     /// note (`token_provenance`: unverified, or not the real one) beside the
     /// symbol. `None` for the chain's coin, a dApp row, a signature, a
     /// folded batch (its lines carry their own) and an older record.
@@ -616,10 +604,6 @@ pub enum FeedLine {
     Site { site: String },
     /// The network, by its chain id; the shell names it.
     Network { chain_id: u32 },
-    /// The day, by its local-midnight key — "Today", "Yesterday" or a date,
-    /// worded as the shell words a date header. Only on a contact's rows
-    /// ([`FeedView::contact_rows`]), which have no headers.
-    Day { day_start_ms: f64 },
 }
 
 /// The status of a [`FeedItem`] decoded from before spec 082, which carried
@@ -1099,10 +1083,6 @@ pub enum Event {
         #[serde(default)]
         unread_chain_ids: Vec<u32>,
     },
-    /// A contact's page opened (`Some`) or closed (`None`): the view then
-    /// carries what passed between the account and that address
-    /// ([`FeedView::contact_rows`]).
-    ContactFilterChanged { address: Option<String> },
     /// Optimistic per-row delete: tombstone + instant removal + storage write.
     DeleteRequested { id: String },
     /// r9-17: the page's presence moved — the facts the scan cadence is
@@ -1267,8 +1247,6 @@ pub struct Model {
     chain_filter: Option<u32>,
     /// The space's chains ([`Event::SpaceChainsChanged`]); `None` = all.
     space_chains: Option<BTreeSet<u32>>,
-    /// The contact whose page is open, lower-cased.
-    contact_filter: Option<String>,
     privacy_hidden: bool,
     /// Bumped ONLY on account switch — any in-flight answer for a previous
     /// account is stale and dropped.
@@ -1352,7 +1330,7 @@ pub struct FeedView {
     pub toast: Option<FeedToast>,
     /// Balance privacy is on ([`Event::PrivacyChanged`]) — the same flag as
     /// `BalanceView::hidden`, carried here so every surface drawn from this
-    /// view (home Activity, History, a contact's page, a transfer's and a dApp
+    /// view (home Activity, History, a transfer's and a dApp
     /// row's detail) masks on the feed's own word. The rule is
     /// [`super::privacy`]'s: each row's figure by `figure_maskable`, a dApp
     /// row's "received" and every detail figure always.
@@ -1367,14 +1345,6 @@ pub struct FeedView {
     /// [`HOME_EMPTY_FILTERED`], chosen the same way.
     #[serde(default)]
     pub home_empty_key: String,
-    /// What passed between the account and the contact whose page is open
-    /// (spec 093; [`Event::ContactFilterChanged`]): every row, on every
-    /// network, whose counterparty is that address — the same items Activity
-    /// draws, worded the same, newest first. Their second line is the status
-    /// a row not yet settled has, the network and the day (no headers here;
-    /// "to Alice" on Alice's page is noise). Empty when no contact is open.
-    #[serde(default)]
-    pub contact_rows: Vec<FeedItem>,
     /// r9-17: when the next incoming scan is due, once the shell follows the
     /// core's cadence ([`Event::PresenceChanged`]); absent before (and on
     /// the wire), so a shell not moved yet keeps its own ticks.
@@ -1540,12 +1510,6 @@ impl App for ActivityFeed {
                 model.balance = next;
                 render()
             }
-            Event::ContactFilterChanged { address } => {
-                model.contact_filter = address
-                    .map(|address| address.trim().to_lowercase())
-                    .filter(|address| !address.is_empty());
-                render()
-            }
             Event::DeleteRequested { id } => {
                 // Optimistic remove + tombstone until the write settles, so a
                 // concurrent reload can't repaint the just-deleted row
@@ -1607,27 +1571,6 @@ impl App for ActivityFeed {
             }
         }
         let home_rows = rows[..home_len].to_vec();
-
-        let contact_rows = model
-            .contact_filter
-            .as_deref()
-            .map_or_else(Vec::new, |contact| {
-                model
-                    .items
-                    .iter()
-                    .filter(in_space)
-                    .filter(|item| {
-                        item.counterparty
-                            .as_deref()
-                            .is_some_and(|party| party.eq_ignore_ascii_case(contact))
-                    })
-                    .map(|item| {
-                        let mut out = presented(model, item);
-                        out.subtitle = contact_subtitle_of(&out);
-                        out
-                    })
-                    .collect()
-            });
 
         // Toast suppressed while privacy is on (invariant ④) — the state
         // still exists (haptic fired, glow shows), only the number-bearing
@@ -1696,7 +1639,6 @@ impl App for ActivityFeed {
                 _ => Some(ACTIVITY_UNREAD_MANY.to_owned()),
             },
             unread_chains,
-            contact_rows,
             hidden: model.privacy_hidden,
             next_scan: model.cadence.filter(|c| c.armed).map(|c| FeedNextScan {
                 seq: c.seq,
@@ -2402,7 +2344,7 @@ fn dapp_item(t: &FeedTxRecord, receipts: Option<&[&FeedTxRecord]>) -> FeedItem {
     // that is not an address is no counterparty to draw, shorten or look a
     // name up for (083 H2 review). A contract deployment has none either.
     let to = Some(t.to.trim())
-        .filter(|to| super::contacts::is_address(to))
+        .filter(|to| crate::primitives::is_address(to))
         .map(str::to_owned);
     let call = t
         .call_data
@@ -2604,7 +2546,7 @@ fn describe(
     let contract = summary.contract.clone().or_else(|| {
         (matches!(action, DappAction::Call))
             .then(|| t.to.trim())
-            .filter(|to| super::contacts::is_address(to))
+            .filter(|to| crate::primitives::is_address(to))
             .map(str::to_lowercase)
     });
     let place = place_of(t.chain_id, &summary, contract.as_deref(), site);
@@ -2863,22 +2805,6 @@ fn allowance_of(summary: &DappSummary) -> Option<FeedAllowance> {
         unlimited: summary.unlimited,
         token: summary.token.clone(),
     })
-}
-
-/// A contact's row's second line (spec 093): where a row not yet settled
-/// stands, the network, the day — never whom it went to, which is the page.
-fn contact_subtitle_of(item: &FeedItem) -> Vec<FeedLine> {
-    let mut lines: Vec<FeedLine> = subtitle_of(item)
-        .into_iter()
-        .filter(|line| matches!(line, FeedLine::Status { .. }))
-        .collect();
-    lines.push(FeedLine::Network {
-        chain_id: item.chain_id,
-    });
-    lines.push(FeedLine::Day {
-        day_start_ms: item.day_start_ms,
-    });
-    lines
 }
 
 /// A row's second line (spec 093), after the name overlay.
@@ -3309,15 +3235,6 @@ pub fn dapp_site(origin: &str) -> Option<String> {
         .map(|(_, host_port)| host_port.to_owned())
 }
 
-/// A wei amount (hex `0x…` or decimal) as a human decimal of the native coin
-/// — the figure a dApp row shows for the call's own value; `None` for zero,
-/// and for anything that is not a whole number that fits.
-pub fn native_amount(value: &str) -> Option<String> {
-    wei(value)
-        .filter(|wei| *wei > 0)
-        .map(|wei| super::fee_policy::from_base_units(wei, 18))
-}
-
 /// `batchSendToActivity`: one row for the whole group, per-line breakdown
 /// attached. Split sums to one token figure; multi_select can't sum mixed
 /// tokens, so `value` is `None` and the shell leads with the fiat total +
@@ -3406,7 +3323,6 @@ fn build_batch(group: &[&FeedTxRecord]) -> Option<FeedBatch> {
                 symbol: g.symbol.clone(),
                 decimals: g.decimals,
                 usd_value: tx_usd_value(g),
-                logo_urls: g.logo_urls.clone(),
                 token: g.token.clone(),
             })
             .collect(),
@@ -3422,7 +3338,6 @@ fn build_batch(group: &[&FeedTxRecord]) -> Option<FeedBatch> {
         } else {
             None
         },
-        logo_urls: if split { first.logo_urls.clone() } else { None },
         to: if split { None } else { Some(first.to.clone()) },
         to_name: if split { None } else { first.to_name.clone() },
     })
@@ -3432,9 +3347,10 @@ fn build_batch(group: &[&FeedTxRecord]) -> Option<FeedBatch> {
 // Valuation — the `txUsdValue` port (`activity.ts:149-181`)
 // ---------------------------------------------------------------------------
 
-/// Numeric USD for a record. Prefers the value stored at event time; if
-/// missing/zero but the token is a known stablecoin, falls back to the token
-/// amount (≈ $1 each) — a received USDT never shows $0.00 (invariant ⑧).
+/// Numeric USD for a record: the value stored at event time (priced then from
+/// Chainlink's feeds), else 0 — "price unavailable". Spec 111 B5 retired the
+/// $1 stablecoin peg this used to fall back to: a stablecoin is worth what its
+/// feed says, and a figure no feed gave is not drawn.
 pub fn tx_usd_value(t: &FeedTxRecord) -> f64 {
     tx_usd(t).unwrap_or(0.0)
 }
@@ -3442,18 +3358,17 @@ pub fn tx_usd_value(t: &FeedTxRecord) -> f64 {
 /// [`tx_usd_value`], or `None` when no price is known (spec 097 N7: unknown
 /// is not zero) — what [`FeedItem::priced`] reads.
 fn tx_usd(t: &FeedTxRecord) -> Option<f64> {
-    usd_of(t.usd.as_deref(), &t.symbol, &t.value)
+    usd_of(t.usd.as_deref())
 }
 
-/// [`tx_usd`] over its three inputs, so a dApp row (whose stored `value` is
-/// wei) is valued on its human amount.
-fn usd_of(usd: Option<&str>, symbol: &str, value: &str) -> Option<f64> {
-    let figure = usd_value_of(usd, symbol, value);
+/// [`tx_usd`] over the stored figure alone.
+fn usd_of(usd: Option<&str>) -> Option<f64> {
+    let figure = usd_value_of(usd);
     (figure > 0.0).then_some(figure)
 }
 
 /// The `txUsdValue` port proper: 0 when unknown.
-fn usd_value_of(usd: Option<&str>, symbol: &str, value: &str) -> f64 {
+fn usd_value_of(usd: Option<&str>) -> f64 {
     // `tx.usd ? parseFloat(tx.usd.replace(/[^0-9.]/g, '')) : 0` — an absent
     // OR empty string is falsy.
     let stored = match usd {
@@ -3469,22 +3384,7 @@ fn usd_value_of(usd: Option<&str>, symbol: &str, value: &str) -> f64 {
     if stored.is_finite() && stored > 0.0 {
         return stored;
     }
-    if is_stable(symbol) {
-        // `parseFloat(tx.value || '0')`.
-        let raw = if value.is_empty() { "0" } else { value };
-        let amount = js_parse_float(raw);
-        if amount.is_finite() && amount > 0.0 {
-            return amount;
-        }
-    }
     0.0
-}
-
-/// `isStable`: upper-case, fold the Tether glyph "₮" to "T" so the on-chain
-/// "USD₮0" matches "USDT0" (`stableKey`, ported verbatim).
-pub fn is_stable(symbol: &str) -> bool {
-    let key = symbol.to_uppercase().replace('₮', "T");
-    STABLE_SYMBOLS.iter().any(|s| *s == key)
 }
 
 /// JS `parseFloat`: longest valid numeric prefix after leading whitespace;

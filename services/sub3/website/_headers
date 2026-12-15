@@ -1,0 +1,21 @@
+# Security headers for every page (Cloudflare Workers static assets).
+# No Cross-Origin-Opener-Policy: the hosted pages open as popups and answer window.opener.
+/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+
+# Not for search results: the app pages are tools, and the sandbox is a copy of the real site on a test network.
+# (Staging and local builds say noindex in every page: src/lib/i18n/seo.ts.)
+/checkout
+  X-Robots-Tag: noindex
+/login
+  X-Robots-Tag: noindex
+/connect
+  X-Robots-Tag: noindex
+/dashboard
+  X-Robots-Tag: noindex
+/sandbox/*
+  X-Robots-Tag: noindex

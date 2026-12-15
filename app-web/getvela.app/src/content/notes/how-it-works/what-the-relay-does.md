@@ -7,8 +7,8 @@ facts:
   - 'Delay or refuse it | Can'
   - 'Paymaster | None'
   - 'Who can run one | Anyone; vela-relay is open source'
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - specs/080-site-content-accuracy/claim-ledger.md#L18-L21
   - specs/080-site-content-accuracy/claim-ledger.md#L36
@@ -22,8 +22,8 @@ sources:
   - rust/crates/vela-core/i18n/locales/en/send.json#L70
   - rust/crates/vela-core/i18n/locales/en.json#L28
   - rust/crates/vela-core/i18n/locales/en.json#L81
-  - https://github.com/mondaylabsltd/vela-relay
-  - https://github.com/mondaylabsltd/vela-relay/blob/main/docs/fees.md
+  - https://github.com/atshelchin/vela-wallet/tree/main/services/vela-relay
+  - https://github.com/atshelchin/vela-wallet/blob/main/services/vela-relay/docs/fees.md
 docs: networks-and-fees
 related:
   - how-it-works/how-the-fee-is-paid
@@ -38,7 +38,7 @@ key and pays the network's gas. Your wallet is a Safe, a smart contract, so it c
 transaction. The relay runs such accounts. It takes the operation you signed, places it in a
 transaction to the EntryPoint, the ERC-4337 contract that runs operations, and pays the gas.
 ERC-4337 calls this role a bundler. Vela's relay is
-[vela-relay](https://github.com/mondaylabsltd/vela-relay), and it's open source.
+[vela-relay](https://github.com/atshelchin/vela-wallet/tree/main/services/vela-relay), and it's open source.
 
 ## How it gets paid
 
@@ -70,7 +70,7 @@ approved." By default, vela-relay gives up and refuses the operation after about
 ## Using a different relay
 
 The fee goes to the relay the wallet is set to: Vela's by default. You can point the wallet at
-another vela-relay deployment, or one you run, under Settings → Advanced → Service Endpoints →
-Vela Relay. It must be vela-relay, because the wallet asks for its fee quote with
+another vela-relay deployment, or one you run, under Settings → Advanced → Service endpoints →
+Relay. It must be vela-relay, because the wallet asks for its fee quote with
 `vela_getInBandGasQuote`, and generic ERC-4337 bundlers don't implement Vela's fee quote.
 [Self-hosting](/docs/self-hosting#relay) explains how to run one.

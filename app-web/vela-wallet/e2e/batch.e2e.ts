@@ -23,7 +23,6 @@ import {
 	encodeAggregate3Result,
 	happyRelay,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc,
 	stubRelay
 } from './stub-chain';
@@ -43,17 +42,6 @@ const CARO = '0x' + 'c3'.repeat(20);
 
 async function openSendForm(page: import('@playwright/test').Page): Promise<void> {
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);
@@ -103,10 +91,8 @@ async function openSendForm(page: import('@playwright/test').Page): Promise<void
 test('a pasted table becomes a split send — and an unpriceable currency refuses to convert', async ({
 	page
 }) => {
-	// The fiat endpoint prices nothing: the importer must not fall back to 1:1.
-	await page.route(/vela-currency\.getvela\.app/, (route) =>
-		route.fulfill({ contentType: 'application/json', body: JSON.stringify([]) })
-	);
+	// No rate source but the feeds on Ethereum (spec 111 B5): the importer must
+	// not fall back to 1:1.
 	await openSendForm(page);
 
 	// One recipient becomes many — the core's own transition — and the split

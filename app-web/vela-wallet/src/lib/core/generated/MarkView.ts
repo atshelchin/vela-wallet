@@ -3,11 +3,13 @@
 /**
  * What a circle standing for a token or a network wears.
  *
- * The shell draws `glyph` in the circle, then the first of `logo_urls` that
- * loads over it (a miss falls through to the next candidate, and a miss is
- * remembered as [`mark_miss_ttl_ms`] says). The corner badge is drawn only
- * when `badge_chain_id` is set: the chain's colour dot, with
- * `badge_logo_url` over it.
+ * The shell draws `glyph` in the circle, and `logo_asset` over it when there
+ * is one. The corner badge is drawn only when `badge_chain_id` is set: the
+ * chain's colour dot, with `badge_logo_asset` over it.
+ *
+ * Both logos are paths RELATIVE TO THE APP BUNDLE's asset root
+ * (`logos/chains/eip155-1.png`, `logos/tokens/USDC.png`) — never a URL, and
+ * never fetched: each shell resolves them from its own bundle.
  */
 export type MarkView = { 
 /**
@@ -16,16 +18,17 @@ export type MarkView = {
  */
 glyph: string, 
 /**
- * Logo candidates, best first. Empty means the glyph alone.
+ * The bundled logo, a bundle-relative path. `None` means the glyph
+ * alone.
  */
-logo_urls: Array<string>, 
+logo_asset: string | null, 
 /**
  * The chain the corner badge names. `None` means no badge at all: a
  * native coin on its own home chain, or a network drawn as itself.
  */
 badge_chain_id: number | null, 
 /**
- * The badge chain's logo, drawn over its dot. `None` whenever there is
- * no badge.
+ * The badge chain's bundled logo, drawn over its dot. `None` whenever
+ * there is no badge, or the chain has no bundled logo.
  */
-badge_logo_url: string | null, };
+badge_logo_asset: string | null, };

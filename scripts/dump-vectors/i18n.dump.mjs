@@ -4,7 +4,8 @@
  * driving it with resources built exactly as `src/i18n/resources.ts` builds them
  * and an init config copied from `src/i18n/index.ts`.
  *
- * Spec 004-rust-i18n, contracts/conformance-vectors.md. Four suites, 18,980 cases:
+ * Spec 004-rust-i18n, contracts/conformance-vectors.md. Four suites (case counts
+ * as of spec 111 D7, en + zh; the dump prints them):
  *   i18n-exhaustive     17,115  columnar — every key x every locale
  *   i18n-behaviour         215  the option/edge matrix + language normalisation
  *   i18n-plural            825  MODE A (full Intl.PluralRules)
@@ -74,11 +75,12 @@ const WRITE_ALT = process.env.I18N_VECTORS_OUT !== undefined;
 // spread order, so a later namespace overwriting an earlier key behaves the same)
 // ---------------------------------------------------------------------------
 
-const LOCALES = ['en', 'zh', 'zh-TW', 'zh-HK', 'ja', 'ko', 'vi', 'id', 'tr', 'es-MX', 'pt-BR', 'fr', 'de', 'ru', 'it'];
+// Spec 111 D7 (2026-12-06): English and Simplified Chinese only.
+const LOCALES = ['en', 'zh'];
 const NAMESPACE_FILES = [
   'home', 'send', 'receive', 'assets', 'addToken', 'tokenDetail', 'history',
   'onboarding', 'connect', 'about', 'clearSigning', 'componentsTx',
-  'componentsUi', 'settingsModals', 'contacts', 'explore',
+  'componentsUi', 'settingsModals',
 ];
 const FALLBACK_LANGUAGE = 'en';
 // The corpus lives in the crate (spec 004 FR-010); this dumper is a consumer.
@@ -111,9 +113,8 @@ i18n.init({ ...INIT });
 
 // ---------------------------------------------------------------------------
 // Key inventory — union of leaf paths across ALL locales, sorted.
-// The union (not `en`'s own set) is what makes fallbackLng observable: 12 of the
-// 1141 paths exist only in `ru`, and 10 exist only in `en`/`zh`, so a per-locale
-// key set would never exercise the fallback branch at all.
+// The union (not `en`'s own set) is what makes fallbackLng observable whenever
+// the two locales' key sets differ.
 // ---------------------------------------------------------------------------
 
 function leafPaths(obj, prefix, out) {
@@ -305,12 +306,12 @@ function buildBehaviour() {
   const base = 'send.recipientCount';
   for (const c of COUNTS) {
     add(`count/${COUNT_LABEL(c)}`, 'i18n_t', { lng: 'en', key: base, opts: { count: c } });
-    add(`count/ru/${COUNT_LABEL(c)}`, 'i18n_t', { lng: 'ru', key: base, opts: { count: c } });
+    add(`count/zh/${COUNT_LABEL(c)}`, 'i18n_t', { lng: 'zh', key: base, opts: { count: c } });
   }
   // --- ordinal (a second CLDR rule set, so a cardinal-only port fails loudly)
   for (const c of [1, 2, 3, 4, 11, 21]) {
     add(`ordinal/en/${c}`, 'i18n_t', { lng: 'en', key: base, opts: { count: c, ordinal: true } });
-    add(`ordinal/ru/${c}`, 'i18n_t', { lng: 'ru', key: base, opts: { count: c, ordinal: true } });
+    add(`ordinal/zh/${c}`, 'i18n_t', { lng: 'zh', key: base, opts: { count: c, ordinal: true } });
   }
   // --- degenerate counts
   add('count/null', 'i18n_t', { lng: 'en', key: base, opts: { count: null } });
@@ -365,8 +366,8 @@ function buildBehaviour() {
     lng: 'en', key: 'zz.missing',
     opts: { count: 1, defaultValue: 'ONE', defaultValue_other: 'OTHER' },
   });
-  add('default/other-ru-many', 'i18n_t', {
-    lng: 'ru', key: 'zz.missing',
+  add('default/other-zh-other', 'i18n_t', {
+    lng: 'zh', key: 'zz.missing',
     opts: { count: 5, defaultValue: 'B', defaultValue_one: 'ONE', defaultValue_few: 'FEW', defaultValue_many: 'MANY', defaultValue_other: 'OTHER' },
   });
   add('default/zero-suffix', 'i18n_t', {
@@ -553,13 +554,16 @@ function buildBehaviour() {
   add('sep/keySeparator-false', 'i18n_t', { lng: 'en', key: 'common.cancel', opts: { keySeparator: false } });
   add('sep/nsSeparator-false', 'i18n_t', { lng: 'en', key: 'bogus:common.cancel', opts: { nsSeparator: false } });
 
-  // --- fallback: keys that exist ONLY in en, requested from another locale
+  // --- fallback: keys that exist ONLY in en, requested from zh (and back)
   const enOnly = KEY_PATHS.filter(
-    (k) => leafSet('en').has(k) && !leafSet('ja').has(k),
+    (k) => leafSet('en').has(k) && !leafSet('zh').has(k),
   ).slice(0, 6);
-  for (const k of enOnly) add(`fallback/ja-misses/${k}`, 'i18n_t', { lng: 'ja', key: k });
-  const ruOnly = KEY_PATHS.filter((k) => leafSet('ru').has(k) && !leafSet('en').has(k)).slice(0, 6);
-  for (const k of ruOnly) add(`fallback/en-misses/${k}`, 'i18n_t', { lng: 'en', key: k });
+  for (const k of enOnly) add(`fallback/zh-misses/${k}`, 'i18n_t', { lng: 'zh', key: k });
+  const zhOnly = KEY_PATHS.filter((k) => leafSet('zh').has(k) && !leafSet('en').has(k)).slice(0, 6);
+  for (const k of zhOnly) add(`fallback/en-misses/${k}`, 'i18n_t', { lng: 'en', key: k });
+  // A removed locale (spec 111 D7) is just an unsupported tag now: it renders en.
+  add('fallback/removed-locale/ja', 'i18n_t', { lng: 'ja', key: 'common.cancel' });
+  add('fallback/removed-locale/zh-TW', 'i18n_t', { lng: 'zh-TW', key: 'common.cancel' });
 
   // --- interpolator in isolation: a red case here means "interpolation is
   // wrong", not "store lookup is wrong". Same templates, driven through the
@@ -601,6 +605,8 @@ function leafSet(lng) {
 const LANG_CODES = [
   'en', 'EN', 'de', 'DE', 'De', 'zh', 'ZH', 'Zh', 'zh-TW', 'zh-tw', 'ZH-TW',
   'ZH-tw', 'zH-Tw', 'zh_TW', 'zh-Hant', 'es-AR', 'zh-Hant-TW',
+  // Spec 111 D7: the removed locales and the Chinese variants B12 names.
+  'zh-HK', 'zh-CN', 'zh-Hans', 'ja', 'pt-BR',
 ];
 
 function buildLanguage() {

@@ -1,17 +1,17 @@
 import { execFileSync } from 'node:child_process';
 import { describe, expect, it } from 'vitest';
-import manifest from '../../../extension/manifest.json';
+import pkg from '../../../package.json';
 import { resolveSettingsMessages } from '#lib/i18n/engine.server.ts';
 import { buildDesktopState } from '#lib/settings/fixtures.ts';
 import { BUILD_COMMIT, BUILD_VERSION, MOCK_COMMIT, MOCK_VERSION } from './info';
 
 /**
- * Spec 064 FR-C1. Until this existed every web and extension build said
+ * Spec 064 FR-C1. Until this existed every build said
  * `v1.0.0 (6ab8f)` — the design mock's numbers — and 0.9.2 shipped saying so.
  */
 describe('the build says which build it is', () => {
 	it('reports the declared version, not the mock’s', () => {
-		expect(BUILD_VERSION).toBe(manifest.version);
+		expect(BUILD_VERSION).toBe(pkg.version);
 	});
 
 	it('reports a commit, or says it does not know — never the mock’s', () => {

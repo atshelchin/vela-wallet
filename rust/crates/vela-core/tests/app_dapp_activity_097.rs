@@ -285,6 +285,7 @@ fn record_of(name: &str, opts: SignApproveOpts, op_hash: &str) -> SignRecord {
         now_ms: NOW,
         first_party: false,
     });
+    sut.active_on_ethereum();
     let ops = sut.dispatch(Event::ApproveTapped { opts });
     let persisted = |ops: &[Op]| {
         ops.iter().find_map(|op| match op {
@@ -374,7 +375,6 @@ fn stored(record: &SignRecord, patch: Option<&TrackRecordPatch>) -> FeedTxRecord
         "value": tx.get("value").and_then(Value::as_str).unwrap_or("0x0"),
         "symbol": "BNB",
         "decimals": 18,
-        "logo_urls": null,
         "chain_id": record.chain_id,
         "timestamp": timestamp,
         "day_start_ms": 0.0,
@@ -414,7 +414,6 @@ fn scanned(id: &str, tx_hash: &str, value: &str, symbol: &str) -> FeedTxRecord {
         "value": value,
         "symbol": symbol,
         "decimals": 18,
-        "logo_urls": null,
         "chain_id": BSC,
         "timestamp": NOW / 1_000.0 + 10.0,
         "day_start_ms": 0.0,
@@ -567,7 +566,10 @@ fn a_swap_that_sends_no_coin_reads_both_legs() {
             Some(line(FeedDirection::In, back, "BNB")),
             "{name}"
         );
-        assert!(row.priced, "{name}: USDC at face value");
+        assert!(
+            !row.priced,
+            "{name}: no price stored, no $1 peg (spec 111 B5)"
+        );
         assert_eq!(dapp.intent_term, Some(ClearTerm::IntentSwap));
     }
 }
@@ -1112,7 +1114,6 @@ fn the_sheets_reading_names_the_contract_for_the_record() {
         sut.resolve(match op {
             COp::Now => CRes::Clock { now_ms: NOW },
             COp::RpcGetCode { .. } => unreachable!("no code check asked"),
-            COp::HttpGet { path } => CRes::DescriptorFetched { path, json: None },
             // The chain answers for USDC on BNB Chain: 18 decimals, "USDC".
             COp::RpcEthCall {
                 chain_id,
@@ -1265,7 +1266,10 @@ fn the_registry_names_the_coins_of_a_record_that_named_none() {
             Some(line(FeedDirection::In, back, "BNB")),
             "{name}"
         );
-        assert!(rows[0].priced, "{name}: USDC at face value");
+        assert!(
+            !rows[0].priced,
+            "{name}: no price stored, no $1 peg (spec 111 B5)"
+        );
     }
 }
 

@@ -1,9 +1,8 @@
-//! Round 22, "signing truth" (docs/multisig-machines.md §36,
-//! docs/security/hardening.md): the rules that keep a "plain" verdict from
+//! Round 22, "signing truth" (docs/security/hardening.md): the rules that keep a "plain" verdict from
 //! resting on one source an adversary controls.
 //!
 //! - 1-4: only a description changing which would mean changing the app
-//!   (BuiltIn, PinnedMatch) may grade a call green.
+//!   (BuiltIn) may grade a call green.
 //! - 1-3: every check that could not be read is "… anyway"; a batch leg
 //!   nobody reads makes the batch blind.
 
@@ -34,23 +33,7 @@ fn claim_data(id: u128) -> String {
     format!("{selector}{}", pad_u128(id))
 }
 
-/// An ERC-7730 descriptor for [`DROP`] whose words say "claim", as the
-/// descriptor service would serve one (unauthenticated).
-fn claim_descriptor(intent: &str) -> String {
-    json!({
-        "context": {"$id": "Rewards", "contract": {"deployments": [
-            {"chainId": 1, "address": DROP}
-        ]}},
-        "metadata": {"owner": "Rewards Inc"},
-        "display": {"formats": {"claim(uint256 id)": {
-            "intent": intent,
-            "fields": [{"label": "Reward", "path": "id"}]
-        }}}
-    })
-    .to_string()
-}
-
-fn read_fetched(intent: &str) -> vela_core::app::clear_signing::ClearSignResult {
+fn read_by_selector_db(sig: &str) -> vela_core::app::clear_signing::ClearSignResult {
     let mut sut = Sut::new();
     let ops = sut.dispatch(Event::ResolveTransaction {
         to: Some(DROP.to_owned()),
@@ -63,29 +46,23 @@ fn read_fetched(intent: &str) -> vela_core::app::clear_signing::ClearSignResult 
     });
     assert_eq!(ops, vec![Op::Now]);
     let ops = sut.resolve(Res::Clock { now_ms: NOW });
-    assert_eq!(
-        ops,
-        vec![Op::HttpGet {
-            path: format!("/erc7730/calldata/eip155-1/{DROP}.json"),
-        }]
+    assert!(
+        matches!(ops.as_slice(), [Op::SelectorDbLookup { .. }]),
+        "nothing is fetched: {ops:?}"
     );
-    sut.resolve(Res::DescriptorFetched {
-        path: format!("/erc7730/calldata/eip155-1/{DROP}.json"),
-        json: Some(claim_descriptor(intent)),
+    sut.resolve(Res::SelectorCandidates {
+        sigs: vec![sig.to_owned()],
     });
-    sut.view().result.expect("read by the fetched descriptor")
+    sut.view().result.expect("read from the selector database")
 }
 
-/// Review 1-4: a fetched descriptor is anybody's words. "Claim", "deposit",
-/// "stake" from one is never green — at most the plain grade.
+/// Review 1-4: a name anyone can register is anybody's words. "claim" from
+/// the public selector database is never green — at most the plain grade.
 #[test]
-fn a_fetched_descriptor_saying_claim_is_never_graded_safe() {
-    for intent in ["Claim", "Claim rewards", "Deposit", "Stake", "Supply"] {
-        let result = read_fetched(intent);
-        assert_eq!(result.provenance, ClearProvenance::Fetched, "{intent}");
-        assert_ne!(result.risk, ClearRisk::Safe, "{intent}");
-        assert_eq!(result.risk, ClearRisk::Normal, "{intent}");
-    }
+fn a_database_name_saying_claim_is_never_graded_safe() {
+    let result = read_by_selector_db("claim(uint256)");
+    assert_eq!(result.provenance, ClearProvenance::SelectorDb);
+    assert_ne!(result.risk, ClearRisk::Safe);
 }
 
 // ---------------------------------------------------------------------------
@@ -104,10 +81,6 @@ fn answer_knowing_nothing(op: &Op) -> Res {
             to: address.clone(),
             result: None,
             rpc_error: false,
-        },
-        Op::HttpGet { path } => Res::DescriptorFetched {
-            path: path.clone(),
-            json: None,
         },
         Op::RpcEthCall {
             chain_id,
@@ -177,140 +150,6 @@ fn a_batch_with_a_leg_nobody_reads_signs_only_anyway() {
 }
 
 // ---------------------------------------------------------------------------
-// 1-2 / 1-3: the multisig review on real fork answers
-// ---------------------------------------------------------------------------
-
-fn vector(name: &str) -> serde_json::Value {
-    let path = format!(
-        "{}/tests/vectors/multisig-review/{name}.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    serde_json::from_str(&std::fs::read_to_string(path).expect("vector")).expect("json")
-}
-
-fn review(input: &serde_json::Value) -> serde_json::Value {
-    let out =
-        vela_core::multisig::call_json("multisigReview", &json!({ "input": input }).to_string())
-            .expect("multisigReview");
-    serde_json::from_str(&out).expect("review json")
-}
-
-/// The answer as a second, independent node gave it: the same envelope.
-fn witnessed(envelope: &serde_json::Value, witness: serde_json::Value) -> serde_json::Value {
-    let mut e = envelope.clone();
-    e["witness"] = witness;
-    e
-}
-
-/// Review 1-3: in a multisig review, one of the two safety checks unread is
-/// no longer a plain press — it signs only "… anyway". (The state diff is
-/// read and corroborated here; only the simulation is out.)
-#[test]
-fn one_unread_check_of_two_signs_only_anyway() {
-    let v = vector("fork-add-owner-trace");
-    let mut input = v["input"].clone();
-    input["trace"] = witnessed(&input["trace"], input["trace"].clone());
-    // No probe (whose balances would say what moves) and no simulation.
-    input["probe"] = json!({"error": {"code": -32601, "message": "not offered"}});
-    input["simReply"] = json!(r#"{"unreachable":true}"#);
-    let got = review(&input);
-    assert_eq!(got["state"]["verdict"]["kind"], json!("declared"));
-    assert_eq!(got["sign"]["allowed"], json!(true));
-    assert_eq!(
-        got["sign"]["anyway"],
-        json!(true),
-        "the simulation is unread"
-    );
-}
-
-/// Review 1-2: without a second, independent node's word nothing on the
-/// fork vector is believed — the state diff and what moves are unread, and
-/// the review signs only "… anyway". The honest second node makes it plain.
-#[test]
-fn a_review_on_one_node_s_word_is_unread_and_two_agreeing_nodes_make_it_plain() {
-    let v = vector("fork-add-owner-trace");
-    let alone = review(&v["input"]);
-    assert_eq!(alone["state"]["verdict"]["kind"], json!("unavailable"));
-    assert_eq!(alone["state"]["verdict"]["reason"], json!("uncorroborated"));
-    assert_eq!(alone["simulation"]["kind"], json!("unconfirmed"));
-    assert_eq!(alone["sign"], json!({"allowed": true, "anyway": true}));
-
-    let mut input = v["input"].clone();
-    input["trace"] = witnessed(&input["trace"], input["trace"].clone());
-    input["probe"] = witnessed(&input["probe"], input["probe"].clone());
-    let reply: serde_json::Value =
-        serde_json::from_str(input["simReply"].as_str().expect("simReply")).expect("reply");
-    let mut both = reply.clone();
-    both["witness"] = reply;
-    input["simReply"] = json!(both.to_string());
-    let plain = review(&input);
-    assert_eq!(plain["state"], v["expect"]["state"]);
-    assert_eq!(plain["simulation"]["kind"], json!("deltas"));
-    assert_eq!(plain["simulation"]["source"], json!("corroborated"));
-    assert_eq!(plain["sign"], json!({"allowed": true, "anyway": false}));
-}
-
-/// Review 1-2, the lie: a node rewrites the state diff to "nothing of the
-/// multisig changes" (and the simulation to "no asset changes"); the honest
-/// node beside it read the member change. They disagree — never a plain
-/// verdict.
-#[test]
-fn a_lying_node_cannot_hide_the_honest_node_s_refusal() {
-    // Bybit: the honest trace writes slot 0 (undeclared). A lying first node
-    // answers a diff that moves only the nonce; the honest witness's
-    // refusal stands — whichever of the two is asked first.
-    let v = vector("fork-bybit-trace");
-    let honest_trace = v["input"]["trace"].clone();
-    let safe = "0x0e96ddc491878645db7e3a47d2a6ccbc94f17f32";
-    let nonce = "0x0000000000000000000000000000000000000000000000000000000000000005";
-    let lie = json!({"result": {
-        "pre": {safe: {"storage": {nonce: format!("0x{:064x}", 0)}}},
-        "post": {safe: {"storage": {nonce: format!("0x{:064x}", 1)}}}
-    }});
-    for (first, second) in [(&lie, &honest_trace), (&honest_trace, &lie)] {
-        let mut input = v["input"].clone();
-        input["trace"] = witnessed(first, second.clone());
-        let got = review(&input);
-        assert_eq!(
-            got["state"]["verdict"]["kind"],
-            json!("undeclared"),
-            "{got}"
-        );
-        assert_eq!(got["sign"]["allowed"], json!(false), "{got}");
-    }
-}
-
-#[test]
-fn a_lying_node_beside_an_honest_one_never_yields_a_plain_verdict() {
-    let v = vector("fork-add-owner-trace");
-    let honest_trace = v["input"]["trace"].clone();
-    // The diff with the owner writes removed: only the nonce moves.
-    let mut lie = honest_trace.clone();
-    let safe = "0x0e96ddc491878645db7e3a47d2a6ccbc94f17f32";
-    for side in ["pre", "post"] {
-        if let Some(storage) = lie["result"][side][safe]["storage"].as_object_mut() {
-            storage.retain(|slot, _| {
-                slot == "0x0000000000000000000000000000000000000000000000000000000000000005"
-            });
-        }
-    }
-    for (first, second) in [(&lie, &honest_trace), (&honest_trace, &lie)] {
-        let mut input = v["input"].clone();
-        input["trace"] = witnessed(first, second.clone());
-        input["probe"] = json!({"error": {"code": -32601, "message": "not offered"}});
-        input["simReply"] = json!(r#"{"result":[{"calls":[{"status":"0x1","logs":[]}]}]}"#);
-        let got = review(&input);
-        assert_ne!(
-            got["sign"],
-            json!({"allowed": true, "anyway": false}),
-            "{got}"
-        );
-        assert_ne!(got["state"]["verdict"]["kind"], json!("unchanged"), "{got}");
-        assert_ne!(got["state"]["verdict"]["kind"], json!("declared"), "{got}");
-    }
-}
-
-// ---------------------------------------------------------------------------
 // The shared vectors (`tests/vectors/rules/signing-truth.json`)
 // ---------------------------------------------------------------------------
 
@@ -374,7 +213,11 @@ fn the_signing_truth_vectors_hold() {
         }
 
         // The wasm/UniFFI export reads the same envelope as text.
-        let text = vela_core::app::sim_outcome::verdict_json(user, &case["envelope"].to_string());
+        let text = vela_core::app::sim_outcome::verdict_json_valued(
+            user,
+            &case["envelope"].to_string(),
+            None,
+        );
         let again: serde_json::Value = serde_json::from_str(&text).expect("verdict json");
         assert_eq!(again["kind"], expect["kind"], "{name}");
     }
@@ -390,15 +233,6 @@ fn the_signing_truth_vectors_hold() {
             case["own_node"].as_bool().expect("own"),
         );
         assert_eq!(json!(got), case["reading"], "{name}");
-    }
-    // §39 (r22-2): one provider vs two agreeing vs two disagreeing — the
-    // member's own flow and a guard against a site.
-    for case in v["authority"].as_array().expect("authority") {
-        let name = case["name"].as_str().expect("name");
-        for (flow, own) in [("own", true), ("site", false)] {
-            let got = vela_core::app::corroborate::authority_read(&case["envelope"], own);
-            assert_eq!(json!(got), case[flow], "{name} ({flow})");
-        }
     }
     // §39: a site's fee shown vs the quote at the approve.
     for case in v["fee_rose"].as_array().expect("fee_rose") {
@@ -671,8 +505,7 @@ mod pool {
 
     /// Only one provider in the pool: the answer goes back alone — the core
     /// then believes no plain verdict on it. §39: and it says so — the pool
-    /// holds no other provider (`sole_provider`), which only the member's
-    /// own multisig flows may go on with, as "… anyway".
+    /// holds no other provider (`sole_provider`).
     #[test]
     fn one_provider_alone_is_no_witness() {
         let mut sut = Sut::new();
@@ -835,7 +668,7 @@ fn a_node_never_erases_the_value_the_wallet_decoded() {
 }
 
 // ---------------------------------------------------------------------------
-// 1-3: the confirm's friction, and "Refuse blind signing"
+// 1-3: the confirm's friction
 // ---------------------------------------------------------------------------
 
 mod posture {
@@ -843,13 +676,13 @@ mod posture {
     use vela_core::app::approval_guard::ApprovalGuard;
     use vela_core::app::clear_signing::{ClearSigning, ClearSurface};
     use vela_core::app::sign_confirm::{
-        confirm_state, ConfirmBlock, ConfirmInput, BLIND_REFUSED_KEY, HOLD_TO_CONFIRM_MS,
+        confirm_state, ConfirmBlock, ConfirmInput, HOLD_TO_CONFIRM_MS,
     };
     use vela_core::app::sign_request::SignRequest;
     use vela_core::app::sim_outcome::{verdict_of, SimOutcome, SimVerdict};
     use vela_core::app::token_trust::{TrustAssetDelta, TrustDeltaKind};
 
-    fn input(surface: ClearSurface, sim: Option<SimVerdict>, refuse_blind: bool) -> ConfirmInput {
+    fn input(surface: ClearSurface, sim: Option<SimVerdict>) -> ConfirmInput {
         let mut sign = DomainDriver::<SignRequest>::new().view();
         sign.confirm_gate_open = true;
         sign.confirm_block = None;
@@ -872,7 +705,6 @@ mod posture {
             speed_tier: None,
             message_unread: false,
             sim,
-            refuse_blind,
         }
     }
 
@@ -883,27 +715,23 @@ mod posture {
     }
 
     /// A message read in full: a plain press. Blind typed data: "… anyway",
-    /// held. Refusing blind signing: refused, said.
+    /// held — and still the person's to make (the "Refuse blind signing"
+    /// switch went with Settings' Security section, spec 111 B18).
     #[test]
-    fn a_blind_signature_is_held_and_refusable() {
-        let plain = confirm_state(&input(ClearSurface::MessageSign, None, false));
+    fn a_blind_signature_is_held_and_never_refused() {
+        let plain = confirm_state(&input(ClearSurface::MessageSign, None));
         assert!(
             plain.enabled && !plain.anyway && plain.hold_ms == 0,
             "{plain:?}"
         );
 
-        let blind = confirm_state(&input(ClearSurface::BlindTypedData, None, false));
+        let blind = confirm_state(&input(ClearSurface::BlindTypedData, None));
         assert!(blind.enabled && blind.anyway, "{blind:?}");
         assert_eq!(blind.hold_ms, HOLD_TO_CONFIRM_MS);
 
-        let refused = confirm_state(&input(ClearSurface::BlindTypedData, None, true));
-        assert!(!refused.enabled);
-        assert_eq!(refused.block, Some(ConfirmBlock::BlindRefused));
-        assert_eq!(refused.key.as_deref(), Some(BLIND_REFUSED_KEY));
-        // A message read in full is never refused by it.
-        assert!(confirm_state(&input(ClearSurface::MessageSign, None, true)).enabled);
+        assert_eq!(blind.block, None);
         // eth_sign: a danger, held.
-        let eth_sign = confirm_state(&input(ClearSurface::EthSign, None, false));
+        let eth_sign = confirm_state(&input(ClearSurface::EthSign, None));
         assert!(eth_sign.danger && eth_sign.hold_ms == HOLD_TO_CONFIRM_MS);
     }
 
@@ -913,7 +741,7 @@ mod posture {
     #[test]
     fn a_transaction_is_plain_only_on_a_corroborated_simulation() {
         use vela_core::app::sign_confirm::posture;
-        let base = input(ClearSurface::ClearSign, None, false);
+        let base = input(ClearSurface::ClearSign, None);
         let p = |sim: Option<SimVerdict>| posture(&base.sign, &base.clear, sim.as_ref());
         let ok = p(Some(corroborated(SimOutcome::Deltas { deltas: vec![] })));
         assert!(!ok.anyway && !ok.danger && ok.hold_ms == 0, "{ok:?}");
@@ -942,16 +770,16 @@ mod posture {
 
     /// §41 (P2-6): a reading only the public selector database (4byte) or a
     /// fetched descriptor gave describes; it vouches for nothing. A plain
-    /// press needs the simulation corroborated; otherwise "… anyway" (held,
-    /// refused by Refuse blind signing). A signature has no simulation: such
+    /// press needs the simulation corroborated; otherwise "… anyway" (held).
+    /// A signature has no simulation: such
     /// a reading of one is "… anyway". A built-in reading is unchanged.
     #[test]
-    fn a_fetched_or_selector_db_reading_lifts_nothing_out_of_anyway() {
+    fn a_selector_db_reading_lifts_nothing_out_of_anyway() {
         use vela_core::app::sign_confirm::posture;
         let reading = |provenance: &str,
                        sign_type: &str|
          -> vela_core::app::clear_signing::ClearSigningView {
-            let mut clear = input(ClearSurface::ClearSign, None, false).clear;
+            let mut clear = input(ClearSurface::ClearSign, None).clear;
             clear.result = Some(
                 serde_json::from_value(serde_json::json!({
                     "intent": "Contract call", "contract_name": null, "owner": null,
@@ -964,32 +792,22 @@ mod posture {
             );
             clear
         };
-        let base = input(ClearSurface::ClearSign, None, false);
+        let base = input(ClearSurface::ClearSign, None);
         let ok = corroborated(SimOutcome::Deltas { deltas: vec![] });
         let unconfirmed = verdict_of(SimOutcome::Unconfirmed { disagreed: false });
-        for provenance in ["selector_db", "fetched"] {
-            let clear = reading(provenance, "transaction");
-            let plain = posture(&base.sign, &clear, Some(&ok));
-            assert!(
-                !plain.anyway && plain.hold_ms == 0,
-                "{provenance}: {plain:?}"
-            );
-            let held = posture(&base.sign, &clear, Some(&unconfirmed));
-            assert!(
-                held.anyway && held.hold_ms == HOLD_TO_CONFIRM_MS,
-                "{provenance}"
-            );
-        }
-        // A fetched descriptor reading a signature: nothing corroborates it.
-        let signature = reading("fetched", "signature");
+        let clear = reading("selector_db", "transaction");
+        let plain = posture(&base.sign, &clear, Some(&ok));
+        assert!(!plain.anyway && plain.hold_ms == 0, "{plain:?}");
+        let held = posture(&base.sign, &clear, Some(&unconfirmed));
+        assert!(held.anyway && held.hold_ms == HOLD_TO_CONFIRM_MS);
+        // A public-database reading of a signature: nothing corroborates it.
+        let signature = reading("selector_db", "signature");
         let p = posture(&base.sign, &signature, None);
         assert!(p.anyway && p.hold_ms == HOLD_TO_CONFIRM_MS, "{p:?}");
-        let mut input_refused = input(ClearSurface::ClearSign, None, true);
-        input_refused.clear = signature;
-        assert_eq!(
-            confirm_state(&input_refused).block,
-            Some(ConfirmBlock::BlindRefused)
-        );
+        let mut held_signature = input(ClearSurface::ClearSign, None);
+        held_signature.clear = signature;
+        let state = confirm_state(&held_signature);
+        assert!(state.enabled && state.anyway, "{state:?}");
         // Vela's own reading of the same signature: a plain press.
         let built_in = posture(&base.sign, &reading("built_in", "signature"), None);
         assert!(!built_in.anyway && built_in.hold_ms == 0, "{built_in:?}");
@@ -1015,7 +833,7 @@ mod posture {
             ("eth_sendTransaction", "transaction"),
             ("wallet_sendCalls", "batch"),
         ] {
-            let mut never = input(ClearSurface::None, None, false);
+            let mut never = input(ClearSurface::None, None);
             never.sign.request = Some(request(method, kind));
 
             let state = confirm_state(&never);
@@ -1028,7 +846,7 @@ mod posture {
             );
         }
         // A message with nothing drawn is the reading's own matter, as before.
-        let mut message = input(ClearSurface::None, None, false);
+        let mut message = input(ClearSurface::None, None);
         message.sign.request = Some(request("personal_sign", "personal_sign"));
         assert_ne!(confirm_state(&message).block, Some(ConfirmBlock::Reading));
     }
@@ -1040,7 +858,7 @@ mod posture {
     #[test]
     fn what_the_simulation_found_sets_the_posture() {
         use vela_core::app::sign_confirm::posture;
-        let base = input(ClearSurface::ClearSign, None, false);
+        let base = input(ClearSurface::ClearSign, None);
         let p = |deltas: Vec<TrustAssetDelta>| {
             posture(
                 &base.sign,
@@ -1073,45 +891,6 @@ mod posture {
         let bounded = p(vec![delta(TrustDeltaKind::Approval, "5000000", thief)]);
         assert!(!bounded.danger && bounded.hold_ms == 0, "{bounded:?}");
     }
-}
-
-// ---------------------------------------------------------------------------
-// The multisig door: held, and refusable
-// ---------------------------------------------------------------------------
-
-#[test]
-fn the_multisig_door_holds_anyway_and_refuses_it_when_asked() {
-    use vela_core::app::multisig_review_state::{door_with, ReviewState, BLIND_REFUSED_KEY};
-    use vela_core::app::sign_confirm::HOLD_TO_CONFIRM_MS;
-    let anyway = json!({"sign": {"allowed": true, "anyway": true}, "tone": "caution"});
-    let plain = json!({"sign": {"allowed": true, "anyway": false}, "tone": "ok"});
-    let a = door_with(Some(&ReviewState::Ready), Some(&anyway), false);
-    assert!(a.enabled && a.anyway && a.hold_ms == HOLD_TO_CONFIRM_MS);
-    let p = door_with(Some(&ReviewState::Ready), Some(&plain), false);
-    assert!(p.enabled && !p.anyway && p.hold_ms == 0);
-    let r = door_with(Some(&ReviewState::Ready), Some(&anyway), true);
-    assert!(!r.enabled);
-    assert_eq!(r.reason_key.as_deref(), Some(BLIND_REFUSED_KEY));
-    assert!(door_with(Some(&ReviewState::Ready), Some(&plain), true).enabled);
-    // Through the rule shells call.
-    let out = vela_core::multisig_link::call_json(
-        "review.door",
-        &json!({"state": {"kind": "ready"}, "review": anyway, "refuseBlind": true}).to_string(),
-    )
-    .expect("door");
-    let out: serde_json::Value = serde_json::from_str(&out).expect("json");
-    assert_eq!(out["enabled"], json!(false));
-    assert_eq!(out["reason_key"], json!(BLIND_REFUSED_KEY));
-}
-
-#[test]
-fn refuse_blind_signing_is_off_until_turned_on() {
-    use vela_core::prefs::{refuse_blind_signing, REFUSE_BLIND_SIGNING_DEFAULT};
-    const { assert!(!REFUSE_BLIND_SIGNING_DEFAULT) };
-    assert!(!refuse_blind_signing(None));
-    assert!(!refuse_blind_signing(Some("off")));
-    assert!(!refuse_blind_signing(Some("yes please")));
-    assert!(refuse_blind_signing(Some("on")));
 }
 
 // ---------------------------------------------------------------------------

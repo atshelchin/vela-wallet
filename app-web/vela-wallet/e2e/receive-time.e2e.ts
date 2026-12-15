@@ -15,6 +15,12 @@
  * chain is silent they stand under Today, as stored; once it answers they
  * are under their own day — on the home and in the store — and the send
  * beside them, whose time IS the clock's, has not moved.
+ *
+ * The page's clock is pinned to midday ({@link middayToday}), and the records
+ * (and the stubbed chain's price rounds, `pinPageClock`) are built from that
+ * same instant: "a few minutes ago" is then always today,
+ * whenever the suite runs. Built from the machine's clock, a run between
+ * 00:00 and 00:15 put them under "Yesterday".
  */
 import { expect, test, type Page } from '@playwright/test';
 import { CHAINS } from '../src/lib/services/chains';
@@ -25,14 +31,16 @@ import {
 	aggregate3CallCount,
 	denyOffOrigin,
 	encodeAggregate3Result,
+	pinPageClock,
 	readKv,
+	resetFeedStubs,
 	seedNetworkOverrides,
-	stubChainRegistry,
 	stubJsonRpc
 } from './stub-chain';
 
 test.use({ viewport: { width: 390, height: 844 } });
 test.setTimeout(90_000);
+test.afterEach(() => resetFeedStubs());
 
 const STUB = 'https://stub-rpc.test/rpc';
 const ONE_AND_A_HALF_ETH = 1_500_000_000_000_000_000n;
@@ -44,6 +52,32 @@ const BLOCK = '0x1092';
 const ELEVEN_DAYS = 11 * 86_400;
 
 const hash = (id: string) => '0x' + id.padStart(64, 'a');
+
+/**
+ * Midday, in `timeZone`, of the day it is there at `wallMs` — the instant the
+ * page's clock is pinned to. `timeZone` is the browser's (the context's
+ * `timezoneId`, or the machine's when none is set), so "today" is the page's.
+ */
+function middayToday(timeZone: string, wallMs: number): number {
+	const parts = new Intl.DateTimeFormat('en-US', {
+		timeZone,
+		year: 'numeric',
+		month: 'numeric',
+		day: 'numeric',
+		hour: 'numeric',
+		minute: 'numeric',
+		second: 'numeric',
+		hourCycle: 'h23'
+	}).formatToParts(wallMs);
+	const part = (type: Intl.DateTimeFormatPartTypes) =>
+		Number(parts.find((p) => p.type === type)?.value);
+	const [year, month, day] = [part('year'), part('month') - 1, part('day')];
+	// The zone's offset at `wallMs`: its wall time read as UTC, less the instant.
+	const offset =
+		Date.UTC(year, month, day, part('hour'), part('minute'), part('second')) -
+		Math.floor(wallMs / 1000) * 1000;
+	return Date.UTC(year, month, day, 12) - offset;
+}
 
 /** Two receipts stamped a few minutes ago — the clock's time — and a send. */
 function records(nowSec: number): LocalTransaction[] {
@@ -72,25 +106,22 @@ const stored = async (page: Page): Promise<LocalTransaction[]> =>
 	JSON.parse((await readKv(page, 'vela.transactionHistory')) ?? '[]') as LocalTransaction[];
 
 test('receipts stamped with the clock are put under the day their block was mined — on the home and in the store', async ({
-	page
+	page,
+	timezoneId
 }, testInfo) => {
-	const nowSec = Math.floor(Date.now() / 1000);
+	// The page's clock and the records' "now" are one pinned instant, midday:
+	// five to fifteen minutes before it is today, at any hour the suite runs.
+	const pinned = middayToday(
+		timezoneId ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+		Date.now()
+	);
+	await pinPageClock(page, pinned);
+	const nowSec = Math.floor(pinned / 1000);
 	const blockTime = nowSec - ELEVEN_DAYS;
 	const seeded = records(nowSec);
 
 	await seedSignedIn(page);
 	await denyOffOrigin(page);
-	await stubChainRegistry(page, {
-		1: {
-			chainId: 1,
-			name: 'Ethereum',
-			nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
-			stables: [],
-			wrappedNativeToken: null,
-			dex: null,
-			rpc: [`${STUB}/1`]
-		}
-	});
 	await stubJsonRpc(page, /stub-rpc\.test\/rpc\/(\d+)/, (method, params, url) => {
 		const chainId = Number(/\/rpc\/(\d+)/.exec(url)?.[1]);
 		if (method === 'eth_chainId') return '0x' + chainId.toString(16);

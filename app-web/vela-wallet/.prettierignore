@@ -20,6 +20,8 @@ worker-configuration.d.ts
 
 # Vendored, kept identical to upstream (see their READMEs)
 /src/lib/vendor/
+# SignThis releases, byte for byte: their SHA-256 IS their version (spec 111 B18)
+/e2e/fixtures/signthis/
 
 # Exploratory test specs (git-ignored, throwaway)
 /e2e/live/explore/

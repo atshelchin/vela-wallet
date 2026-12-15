@@ -11,7 +11,7 @@ use vela_core::app::name_verify::{
     resolve_step, resolve_step_json, step, step_json, ForwardState, ResolveState, ResolveStep,
     VerifyStep,
 };
-use vela_core::registry_lookup::{LookupAnswer, LookupOutcome, LookupRequest};
+use vela_core::registry_chain::{LookupAnswer, LookupOutcome, LookupRequest};
 
 /// The ENS registry on Ethereum, as every shell's table holds it.
 const REGISTRY: &str = "0x00000000000C2E074eC69A0dFb2997BA6C7d2e1e";

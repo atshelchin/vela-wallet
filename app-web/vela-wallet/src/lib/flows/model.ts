@@ -14,6 +14,7 @@
  * parallel type would be the first step towards a parallel component.
  */
 
+import type { DescribeNetworkWords } from '#lib/settings/messages.ts';
 import type { ProvenanceNote } from '#lib/services/token-provenance.ts';
 import type { QrCode } from '#lib/wallet/qr.ts';
 import type {
@@ -49,7 +50,6 @@ export type FlowStateId =
 	| 'sd2b'
 	| 'sd2c'
 	| 'sd2d'
-	| 'sd2e'
 	| 'sd2f'
 	| 'sd2g'
 	| 'sd2h'
@@ -86,7 +86,6 @@ export type DesktopFlowStateId =
 	 * so the same bodies the phone raises as sheets become panels here.
 	 */
 	| 'dsd2c'
-	| 'dsd2e'
 	| 'dsd2f';
 
 /* ------------------------------------------------------------------ chrome */
@@ -189,6 +188,21 @@ export interface NetworkRowModel {
 	addressFull?: string;
 	copyLabel: string;
 	qrLabel: string;
+	/**
+	 * Spec 111 B14: this network does not take the address yet — "Opens after
+	 * activation" in place of the copy and the code. Absent: as ever.
+	 */
+	locked?: string;
+}
+
+/**
+ * Spec 111 B14: Receive before activation — the warning above the list and
+ * the Ethereum code: why only Ethereum for now, what clearing this browser
+ * would cost, the activation's ETH, and the storage line when it applies.
+ */
+export interface ReceiveNoticeModel {
+	title: string;
+	lines: string[];
 }
 
 /**
@@ -217,6 +231,8 @@ export interface ReceiveListModel {
 	rows: NetworkRowModel[];
 	/** §37: no address may be shown — `rows` is empty and this is drawn instead. */
 	held?: ReceiveHeldModel;
+	/** Spec 111 B14: not active yet — Ethereum only, said above the rows. */
+	notice?: ReceiveNoticeModel;
 }
 
 /** The account card that sits above every QR: who this address belongs to. */
@@ -270,6 +286,8 @@ export interface ReceiveQrModel {
 	 * no request, no watch; this is drawn instead.
 	 */
 	held?: ReceiveHeldModel;
+	/** Spec 111 B14: the Ethereum code of a wallet not active yet — the warning. */
+	notice?: ReceiveNoticeModel;
 }
 
 /** R4 — the image "Save image" produces, not a screen someone navigates to. */
@@ -501,6 +519,11 @@ export interface AddTokenModel {
 	/** Draws the field in its error state and prints this under it. */
 	fieldError?: string;
 	result: AddTokenResult;
+	/**
+	 * The native tab, while searching (spec 111 B3): the form that describes a
+	 * network Vela does not ship — nothing is looked up.
+	 */
+	describe?: DescribeNetworkWords;
 	cta: string;
 	ctaDisabled: boolean;
 }
@@ -512,7 +535,7 @@ export interface SendPickModel {
 	header: FlowHeaderModel;
 	/**
 	 * Who the money is for, when the core already holds a recipient — a scanned
-	 * code, a contact handed over, an address kept across Back (issue 332).
+	 * code, a recipient handed over, an address kept across Back (issue 332).
 	 * The picker is where the person chooses WHAT to send; without this line a
 	 * scan that worked looked exactly like one that had done nothing.
 	 */
@@ -567,14 +590,14 @@ export interface ProvenanceView {
 
 /** SD2b's recipient card: who, how much, and a way to drop them. */
 export interface RecipientCardModel {
-	/** Live rows only: the core's draft id, so a per-row pick can name its target. */
+	/** Live rows only: the core's draft id, so a per-row scan can name its target. */
 	id?: string;
 	ordinal: string;
 	/** Who the row pays, as it reads at rest: a name when there is one, else the short address. */
 	name: string;
 	/**
-	 * The short address UNDER a name. A row that arrived from a spreadsheet or
-	 * the book carries a name, and the editable card used to drop it and show
+	 * The short address UNDER a name. A row that arrived from a spreadsheet
+	 * carries a name, and the editable card used to drop it and show
 	 * a clipped address instead — so a payroll of forty people read as forty
 	 * hex strings. The name is what the person recognises; the address is what
 	 * is paid, so a named row shows both.
@@ -593,9 +616,8 @@ export interface RecipientCardModel {
 	addressLabel?: string;
 	/** Live rows only: what an empty address field asks for. */
 	addressPlaceholder?: string;
-	pickLabel?: string;
 	/**
-	 * Live rows only: the row's OWN scan door, beside the book's (issue 471).
+	 * Live rows only: the row's OWN scan door (issue 471).
 	 * A code scanned from it lands in this row — the core's
 	 * `open_scanner { target }` — where the picker's "Scan to fill" used to
 	 * be the only way to scan into a split.
@@ -747,10 +769,10 @@ export interface FeeSpeedOptionModel {
 /**
  * The speed control (spec 068), folded away until the person opens it.
  *
- * Folded, it shows THEIR default (the `fee_tier_pref` core's committed tier),
- * never a hardcoded one, so this row and the Settings row can never disagree.
- * A pick here is ONE-SHOT: it prices and submits this send and never rewrites
- * the stored preference — which is what `onceNote` says out loud.
+ * Folded, it shows THEIR speed (the `fee_tier_pref` core's committed tier),
+ * never a hardcoded one. A pick here prices and submits this send and is
+ * remembered for the next ones (spec 111 B17) — which is what `onceNote`
+ * says out loud.
  */
 export interface FeeSpeedModel {
 	label: string;
@@ -845,10 +867,9 @@ export interface SendFormModel {
 		/** The whole address, when there is one: the identicon viewer's seed. */
 		address?: string;
 		identiconSvg: string;
-		pickLabel: string;
 		/**
-		 * The scan door beside the book's: single and sweep both draw it
-		 * (issue 468). Absent, no scan button is drawn.
+		 * The scan door: single and sweep both draw it (issue 468). Absent, no
+		 * scan button is drawn.
 		 */
 		scanLabel?: string;
 		/** sweep's "every token goes to the same address". */
@@ -860,8 +881,8 @@ export interface SendFormModel {
 	addRecipient?: string;
 	/** split only. */
 	recipients?: RecipientCardModel[];
-	/** split only: add / from contacts / import, as ghost pills. */
-	recipientActions?: { id: 'add' | 'contacts' | 'import'; label: string }[];
+	/** split only: add / import, as ghost pills. */
+	recipientActions?: { id: 'add' | 'import'; label: string }[];
 	/**
 	 * split and sweep: the total line above the fee. `detail` is the same sum
 	 * in the display currency; `over` is the core's `split_over_balance` — the
@@ -879,8 +900,7 @@ export interface SendFormModel {
 	/**
 	 * split only: one amount into every row that has none — offered when a row
 	 * has a figure and another does not. The common split is the same amount to
-	 * everyone (a bonus, a refund, a group from the book arrives with no amounts
-	 * at all), and typing it forty times is the form failing at its one job.
+	 * everyone (a bonus, a refund), and typing it forty times is the form failing at its one job.
 	 */
 	fillEmpty?: { label: string; amount: string };
 	fee: FeeRowModel;
@@ -903,29 +923,18 @@ export interface SendFormModel {
 	 * unfinished.
 	 */
 	hint?: string;
+	/**
+	 * Spec 111 (B8): the activation gate refused this network at Continue —
+	 * the reason and the way forward (`activation.gate.*`, the core's keys).
+	 * `retry`: the read of Ethereum failed; the button asks again.
+	 */
+	gate?: { reason: string; way: string; retry: boolean };
+	/**
+	 * Spec 111 "Activate": this form is the wallet's Ethereum activation —
+	 * what it does, said once (`activation.send.note`).
+	 */
+	activationNote?: string;
 	cta: string;
-}
-
-/**
- * SD2e — the contact picker sheet: the book alone. Scanning is each
- * recipient row's own icon (issue 471), never a row in here.
- */
-export interface ContactPickModel {
-	title: string;
-	closeLabel: string;
-	searchPlaceholder: string;
-	groupsTitle: string;
-	groups: { name: string; count: string; colors: [string, string] }[];
-	contactsTitle: string;
-	contacts: {
-		name: string;
-		group?: string;
-		/** Empty when the title is the short address already (send-20). */
-		addressDisplay: string;
-		/** The seed of the artwork — what the identicon viewer shows beside it. */
-		addressFull: string;
-		identiconSvg: string;
-	}[];
 }
 
 /** SD2f — the fee-token sheet. */
@@ -1072,6 +1081,19 @@ export interface BatchImportModel {
 export interface SendConfirmModel {
 	header: FlowHeaderModel;
 	/**
+	 * Spec 110 step 3: the account signs on SignThis — the confirm opens the
+	 * signing page in its press. `checking`: the page's check, started when
+	 * this screen opened, is out (the confirm is shut and says so in `note`);
+	 * `failed`: what failed stands in place of the confirm, with `retry`.
+	 * Absent for an account that signs elsewhere.
+	 */
+	signthis?: {
+		state: 'checking' | 'ready' | 'failed';
+		note?: string;
+		failure?: string;
+		retry?: string;
+	};
+	/**
 	 * The coin being sent, drawn above the figure (founder, 2026-09-17).
 	 * The confirm page named the asset in words only while every row beneath
 	 * it carried art — the one screen where "which coin is this?" must be
@@ -1099,12 +1121,6 @@ export interface SendConfirmModel {
 	maxNote?: string;
 	/** r4a-2: the coin is one nobody vouches for — its contract, and a lookalike's warning. */
 	provenance?: ProvenanceView;
-	/**
-	 * "Drafted by your AI agent": the person's AI agent put this transfer on
-	 * the review (spec 103). Said on the review itself — on a phone the agent's
-	 * bar has room for its name only.
-	 */
-	drafted?: string;
 	facts: FactRowModel[];
 	/** SD3b's recipient list / SD3c's asset list, as a second card. */
 	breakdown?: BreakdownRowModel[];
@@ -1286,7 +1302,6 @@ export type FlowSheetModel =
 	| { kind: 'tx-detail'; model: TxDetailModel }
 	| { kind: 'token-detail'; model: TokenDetailModel }
 	| { kind: 'add-token'; model: AddTokenModel }
-	| { kind: 'contact-pick'; model: ContactPickModel }
 	| { kind: 'fee-token'; model: FeeTokenPickModel }
 	| { kind: 'batch-import'; model: BatchImportModel };
 
@@ -1318,6 +1333,5 @@ export type DesktopFlowBody =
 	| { kind: 'send-form'; model: SendFormModel }
 	| { kind: 'send-confirm'; model: SendConfirmModel }
 	| { kind: 'send-receipt'; model: SendReceiptModel }
-	| { kind: 'contact-pick'; model: ContactPickModel }
 	| { kind: 'fee-token'; model: FeeTokenPickModel }
 	| { kind: 'batch-import'; model: BatchImportModel };

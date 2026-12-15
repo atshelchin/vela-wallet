@@ -1,0 +1,16 @@
+/**
+ * 身分名稱（`name.ts`）的繁體中文（台灣）：清單中協定的名稱依中文的自然說法（「Uniswap 的 Universal Router v2」），
+ * 鏈名，以及「與某條鏈上的某協定地址相同」。
+ */
+import type { NameWords } from './name.ts';
+
+export const NAMES_ZH_TW = {
+	chains: { '1': '以太坊', '56': 'BNB 鏈' },
+	chain: '鏈{id}',
+	sameAddress: '與{chain}上的{what}地址相同（未確認是同一份合約）',
+	protocols: [
+		[/^Safe's (MultiSend(?:CallOnly)? [\d.]+)$/, 'Safe 的批次呼叫工具（{a}）'],
+		[/^(.+)'s settlement$/, '{a}的結算合約'],
+		[/^(.+?)'s (.+)$/, '{a}的{b}']
+	]
+} satisfies NameWords;

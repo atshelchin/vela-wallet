@@ -2882,6 +2882,7 @@ fn dapp_submitted() -> (String, vela_core::app::sign_request::SignTrackerHandoff
         now_ms: T0,
         first_party: false,
     });
+    sign.active_on_ethereum();
     sign.dispatch(SignEvent::ApproveTapped {
         opts: support::reviewed_opts(),
     });

@@ -1,0 +1,9 @@
+{
+	"name": "elume-sim-replay",
+	"private": true,
+	"type": "module",
+	"description": "Records mainnet transactions for elume_core::simulate's replay tests (see rust/README.md)",
+	"dependencies": {
+		"ethers": "6.17.0"
+	}
+}

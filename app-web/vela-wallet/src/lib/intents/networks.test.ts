@@ -1,7 +1,6 @@
 /**
  * Network changes through the intents (spec 103): the network core's own
- * events, and — for an RPC its save gate refuses — the field put back to what
- * is in effect, so the person's card keeps no refused draft.
+ * events, naming the row the person's delete names.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NetEvent } from '#lib/core/generated/NetEvent.ts';
@@ -47,7 +46,7 @@ vi.mock('#lib/settings/core/network-admin.svelte.ts', () => ({
 	}
 }));
 
-const { removeNetwork, setNetworkEndpoint } = await import('./networks');
+const { removeNetwork } = await import('./networks');
 
 beforeEach(() => {
 	Object.assign(ledger, {
@@ -56,27 +55,6 @@ beforeEach(() => {
 		saved: 'https://rpc.arc.example',
 		draft: null,
 		mismatch: false
-	});
-});
-
-describe('changing a network’s RPC (spec 103)', () => {
-	it('opens the card, edits the field and leaves it — which saves', async () => {
-		expect(await setNetworkEndpoint(5042002, 'rpc', 'https://other.arc.example')).toBeNull();
-		expect(ledger.events.map((event) => event.type)).toEqual([
-			'override_expanded',
-			'override_field_edited',
-			'override_blurred'
-		]);
-		expect(ledger.saved).toBe('https://other.arc.example');
-	});
-
-	it('puts the field back when the gate refuses an RPC for another chain', async () => {
-		ledger.gate = 'mismatch';
-		const result = await setNetworkEndpoint(5042002, 'rpc', 'https://mainnet.example');
-		expect(result).toMatchObject({ code: 'refused' });
-		expect(ledger.saved, 'nothing written').toBe('https://rpc.arc.example');
-		expect(ledger.draft, 'the card shows what is in effect again').toBe('https://rpc.arc.example');
-		expect(ledger.mismatch).toBe(false);
 	});
 });
 

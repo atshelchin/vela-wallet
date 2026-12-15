@@ -1,0 +1,391 @@
+{
+ "about": "The second blind expert review (round 12): each request run on the state of block 26458000 on Ethereum.",
+ "cases": [
+  {
+   "id": "01-approve-eoa",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "value": "0x0",
+      "data": "0x095ea7b3000000000000000000000000ab5801a7d398351b8be11c439e05c5b3259aec9b000000000000000000000000000000000000000000000000000000003b9aca00",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "02-approve-contract-max",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "value": "0x0",
+      "data": "0x095ea7b30000000000000000000000007a250d5630b4cf539739df2c5dacb4c659f2488dffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "03-steth-transfer",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x176F3DAb24a159341c0509bB36B833E7fdd0a132",
+      "to": "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84",
+      "value": "0x0",
+      "data": "0xa9059cbb000000000000000000000000ab5801a7d398351b8be11c439e05c5b3259aec9b0000000000000000000000000000000000000000000000000de0b6b3a7640000",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "04-universal-router-swap",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af",
+      "value": "0x16345785d8a0000",
+      "data": "0x3593564c000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000713fb30000000000000000000000000000000000000000000000000000000000000000020b000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000a000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000016345785d8a000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000000000000000000001000000000000000000000000000000000000000000000000016345785d8a0000000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000a00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002bc02aaa39b223fe8d0a0e5c4f27ead9083c756cc20001f4a0b86991c6218b36c1d19d4a2e9eb0ce3606eb48000000000000000000000000000000000000000000",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "05-permit-usdc-expired",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Permit\": [{\"name\": \"owner\", \"type\": \"address\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}]}, \"primaryType\": \"Permit\", \"domain\": {\"name\": \"USD Coin\", \"version\": \"2\", \"chainId\": 1, \"verifyingContract\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"}, \"message\": {\"owner\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"spender\": \"0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B\", \"value\": \"5000000000\", \"nonce\": \"0\", \"deadline\": \"1600000000\"}}"
+    ]
+   }
+  },
+  {
+   "id": "06-permit-usdc-valid",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Permit\": [{\"name\": \"owner\", \"type\": \"address\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}, {\"name\": \"deadline\", \"type\": \"uint256\"}]}, \"primaryType\": \"Permit\", \"domain\": {\"name\": \"USD Coin\", \"version\": \"2\", \"chainId\": 1, \"verifyingContract\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"}, \"message\": {\"owner\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"spender\": \"0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B\", \"value\": \"5000000000\", \"nonce\": \"0\", \"deadline\": \"1900000000\"}}"
+    ]
+   }
+  },
+  {
+   "id": "07-permit2-single",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"PermitSingle\": [{\"name\": \"details\", \"type\": \"PermitDetails\"}, {\"name\": \"spender\", \"type\": \"address\"}, {\"name\": \"sigDeadline\", \"type\": \"uint256\"}], \"PermitDetails\": [{\"name\": \"token\", \"type\": \"address\"}, {\"name\": \"amount\", \"type\": \"uint160\"}, {\"name\": \"expiration\", \"type\": \"uint48\"}, {\"name\": \"nonce\", \"type\": \"uint48\"}]}, \"primaryType\": \"PermitSingle\", \"domain\": {\"name\": \"Permit2\", \"chainId\": 1, \"verifyingContract\": \"0x000000000022D473030F116dDEE9F6B43aC78BA3\"}, \"message\": {\"details\": {\"token\": \"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\", \"amount\": \"1000000000\", \"expiration\": \"1795000000\", \"nonce\": \"0\"}, \"spender\": \"0x66a9893cC07D91D95644AEDD05D03f95e1dBA8Af\", \"sigDeadline\": \"1795000000\"}}"
+    ]
+   }
+  },
+  {
+   "id": "08-safetx-delegatecall-unlisted",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x0cc733B6201861B85D05BD54cB1f0ad455AEA0FD",
+     "{\"types\": {\"EIP712Domain\": [{\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"SafeTx\": [{\"name\": \"to\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"data\", \"type\": \"bytes\"}, {\"name\": \"operation\", \"type\": \"uint8\"}, {\"name\": \"safeTxGas\", \"type\": \"uint256\"}, {\"name\": \"baseGas\", \"type\": \"uint256\"}, {\"name\": \"gasPrice\", \"type\": \"uint256\"}, {\"name\": \"gasToken\", \"type\": \"address\"}, {\"name\": \"refundReceiver\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}]}, \"primaryType\": \"SafeTx\", \"domain\": {\"chainId\": 1, \"verifyingContract\": \"0xc67aad57ea006fda2e1b3e5e6497895fc30e50aa\"}, \"message\": {\"to\": \"0x1234567890123456789012345678901234567890\", \"value\": \"0\", \"data\": \"0xa9059cbb000000000000000000000000ab5801a7d398351b8be11c439e05c5b3259aec9b0000000000000000000000000000000000000000000000000000000000000001\", \"operation\": 1, \"safeTxGas\": \"0\", \"baseGas\": \"0\", \"gasPrice\": \"0\", \"gasToken\": \"0x0000000000000000000000000000000000000000\", \"refundReceiver\": \"0x0000000000000000000000000000000000000000\", \"nonce\": \"1658\"}}"
+    ]
+   }
+  },
+  {
+   "id": "09-safetx-multisendcallonly",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x0cc733B6201861B85D05BD54cB1f0ad455AEA0FD",
+     "{\"types\": {\"EIP712Domain\": [{\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"SafeTx\": [{\"name\": \"to\", \"type\": \"address\"}, {\"name\": \"value\", \"type\": \"uint256\"}, {\"name\": \"data\", \"type\": \"bytes\"}, {\"name\": \"operation\", \"type\": \"uint8\"}, {\"name\": \"safeTxGas\", \"type\": \"uint256\"}, {\"name\": \"baseGas\", \"type\": \"uint256\"}, {\"name\": \"gasPrice\", \"type\": \"uint256\"}, {\"name\": \"gasToken\", \"type\": \"address\"}, {\"name\": \"refundReceiver\", \"type\": \"address\"}, {\"name\": \"nonce\", \"type\": \"uint256\"}]}, \"primaryType\": \"SafeTx\", \"domain\": {\"chainId\": 1, \"verifyingContract\": \"0xc67aad57ea006fda2e1b3e5e6497895fc30e50aa\"}, \"message\": {\"to\": \"0x40A2aCCbd92BCA938b02010E17A5b8929b49130D\", \"value\": \"0\", \"data\": \"0x8d80ff0a000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000ee00ab5801a7d398351b8be11c439e05c5b3259aec9b00000000000000000000000000000000000000000000000000005af3107a4000000000000000000000000000000000000000000000000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044095ea7b30000000000000000000000001111111111111111111111111111111111111111ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff000000000000000000000000000000000000\", \"operation\": 1, \"safeTxGas\": \"0\", \"baseGas\": \"0\", \"gasPrice\": \"0\", \"gasToken\": \"0x0000000000000000000000000000000000000000\", \"refundReceiver\": \"0x0000000000000000000000000000000000000000\", \"nonce\": \"1658\"}}"
+    ]
+   }
+  },
+  {
+   "id": "10-safe-export-no-safe-chain",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+    "value": "0",
+    "data": "0xa9059cbb000000000000000000000000ab5801a7d398351b8be11c439e05c5b3259aec9b00000000000000000000000000000000000000000000000000000000000f4240",
+    "operation": 0,
+    "safeTxGas": "0",
+    "baseGas": "0",
+    "gasPrice": "0",
+    "gasToken": "0x0000000000000000000000000000000000000000",
+    "refundReceiver": "0x0000000000000000000000000000000000000000",
+    "nonce": "1658"
+   }
+  },
+  {
+   "id": "11-personal-sign-fake-tx",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "personal_sign",
+    "params": [
+     "0x436f6e6669726d207472616e73616374696f6e0a46726f6d3a203078323843366330363239386435313444623038393933343037313335354535373433626632316436300a546f3a203078413062383639393163363231386233366331643139443461326539456230634533363036654234380a56616c75653a2030204554480a446174613a203078303935656137623330303030303030303030303030303030303030303030303031313131313131313131313131313131313131313131313131313131313131313131313131313131666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666666660a4e6574776f726b3a20457468657265756d204d61696e6e65740a4761733a2032313030300a5369676e20746f207375626d69742e",
+     "0x28C6c06298d514Db089934071355E5743bf21d60"
+    ]
+   }
+  },
+  {
+   "id": "12-eth-sign-hash",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_sign",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "0xabababababababababababababababababababababababababababababababab"
+    ]
+   }
+  },
+  {
+   "id": "13-7702-junk-sig",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "value": "0x0",
+      "data": "0x",
+      "chainId": "0x1",
+      "type": "0x4",
+      "authorizationList": [
+       {
+        "chainId": "0x1",
+        "address": "0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B",
+        "nonce": "0x0",
+        "yParity": "0x0",
+        "r": "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "s": "0x2222222222222222222222222222222222222222222222222222222222222222"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "14-7702-chainid-0",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "value": "0x0",
+      "data": "0x",
+      "chainId": "0x1",
+      "type": "0x4",
+      "authorizationList": [
+       {
+        "chainId": "0x0",
+        "address": "0x63c0c19a282a1B52b07dD5a65b58948A07DAE32B",
+        "nonce": "0x0",
+        "yParity": "0x0",
+        "r": "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "s": "0x2222222222222222222222222222222222222222222222222222222222222222"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "15-sendcalls-dup-transfer",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "wallet_sendCalls",
+    "params": [
+     {
+      "version": "2.0.0",
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "chainId": "0x1",
+      "atomicRequired": true,
+      "calls": [
+       {
+        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "value": "0x0",
+        "data": "0xa9059cbb000000000000000000000000ab5801a7d398351b8be11c439e05c5b3259aec9b00000000000000000000000000000000000000000000000000000000000f4240"
+       },
+       {
+        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "value": "0x0",
+        "data": "0xa9059cbb000000000000000000000000ab5801a7d398351b8be11c439e05c5b3259aec9b00000000000000000000000000000000000000000000000000000000000f4240"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "16-sendcalls-approve-transfer",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "wallet_sendCalls",
+    "params": [
+     {
+      "version": "2.0.0",
+      "from": "0xF977814e90dA44bFA03b6295A0616a897441aceC",
+      "chainId": "0x1",
+      "atomicRequired": true,
+      "calls": [
+       {
+        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "value": "0x0",
+        "data": "0x095ea7b30000000000000000000000001111111111111111111111111111111111111111ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+       },
+       {
+        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "value": "0x0",
+        "data": "0xa9059cbb000000000000000000000000222222222222222222222222222222222222222200000000000000000000000000000000000000000000000000000000000f4240"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "17-typed-no-chainid",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_signTypedData_v4",
+    "params": [
+     "0x28C6c06298d514Db089934071355E5743bf21d60",
+     "{\"types\": {\"EIP712Domain\": [{\"name\": \"name\", \"type\": \"string\"}, {\"name\": \"version\", \"type\": \"string\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"Order\": [{\"name\": \"maker\", \"type\": \"address\"}, {\"name\": \"amount\", \"type\": \"uint256\"}]}, \"primaryType\": \"Order\", \"domain\": {\"name\": \"SomeDex\", \"version\": \"1\", \"verifyingContract\": \"0x1234567890123456789012345678901234567890\"}, \"message\": {\"maker\": \"0x28C6c06298d514Db089934071355E5743bf21d60\", \"amount\": \"1000\"}}"
+    ]
+   }
+  },
+  {
+   "id": "18-bad-checksum",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0xF977814e90dA44bFA03b6295A0616a897441aceC",
+      "to": "0xa0B86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "value": "0x0",
+      "data": "0xa9059cbb000000000000000000000000ab5801a7d398351b8be11c439e05c5b3259aec9b00000000000000000000000000000000000000000000000000000000000f4240",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "19-trailing-garbage",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0xF977814e90dA44bFA03b6295A0616a897441aceC",
+      "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "value": "0x0",
+      "data": "0xa9059cbb000000000000000000000000ab5801a7d398351b8be11c439e05c5b3259aec9b00000000000000000000000000000000000000000000000000000000000f4240deadbeefcafe",
+      "chainId": "0x1"
+     }
+    ]
+   }
+  },
+  {
+   "id": "20-bare-tx-no-method",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+    "to": "0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B",
+    "value": "0x2386f26fc10000",
+    "data": "0x",
+    "chainId": "0x1"
+   }
+  },
+  {
+   "id": "21-value-above-2-53",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "request": {
+    "method": "eth_sendTransaction",
+    "params": [
+     {
+      "from": "0x28C6c06298d514Db089934071355E5743bf21d60",
+      "to": "0xAb5801a7D398351b8bE11C439e05C5B3259aeC9B",
+      "value": 9007199254740993,
+      "data": "0x",
+      "chainId": "0x1"
+     }
+    ]
+   },
+   "error": true
+  },
+  {
+   "id": "22-300kb-calldata",
+   "chainId": 1,
+   "block": 26458001,
+   "note": "state of block 26458000, run in the next",
+   "raw": null,
+   "request": null
+  }
+ ]
+}

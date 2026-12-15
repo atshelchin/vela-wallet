@@ -14,6 +14,7 @@
 	 * centred card above it.
 	 */
 	import { receiveIdentity } from '#lib/onboarding/core/receive-identity.svelte.ts';
+	import { preActivation } from '../pre-activation.svelte';
 	import { MediaQuery } from 'svelte/reactivity';
 	import BottomSheet from './BottomSheet.svelte';
 	import Button from '#lib/ui/Button.svelte';
@@ -91,6 +92,13 @@
 
 	async function copyAddress() {
 		if (!copyable) return;
+		// Spec 111 B14: the account on screen, not active yet — Receive (Ethereum
+		// only, with the warning) instead of a bare copy.
+		if (preActivation.for(address) !== null && preActivation.openReceive !== null) {
+			close();
+			preActivation.redirect(address);
+			return;
+		}
 		try {
 			await navigator.clipboard.writeText(address);
 		} catch {

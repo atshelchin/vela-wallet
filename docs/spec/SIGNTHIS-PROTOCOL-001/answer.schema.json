@@ -1,0 +1,244 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "urn:vela:spec:SIGNTHIS-PROTOCOL-001:answer",
+	"title": "SignThis answer (SIGNTHIS-PROTOCOL-001, protocol v1)",
+	"description": "What a SignThis page answers (services/signthis SPEC.md §6). An answer is transport, not authority: a requester accepts one only after the checks of SIGNTHIS-PROTOCOL-001 §4.",
+	"type": "object",
+	"required": [
+		"v",
+		"id",
+		"requestHash",
+		"signer"
+	],
+	"additionalProperties": false,
+	"properties": {
+		"v": {
+			"const": 1
+		},
+		"id": {
+			"anyOf": [
+				{
+					"type": "string",
+					"pattern": "^0x[0-9a-f]{32}$"
+				},
+				{
+					"type": "null"
+				}
+			],
+			"description": "The request's id; null when it could not be read."
+		},
+		"requestHash": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/Hash32"
+				},
+				{
+					"type": "null"
+				}
+			],
+			"description": "SHA-256 of the request bytes as received; null when they were not hashed (too large)."
+		},
+		"signer": {
+			"type": "object",
+			"required": [
+				"version",
+				"rpId"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"version": {
+					"$ref": "#/$defs/Hash32"
+				},
+				"rpId": {
+					"type": "string"
+				}
+			},
+			"description": "version: the page's H (a label, not proof); rpId: the rpId the page used."
+		},
+		"result": {
+			"anyOf": [
+				{
+					"$ref": "#/$defs/CreateResult"
+				},
+				{
+					"$ref": "#/$defs/GetResult"
+				}
+			]
+		},
+		"error": {
+			"type": "object",
+			"required": [
+				"code",
+				"reason"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"code": {
+					"enum": [
+						"user_rejected",
+						"mismatch",
+						"refused",
+						"malformed",
+						"unsupported",
+						"wrong_rp",
+						"not_discoverable",
+						"failed"
+					]
+				},
+				"reason": {
+					"type": "string"
+				}
+			}
+		}
+	},
+	"oneOf": [
+		{
+			"required": [
+				"result"
+			]
+		},
+		{
+			"required": [
+				"error"
+			]
+		}
+	],
+	"$defs": {
+		"Hex": {
+			"type": "string",
+			"pattern": "^0x([0-9a-f]{2})*$"
+		},
+		"Hash32": {
+			"type": "string",
+			"pattern": "^0x[0-9a-f]{64}$"
+		},
+		"Attachment": {
+			"anyOf": [
+				{
+					"enum": [
+						"platform",
+						"cross-platform"
+					]
+				},
+				{
+					"type": "null"
+				}
+			]
+		},
+		"CreateResult": {
+			"type": "object",
+			"required": [
+				"credential"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"credential": {
+					"type": "object",
+					"required": [
+						"id",
+						"alg",
+						"publicKey",
+						"attestationObject",
+						"clientDataJSON",
+						"transports",
+						"attachment",
+						"discoverable"
+					],
+					"additionalProperties": false,
+					"properties": {
+						"id": {
+							"$ref": "#/$defs/Hex"
+						},
+						"alg": {
+							"type": "integer"
+						},
+						"publicKey": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/Hex"
+								},
+								{
+									"type": "null"
+								}
+							],
+							"description": "SubjectPublicKeyInfo, or null when the browser cannot export the algorithm."
+						},
+						"attestationObject": {
+							"$ref": "#/$defs/Hex"
+						},
+						"clientDataJSON": {
+							"$ref": "#/$defs/Hex"
+						},
+						"transports": {
+							"type": "array",
+							"items": {
+								"type": "string"
+							}
+						},
+						"attachment": {
+							"$ref": "#/$defs/Attachment"
+						},
+						"discoverable": {
+							"type": [
+								"boolean",
+								"null"
+							]
+						}
+					}
+				}
+			}
+		},
+		"GetResult": {
+			"type": "object",
+			"required": [
+				"challenge",
+				"assertion"
+			],
+			"additionalProperties": false,
+			"properties": {
+				"challenge": {
+					"$ref": "#/$defs/Hex"
+				},
+				"assertion": {
+					"type": "object",
+					"required": [
+						"credentialId",
+						"authenticatorData",
+						"clientDataJSON",
+						"signature",
+						"userHandle",
+						"attachment"
+					],
+					"additionalProperties": false,
+					"properties": {
+						"credentialId": {
+							"$ref": "#/$defs/Hex"
+						},
+						"authenticatorData": {
+							"$ref": "#/$defs/Hex"
+						},
+						"clientDataJSON": {
+							"$ref": "#/$defs/Hex"
+						},
+						"signature": {
+							"$ref": "#/$defs/Hex"
+						},
+						"userHandle": {
+							"anyOf": [
+								{
+									"$ref": "#/$defs/Hex"
+								},
+								{
+									"type": "null"
+								}
+							]
+						},
+						"attachment": {
+							"$ref": "#/$defs/Attachment"
+						}
+					}
+				}
+			}
+		}
+	}
+}

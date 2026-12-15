@@ -9,38 +9,32 @@
 	 * fix-RPC are. Nothing here is a bottom sheet: macOS System Settings is the
 	 * reference, and it has none.
 	 */
-	import { onDestroy, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { OPENED_EVENT, type OnNetEvent } from './net-events';
-	import type { ReportDraft } from './report-draft.svelte';
-	import { toastAnchor } from './report-toast.svelte';
+	import { toastAnchor } from '#lib/ui/notice-toast.svelte.ts';
 	import type { SettingsPrefEvent } from './pref-events';
 	import { removeNetworkQuestion, storageClearQuestion } from './questions';
-	import type { NetEndpointField } from '#lib/core/generated/NetEndpointField.ts';
 
 	import type {
-		AgentPanelModel,
-		SitesPanelModel,
 		ConfirmSheetModel,
-		FeedbackResult,
 		SettingsDesktopModel,
 		SettingsOverlayId,
 		SettingsPageId,
-		SwitchRowModel
+		ServiceId,
+		ServicePageId,
+		ServiceRowModel
 	} from './model';
 	import type { SidebarModel } from '#lib/wallet/model.ts';
 	import Button from '#lib/ui/Button.svelte';
 	import Sidebar from '#lib/wallet/ui/Sidebar.svelte';
 	import AboutPanel from './ui/AboutPanel.svelte';
-	import AgentPanel from './ui/AgentPanel.svelte';
 	import KeysBlock from './ui/KeysBlock.svelte';
 	import AccountsSheetBody from './ui/AccountsSheetBody.svelte';
 	import AddNetworkPanel from './ui/AddNetworkPanel.svelte';
 	import ConfirmSheet from './ui/ConfirmSheet.svelte';
-	import DangerCard from './ui/DangerCard.svelte';
 	import Dialog from './ui/Dialog.svelte';
-	import FeedbackBody from './ui/FeedbackBody.svelte';
 	import Dropdown from './ui/Dropdown.svelte';
-	import EndpointsPanel from './ui/EndpointsPanel.svelte';
+	import ServicePages from './ui/ServicePages.svelte';
 	import FormRow from './ui/FormRow.svelte';
 	import { UTILITY_ICONS } from '#lib/wallet/icons.ts';
 	import Icon from '#lib/wallet/ui/Icon.svelte';
@@ -51,44 +45,19 @@
 
 	import SegmentedControl from './ui/SegmentedControl.svelte';
 	import SettingsNavList from './ui/SettingsNavList.svelte';
-	import SafeWalletLine from './ui/SafeWalletLine.svelte';
-	import SettingsRow from './ui/SettingsRow.svelte';
-	import SigningPagesPanel from './ui/SigningPagesPanel.svelte';
 	import StoragePanel from './ui/StoragePanel.svelte';
-	import SitesPanel from './ui/SitesPanel.svelte';
-	import SwitchRow from './ui/SwitchRow.svelte';
-	import VenueList from './ui/VenueList.svelte';
 	import TextScaleSlider from './ui/TextScaleSlider.svelte';
 
 	interface Props {
 		model: SettingsDesktopModel;
 		/** The app sidebar's own model (spec 015). Absent in component boards. */
 		sidebar?: SidebarModel;
-		onnav?: (id: 'wallet' | 'contacts' | 'explore' | 'settings') => void;
+		onnav?: (id: 'wallet' | 'settings') => void;
 		onsignout?: () => void;
 		/** The network surfaces' live wiring (spec 024). Absent = gallery. */
 		onnetevent?: OnNetEvent;
 		/** A preference control was used (spec 028 T433). Absent = gallery. */
 		onprefevent?: (event: SettingsPrefEvent) => void;
-		/**
-		 * "Share anonymous usage statistics", with its live state: the Privacy
-		 * panel, whose nav entry the route adds beside the AI agent's (owner,
-		 * 2026-10-29 — it stood in About). Absent in the gallery.
-		 */
-		analytics?: SwitchRowModel;
-		/**
-		 * R22: the Security section — "Refuse blind signing", with its live
-		 * state (`refuse-blind.svelte.ts`), placed above Advanced so it is
-		 * found. Absent in the gallery.
-		 */
-		security?: { title: string; row: SwitchRowModel };
-		/**
-		 * Spec 103: Settings → AI agent, with its live state — web only, so the
-		 * route adds its nav entry. Absent in the gallery.
-		 */
-		agent?: AgentPanelModel;
-		/** dapp-11: Settings › Connected sites — the extension only. */
-		sites?: SitesPanelModel;
 		/** The sidebar's network filter was used. Absent in the gallery. */
 		onchainselect?: (row: SidebarModel['networks'][number]) => void;
 		/**
@@ -103,28 +72,16 @@
 		onaccountremove?: (position: number) => void;
 		/** The account page is showing: the balance core refreshes its rows while it is. */
 		onaccountsopen?: (open: boolean) => void;
-		/** The Ethereum backup (spec 062): the keys block's one button. */
-		onethereumbackup?: () => void;
-		/** More rows in the account list: the multisigs on this device. */
-		accountMore?: import('svelte').Snippet;
-		/** Under the account list's own buttons: more ways to add one (r4D-19: a multisig). */
-		accountExtra?: import('svelte').Snippet;
-		/** In place of the keys block: a multisig's own settings, while one is shown. */
-		accountKeys?: import('svelte').Snippet;
+		/**
+		 * Spec 111 B18: Service endpoints' row for signing, and the signing
+		 * page — live only, so the route draws them.
+		 */
+		services?: ServiceRowModel[];
+		signingDetail?: import('svelte').Snippet;
 		/** A storage row's action, by its own id (the phone's `onstorageclear`). */
 		onstorageclear?: (id: string) => void;
 		/** "Clear all caches" was confirmed. Absent in the gallery. */
 		onclearcaches?: () => void;
-		/** 发送 in the report panel (spec 081 FR-016). Absent in the gallery. */
-		onfeedbacksend?: (report: { what: string; screenshots: string[] }) => void;
-		/** 完成 on the filed report: the route forgets the outcome, so the next report starts fresh. */
-		onfeedbackdone?: () => void;
-		feedbackSending?: boolean;
-		feedbackResult?: FeedbackResult;
-		/** The route's report draft — outlives the panel (the phone's `feedbackDraft`). */
-		feedbackDraft?: ReportDraft;
-		/** The report panel came on screen or went (the phone's `onfeedbackopen`). */
-		onfeedbackopen?: (open: boolean) => void;
 	}
 
 	let {
@@ -134,28 +91,16 @@
 		onsignout,
 		onnetevent,
 		onprefevent,
-		analytics,
-		security,
-		agent,
-		sites,
 		onchainselect,
 		onaccountselect,
 		onaccountcreate,
 		onaccountsignin,
 		onaccountremove,
 		onaccountsopen,
-		onethereumbackup,
-		accountMore,
-		accountExtra,
-		accountKeys,
+		services,
+		signingDetail,
 		onstorageclear,
-		onclearcaches,
-		onfeedbacksend,
-		onfeedbackdone,
-		feedbackSending = false,
-		feedbackResult,
-		feedbackDraft,
-		onfeedbackopen
+		onclearcaches
 	}: Props = $props();
 
 	let page = $state<SettingsPageId>(untrack(() => model.page));
@@ -170,14 +115,6 @@
 		onaccountsopen?.(page === 'account');
 	});
 
-	// The same for the report panel (078): showing it is opening the report,
-	// and another page — or this layout going — is closing it.
-	$effect(() => {
-		const open = page === 'feedback';
-		untrack(() => onfeedbackopen?.(open));
-	});
-	onDestroy(() => onfeedbackopen?.(false));
-
 	/** The panel's own heading, by page. */
 	const heading = $derived.by(() => {
 		switch (page) {
@@ -185,40 +122,21 @@
 				return { title: model.account.title, description: undefined };
 			case 'appearance':
 				return { title: model.appearance.title, description: undefined };
-			case 'localization':
-				return { title: model.localization.title, description: model.localization.description };
-			case 'fee-speed':
-				return { title: model.feeSpeed.title, description: model.feeSpeed.description };
 			case 'networks':
 				return { title: model.networks.title, description: model.networks.subtitle };
 
 			case 'endpoints':
-				return { title: model.endpoints.title, description: undefined };
+				return { title: model.endpoints.title, description: model.endpoints.description };
+			case 'service-relay':
+			case 'service-signing':
+				return {
+					title: serviceTitle(page.slice('service-'.length) as ServiceId),
+					description: undefined
+				};
 			case 'storage':
 				return { title: model.storage.title, description: model.storage.subtitle };
-			case 'feedback':
-				// Filed = a thank-you; the "tell us what happened" line goes with the form.
-				return {
-					title: model.feedback.title,
-					description: feedbackResult?.filed === true ? undefined : model.feedback.subtitle
-				};
-			case 'community':
-				return { title: model.community.title, description: undefined };
 			case 'about':
 				return { title: model.about.title, description: undefined };
-			case 'agent':
-				return { title: agent?.title ?? model.title, description: undefined };
-			case 'sites':
-				return { title: sites?.title ?? model.title, description: sites?.subtitle };
-			case 'privacy':
-				return { title: model.privacy.title, description: undefined };
-			case 'security':
-				return { title: security?.title ?? model.title, description: undefined };
-			case 'signing-pages':
-				return {
-					title: model.signingPages?.title ?? model.title,
-					description: model.signingPages?.subtitle
-				};
 			default:
 				return { title: model.title, description: undefined };
 		}
@@ -240,27 +158,29 @@
 		if (opened !== undefined) onnetevent?.(opened);
 	}
 
-	/** The panels of the second-level nav; the account's venue is part of the account's. */
+	/** A service page's title: its row's name on the summary. */
+	function serviceTitle(id: ServiceId): string {
+		if (id === 'relay') return model.endpoints.fields[0]?.label ?? model.endpoints.title;
+		return services?.find((row) => row.id === id)?.title ?? model.endpoints.title;
+	}
+
+	/** A service's page sits under Service endpoints in the nav. */
+	const servicePage = $derived(page.startsWith('service-'));
+
+	/** The panels of the second-level nav. */
 	const PANELS = new Set<string>([
 		'account',
 		'appearance',
-		'localization',
 		'networks',
 		'endpoints',
 		'storage',
-		'fee-speed',
-		'feedback',
-		'community',
-		'about',
-		'agent',
-		'sites',
-		'privacy',
-		'security',
-		'signing-pages'
+		'about'
 	]);
 
+	const SERVICE_PAGES = new Set<string>(['service-relay', 'service-signing']);
+
 	/**
-	 * Open a settings page by name (spec 103's `show`): its nav entry.
+	 * Open a settings page by name (a link's `?service=`): its nav entry.
 	 * `false` when the desktop has no such panel.
 	 */
 	export function open(id: string): boolean {
@@ -272,13 +192,10 @@
 			overlay = 'add-network';
 			return true;
 		}
-		const panel = id === 'signing-venue' ? 'account' : id;
-		if (!PANELS.has(panel) || (panel === 'agent' && agent === undefined)) return false;
-		if (panel === 'sites' && sites === undefined) return false;
-		if (panel === 'privacy' && analytics === undefined) return false;
-		if (panel === 'security' && security === undefined) return false;
+		// Spec 111 B18: each service has its own page under Service endpoints.
+		if (!PANELS.has(id) && !SERVICE_PAGES.has(id)) return false;
 		closeOverlay();
-		openPage(panel as SettingsPageId);
+		openPage(id as SettingsPageId);
 		return true;
 	}
 
@@ -323,12 +240,28 @@
 		<Sidebar {sidebar} {onnav} {onchainselect} onaccounts={() => openPage('account')} />
 	{/if}
 
-	<SettingsNavList title={model.title} items={model.nav} selected={page} onselect={openPage} />
+	<SettingsNavList
+		title={model.title}
+		items={model.nav}
+		selected={servicePage ? 'endpoints' : page}
+		onselect={openPage}
+	/>
 
 	<main>
 		<!-- The detail column: a toast centres here, and this pane makes room
 		     for it at its end while it shows. -->
 		<div class="panel" {@attach toastAnchor}>
+			{#if servicePage}
+				<button
+					type="button"
+					class="back"
+					data-testid="service-back"
+					onclick={() => openPage('endpoints')}
+				>
+					<Icon icon={UTILITY_ICONS['chevron-left']} size="sm" />
+					<span>{model.endpoints.title}</span>
+				</button>
+			{/if}
 			<header class="panel-head">
 				<div class="titles">
 					<h1>{heading.title}</h1>
@@ -374,36 +307,13 @@
 					onremove={onaccountremove}
 					oncreate={onaccountcreate}
 					onsignin={onaccountsignin}
-					more={accountMore}
 				/>
-				{#if accountExtra}{@render accountExtra()}{/if}
 
-				{#if accountKeys || model.account.keys !== undefined}
+				{#if model.account.keys !== undefined}
 					<!-- Which keys control this wallet, and their Ethereum backup beneath
 					     them (spec 062). Signed HERE: the page hosts the sheet. -->
 					<hr />
-					{#if accountKeys}{@render accountKeys()}{:else if model.account.keys}<KeysBlock
-							model={model.account.keys}
-							onbackup={() => onethereumbackup?.()}
-						/>{/if}
-					<!-- A Vela account and a multisig alike: both are Safes. -->
-					<div class="safe-wallet"><SafeWalletLine line={model.safeWallet} /></div>
-				{/if}
-
-				{#if model.account.venue !== undefined}
-					<!-- Spec 102: where THIS account reviews and signs — under its keys,
-					     which do not change when it does. The wide layout has room to
-					     show the choice itself rather than a row that opens it. -->
-					<hr />
-					<section class="venue" aria-labelledby="settings-venue-title">
-						<h2 id="settings-venue-title">{model.account.venue.title}</h2>
-						<p class="venue-subtitle">{model.account.venue.subtitle}</p>
-						<VenueList
-							venue={model.account.venue}
-							showDomain={model.account.keys?.domain === undefined}
-							onpick={(venue) => onprefevent?.({ kind: 'signing-venue', venue })}
-						/>
-					</section>
+					<KeysBlock model={model.account.keys} />
 				{/if}
 
 				<hr />
@@ -422,18 +332,6 @@
 					<Icon icon={UTILITY_ICONS['log-out']} size="md" />
 					<span>{model.account.signOutLabel}</span>
 				</button>
-				<p class="sign-out-note">{model.account.signOutNote}</p>
-
-				<!-- Spec 081 FR-017 with 072's dialog: the card asks, the dialog
-				     confirms, the route erases — and a failure is said in the
-				     dialog's own callout. It was drawn with no handler from the
-				     first day. -->
-				<DangerCard
-					title={model.account.erase.title}
-					subtitle={model.account.erase.subtitle}
-					action={model.account.erase.action}
-					onselect={() => (overlay = 'erase-device')}
-				/>
 			{:else if page === 'appearance'}
 				<FormRow label={model.appearance.language.label}>
 					<Dropdown
@@ -460,7 +358,7 @@
 						onselect={(id) => onprefevent?.({ kind: 'theme', id })}
 					/>
 				</FormRow>
-			{:else if page === 'localization'}
+				<!-- Region format, under Appearance (owner, 2026-12-07). -->
 				{#each model.localization.rows as row (row.id)}
 					<FormRow label={row.label}>
 						<Dropdown
@@ -472,25 +370,6 @@
 							ontoggle={() => toggleDropdown(row.id)}
 							onselect={(id) => {
 								onprefevent?.({ kind: row.id as 'number-format', id });
-								openDropdown = undefined;
-							}}
-						/>
-					</FormRow>
-				{/each}
-			{:else if page === 'fee-speed'}
-				<!-- Spec 068. The same FormRow + Dropdown the localization page
-				     uses: one preference, chosen the way every other desktop
-				     preference is chosen. -->
-				{#each model.feeSpeed.rows as row (row.id)}
-					<FormRow label={row.label}>
-						<Dropdown
-							value={row.value ?? ''}
-							label={row.label}
-							open={openDropdown === row.id}
-							rows={row.options}
-							ontoggle={() => toggleDropdown(row.id)}
-							onselect={(id) => {
-								onprefevent?.({ kind: 'fee-speed', id });
 								openDropdown = undefined;
 							}}
 						/>
@@ -518,14 +397,15 @@
 						/>
 					{/snippet}
 				</NetworksPanel>
-			{:else if page === 'endpoints'}
-				<EndpointsPanel
-					panel={model.endpoints}
-					onfield={(id, value) =>
-						onnetevent?.({ kind: 'endpoint', field: id as NetEndpointField, value })}
-					onfieldblur={(id) =>
-						onnetevent?.({ kind: 'endpoint-blur', field: id as NetEndpointField })}
+			{:else if page === 'endpoints' || servicePage}
+				<ServicePages
+					page={page as 'endpoints' | ServicePageId}
+					endpoints={model.endpoints}
+					{services}
+					{signingDetail}
+					onopen={(id: ServiceId) => openPage(`service-${id}`)}
 					onreset={() => ask('reset-endpoints', '', model.endpoints.resetSheet)}
+					{onnetevent}
 				/>
 			{:else if page === 'storage'}
 				<!-- A row's Clear asks first, as on the phone: here it cleared the
@@ -540,58 +420,8 @@
 						)}
 					onclearcaches={() => (overlay = 'clear-caches')}
 				/>
-			{:else if page === 'feedback'}
-				<!-- Spec 081 FR-016: the phone's sheet body, as a panel. Same
-				     component, so the preview lines and the consent note cannot
-				     say one thing on a laptop and another on a phone. -->
-				<FeedbackBody
-					panel={model.feedback}
-					onsend={onfeedbacksend}
-					sending={feedbackSending}
-					result={feedbackResult}
-					draft={feedbackDraft}
-					ondone={onfeedbackdone}
-				/>
-			{:else if page === 'community'}
-				<!-- The phone's Community group, as a panel: the same three rows,
-				     each leaving for its link in a new tab. -->
-				<div class="community">
-					{#each model.community.rows as row, index (row.id)}
-						<SettingsRow {row} divider={index < model.community.rows.length - 1} />
-					{/each}
-				</div>
-			{:else if page === 'signing-pages' && model.signingPages !== undefined}
-				<SigningPagesPanel panel={model.signingPages} />
 			{:else if page === 'about'}
 				<AboutPanel panel={model.about} layout="inline" />
-			{:else if page === 'security' && security !== undefined}
-				<SwitchRow
-					row={security.row}
-					onchange={(on) => onprefevent?.({ kind: 'refuse-blind', on })}
-				/>
-			{:else if page === 'privacy' && analytics !== undefined}
-				<SwitchRow row={analytics} onchange={(on) => onprefevent?.({ kind: 'analytics', on })} />
-			{:else if page === 'sites' && sites !== undefined}
-				<SitesPanel
-					panel={sites}
-					ondisconnect={(id) =>
-						ask(
-							'clear-storage-item',
-							id,
-							storageClearQuestion({ groups: [sites.group] }, id, model.clearCachesSheet.cancel)
-						)}
-				/>
-			{:else if page === 'agent' && agent !== undefined}
-				<AgentPanel
-					panel={agent}
-					onenable={(on) => onprefevent?.({ kind: 'agent', on })}
-					onbridge={(value) => onprefevent?.({ kind: 'agent-url', value })}
-					ontoken={(value) => onprefevent?.({ kind: 'agent-token', value })}
-					onlink={() => onprefevent?.({ kind: 'agent-link' })}
-					onunlink={() => onprefevent?.({ kind: 'agent-unlink' })}
-					onusehere={() => onprefevent?.({ kind: 'agent-use-here' })}
-					onwallet={(address, on) => onprefevent?.({ kind: 'agent-wallet', address, on })}
-				/>
 			{/if}
 		</div>
 	</main>
@@ -607,6 +437,7 @@
 				panel={model.addNetwork}
 				onsearch={(query) => onnetevent?.({ kind: 'search', query })}
 				onselect={(id) => onnetevent?.({ kind: 'pick-suggestion', chainId: Number(id) })}
+				ondescribe={(network) => onnetevent?.({ kind: 'describe', network })}
 				oncustomrpc={(value) => onnetevent?.({ kind: 'custom-rpc', value })}
 				onprimary={() => onnetevent?.({ kind: 'confirm-add' })}
 				onrecheck={() => onnetevent?.({ kind: 'recheck' })}
@@ -619,7 +450,6 @@
 		</Dialog>
 	{:else if overlay === 'sign-out'}
 		<Dialog title={model.account.signOutLabel} closeLabel={model.closeLabel} onclose={closeOverlay}>
-			<p class="dialog-body">{model.account.signOutNote}</p>
 			<div class="dialog-actions">
 				<Button variant="danger" shape="rounded" onclick={onsignout}>
 					{model.account.signOutLabel}
@@ -679,24 +509,6 @@
 				oncancel={closeOverlay}
 			/>
 		</Dialog>
-	{:else if overlay === 'erase-device'}
-		<!-- Spec 081 FR-017. Everything the phone's sheet says, in the desktop's
-		     container: what is lost, and — the note — that the passkey is NOT,
-		     because it lives with the person's passkey provider and not here.
-		     `ConfirmSheet` is the phone's own component and draws all three (body,
-		     note, callout), so the two clients cannot drift into saying different
-		     things about the same destructive action.
-
-		     The dialog does NOT close on confirm: a failed erase has to say so
-		     where the person is looking — its callout is in this sheet — and a
-		     success leaves this page anyway. -->
-		<Dialog title={model.eraseSheet.title} closeLabel={model.closeLabel} onclose={closeOverlay}>
-			<ConfirmSheet
-				sheet={model.eraseSheet}
-				onconfirm={() => onprefevent?.({ kind: 'erase' })}
-				oncancel={closeOverlay}
-			/>
-		</Dialog>
 	{/if}
 </div>
 
@@ -732,8 +544,23 @@
 		height: 100%;
 		overflow-y: auto;
 		padding: var(--space-4xl) var(--space-5xl) var(--space-5xl);
-		/* Room for a report toast over the pane's end, while one shows. */
+		/* Room for a toast over the pane's end, while one shows. */
 		padding-bottom: calc(var(--space-5xl) + var(--toast-room, 0%));
+	}
+
+	/* Spec 111 B18: a service's page, back to the summary it opened from. */
+	.back {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-xs);
+		margin-block-end: var(--space-lg);
+		padding: 0;
+		border: none;
+		background: none;
+		font-family: var(--font-ui);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+		color: var(--color-fg-muted);
+		cursor: pointer;
 	}
 
 	.panel-head {
@@ -783,24 +610,6 @@
 		margin-block: var(--space-4xl);
 	}
 
-	.safe-wallet {
-		margin-top: var(--space-xl);
-	}
-
-	.venue h2 {
-		margin: 0;
-		font-size: calc(var(--text-lg) * var(--text-scale, 1));
-		font-weight: var(--weight-semibold);
-		color: var(--color-fg-base);
-	}
-
-	.venue-subtitle {
-		margin: var(--space-sm) 0 var(--space-md);
-		font-size: calc(var(--text-sm) * var(--text-scale, 1));
-		line-height: var(--leading-normal);
-		color: var(--color-fg-subtle);
-	}
-
 	.sign-out {
 		display: flex;
 		align-items: center;
@@ -812,13 +621,6 @@
 		font-size: calc(var(--text-lg) * var(--text-scale, 1));
 		color: var(--color-fg-base);
 		cursor: pointer;
-	}
-
-	.sign-out-note {
-		margin: var(--space-md) 0 var(--space-3xl);
-		font-size: calc(var(--text-base) * var(--text-scale, 1));
-		line-height: var(--leading-normal);
-		color: var(--color-fg-subtle);
 	}
 
 	.dialog-body {

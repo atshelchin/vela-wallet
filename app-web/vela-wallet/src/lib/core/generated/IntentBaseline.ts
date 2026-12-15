@@ -5,10 +5,6 @@
  */
 export type IntentBaseline = { 
 /**
- * Groups already carrying the name a new group is to have.
- */
-same_named_groups: number, 
-/**
  * The session's sign-out sheet was up (it is part of the call, not its end).
  */
 sheet_up: boolean, };

@@ -6,8 +6,8 @@ facts:
   - 'Account | Safe v1.4.1, unmodified'
   - 'Runs through | ERC-4337 EntryPoint v0.7'
   - "Vela's role on your Safe | None"
-checked: '2026-10-09'
-commit: '8e70878dd'
+checked: '2026-12-07'
+commit: '5ab25a40b'
 sources:
   - specs/080-site-content-accuracy/claim-ledger.md#L15
   - specs/080-site-content-accuracy/claim-ledger.md#L23-L24
@@ -15,6 +15,8 @@ sources:
   - rust/crates/vela-core/src/safe.rs#L23-L36
   - rust/crates/vela-core/src/safe.rs#L70-L84
   - rust/crates/vela-core/src/safe.rs#L172-L281
+  - rust/crates/vela-core/src/safe_config.rs
+  - rust/crates/vela-core/src/registry_chain.rs
   - app-web/getvela.app/src/content/docs/account-contract.md#L12-L39
 docs: account-contract
 related:
@@ -50,8 +52,12 @@ No Vela address appears among the owners, the modules or the fallback handler.
 ## What Vela holds
 
 Vela holds no key and no role on your Safe, so it can't move or freeze funds by itself; it does
-write and serve the software that asks your keys to sign. Vela's own contracts, such as the public
-registry a new device uses to find your wallet, hold no funds and have no role in your Safe.
+write and serve the software that asks your keys to sign.
+
+A new device finds your wallet by reading
+the Safe itself on Ethereum: its owners and their key configurations. Wallets created before
+December 2026 were also recorded in a public registry contract, which the wallet still reads but
+never writes. It holds no funds and has no role in any Safe.
 
 ## Can other Safe tools use it?
 

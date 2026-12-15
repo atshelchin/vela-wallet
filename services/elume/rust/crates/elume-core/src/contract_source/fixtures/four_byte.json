@@ -1,0 +1,1 @@
+{"ok":true,"result":{"function":{"0x38ed1739":[{"name":"swapExactTokensForTokens(uint256,uint256,address[],address,uint256)","filtered":false,"hasVerifiedContract":true}],"0xa9059cbb":[{"name":"transfer(address,uint256)","filtered":false,"hasVerifiedContract":true}]},"event":{}}}

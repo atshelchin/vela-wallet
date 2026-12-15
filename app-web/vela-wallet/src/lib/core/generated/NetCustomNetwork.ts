@@ -8,7 +8,7 @@ export type NetCustomNetwork = {
 /**
  * `custom-{chainId}`.
  */
-id: string, display_name: string, chain_id: number, icon_label: string, icon_color: string, icon_bg: string, logo_url: string, is_l2: boolean, rpc_url: string, explorer_url: string, bundler_url: string, native_symbol: string, 
+id: string, display_name: string, chain_id: number, icon_label: string, icon_color: string, icon_bg: string, is_l2: boolean, rpc_url: string, explorer_url: string, bundler_url: string, native_symbol: string, 
 /**
  * ISO 8601 — stamped by the shell (`now_iso` on the triggering event).
  */

@@ -8,7 +8,7 @@
 	 * settings home; the danger tone makes the 退出登录 row; there is no second
 	 * row component anywhere in this feature.
 	 *
-	 * A row with an `href` leaves the app (Settings → Community): it is drawn
+	 * A row with an `href` leaves the app (About's official accounts): it is drawn
 	 * as a link — a new tab, no opener, no referrer — with the same look and
 	 * the same press, so the group reads as rows, not as a list of links.
 	 */

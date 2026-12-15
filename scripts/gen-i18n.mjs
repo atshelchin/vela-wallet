@@ -3,7 +3,7 @@
  * Generates the compiled-in i18n tables in `rust/crates/vela-core/src/` from the
  * translation corpus (spec 004-rust-i18n, FR-010 / research D2).
  *
- * Source   <-  rust/crates/vela-core/i18n/locales/   240 files, THE source of truth
+ * Source   <-  rust/crates/vela-core/i18n/locales/   en + zh, THE source of truth
  * Stage 1  ->  rust/.../src/i18n/paths.rs             the SHARED path table, paid once
  * Stage 2  ->  rust/.../src/i18n_catalogs/<lng>.rs    one value blob per locale
  * Stage 4  ->  assets/i18n/<lng>.json                  the on-demand catalog every shell reads
@@ -14,8 +14,8 @@
  * with that app in spec 039. The numbering is kept so older notes still line up.)
  *
  * Why the split: the 1,141 dotted paths repeated per locale cost 460,471 bytes;
- * interned once they cost 31,198 — a 14.8x collapse, and the only reason `ja`+`en`
- * fits SC-005's 135,345-byte residency budget at a measured 126,352.
+ * interned once they cost 31,198 — a 14.8x collapse. The residency budget
+ * (tests/i18n_residency.rs, SC-005) measures `zh` + `en` since spec 111 D7.
  *
  * Usage:  node scripts/gen-i18n.mjs
  * Then:   git diff --stat rust/crates/vela-core/src/i18n/paths.rs \
@@ -40,11 +40,10 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const LOCALES_DIR = join(REPO_ROOT, 'rust/crates/vela-core/i18n/locales');
 const PATHS_FILE = join(REPO_ROOT, 'rust/crates/vela-core/src/i18n/paths.rs');
 const CATALOG_DIR = join(REPO_ROOT, 'rust/crates/vela-core/src/i18n_catalogs');
-// `assets/i18n/` is read AT THIS PATH by every shell and two gates: app-ios
-// (Xcode file lists + bundle-catalogs.sh), app-android (build.gradle.kts and the
-// fixture tests), app-web/vela-wallet (engine.server.ts, at build time), the
-// Kotlin/Swift harnesses, scripts/verify-i18n-parity.mjs and
-// rust/scripts/verify-web.mjs. Moving it is a five-toolchain edit — spec 039
+// `assets/i18n/` is read AT THIS PATH by the web wallet and two gates:
+// app-web/vela-wallet (engine.server.ts, at build time),
+// scripts/verify-i18n-parity.mjs and rust/scripts/verify-web.mjs. Moving it
+// is a multi-place edit — spec 039
 // did exactly one, from the Expo-era `public/i18n`, and the list above is
 // where to look if it ever has to happen again.
 const ASSET_DIR = join(REPO_ROOT, 'assets/i18n');
@@ -54,16 +53,21 @@ const LIST_FILE = join(REPO_ROOT, 'rust/crates/vela-core/src/l10n/list_data.rs')
 // Locale order and namespace spread order are the ones the original
 // hand-maintained resource file had, so a later namespace overwriting an
 // earlier key behaves identically here (and in every artefact below).
-const LOCALES = ['en', 'zh', 'zh-TW', 'zh-HK', 'ja', 'ko', 'vi', 'id', 'tr', 'es-MX', 'pt-BR', 'fr', 'de', 'ru', 'it'];
+//
+// Spec 111 D7 (2026-12-06): English and Simplified Chinese only. The other 13
+// (de, es-MX, fr, id, it, ja, ko, pt-BR, ru, tr, vi, zh-TW, zh-HK) were removed
+// with their source files; B12's fallback (any `zh*` → zh, else en) lives in
+// the core (`i18n::resolve_locale`).
+const LOCALES = ['en', 'zh'];
 const NAMESPACE_FILES = [
   'home', 'send', 'receive', 'assets', 'addToken', 'tokenDetail', 'history',
   'onboarding', 'connect', 'about', 'clearSigning', 'componentsTx',
-  'componentsUi', 'settingsModals', 'contacts', 'explore',
+  'componentsUi', 'settingsModals',
 ];
 
-/** `es-MX` -> `es-mx`, matching the cargo feature name. */
+/** `zh` -> `i18n-zh`, the cargo feature name (a region tag would lower-case: `xx-YY` -> `i18n-xx-yy`). */
 const featureOf = (lng) => `i18n-${lng.toLowerCase()}`;
-/** `es-MX` -> `es_mx`, matching the Rust module name. */
+/** `zh` -> `zh`, the Rust module name (`xx-YY` -> `xx_yy`). */
 const modOf = (lng) => lng.toLowerCase().replace(/-/g, '_');
 
 function fail(message) {
@@ -76,8 +80,8 @@ function fail(message) {
 // ---------------------------------------------------------------------------
 //
 // 39 values are sentence fragments whose leading/trailing whitespace is
-// concatenated at render time, and zh/zh-TW/zh-HK deliberately OMIT that
-// whitespace, so no uniform rule applies. All 240 files are already NFC, so
+// concatenated at render time, and zh deliberately OMITS that
+// whitespace, so no uniform rule applies. All the files are already NFC, so
 // re-normalising is a no-op that can only ever become a spurious diff.
 
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
@@ -91,47 +95,9 @@ function buildLocale(lng) {
 const bundles = {};
 for (const lng of LOCALES) bundles[lng] = buildLocale(lng);
 
-// ---------------------------------------------------------------------------
-// On-demand namespaces (round 5, 2026-10-29)
-// ---------------------------------------------------------------------------
-//
-// Subtrees of the corpus that only some screens of some shells draw are cut
-// out of the compiled tables (stage 1/2) and of the main runtime catalog
-// (stage 4), and written as their own per-locale catalog under
-// `assets/i18n/<name>/<lng>.json` — loaded by the screens that draw them,
-// never resident for everyone else. SC-005's budget (tests/i18n_residency.rs)
-// guards what every reader holds; this is how a feature's words stop being a
-// cost to the readers who never open it.
-//
-// `multisig` = `home.multisig`: the multisig screens and the connect page an
-// outside owner signs on — 527 leaves, a third of `ja` + `en`'s bytes, drawn only by
-// the web app (which resolves them at build time, merged back in by
-// `engine.server.ts`). No native shell reads a `home.multisig` key, and none
-// bundles `assets/i18n/*/` (each takes `assets/i18n/*.json`). The source files
-// are untouched: the words stay where every branch edits them (`home.json`).
-//
-// Each catalog is rooted at its path (`{"home":{"multisig":…}}`), so a shell
-// deep-merges it into the locale's main catalog before it loads it.
-const ON_DEMAND = { multisig: ['home', 'multisig'] };
-const onDemand = {};
-for (const [name, path] of Object.entries(ON_DEMAND)) {
-  onDemand[name] = {};
-  for (const lng of LOCALES) {
-    let parent = bundles[lng];
-    for (const k of path.slice(0, -1)) parent = parent?.[k];
-    const leaf = path[path.length - 1];
-    if (!parent || typeof parent[leaf] !== 'object') fail(`${lng}: no ${path.join('.')} to load on demand`);
-    // Rebuilt rather than mutated: the parents are the namespace files' own objects.
-    let doc = parent[leaf];
-    for (let i = path.length - 1; i >= 0; i--) doc = { [path[i]]: doc };
-    onDemand[name][lng] = doc;
-    const prune = (node, depth) => {
-      const { [path[depth]]: child, ...rest } = node;
-      return depth === path.length - 1 ? rest : { ...rest, [path[depth]]: prune(child, depth + 1) };
-    };
-    bundles[lng] = prune(bundles[lng], 0);
-  }
-}
+// (The on-demand namespaces — `assets/i18n/<name>/<lng>.json`, cut out of the
+// compiled tables and the main catalog — went with their one user, `multisig`
+// = `home.multisig`, in spec 111. Every key now lives in the one catalog.)
 
 // ---------------------------------------------------------------------------
 // Stage 1 — the shared path table
@@ -850,7 +816,7 @@ for (let i = 1; i < PATHS.length; i++) {
 //   1778 + 2 = 1780 leaves, 101 branches.
 // 1899 (AI agent bridge, spec 103, 2026-10-20): + the `settings.agent` branch
 //   — the Settings page where a person lets an AI agent use the wallet through
-//   a ClientMCP bridge: the switch, the bridge address and token fields, the
+//   a bridge (spec 103): the switch, the bridge address and token fields, the
 //   endpoint to give the agent, the connection status and the last action.
 //   1780 + 17 = 1797 leaves, 101 + 1 = 102 branches.
 // 1919 (AI agent intents, spec 103, 2026-10-20): + the agent's request the
@@ -876,7 +842,7 @@ for (let i = 1; i < PATHS.length; i++) {
 //   branch — the header label, the testnet bar, the switch, the wizard's
 //   question and the network list's headings. 1832 + 16 = 1848 leaves, 103 + 1
 //   = 104 branches.
-// 1968 (connecting with clientmcp.dev, spec 106, 2026-10-27): + 16
+// 1968 (connecting the agent's bridge with one sign-in, spec 106, 2026-10-27): + 16
 //   `settings.agent` words — the connect button, its waiting and connected
 //   states, reconnect and disconnect, "use your own bridge", and why a
 //   sign-in failed. 1848 + 16 = 1864 leaves, 104 branches.
@@ -1474,158 +1440,298 @@ for (let i = 1; i < PATHS.length; i++) {
 //   asks for a network of the other space, and the window offers the switch
 //   ("{{host}} wants to use {{network}}.", over the spaces' own switch
 //   words). 2349 + 1 = 2350 paths, 2225 leaves.
-if (PATHS.length !== 2350) fail(`expected 2350 paths (2225 leaf + 125 branch), got ${PATHS.length}`);
-if (leafSet.size !== 2225) fail(`expected 2225 leaf paths, got ${leafSet.size}`);
+// 2365 (spec 110 step 3, 2026-11-28): + the branch
+//   `componentsUi.signing.signthis` and its 14 leaves — the web wallet's
+//   short sheet for an account that signs on SignThis: the one button
+//   (`open`), the page's check (`checking`), the wait (`waiting`,
+//   `waitingHint`), why the page cannot be opened in place of the button
+//   (`unreachable`, `notAccepted`, `slow`, `blocked`, `retry`), and the four
+//   outcomes kept apart — the person declined (`declined`), the page refused
+//   (`refused`), the page could not be reached or its answer verified
+//   (`notOpened`, `unverified`), the window closed or timed out (`closed`).
+//   2350 + 14 + 1 = 2365 paths, 2239 leaves, 126 branches.
+// 2379 (spec 110 step 3, second half, 2026-11-28): + 14 leaves under
+//   `componentsUi.signing.signthis` — the extension (D13, S6): its refusal
+//   when it signs for another domain (`wrongRp`), the line when it is gone or
+//   not accepted and the web page opens instead (`extensionGone`,
+//   `extensionNotAccepted`), the once-per-account offer (`offer`, `offerUse`,
+//   `offerKeep`) and the two Settings rows (`venueWeb`, `venueWebBody`,
+//   `venueExtension`, `venueExtensionBody`); the ceremonies' one line and one
+//   button (`ceremonyCreate`, `ceremonySignIn`, `ceremonyConfirm`,
+//   `ceremonyOpen`). 2365 + 14 = 2379 paths, 2253 leaves, 126 branches.
+// 2388 (spec 110 step 3, stage 3, 2026-11-28): + 5 leaves under
+//   `componentsUi.signing.signthis` — recovery (D3): the offer on a failed
+//   check, what failed (`recoveryDown`, `recoveryNotAccepted`), what recovery
+//   is (`recoveryWhat`), the way in (`recoveryUse`), and the line of a sheet
+//   signed in recovery (`recoveryOn`); + 4 leaves of `onboarding` for a
+//   ceremony on SignThis, where the system prompt they replace is not the
+//   wallet's: `common.confirmInSignThis`, `login.statusCancelledSignThis`,
+//   `create.statusSetupCancelledSignThis`, `login.alertSignInFailedSignThis`.
+//   2379 + 9 = 2388 paths, 2262 leaves, 126 branches.
+// 2389 (spec 110 D1, stage 3 follow-up): + `componentsUi.signing.signthis.
+//   accountNotHere` — a signature refused because the account has no record
+//   this device can read: it isn't here, or its record can't be read;
+//   nothing was signed. 2388 + 1 = 2389 paths, 2263 leaves, 126 branches.
+// 2401 (spec 110 D14, D15, 2026-11-29): recovery is a setting the person
+//   turns on, for an rpId. − the four words of the offer on the failed sheet
+//   (`recoveryDown`, `recoveryNotAccepted`, `recoveryWhat`, `recoveryUse`);
+//   + 16 under `componentsUi.signing.signthis`: the setting
+//   (`modeTitle`, `modeOn`, `modeOff`, `modeRowBody`), its one screen
+//   (`modeConfirmTitle`, `modeConfirmBody`, `modeRpLabel`, `modeRpInvalid`,
+//   `modeWebOnly`, `modeTurnOn`, `modeTurnOff`, `modeCancel`, `modeOnTitle`),
+//   the standing mark (`modeMark`), SignThis back (`modeBack`) and the
+//   reminder on a failed sheet (`reminder`). 2389 − 4 + 16 = 2401 paths,
+//   2275 leaves, 126 branches.
+// 2402 (spec 110 D14, "What it is for", 2026-11-29): creating a passkey is
+//   allowed in recovery mode; + `onboarding.create.keysOnlyOutside` — a key
+//   made for an rpId other than the wallet's own works only in Vela's
+//   extension or an app. 2401 + 1 = 2402 paths, 2276 leaves, 126 branches.
+// 2404 (spec 110, Desktop, 2026-11-29): + 2 under `componentsUi.signing.
+//   signthis`: `tooLarge` — a request too large for the URL channel's address
+//   ends in a sentence, never in the app's own signing — and `recoveryKeys` —
+//   a native app's recovery signs with a phone or a security key, not the
+//   system's passkeys. 2402 + 2 = 2404 paths, 2278 leaves, 126 branches.
+// 2411 (spec 110, Desktop and the extension, 2026-11-29): + 7 under
+//   `componentsUi.signing.signthis` — the per-account switch "Sign in the
+//   SignThis extension" (its title, off and on lines, "Browser", "no browser"),
+//   "Use the web page this time" and the extension that must be updated.
+//   2404 + 7 = 2411 paths, 2285 leaves, 126 branches.
+// 2413 (spec 110, iOS, 2026-11-29): + 2 under `componentsUi.signing.
+//   signthis` — `extensionPhone`: an account set to the SignThis extension
+//   is refused on a phone, which reaches the extension only by camera (step
+//   6), with "Use the web page this time" offered; `recoveryUsbOnly`: in
+//   recovery a phone reaches a security key over USB-C only (NFC and
+//   Lightning keys are the system's passkey API's). 2411 + 2 = 2413 paths,
+//   2287 leaves, 126 branches.
+// 2388 (spec 110 D11, the Safari extension dropped, 2026-11-29): - 25 — the
+//   `safariExt` branch and its 15 words, the `settings.safariExtension`
+//   branch and its 4 (the iOS settings row), `onboarding.common.
+//   safariPasskeyBody` (Safari refused an extension page a passkey) and the
+//   Safari-only words of the old `/sign` hand-off (`signHandoff.returnHint`,
+//   `oneTapTitle`, `oneTapHint`). 2413 - 25 = 2388 paths, 2264 leaves, 124
+//   branches.
+// 2399 (spec 110 step 6, the desktop's native messaging and paste,
+//   2026-11-29): + 11 leaves under `componentsUi.signing.signthis` — the
+//   quiet native wait (`nativeQuiet`, `openByLink`) and the paste card
+//   (`pasteInstead`, `pasteTitle`, `pasteBody`, `pasteCopy`, `pasteCopied`,
+//   `pasteAnswer`, `pasteNotAnswer`, `pasteUnreadable`,
+//   `pasteOtherRequest`). 2388 + 11 = 2399 paths, 2275 leaves, 124 branches.
+// 2414 (spec 110 step 6, the phones and the extension by Lumen Code,
+//   2026-11-30): + 15 leaves under `componentsUi.signing.signthis` — the
+//   switch (`phoneExtensionSwitch`, `phoneExtensionOn`), the code
+//   (`showCode`, `codeTitle`, `scanAnswer`, `codeTooLarge`, `useComputer`),
+//   the filming screen (`filmTitle`, `filmReading`, `filmNotAnswer`,
+//   `showCodeAgain`, `cameraNeeded`) and its tips (`tipCloser`, `tipTurn`,
+//   `tipSlower`). 2399 + 15 = 2414 paths, 2290 leaves, 124 branches.
+// 2443 (spec 110 step 7, the wallet signs in to Elume and shows its
+//   explanation, 2026-11-30): + the branch `componentsUi.signing.elume` and
+//   its 28 leaves — the form's offer (`explain`, `privacy`, `signingIn`,
+//   `signInFailed`, `armed`), the block (`waiting`, `says`, `more`, `read`,
+//   `nothing`, `noPlan`, `noPoints`, `signedOut`, `watch`), Elume's five
+//   grades in Elume's own words (`gradeFact`, `gradeSimulation`,
+//   `gradeInference`, `gradeClaim`, `gradeInconclusive`) and the account's
+//   Elume row (`settingsTitle`, `settingsOff`, `settingsOn`, `settingsPlan`,
+//   `settingsNoPlan`, `settingsPoints`, `settingsManage`,
+//   `settingsDisconnect`, `settingsDisconnected`). 2414 + 29 = 2443 paths,
+//   2318 leaves, 125 branches.
+// 2445 (spec 110, an AirKeys passkey shown as what it is, 2026-12-03): + 2
+//   leaves under `onboarding.create` — `keyPhraseBadge` (a key whose
+//   provider backs keys up by a recovery phrase: "Recoverable by phrase",
+//   beside "Cloud-synced" and "Device-bound") and `solePhraseKeyNote` (the
+//   key list's one sentence when such a key is the wallet's only one).
+//   2443 + 2 = 2445 paths, 2320 leaves, 125 branches.
+// 2462 (spec 111 step 6, the Ethereum activation, 2026-12-06): + 13 leaves
+//   under a new top-level `activation` (in home.json) — `gate.*` (the four
+//   sentences the activation gate refuses a send with: not active / can't
+//   confirm, each with its way forward), `card.*` (the home card while the
+//   wallet is not active on Ethereum) and `send.*` (the send screen while it
+//   is the activation) — and 4 branches (`activation`, `activation.gate`,
+//   `activation.card`, `activation.send`). 2445 + 17 = 2462 paths, 2333
+//   leaves, 129 branches.
+// 2492 (spec 111 step 6, address-first sign-in and describing a network,
+//   2026-12-06): + 18 leaves under `onboarding.login` — `address{Title,Body,
+//   Placeholder,Continue}` (the address a passkey with no account here is
+//   asked for), `chainUnreachable{Title,Body}` (no chain answered: try again)
+//   and `refused.*` (the six refusals, title and body each) — and + 10 under
+//   `settingsModals.addNetwork.describe` (the describe-a-network form's
+//   title, intro, optional explorer label and its seven field errors), with
+//   2 branches (`onboarding.login.refused`, `settingsModals.addNetwork.
+//   describe`). `onboarding.create.ack0` changes value only (keys reach
+//   Ethereum at activation). 2462 + 30 = 2492 paths, 2361 leaves, 131
+//   branches.
+// 2493 (spec 111, DAI's permit read clearly, 2026-12-06): + 1 leaf,
+//   `componentsUi.signing.valueNeverExpires` — the `ClearTerm` a DAI
+//   permit's `expiry` of 0 reads as ("Never expires" / "永不过期"), beside
+//   `valueUnlimited` and `valueAll` under the existing branch. 2492 + 1 =
+//   2493 paths, 2362 leaves, 131 branches.
+// 2465 (spec 111 D7, en + zh only, 2026-12-06): − 28 leaves that only the
+//   removed locales defined — the `_many` plural forms of es-MX/pt-BR/fr/ru/it
+//   (12) and the `_few` forms of ru (13), plus ru's `contacts.groupMembers_*`
+//   (3, a key en and zh never pluralised). No branch went. 2493 − 28 = 2465
+//   paths, 2334 leaves, 131 branches.
+// 2476 (spec 111 step 6 cleanup, 2026-12-06): + 11 leaves, added beside the
+//   keys they replace (the old ones stay until the shells stop reading them):
+//   `settings.signOut.{notActive,notActiveNamed}` and
+//   `settings.eraseDevice.{notActive,notActiveAck}` (the warning's new
+//   meaning: a multi-key wallet not active on Ethereum, which no device can
+//   add until it is); and moved copies, word for word —
+//   `send.batchImportFailedEncoding` (was `contacts.importFailEncoding`),
+//   `onboarding.create.methodHybridSignInBody` (was `explore.scan`), and
+//   `tokenDetail.{unverified,lookalike,tokenContract,copy,explorer}` (were
+//   `home.multisig.token.{unverified,lookalike,contract}` and
+//   `home.multisig.proposal.{copy,explorer}`, on demand; now compiled in).
+//   No new branch. 2465 + 11 = 2476 paths, 2345 leaves, 131 branches.
+// 1628 (spec 111 cleanup, the web wallet and its extension are the only
+//   readers, 2026-12-06): + 8 leaves — `onboarding.login.{addWallet,
+//   addWalletBody, signInBody, addAddressBody, statusReadingChain}` (B13's two
+//   doors and the line while Ethereum is read) and `connect.ext.{updateTitle,
+//   updateDownload, updateLater}` (the self-distributed extension's update
+//   notice) — and − 906 compiled leaves no kept reader names: the `contacts`
+//   and `explore` namespaces (their files went), the old sign-in / index /
+//   sync / backup / recover / registry words, the phone and desktop shells'
+//   own copy (app menu, app update, store and phone prompts, debug mode, the
+//   dApp browser's status), and every leaf the retired native shells read
+//   alone. Proven per key: no literal, template or concatenated prefix in
+//   app-web (wallet, extension, getvela.app) or in the core names it outside
+//   a comment. A key a template builds (`settings.agent.action.${name}`,
+//   `componentsUi.signing.${term}`, the `signthis` / `certain` lists) counts
+//   as read only when its last segment is named in code (the list entry, the
+//   term, the Rust variant): 83 more went that way — the agent's contact and
+//   provider-key actions, the multisig and registry intents, SignThis's
+//   paste / film / phone-extension words, the fetched-descriptor lines.
+//   Value-only fixes, so no kept line names a removed service or feature:
+//   `settings.eraseDevice.{keeps,loses}`, `settings.signOut.keeps`,
+//   `settings.storage.clearBody`, `settings.advanced.endpointsSubtitle`,
+//   `settingsModals.keys.fromDevice`, `onboarding.create.stepCreateDetail`,
+//   `componentsUi.signing.signthis.modeWebOnly`. 33 branches went with them.
+//   The on-demand `multisig` catalog (728 leaves) went too: nothing reads it.
+//   2476 + 8 − 906 − 33 = 1545 paths, 1447 leaves, 98 branches.
+// Spec 111 B14 (2026-12-07, before activation — "Save to Ethereum" in the
+//   copy): +11 leaves — `activation.storageAtRisk`,
+//   `receive.beforeActivation.{notActive,othersLocked}`, the six
+//   `onboarding.login.collect.*`, `onboarding.login.refused.
+//   keyAlreadyUsed{Title,Body}` — −4 (the card's `addressLabel`, `fee`,
+//   `feePending`, `needEth`: no address and no amounts on the card), and +2
+//   branches (`receive.beforeActivation`, `onboarding.login.collect`):
+//   1554 paths, 1454 leaves, 100 branches.
+// Spec 111 D6 by key (2026-12-07, a legacy wallet's passkey at Sign in):
+//   +4 leaves — `onboarding.login.statusReadingSetup` (the registry read is
+//   not "from Ethereum"), `onboarding.login.enterAddressInstead` (the
+//   registry unreachable), `onboarding.login.chooseWallet.{title,body}` (a key
+//   that founded several wallets) — and +1 branch
+//   (`onboarding.login.chooseWallet`): 1559 paths, 1458 leaves, 101 branches.
+// Spec 111 D10 (2026-12-07, Vela collects no usage statistics): −3 leaves —
+//   the switch's `settings.analytics.{title,subtitle}` and the desktop panel
+//   that held it, `settings.sections.privacy` — and −1 branch
+//   (`settings.analytics`): 1555 paths, 1455 leaves, 100 branches.
+// Owner, 2026-12-07: − `componentsUi.bugReport.consent` (the bug report's
+//   "only what's shown here is sent…" line goes, not replaced): 1554 paths,
+//   1454 leaves, 100 branches.
+// Owner, 2026-12-07 (Region format under Appearance): −
+//   `settings.sections.localization`, the heading of the section that went:
+//   1553 paths, 1453 leaves, 100 branches.
+// Spec 111 B17 (2026-12-07, no Transaction speed setting — the confirm
+//   remembers the pick): − `settings.feeSpeed.{title,subtitle}` and
+//   `settings.advanced.feeSpeed{Title,Subtitle}` (4 leaves) and the
+//   `settings.feeSpeed` branch; `send.feeSpeedOnce` now says the pick is
+//   remembered: 1548 paths, 1449 leaves, 99 branches.
+// Spec 111 B16 (2026-12-07, the AI agent on Service endpoints): no key
+//   added or removed; `settings.advanced.endpointsSubtitle` names both
+//   services now. 1548 paths, 1449 leaves, 99 branches.
+// Spec 111 B18 (2026-12-07, the web confirms only in SignThis; several
+//   verified SignThis endpoints; sign.getvela.app and Recovery mode gone):
+//   − the `settings.signing` (signing pages) and `settings.venue` branches,
+//   the trusted page's hand-off card and integrity lines (all but
+//   `integrity.couldNotCheck`, which a send's page failure still says), and
+//   Recovery mode's words; + `settings.signthis.*` (Service endpoints →
+//   Signing, Elume) and the extension's own passkey domain
+//   (`onboarding.create.ownDomain*`): 1527 paths, 1429 leaves, 98 branches.
+// Owner, 2026-12-07: − `settings.account.openInSafe` (the Safe{Wallet} line)
+//   and `settingsModals.keys.subtitleSingle` (a lone key's line): 1525 paths,
+//   1427 leaves, 98 branches.
+// Owner, 2026-12-07: "Erase this device" goes — the `settings.eraseDevice`
+//   branch (11 leaves) and the agent's `settings.agent.action.eraseDevice` —
+//   and so does the sign-out sheet's `settings.signOut.desc`: 1511 paths,
+//   1414 leaves, 97 branches.
+// Owner, 2026-12-07: Settings' Security section goes — "Refuse blind
+//   signing" (`settings.refuseBlind`, 2 leaves), its line under a refused
+//   confirm (`componentsUi.signing.confirmBlock.blindRefused`) and the
+//   section's title (`settings.sections.security`): 1506 paths, 1410 leaves,
+//   96 branches.
+// Owner, 2026-12-07 (spec 111 B18): Service endpoints as a calm summary with
+//   a page per service — + `settings.services.{change, reset, notConnected,
+//   agentConnectedOne, agentConnected}` (+1 branch) and
+//   `settings.signthis.{confirmedInVela, verifiedMark, unreachableMark,
+//   notReleaseMark, elumeOwn}`; − `settings.signthis.{confirmInVelaBody,
+//   confirmInSignThisBody, elumeHint}` and `settings.agent.description`
+//   (explanations said once): 1512 paths, 1415 leaves, 97 branches.
+// Spec 111 D11 (2026-12-07, the wallet never calls Elume — SignThis links
+//   out to it itself): − the `componentsUi.signing.elume` branch and its 28
+//   leaves (the signing sheet's explained block and the account's Elume
+//   row) and `settings.signthis.{elumeTitle, elumeAddress, elumeInvalid,
+//   elumeSave, elumeOwn}` (Service endpoints' "Request explanations" page);
+//   `settings.advanced.endpointsSubtitle` and `settingsModals.endpoints.
+//   resetBody` no longer name it (values only): 1478 paths, 1382 leaves, 96
+//   branches.
+// Spec 111 D15 (2026-12-14, no Vela browser extension): − the `connect.ext`
+//   branch and its 14 leaves (the extension's own notices, its "one wallet
+//   per window" and its update notice), − the `settings.sites` branch and
+//   its 4 leaves (Connected sites, extension only), − `settings.signthis.
+//   {confirmIn, confirmInVela, confirmInSignThis, confirmedInVela}` (B18's
+//   "Confirm in Vela"), − `onboarding.create.ownDomain*` (9, a domain of
+//   one's own for a wallet made in the extension), − `onboarding.common.
+//   siteAccessBody`, − the page add-network sheet's own words
+//   (`connect.browser.add{Lead, FromSite, WhyNoRpc, WhyUnreachable,
+//   Unverified, UnverifiedWarning, UnverifiedConfirm}`, `componentsUi.
+//   browserStatus.reason.badRpc`); `settings.signthis.noEndpoint` no longer
+//   names the extension (value only): 1437 paths, 1343 leaves, 94 branches.
+// Spec 111 (2026-12-14, the own Save on its way): + `activation.card.
+//   {confirming, lapsed}` — the home card while the wallet's own Save is
+//   confirming, and the line when the last one was not confirmed: 1439
+//   paths, 1345 leaves, 94 branches.
+// Spec 111 (2026-12-15, the gate while the own Save is on its way): +
+//   `activation.gate.{deploymentPendingReason, deploymentPendingWay}` — the
+//   refusal off Ethereum while the wallet's own Save is still confirming (in
+//   place of "Ethereum didn't answer", which it did): 1441 paths, 1347
+//   leaves, 94 branches.
+// Spec 111 D17 (2026-12-15, the wallet has no AI-agent channel of its own —
+//   no bridge, no sign-in for one): − the `settings.agent`
+//   branch with its `action` and `detail` branches (the agent's settings,
+//   its bar and its approvals), − `settings.services.{agentConnectedOne,
+//   agentConnected, notConnected}` (the last one's other user, Elume, went
+//   with D11), − the `componentsUi.signing.agentAdvice` branch (the agent's
+//   opinion on the signing sheet) and `send.draftedByAgent`;
+//   `settings.advanced.endpointsSubtitle` names relay and signing only
+//   (value only): 1329 paths, 1239 leaves, 90 branches.
+// Spec 111 D18 (2026-12-15, the wallet files no reports — no Send feedback,
+//   no "Report this" on a relay stop): − the `componentsUi.bugReport` branch
+//   (36, the report sheet), − the `settings.feedback` branch (its row),
+//   − `componentsUi.{treasuryBootstrap, relayUnreachable}.reportBtn`,
+//   `assets.rpcReport` (the RPC fix's "Still not working? Report it") and
+//   `assets.chainFallback` (only the report's device details read it); the
+//   relay stops' `operatorLead`s no longer say "telling them" (value only);
+//   + `about.linkIssues` (About's plain link to GitHub issues): 1286 paths,
+//   1198 leaves, 88 branches.
+// Spec 112 (2026-12-15, keys can change, m of n): − `onboarding.login.refused.
+//   {keysChanged, foreignOwner}{Title, Body}` (a changed key set and an owner
+//   Vela can't sign with are no longer refusals), + `…refused.notVelaSetup
+//   {Title, Body}`; + the `keyChange` and `keyChange.refused` branches and
+//   their 9 reasons (the core's key-change checks, K11): 1295 paths, 1205
+//   leaves, 90 branches.
+// Spec 112 phase 2 (2026-12-15, the web creates, signs with and changes m of
+//   n): + `onboarding.create.threshold` (4: "Signatures needed"), +
+//   `componentsUi.signing.multi` (10: k of m, the deadline, a key on another
+//   device), + `settingsModals.keys.change` (32: m of n, add / remove /
+//   replace / threshold, the review, the networks and their update), +
+//   `receive.notInStep` (2), + `…keys.change.{failed, unpayable}` (2), +
+//   spec 114 (17: `componentsUi.signing.signthis.{legacyNeedsExtension,
+//   ceremonyLegacy}`, `settings.signthis.legacyNeedsExtension`,
+//   `keyChange.refused.{mixedRpIds, rpIdUnknown}`, `settingsModals.keys.change`
+//   ×12 for moving to new passkeys): 1366 paths, 1272 leaves, 94 branches.
+if (PATHS.length !== 1366) fail(`expected 1366 paths (1272 leaf + 94 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1272) fail(`expected 1272 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 125) fail(`expected 125 branch paths, got ${branchSet.size}`);
-// The on-demand catalogs, pinned the same way (leaves of every locale's union):
-// a key dropped from one namespace and not landed in the other fails here.
-// 579 (round 6, the outside owner's connect page, 2026-10-30): + 17
-//   `home.multisig.external` words — `signedPaired` (signed, the pairing kept
-//   open: one message, r5reg-7), `enoughApprovals` (nothing to sign, r4C-14),
-//   `executeNeedsGas`/`executeNoGas` (a wallet that can't pay its fee,
-//   r5reg-13), `refused{SetupUnchecked,Setup,Signature,Full,Transaction,Other}`
-//   and `keptSigned` (the mailbox's refusals in plain words, what was signed
-//   kept, r5reg-12), `row{Approve,ApproveTo,Execute,Reject}` and
-//   `outcomeNotSent` (each request named by what it was, r4C-12),
-//   `nameFromRecord` (a review's multisig name, r5reg-23). `relayNoToken`
-//   changes value only (plain words, no hosts: r4C-1). 562 + 17 = 579.
-// 568 (round 6, copy/visual, 2026-10-30): + `home.multisig.panel.{titleSolo,
-//   chip, chipSolo}` (the rule as a requirement — "Needs 2 of 3", never
-//   "Needs 1 of 1 members"), + `proposal.withdraw` (the person's own
-//   proposal is withdrawn, not declined), + `create.{createdBodySolo,
-//   sharedSolo}` (a multisig of one has no other members). The review's
-//   guard/handler words change value only (plain words, every locale).
-//   562 + 6 = 568.
-{
-  // 570 (r6a-g2, 2026-10-30, who-is-who): + `home.multisig.review.{knownOwn,
-  //   knownMember}` (an address the review reaches that is the person's own
-  //   account, or a member — r4a-18, r5reg-8), `add.badChecksum` (an invite
-  //   whose address's letter case was changed — r5reg-22), `add.thatsYou` (the
-  //   invited member that is this device's own account — r5reg-24) and
-  //   `presence.waitingPayer_{one,few,many,other}` (ready, but no member here
-  //   can pay — r5reg-6). 562 + 2 + 1 + 1 + 4 = 570.
-  // Merged (round-6 fix-a integration, 2026-10-30): copy/visual's 6, r6a-g3's
-  //   `add.unchecked` (1) and r6a-g2's 8 together: 562 + 6 + 1 + 8 = 577.
-  // Merged (round-6 integration, 2026-10-30): fix-b's 17 and fix-a's 15
-  //   together: 562 + 17 + 15 = 594.
-  // 595 (round-6 integration, 2026-10-30): + `home.multisig.external.
-  //   linkDamaged` ("This link is damaged — ask for a new one": an invite
-  //   that does not read is the link's, never "the wallet couldn't sign:
-  //   invalid invite"). 594 + 1 = 595.
-  // 600 (round 7, a member's kind declared then verified, 2026-10-30): +
-  //   `home.multisig.members.{kindKnown, kindLikely, kindAsk}` (the kind
-  //   choice's line: Vela found a Vela account; none found, "Other wallet"
-  //   pre-filled for the person to confirm; it can't tell, asked — left
-  //   unsaid, both ways are offered) and `home.multisig.import.{kindsTitle,
-  //   kindsBody}` (the import's step that asks each member's kind). The
-  //   compiled table is untouched (2210). 595 + 3 + 2 = 600.
-  // 603 (round 7, the same day, owner's refinements): + `home.multisig.
-  //   members.{kindContract, kindContractNote}` (code at the address and no
-  //   index record is a smart contract account, never "Vela account": it
-  //   approves from its own app, which Vela can't collect yet) and
-  //   `home.multisig.proposal.contractMembers` (said under the approvals).
-  //   `members.kindLikely` changes value only ("Other wallet" is a hint, kept
-  //   only if tapped). 600 + 3 = 603.
-  // 609 (W9, 2026-10-31): + `home.multisig.proposal.{eitherWay, dontPropose}`
-  //   (r7-8: a member nothing says how they sign is said once, either way;
-  //   S4: a proposal not made yet is not withdrawn) and `home.multisig.create.
-  //   {otherSpace, draftKept, discardDraft}` + `settings.renamePending` (r7-9,
-  //   r7-10). 603 + 6 = 609.
-  // 610 (core-ms-2, 2026-10-31): + `home.multisig.settings.unreadableOn`
-  //   ("Couldn't read its members on {{network}}." — a network whose chain
-  //   did not answer, said in Settings on every platform, never left out).
-  //   609 + 1 = 610.
-  // 650 (round 8, 2026-11-01): + `home.multisig.review.reading.*` (37: the
-  //   words for the core's own reading of every call and its concerns —
-  //   r8-1 unlimited grants, r8-2 decimals unknown, r8-5 nested batches),
-  //   `home.multisig.proposal.outboxSending` (r8-16: an approval on its way
-  //   is "sending", never "not sent") and `home.multisig.external.
-  //   {executeConfirms, executeFeeMax}` (r8-15: how many wallet prompts are
-  //   coming, and the most the fee can be). 610 + 40 = 650.
-  // 664 (round 9 core, 2026-11-01): + `home.multisig.review.refusedWhy.
-  //   {delegatecall, tooDeep, refund, other}` (r9-9: a refusal says its own
-  //   reason, never the state guard's), `home.multisig.action.
-  //   changeThreshold_{one,few,many,other}` and `home.multisig.proposal.
-  //   rejectHint_{one,few,many,other}` ("Require 1 approval", plural by
-  //   `{{count}}`; the plain keys stay for shells not moved yet) and
-  //   `home.multisig.external.{doneExecuted, doneCancelled}` (r8-24: a link to
-  //   a transaction whose number is used says which). 650 + 14 = 664.
-  // 665 (round 10 core, 2026-11-01): + `home.multisig.presence.ruleLastKnown`
-  //   (r9-14: the rule chip of a multisig not read this session is the one a
-  //   chain last said, marked as the last known). 664 + 1 = 665.
-  // 676 (round 10 Android, 2026-11-01): + `home.multisig.notify.{title, on,
-  //   off, turnOn, limited, oem, openSettings}` (the multisig's
-  //   notifications, said where the person looks for them: on or off, and —
-  //   honestly, never as a nag — that this phone holds background checks
-  //   back, with the way to its settings) and `home.multisig.create.
-  //   {closeTitle, closeBody, closeKeep, closeConfirm}` (Back on a filled
-  //   form asks first, and says the form is kept). 665 + 11 = 676.
-  // 682 (§12 review state, 2026-11-05): + `home.multisig.review.state.
-  //   {loading, blocked, timedOut, unreadable, gone, tryAgain}` (a review is
-  //   loading, ready or failed — "Reading the transaction…" with the button
-  //   shut; a failure says why, that nothing can be signed until it is read,
-  //   and offers Try again; never "allowed" by default). 676 + 6 = 682.
-  // 683 (round 12, iOS + desktop, 2026-11-05): + `home.multisig.proposal.notHere`
-  //   (a transaction sheet for a multisig this device does not show says so,
-  //   never "it hasn't been shared with the members"). `componentsUi.signing.
-  //   firstTimeTag` changes value only: the history it reads is this device's
-  //   ("First time sending here from this device"). 682 + 1 = 683.
-  // 684 (real-device pass 2, D1, 2026-11-05): + `home.multisig.review.state.
-  //   unchecked` (a review whose state-change check AND simulation both
-  //   could not be read is drawn, but signs only through "… anyway" under
-  //   this danger line and a Try again). 683 + 1 = 684.
-  // 685 (real-device pass 2, D8, 2026-11-05): + `home.multisig.proposal.
-  //   feeUncheckedHeld` (the fee line while Approve is shut — the review
-  //   still read — says nothing of approving: "you can still approve"
-  //   under a disabled Approve was untrue). 684 + 1 = 685.
-  // 690 (round 13, r13-3, 2026-11-05): + `home.multisig.proposal.unread.
-  //   {chain, both, linkChain, linkService, linkBoth}` (the step before a
-  //   draft or a link's transaction exists is bounded and names the read
-  //   that failed — the network, the multisig service, or both — never a
-  //   hung network said as the service's waiting transactions). 685 + 5 = 690.
-  // 691 (round 14, r14-13, 2026-11-06): + `home.multisig.review.state.
-  //   chainUnread` (a review whose network answered none of its reads is
-  //   failed with Try again — never drawn "… anyway"). 690 + 1 = 691.
-  // 692 (round 14, r14-5, 2026-11-06): + `home.multisig.add.busy` (adding
-  //   a multisig while its network rate-limits says so, with Try again —
-  //   never a silent return to "Add"). 691 + 1 = 692.
-  // 693 (round 16, r16-16, 2026-11-06): + `home.multisig.service.busyNote`
-  //   (a multisig service answering its rate limit is said as busy, with
-  //   Retry — never silence over the kept list). 692 + 1 = 693.
-  // 692 (round 16 leftovers, 2026-11-07): − `home.multisig.proposal.
-  //   approvedNotExecuted` ("Your approval is in. Executing couldn't run: …").
-  //   The one press does both or nothing (r16-4, §26): it never approves
-  //   alone, so no shell can reach those words; the web's `partial` phase that
-  //   said them is gone. 693 − 1 = 692.
-  // 693 (Round 19, §32, 2026-11-07): + `home.multisig.proposal.feeSigning`
-  //   (the mark under a fee line a press is out on: "Signing at this fee —
-  //   it stays fixed until you confirm or cancel.", r18-5). 692 + 1 = 693.
-  // 697 (Round 22, §37, 2026-11-08): + `home.multisig.panel.nonMembers{Show,
-  //   Hide,Warning}` (the proposals no member vouches for, behind a
-  //   disclosure) and `home.multisig.authority.ownerNotBound` (a contract
-  //   member nothing binds to its own genesis). 693 + 4 = 697.
-  // 700 (Round 22, signing truth, §36, 2026-11-08): + `home.multisig.review.
-  //   {stateUnconfirmed, stateDisagreed}` (the state diff's could-not-check,
-  //   said as one node's word or two that disagree) and `blindRefused` ("Refuse
-  //   blind signing" on: the review that signs only "… anyway" is refused).
-  //   697 (§37) + 3 = 700.
-  // 704 (Round 22 follow-ups, §39, 2026-11-12): + `home.multisig.authority.
-  //   signDisagreed` (two independent nodes disagree about who can act: a
-  //   real signal, nothing signed), `home.multisig.review.{stateOneNode,
-  //   addOwnNode}` (a network whose pool holds one provider: "only one node
-  //   could confirm…", with the way to add one's own) and `home.multisig.
-  //   proposal.feeRose` (a fee-moved stop said with its reason, r22-4).
-  //   700 + 4 = 704.
-  const pins = { multisig: 704 };
-  for (const [name, docs] of Object.entries(onDemand)) {
-    const leaves = new Set();
-    for (const lng of LOCALES) walk(docs[lng], '', leaves, new Set());
-    if (leaves.size !== pins[name]) fail(`expected ${pins[name]} on-demand ${name} leaves, got ${leaves.size}`);
-    const clash = [...leaves].filter((p) => leafSet.has(p) || branchSet.has(p));
-    if (clash.length) fail(`${clash.length} on-demand ${name} paths are also in the compiled table: ${clash[0]}`);
-  }
-}
+if (branchSet.size !== 94) fail(`expected 94 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {
@@ -1727,7 +1833,7 @@ for (const lng of LOCALES) {
 
   const blobBytes = Buffer.byteLength(blob, 'utf8');
   // Offset width is chosen PER LOCALE, not once for the corpus. u16 everywhere
-  // was the original call because u32 everywhere puts 64-bit ja+en at 135,992 —
+  // was the original call (15 locales then) because u32 everywhere put 64-bit ja+en at 135,992 —
   // 647 bytes OVER the SC-005 budget — while u16 lands it at 131,168 on every
   // pointer width. That reasoning is about ja+en, the two locales SC-005
   // measures, and it still holds: they stay u16 and the budget is untouched.
@@ -1757,8 +1863,7 @@ for (const lng of LOCALES) {
 //!
 //! Compiled-in value table for \`${lng}\` — ${leafCount} translations, ${blobBytes} blob bytes.
 //! Gated by the \`${featureOf(lng)}\` cargo feature; the DEFAULT feature set is zero
-//! locales, because all 15 compiled in measured 1,315,023 wasm bytes against the
-//! 1,000,000 ceiling at rust/scripts/build-web.mjs:42.
+//! locales: the web build fetches its catalog as JSON (FR-015) and compiles none.
 
 /// Every translation for this locale, concatenated in \`PATHS\` order.
 pub(super) static BLOB: &str = ${rustStr(blob)};
@@ -1828,17 +1933,6 @@ for (const lng of LOCALES) {
   assetStats.push({ lng, bytes: Buffer.byteLength(readFileSync(file)) });
 }
 
-// The on-demand catalogs, one directory per namespace.
-const onDemandStats = [];
-for (const [name, docs] of Object.entries(onDemand)) {
-  mkdirSync(join(ASSET_DIR, name), { recursive: true });
-  for (const lng of LOCALES) {
-    const file = join(ASSET_DIR, name, `${lng}.json`);
-    writeFileSync(file, `${JSON.stringify(docs[lng], null, 1)}\n`);
-    onDemandStats.push({ name, lng, bytes: Buffer.byteLength(readFileSync(file)) });
-  }
-}
-
 // A stale asset is a wrong translation shipped to production, so prove the merge
 // round-trips before anyone trusts it: every asset must reparse to exactly the
 // bundle it came from.
@@ -1846,11 +1940,6 @@ for (const lng of LOCALES) {
   const back = readJson(join(ASSET_DIR, `${lng}.json`));
   if (JSON.stringify(back) !== JSON.stringify(bundles[lng])) {
     fail(`${lng}: emitted asset does not round-trip back to the merged bundle`);
-  }
-  for (const [name, docs] of Object.entries(onDemand)) {
-    if (JSON.stringify(readJson(join(ASSET_DIR, name, `${lng}.json`))) !== JSON.stringify(docs[lng])) {
-      fail(`${lng}: the on-demand ${name} catalog does not round-trip`);
-    }
   }
 }
 
@@ -1874,8 +1963,8 @@ const dtRows = LOCALES.map((lng) => {
   const partsAm = hourFmt.formatToParts(new Date(Date.UTC(2026, 5, 13, 9, 5)));
   const pm = partsPm.find((p) => p.type === 'dayPeriod')?.value ?? 'PM';
   const am = partsAm.find((p) => p.type === 'dayPeriod')?.value ?? 'AM';
-  // Position matters: zh/zh-TW/zh-HK/ja/ko/tr write the marker BEFORE the hour,
-  // which today's hardcoded English `AM`/`PM` suffix gets wrong for six locales.
+  // Position matters: zh writes the marker BEFORE the hour (下午 1:45), which a
+  // hardcoded English `AM`/`PM` suffix gets wrong.
   const di = partsPm.findIndex((p) => p.type === 'dayPeriod');
   const hi = partsPm.findIndex((p) => p.type === 'hour');
   const periodFirst = di >= 0 && hi >= 0 && di < hi;
@@ -1891,10 +1980,9 @@ writeFileSync(DATETIME_FILE, `//! ${GENERATED_BY}
 //! Day-period markers and short weekday names for the ${LOCALES.length} shipped locales,
 //! extracted from ICU ${process.versions.icu}. Regenerate with \`node scripts/gen-i18n.mjs\`.
 //!
-//! This closes the last two host-\`Intl\` dependencies on the formatting path: the
-//! hardcoded English \`AM\`/\`PM\` in \`locale-format.ts\` (wrong in WORDING for 8 locales
-//! and in POSITION for 6) and \`activity.ts\`'s \`toLocaleDateString\` weekday lookup,
-//! which is unreliable on Hermes for exactly the reason the plural rules were.
+//! This closes the last two host-\`Intl\` dependencies on the formatting path: a
+//! hardcoded English \`AM\`/\`PM\` (wrong in wording and position for \`zh\`) and a
+//! host weekday lookup.
 
 /// \`(locale, am, pm, period_before_hour, [Sun..Sat])\`.
 pub(crate) static DATETIME: [(&str, &str, &str, bool, [&str; 7]); ${dtRows.length}] = [
@@ -2002,20 +2090,16 @@ for (const s of stats) {
   console.log(`  ${s.lng.padEnd(6)} ${String(s.leafCount).padStart(5)} values  blob ${String(s.blobBytes).padStart(6)}  table ${String(s.tableBytes).padStart(6)} bytes`);
 }
 const en = stats.find((s) => s.lng === 'en');
-const ja = stats.find((s) => s.lng === 'ja');
+const zh = stats.find((s) => s.lng === 'zh');
 const shared = keyBlobBytes + branchBitmap.length + PATHS.length * 8; // +ptr array (wasm32)
-console.log(`\nSC-005 check — ja + en resident, shared table included:`);
-console.log(`  shared ${shared} + ja ${ja.tableBytes} + en ${en.tableBytes} = ${shared + ja.tableBytes + en.tableBytes} bytes (SC-005 budget 218,100 — tests/i18n_residency.rs SC005_BUDGET)`);
-console.log(`  per-locale halves only: ${ja.tableBytes + en.tableBytes} bytes`);
+console.log(`\nSC-005 check — zh + en resident, shared table included:`);
+console.log(`  shared ${shared} + zh ${zh.tableBytes} + en ${en.tableBytes} = ${shared + zh.tableBytes + en.tableBytes} bytes (budget: tests/i18n_residency.rs SC005_BUDGET)`);
+console.log(`  per-locale halves only: ${zh.tableBytes + en.tableBytes} bytes`);
 const assetTotal = assetStats.reduce((n, a) => n + a.bytes, 0);
 const assetEn = assetStats.find((a) => a.lng === 'en').bytes;
-const assetJa = assetStats.find((a) => a.lng === 'ja').bytes;
+const assetZh = assetStats.find((a) => a.lng === 'zh').bytes;
 console.log(`assets     : ${LOCALES.length} files, ${assetTotal} bytes total -> ${relative(REPO_ROOT, ASSET_DIR)}/`);
-console.log(`  on-demand: a ja reader fetches ${assetJa} + ${assetEn} = ${assetJa + assetEn} bytes, not ${assetTotal}`);
-for (const name of Object.keys(onDemand)) {
-  const of = (lng) => onDemandStats.find((o) => o.name === name && o.lng === lng).bytes;
-  console.log(`  + ${name} (its screens only): ${of('ja')} + ${of('en')} bytes -> ${relative(REPO_ROOT, join(ASSET_DIR, name))}/`);
-}
+console.log(`  a zh reader fetches ${assetZh} + ${assetEn} = ${assetZh + assetEn} bytes`);
 const dtBytes = dtRows.reduce((n, r) => n + Buffer.byteLength(r.am) + Buffer.byteLength(r.pm) + r.weekdays.reduce((m, w) => m + Buffer.byteLength(w), 0), 0);
 console.log(`datetime   : ${dtRows.length} locales, ${dtBytes} bytes of strings (ICU ${process.versions.icu}) -> ${relative(REPO_ROOT, DATETIME_FILE)}`);
 console.log(`lists      : ${listRows.length} locales (ICU ${process.versions.icu}) -> ${relative(REPO_ROOT, LIST_FILE)}`);

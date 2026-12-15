@@ -2,11 +2,12 @@
 //! `### network_admin (P2)`).
 //!
 //! ```text
-//! SearchInput ─300ms─► index fetch ─► ranked suggestions
-//! ChainSelected ─► dedup gate ─► Resolving ─► Probing (eth_chainId race) ─►
+//! SearchInput ─► Vela's own networks out of the lists, as suggestions
+//! ChainDescribed (what the person typed: id, name, coin, RPC, explorer)
+//! ChainSelected ─► dedup gate ─► Probing (eth_chainId race) ─►
 //!   CheckingContracts (getCode ×11 ∥ P256 call) ─► Checked ─► AddConfirmed ─► saved
 //! OverrideBlurred ─► upsert config (bundler preserved) ─► pool + bundler-cache flush
-//! EndpointBlurred ─► trim/CRLF-strip ─► persist ─► pool flush ─► re-probe all 4
+//! EndpointBlurred ─► trim/CRLF-strip ─► persist ─► pool flush ─► re-probe both
 //! StoreLoaded + saved provider keys ─► keys as per-network RPCs ─► keys deleted
 //! ```
 //!
@@ -19,8 +20,6 @@
 //! - `src/services/add-network.ts` — the EIP-681 scan recovery path
 //! - `src/services/network-checker.ts` — `REQUIRED_CONTRACTS`, the RPC race,
 //!   the P256 two-strategy probe, `checkCode`
-//! - `src/services/chain-registry.ts:84-176` — search ranking + RPC/explorer
-//!   extraction (placeholder filtering)
 //! - `src/models/network.ts:70-78` — `explorerBaseURL` (unknown chain ⇒ NO link)
 //! - `src/services/rpc-providers.ts` — the provider slug maps, kept only to
 //!   turn saved provider keys into per-network RPCs ([`retire_provider_keys`])
@@ -54,15 +53,15 @@
 //! - Health badges never gate saves (current behavior, kept).
 //! - "Reset to defaults" persists the defaults but does NOT flush the pools
 //!   (SettingsScreen.tsx:509 has no `invalidateAllPools()`); a field blur does.
-//! - The compatibility checker's internal second `fetchChainInfo` (only used
-//!   to append `info.rpcUrl` to the candidates, network-checker.ts:52-57) is
-//!   folded onto the already-resolved chain info — same data, one fetch.
+//! - **Nothing about a network is looked up** (spec 111 B3). The wizard's
+//!   chain index and chain documents were Vela's chain-data service, which is
+//!   gone: a network Vela does not ship is described by the person
+//!   ([`Event::ChainDescribed`]) or by the page that asks for it (EIP-3085,
+//!   [`Event::DappAddRequested`]), and only checked — its RPC must answer for
+//!   the chain, and the contracts must be there.
 //! - `addedAt` is stamped by the shell on the *triggering event* (`now_iso`),
 //!   not at write time as TS does; the drift is a few seconds of metadata.
 //!   The core has no clock (016 rule) and no save-side event exists to ride.
-//! - The scan path flattens an inconclusive RPC failure into `not-compatible`
-//!   (`add-network.ts:47` has no `rpcFailed` branch) — ported verbatim; only
-//!   the wizard keeps the invariant-③ distinction via `rpc_failure`.
 //! - The wizard's fastest-RPC pick counts any JSON-RPC answer as responsive
 //!   without matching the reported chain id (`testRpcLatency` checks only
 //!   `json.result`) — verbatim. On the unified vocabulary an unparseable id
@@ -178,7 +177,8 @@ pub const P256_PRECOMPILE: &str = "0x0000000000000000000000000000000000000100";
 
 /// sha256("test") signed with a known P-256 key — the `eth_call` payload of
 /// probe strategy 1 (network-checker.ts:183-189). The shell sends it with
-/// `gas: 0x100000` for zkSync compatibility; exported so it cannot drift.
+/// `gas: 0x100000` for zkSync compatibility; exported so it cannot drift
+/// (getvela.app's chain-setup page pins its own copy to this one).
 pub const VALID_P256_CALL: &str = "0x\
 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\
 7bf0e18d07660f15994adce5c3836d7bd6167cdb5726f631098f433ebe0be9c0\
@@ -186,19 +186,9 @@ pub const VALID_P256_CALL: &str = "0x\
 3be8cbcb3f590087711ae5ed74b9cd06a88058d0bbe700b5f0ec5a1bfac15592\
 f989ef9bfaae0fee03c36625e88eae99806a879d813411f876e7e03a2ffd8314";
 
-/// The wizard's search debounce (SettingsScreen.tsx:606).
-pub const SEARCH_DEBOUNCE_MS: u32 = 300;
-
 // `DEFAULT_SERVICE_ENDPOINTS` (models/types.ts:317-324) — names kept, the
 // values are `crate::service_defaults`'s, the one spelling (§28).
-pub const DEFAULT_ETHEREUM_DATA_URL: &str = crate::service_defaults::ETHEREUM_DATA_URL;
-pub const DEFAULT_PASSKEY_INDEX_URL: &str = crate::service_defaults::PASSKEY_INDEX_URL;
 pub const DEFAULT_BUNDLER_SERVICE_URL: &str = crate::service_defaults::BUNDLER_SERVICE_URL;
-pub const DEFAULT_FIAT_RATES_URL: &str = crate::service_defaults::FIAT_RATES_URL;
-/// The multisig service (the Safe Genesis Registry's API): where a multisig's
-/// genesis is recorded and its proposals are shared. A shell with multisig
-/// accounts only ([`NetShellResult::StoreLoaded`]'s `multisig_service`).
-pub const DEFAULT_GENESIS_SERVICE_URL: &str = crate::service_defaults::GENESIS_SERVICE_URL;
 
 /// The curated public RPCs of the built-in networks — the pool's `public`
 /// tier: below a person's own endpoint, a provider key and the network's
@@ -215,10 +205,13 @@ pub const DEFAULT_GENESIS_SERVICE_URL: &str = crate::service_defaults::GENESIS_S
 ///   gateway (20/20 from both, CORS `*`);
 /// - `bsc.drpc.org` answers 3–7 calls in 20 ("public endpoint rate limit");
 ///   replaced by `bsc-dataseed1.bnbchain.org` (20/20);
-/// - Celo's and Ink's built-in defaults (`forno.celo.org`,
-///   `rpc-gel.inkonchain.com`) time out from China, as do Optimism's and
-///   BNB Chain's (which already have a public endpoint here) — so Celo and
-///   Ink get one too.
+/// - BNB Chain's built-in default times out from China, hence its public
+///   endpoints here.
+///
+/// Gnosis (100) is not a network the person sees (spec 111 D14): its row is
+/// here only for the read-only legacy registry (D6,
+/// [`crate::registry_chain::REGISTRY_CHAIN`]), whose reads go through the RPC
+/// pool like any other.
 ///
 /// Every endpoint here must answer a browser (CORS), because the web wallet
 /// reads through it.
@@ -252,24 +245,10 @@ pub const PUBLIC_RPCS: &[(u32, &[&str])] = &[
         ],
     ),
     (
-        10,
-        &[
-            "https://optimism-rpc.publicnode.com",
-            "https://optimism.gateway.tenderly.co",
-        ],
-    ),
-    (
         8453,
         &[
             "https://base-rpc.publicnode.com",
             "https://base.gateway.tenderly.co",
-        ],
-    ),
-    (
-        43114,
-        &[
-            "https://avalanche-c-chain-rpc.publicnode.com",
-            "https://avalanche.gateway.tenderly.co",
         ],
     ),
     (
@@ -279,9 +258,6 @@ pub const PUBLIC_RPCS: &[(u32, &[&str])] = &[
             "https://gnosis.gateway.tenderly.co",
         ],
     ),
-    (196, &["https://rpc.xlayer.tech", "https://xlayer.drpc.org"]),
-    (42220, &["https://celo-rpc.publicnode.com"]),
-    (57073, &["https://rpc-qnd.inkonchain.com"]),
 ];
 
 /// [`PUBLIC_RPCS`] for one network, in order; empty for a network with
@@ -349,14 +325,11 @@ pub const MISSING_CONTRACTS_HINT: &str = "settingsModals.addNetwork.incompatible
 /// Why the add-network wizard stopped, as a sentence
 /// ([`NetWizardView::error_key`]): the network is already in the list.
 pub const WIZARD_ALREADY_ADDED: &str = "addToken.errorAlreadyAdded";
-/// … the chain index has no such chain.
+/// … Vela does not ship the chain and nothing describes it (the scan path
+/// has a chain id alone; spec 111 B3 — nothing is looked up).
 pub const WIZARD_NOT_FOUND: &str = "addToken.errorChainNotFound";
 /// … the chain is known and lists no RPC endpoint to check it through.
 pub const WIZARD_NO_RPC_ENDPOINT: &str = "settingsModals.addNetwork.noRpcEndpoint";
-/// … it was checked and refused, and the check itself names no reason.
-pub const WIZARD_NOT_COMPATIBLE: &str = "addToken.errorNotCompatible";
-/// … the check could not reach a verdict (never worded as a refusal).
-pub const WIZARD_CHECK_FAILED: &str = "settingsModals.addNetwork.unableToVerify";
 
 /// The RPC field's label where naming an endpoint is one way on among
 /// others ([`NetRpcField::Optional`]): "Custom RPC (optional)".
@@ -367,44 +340,16 @@ pub const RPC_FIELD_OPTIONAL: &str = "settingsModals.addNetwork.customRpcTitle";
 pub const RPC_FIELD_REQUIRED: &str = "settingsModals.network.fieldRpcUrl";
 
 /// `SERVICE_IDENTITY` (SettingsScreen.tsx:340-344) — the `/api/health`
-/// `service` field each endpoint must report. A passkey index pointed at the
-/// wrong service is a LOGIN SAFETY problem, not a latency problem
-/// (invariant ⑥).
-pub fn service_identity(field: NetEndpointField) -> Option<&'static str> {
+/// `service` field each endpoint must report (invariant ⑥).
+pub fn service_identity(field: NetEndpointField) -> &'static str {
     match field {
-        NetEndpointField::EthereumData => Some("ethereum-data"),
-        NetEndpointField::PasskeyIndex => Some("webauthn-p256-publickey-index"),
-        NetEndpointField::BundlerService => Some("vela-relay"),
-        // Third-party — validated by rate-map shape, not identity.
-        NetEndpointField::FiatRates => None,
-        NetEndpointField::GenesisService => Some(super::genesis_service::GENESIS_SERVICE_IDENTITY),
-    }
-}
-
-/// Whether a health response's `status` is one this endpoint accepts: `"ok"`,
-/// or — the multisig service, whose `/api/health` reports what it serves
-/// rather than a status — none at all.
-pub fn health_status_accepted(field: NetEndpointField, status: Option<&str>) -> bool {
-    match field {
-        NetEndpointField::GenesisService => matches!(status, None | Some("ok")),
-        _ => status == Some("ok"),
+        NetEndpointField::BundlerService => "vela-relay",
     }
 }
 
 /// Whether a health response's `service` field is one this endpoint accepts.
-/// The passkey index accepts BOTH the legacy `…-index` and the v2 `…-registry`
-/// identities during the migration to the possession-proven registry.
 pub fn identity_accepted(field: NetEndpointField, service: Option<&str>) -> bool {
-    match field {
-        NetEndpointField::PasskeyIndex => matches!(
-            service,
-            Some("webauthn-p256-publickey-index") | Some("webauthn-p256-publickey-registry")
-        ),
-        _ => match service_identity(field) {
-            Some(expected) => service == Some(expected),
-            None => false,
-        },
-    }
+    service == Some(service_identity(field))
 }
 
 /// One built-in network (models/chains.ts `CHAINS`, the fields this machine
@@ -450,7 +395,7 @@ pub fn builtin_native_symbol(chain_id: u32) -> Option<&'static str> {
         .map(|chain| chain.native_symbol)
 }
 
-/// A built-in chain's name as the wallet writes it ("Ethereum", "Unichain")
+/// A built-in chain's name as the wallet writes it ("Ethereum", "Arbitrum")
 /// — or `None` for a chain it does not ship. For words the core writes
 /// itself (the registry backup's Network row, the relay report's title); a
 /// network someone added is named by its own document, which the core does
@@ -474,11 +419,12 @@ pub fn display_native_symbol(chain_id: u32, token_address: Option<&str>, symbol:
 
 /// Every network Vela ships, IN THE ORDER every list of networks shows them
 /// (owner decision 2026-10-29) — Settings, the pickers, receive, the dApps'
-/// chains, the agent's facts. A list sorted by something else (assets by
-/// value) breaks its ties by this order ([`builtin_rank`]). The networks
-/// shown by default come first, then the ones shown on the person's word,
-/// then the testnet space.
-pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
+/// chains. A list sorted by something else (assets by
+/// value) breaks its ties by this order ([`builtin_rank`]). The six
+/// mainnets first, then their public testnets — the testnet space (spec
+/// 111 D14). Every other network is one a person adds by describing it; the
+/// ones Vela shipped before D14 are [`super::retired_networks`]'s.
+pub const BUILTIN_CHAINS: [NetBuiltinChain; 12] = [
     NetBuiltinChain {
         id: "ethereum",
         display_name: "Ethereum",
@@ -534,51 +480,6 @@ pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
         testnet: false,
         shown_by_default: true,
     },
-    NetBuiltinChain {
-        id: "avalanche",
-        display_name: "Avalanche",
-        chain_id: 43114,
-        native_symbol: "AVAX",
-        rpc_url: "https://api.avax.network/ext/bc/C/rpc",
-        explorer_url: "https://snowtrace.io",
-        typical_inclusion_s: 4,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "optimism",
-        display_name: "Optimism",
-        chain_id: 10,
-        native_symbol: "ETH",
-        rpc_url: "https://mainnet.optimism.io",
-        explorer_url: "https://optimistic.etherscan.io",
-        typical_inclusion_s: 4,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "monad",
-        display_name: "Monad",
-        chain_id: 143,
-        native_symbol: "MON",
-        rpc_url: "https://rpc.monad.xyz",
-        explorer_url: "https://monadscan.com",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // Arbitrum Orbit L2; ~0.1 s blocks.
-    NetBuiltinChain {
-        id: "robinhood",
-        display_name: "Robinhood Chain",
-        chain_id: 4663,
-        native_symbol: "ETH",
-        rpc_url: "https://rpc.mainnet.chain.robinhood.com",
-        explorer_url: "https://robinhoodchain.blockscout.com",
-        typical_inclusion_s: 2,
-        testnet: false,
-        shown_by_default: true,
-    },
     // Circle's USDC-native L1 (spec 060). The native coin IS USDC — 18 decimals
     // on-chain, with a 6-decimal ERC-20 view of the SAME balance at
     // 0x3600…0000 that must never be listed as a token. ~0.48 s blocks with
@@ -593,174 +494,6 @@ pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
         typical_inclusion_s: 2,
         testnet: false,
         shown_by_default: true,
-    },
-    // Polygon CDK zk-rollup; OKB is the gas coin.
-    NetBuiltinChain {
-        id: "xlayer",
-        display_name: "X Layer",
-        chain_id: 196,
-        native_symbol: "OKB",
-        rpc_url: "https://rpc.xlayer.tech",
-        explorer_url: "https://www.oklink.com/xlayer",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // OP-derived L2 with its own token-ratio gas metering; MNT is the gas coin.
-    NetBuiltinChain {
-        id: "mantle",
-        display_name: "Mantle",
-        chain_id: 5000,
-        native_symbol: "MNT",
-        rpc_url: "https://rpc.mantle.xyz",
-        explorer_url: "https://mantlescan.xyz",
-        typical_inclusion_s: 6,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "gnosis",
-        display_name: "Gnosis",
-        chain_id: 100,
-        native_symbol: "xDAI",
-        rpc_url: "https://rpc.gnosischain.com",
-        explorer_url: "https://gnosisscan.io",
-        typical_inclusion_s: 15,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "tempo",
-        display_name: "Tempo",
-        chain_id: 4217,
-        native_symbol: "USD",
-        rpc_url: "https://rpc.mainnet.tempo.xyz",
-        explorer_url: "https://explore.tempo.xyz",
-        typical_inclusion_s: 5,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "worldchain",
-        display_name: "World Chain",
-        chain_id: 480,
-        native_symbol: "ETH",
-        rpc_url: "https://worldchain.drpc.org",
-        explorer_url: "https://worldscan.org",
-        typical_inclusion_s: 4,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // OP-stack L2 since 2025; CELO is the gas coin.
-    NetBuiltinChain {
-        id: "celo",
-        display_name: "Celo",
-        chain_id: 42220,
-        native_symbol: "CELO",
-        rpc_url: "https://forno.celo.org",
-        explorer_url: "https://celoscan.io",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
-        id: "unichain",
-        display_name: "Unichain",
-        chain_id: 130,
-        native_symbol: "ETH",
-        rpc_url: "https://mainnet.unichain.org",
-        explorer_url: "https://uniscan.xyz",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // OP-stack L2 (Kraken).
-    NetBuiltinChain {
-        id: "ink",
-        display_name: "Ink",
-        chain_id: 57073,
-        native_symbol: "ETH",
-        rpc_url: "https://rpc-gel.inkonchain.com",
-        explorer_url: "https://explorer.inkonchain.com",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // OP-stack L2 (Sony).
-    NetBuiltinChain {
-        id: "soneium",
-        display_name: "Soneium",
-        chain_id: 1868,
-        native_symbol: "ETH",
-        rpc_url: "https://rpc.soneium.org",
-        explorer_url: "https://soneium.blockscout.com",
-        typical_inclusion_s: 6,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // Kaia (ex-Klaytn) L1, 1 s blocks.
-    NetBuiltinChain {
-        id: "kaia",
-        display_name: "Kaia",
-        chain_id: 8217,
-        native_symbol: "KAIA",
-        rpc_url: "https://public-en.node.kaia.io",
-        explorer_url: "https://kaiascope.com",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: true,
-    },
-    // Shown on the person's word only (owner decision 2026-10-29): Vela
-    // networks like every other — logos, relay, fees, clear signing — kept
-    // out of the default list for their low activity
-    // ([`NetBuiltinChain::shown_by_default`]).
-    // Tether's L1. The native coin IS USDT0 (18 dp) and 0x779Ded…3736 is a 6-dp ERC-20 view of the SAME balance — never a token; see `manage_tokens::native_alias_token`.
-    NetBuiltinChain {
-        id: "stable",
-        display_name: "Stable",
-        chain_id: 988,
-        native_symbol: "USDT0",
-        rpc_url: "https://rpc.stable.xyz",
-        explorer_url: "https://stablescan.xyz",
-        typical_inclusion_s: 2,
-        testnet: false,
-        shown_by_default: false,
-    },
-    // Real-time L2; ~1 s blocks at the RPC boundary.
-    NetBuiltinChain {
-        id: "megaeth",
-        display_name: "MegaETH",
-        chain_id: 4326,
-        native_symbol: "ETH",
-        rpc_url: "https://megaeth.drpc.org",
-        explorer_url: "https://megaeth.blockscout.com",
-        typical_inclusion_s: 3,
-        testnet: false,
-        shown_by_default: false,
-    },
-    // Arbitrum Orbit L2; PLUME is the gas coin.
-    NetBuiltinChain {
-        id: "plume",
-        display_name: "Plume",
-        chain_id: 98866,
-        native_symbol: "PLUME",
-        rpc_url: "https://rpc.plume.org",
-        explorer_url: "https://explorer.plume.org",
-        typical_inclusion_s: 2,
-        testnet: false,
-        shown_by_default: false,
-    },
-    // Cosmos-EVM sidechain, ~6 s blocks; XRP is the gas coin. No provider serves it.
-    NetBuiltinChain {
-        id: "xrplevm",
-        display_name: "XRPL EVM",
-        chain_id: 1440000,
-        native_symbol: "XRP",
-        rpc_url: "https://rpc.xrplevm.org",
-        explorer_url: "https://explorer.xrplevm.org",
-        typical_inclusion_s: 18,
-        testnet: false,
-        shown_by_default: false,
     },
     // The testnet space (spec 105): common public testnets where this wallet
     // works — the Safe, 4337 and passkey-signer contracts deployed and the
@@ -799,17 +532,6 @@ pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
         shown_by_default: true,
     },
     NetBuiltinChain {
-        id: "optimism-sepolia",
-        display_name: "OP Sepolia",
-        chain_id: 11155420,
-        native_symbol: "ETH",
-        rpc_url: "https://sepolia.optimism.io",
-        explorer_url: "https://sepolia-optimism.etherscan.io",
-        typical_inclusion_s: 4,
-        testnet: true,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
         id: "polygon-amoy",
         display_name: "Polygon Amoy",
         chain_id: 80002,
@@ -832,17 +554,6 @@ pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
         shown_by_default: true,
     },
     NetBuiltinChain {
-        id: "avalanche-fuji",
-        display_name: "Avalanche Fuji",
-        chain_id: 43113,
-        native_symbol: "AVAX",
-        rpc_url: "https://api.avax-test.network/ext/bc/C/rpc",
-        explorer_url: "https://testnet.snowscan.xyz",
-        typical_inclusion_s: 4,
-        testnet: true,
-        shown_by_default: true,
-    },
-    NetBuiltinChain {
         id: "arc-testnet",
         display_name: "Arc Testnet",
         chain_id: 5042002,
@@ -853,24 +564,7 @@ pub const BUILTIN_CHAINS: [NetBuiltinChain; 33] = [
         testnet: true,
         shown_by_default: true,
     },
-    NetBuiltinChain {
-        id: "tempo-moderato",
-        display_name: "Tempo Moderato",
-        chain_id: 42431,
-        native_symbol: "USD",
-        rpc_url: "https://rpc.moderato.tempo.xyz",
-        explorer_url: "https://explore.testnet.tempo.xyz",
-        typical_inclusion_s: 4,
-        testnet: true,
-        shown_by_default: true,
-    },
 ];
-
-/// §40: the block explorer of a built-in network, for reading where a
-/// contract was created (a hint only: what it names is checked on the chain).
-pub fn builtin_explorer_url(chain_id: u32) -> Option<&'static str> {
-    builtin(chain_id).map(|c| c.explorer_url)
-}
 
 fn builtin(chain_id: u32) -> Option<&'static NetBuiltinChain> {
     BUILTIN_CHAINS.iter().find(|c| c.chain_id == chain_id)
@@ -1036,7 +730,6 @@ pub struct NetCustomNetwork {
     pub icon_label: String,
     pub icon_color: String,
     pub icon_bg: String,
-    pub logo_url: String,
     pub is_l2: bool,
     pub rpc_url: String,
     pub explorer_url: String,
@@ -1084,43 +777,27 @@ pub struct NetNetworkConfig {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct NetServiceEndpoints {
-    pub ethereum_data_url: String,
-    pub passkey_index_url: String,
     pub bundler_service_url: String,
-    pub fiat_rates_url: String,
-    /// The multisig service (a shell with multisig accounts; the others keep
-    /// the default and never show it). Absent from a record written before
-    /// it existed: the default.
-    #[serde(default = "default_genesis_service_url")]
-    pub genesis_service_url: String,
-}
-
-fn default_genesis_service_url() -> String {
-    DEFAULT_GENESIS_SERVICE_URL.to_owned()
 }
 
 impl Default for NetServiceEndpoints {
     fn default() -> Self {
         Self {
-            ethereum_data_url: DEFAULT_ETHEREUM_DATA_URL.to_owned(),
-            passkey_index_url: DEFAULT_PASSKEY_INDEX_URL.to_owned(),
             bundler_service_url: DEFAULT_BUNDLER_SERVICE_URL.to_owned(),
-            fiat_rates_url: DEFAULT_FIAT_RATES_URL.to_owned(),
-            genesis_service_url: DEFAULT_GENESIS_SERVICE_URL.to_owned(),
         }
     }
 }
 
 impl NetServiceEndpoints {
     /// The URL a caller should actually use for `field`: the configured one,
-    /// or the default when it is unset or blank — the `||` of
-    /// `getEthereumDataURL()` and its three siblings (storage.ts:194-210),
+    /// or the default when it is unset or blank — the `||` of the endpoint
+    /// getters (storage.ts:194-210),
     /// written once here so no shell has to remember it.
     ///
     /// Spec 081 FR-002: three shells had each re-implemented "empty means the
     /// default" beside a cached URL, and one of them cached it for the life of
-    /// the process — so a person could change their public-key index in
-    /// Settings and still be registered against ours.
+    /// the process — so a person could change an endpoint in Settings and
+    /// still be served by ours.
     ///
     /// An address the URL rule refuses ([`is_allowed_endpoint_url`]) is
     /// treated as unset too: Settings no longer saves one, and one stored
@@ -1137,21 +814,13 @@ impl NetServiceEndpoints {
 
     fn get(&self, field: NetEndpointField) -> &str {
         match field {
-            NetEndpointField::EthereumData => &self.ethereum_data_url,
-            NetEndpointField::PasskeyIndex => &self.passkey_index_url,
             NetEndpointField::BundlerService => &self.bundler_service_url,
-            NetEndpointField::FiatRates => &self.fiat_rates_url,
-            NetEndpointField::GenesisService => &self.genesis_service_url,
         }
     }
 
     fn set(&mut self, field: NetEndpointField, value: String) {
         match field {
-            NetEndpointField::EthereumData => self.ethereum_data_url = value,
-            NetEndpointField::PasskeyIndex => self.passkey_index_url = value,
             NetEndpointField::BundlerService => self.bundler_service_url = value,
-            NetEndpointField::FiatRates => self.fiat_rates_url = value,
-            NetEndpointField::GenesisService => self.genesis_service_url = value,
         }
     }
 }
@@ -1161,26 +830,19 @@ impl NetServiceEndpoints {
 #[must_use]
 pub fn default_endpoint(field: NetEndpointField) -> &'static str {
     match field {
-        NetEndpointField::EthereumData => DEFAULT_ETHEREUM_DATA_URL,
-        NetEndpointField::PasskeyIndex => DEFAULT_PASSKEY_INDEX_URL,
         NetEndpointField::BundlerService => DEFAULT_BUNDLER_SERVICE_URL,
-        NetEndpointField::FiatRates => DEFAULT_FIAT_RATES_URL,
-        NetEndpointField::GenesisService => DEFAULT_GENESIS_SERVICE_URL,
     }
 }
 
 /// The stored (possibly partial) endpoints blob — a missing field falls back
 /// to its default, exactly as `{...DEFAULT_SERVICE_ENDPOINTS, ...JSON.parse}`
-/// merges (storage.ts:177).
+/// merges (storage.ts:177). The key-index, chain-data and fiat-rates
+/// services a blob written before spec 111 still names are read past:
+/// nothing uses them.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct NetStoredEndpoints {
-    pub ethereum_data_url: Option<String>,
-    pub passkey_index_url: Option<String>,
     pub bundler_service_url: Option<String>,
-    pub fiat_rates_url: Option<String>,
-    #[serde(default)]
-    pub genesis_service_url: Option<String>,
 }
 
 /// One API key per provider — 1:1 `RpcProviderKeys` under `vela.rpcProviders`,
@@ -1211,74 +873,21 @@ impl NetProviderKeys {
     }
 }
 
-/// One row of the chain search index (`fuse-chains.json`, `ChainSearchResult`).
+/// One of the wizard's suggestions: a Vela network out of the person's lists
+/// ([`shown_networks`]) that the search names. Its mark is the network's own
+/// (`remote_mark::chain_mark`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
-pub struct NetChainIndexEntry {
+pub struct NetChainSuggestion {
     pub chain_id: u32,
     pub name: String,
     pub short_name: String,
     pub native_currency_symbol: String,
-    #[serde(default)]
-    pub has_logo: bool,
-    /// One of Vela's own networks, out of the person's lists — the core put
-    /// it there, never the chain index ([`shown_networks`]).
-    #[serde(default)]
-    pub vela: bool,
 }
 
-/// The raw shape of `/chains/eip155-{id}.json`, as the shell hands it over.
-/// All parsing decisions (defaults, HTTPS filtering, placeholder rejection)
-/// happen in the core — see [`parse_chain_data`].
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(feature = "bindings", derive(TS))]
-pub struct NetRawChainData {
-    pub chain_id: Option<u32>,
-    pub name: Option<String>,
-    pub short_name: Option<String>,
-    pub native_currency_name: Option<String>,
-    pub native_currency_symbol: Option<String>,
-    pub native_currency_decimals: Option<u32>,
-    /// The full `rpc` array, unfiltered (ws://, http://, placeholder URLs and
-    /// all) — filtering is a core rule (invariant ⑧).
-    #[serde(default)]
-    pub rpc: Vec<String>,
-    /// Each explorer entry's `url` (`''` when the entry has none).
-    #[serde(default)]
-    pub explorers: Vec<String>,
-    #[serde(default)]
-    pub testnet: bool,
-    /// The document's `slip44`, verbatim. `1` is SLIP-44's "Testnet (all
-    /// coins)", the registry's mark on nearly every test network (set-5).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(feature = "bindings", ts(optional))]
-    pub slip44: Option<u32>,
-}
-
-/// The words a test network's name carries in the chain registry when its
-/// `slip44` does not say so (Tempo's "Moderato", Unichain Sepolia): a
-/// testnet, a Sepolia, Goerli, Holesky or Hoodi child, a devnet, Polygon's
-/// Amoy. Matched as whole words, case-insensitively.
-const TESTNET_NAME_WORDS: [&str; 8] = [
-    "testnet", "sepolia", "goerli", "holesky", "hoodi", "devnet", "amoy", "moderato",
-];
-
-/// Whether the registry describes a test network (set-5): its own `testnet`
-/// flag, SLIP-44 coin type 1, or a test network's word in its name or short
-/// name. What the Add Network wizard preselects — the person still chooses.
-#[must_use]
-pub fn registry_says_testnet(data: &NetRawChainData) -> bool {
-    let named = |text: &Option<String>| {
-        text.as_deref().is_some_and(|text| {
-            text.to_lowercase()
-                .split(|c: char| !c.is_ascii_alphanumeric())
-                .any(|word| TESTNET_NAME_WORDS.contains(&word))
-        })
-    };
-    data.testnet || data.slip44 == Some(1) || named(&data.name) || named(&data.short_name)
-}
-
-/// Parsed chain metadata — mirror of `ChainInfo` (chain-registry.ts:17-32).
+/// A network as the wizard or the add sheet would save it — mirror of
+/// `ChainInfo` (chain-registry.ts:17-32): Vela's own words for a network it
+/// ships, else what the person or the page gave (never looked up).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub struct NetChainInfo {
@@ -1288,14 +897,11 @@ pub struct NetChainInfo {
     pub native_name: String,
     pub native_symbol: String,
     pub native_decimals: u32,
-    /// The single "best" URL (`extractRpcUrl`) — may still carry a key
-    /// placeholder when nothing clean exists, verbatim.
+    /// The RPC given for it (the first of `rpc_urls`).
     pub rpc_url: String,
-    /// All clean HTTPS URLs (`extractAllRpcUrls`) — placeholders NEVER appear
-    /// here (invariant ⑧).
+    /// Every RPC given for it that the check may race.
     pub rpc_urls: Vec<String>,
     pub explorer_url: String,
-    pub logo_url: String,
     pub is_testnet: bool,
 }
 
@@ -1383,36 +989,13 @@ pub struct NetCompatibility {
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum NetEndpointField {
-    EthereumData,
-    PasskeyIndex,
     BundlerService,
-    FiatRates,
-    /// The multisig service — shown, probed and used only by a shell with
-    /// multisig accounts ([`NetShellResult::StoreLoaded`]'s `multisig_service`).
-    GenesisService,
 }
 
-/// The fields in UI order (SettingsScreen.tsx:462-467), the multisig
-/// service last.
-pub const ENDPOINT_FIELDS: [NetEndpointField; 5] = [
-    NetEndpointField::EthereumData,
-    NetEndpointField::PasskeyIndex,
-    NetEndpointField::BundlerService,
-    NetEndpointField::FiatRates,
-    NetEndpointField::GenesisService,
-];
-
-/// Whether this shell has `field`: the multisig service only where multisigs are.
-fn has_endpoint(model: &Model, field: NetEndpointField) -> bool {
-    field != NetEndpointField::GenesisService || model.multisig_service
-}
-
-/// The fields this shell has, in UI order.
-fn endpoint_fields(model: &Model) -> impl Iterator<Item = NetEndpointField> + '_ {
-    ENDPOINT_FIELDS
-        .into_iter()
-        .filter(|&field| has_endpoint(model, field))
-}
+/// The fields in UI order (SettingsScreen.tsx:462-467). The chain-data and
+/// fiat-rates services are gone (spec 111 B3, B5), and so is the key index
+/// (step 6): wallets are found on Ethereum.
+pub const ENDPOINT_FIELDS: [NetEndpointField; 1] = [NetEndpointField::BundlerService];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1479,18 +1062,6 @@ pub enum NetOperation {
     WriteShownNetworks {
         record: NetShownNetworks,
     },
-    /// The 300ms search debounce (a plain timer).
-    StartSearchDebounce {
-        ms: u32,
-    },
-    /// `/index/fuse-chains.json` — the shell owns its 30-minute cache; a
-    /// fetch failure answers the stale cache or an empty list, verbatim
-    /// (chain-registry.ts:88-109).
-    FetchSearchIndex,
-    /// `/chains/eip155-{chain_id}.json` → raw data, or `None` on any failure.
-    FetchChainInfo {
-        chain_id: u32,
-    },
     /// THE unified `eth_chainId` probe (inventory: one Probe word for the
     /// four legacy implementations). The shell answers the reported chain id
     /// (`None` = no/invalid/timeout answer) plus measured latency.
@@ -1519,11 +1090,6 @@ pub enum NetOperation {
         field: NetEndpointField,
         base_url: String,
     },
-    /// GET the fiat-rates URL itself; the shell reports the rate count
-    /// (array length or `rates` key count — `normalizeRates` shapes).
-    FetchFiatRates {
-        url: String,
-    },
     /// `refreshPool(chain_id)` / `invalidateAllPools()` (invariant ⑤).
     InvalidatePools {
         chain_id: Option<u32>,
@@ -1532,9 +1098,9 @@ pub enum NetOperation {
     ClearBundlerCache {
         chain_id: u32,
     },
-    /// A page's add-network request is over (spec 100): hand `outcome` to
-    /// the in-app browser as `dapp_browser`'s `add_network_answered` for
-    /// `tab` / `id` (the extension: answer request `id`). Answer `Written`.
+    /// A page's add-network request is over (spec 100): answer the request
+    /// `id` the dApp connection that forwarded it holds (`tab`: which of its
+    /// windows or sessions) with `outcome`. Answer `Written`.
     DappAddSettled {
         tab: String,
         id: String,
@@ -1542,7 +1108,7 @@ pub enum NetOperation {
     },
 }
 
-/// What one `/api/health` (or fiat) fetch came back as.
+/// What one `/api/health` fetch came back as.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
@@ -1557,8 +1123,6 @@ pub enum NetHealthBody {
         service: Option<String>,
         status: Option<String>,
     },
-    /// Parsed fiat body — how many currencies the map/array carried.
-    Rates { rate_count: u32 },
 }
 
 /// What the shell observed.
@@ -1571,10 +1135,6 @@ pub enum NetShellResult {
         network_configs: Vec<NetNetworkConfig>,
         endpoints: NetStoredEndpoints,
         provider_keys: NetProviderKeys,
-        /// This shell keeps multisig accounts, so the multisig service is one
-        /// of its endpoints (shown, probed, reset). Absent: it is not.
-        #[serde(default)]
-        multisig_service: bool,
         /// `vela.shownNetworks`, as settled ([`shown_networks::settle`]);
         /// `None`: none stored, or unreadable — every network is shown.
         #[serde(default)]
@@ -1589,14 +1149,6 @@ pub enum NetShellResult {
     ProviderKeysRetired {
         configs_written: bool,
         keys_removed: bool,
-    },
-    DebounceElapsed,
-    SearchIndex {
-        chains: Vec<NetChainIndexEntry>,
-    },
-    ChainInfo {
-        chain_id: u32,
-        data: Option<NetRawChainData>,
     },
     Probed {
         url: String,
@@ -1620,10 +1172,6 @@ pub enum NetShellResult {
     },
     ServiceHealth {
         field: NetEndpointField,
-        body: NetHealthBody,
-        latency_ms: f64,
-    },
-    FiatRates {
         body: NetHealthBody,
         latency_ms: f64,
     },
@@ -1655,9 +1203,21 @@ pub enum Event {
 
     // -- add-network wizard -------------------------------------------------
     /// A keystroke in the wizard search box. Clears any selected chain state
-    /// (`handleQueryChange`) and (re)starts the 300ms debounce.
+    /// (`handleQueryChange`) and suggests the Vela networks out of the
+    /// person's lists it names — nothing is fetched.
     SearchInput {
         query: String,
+    },
+    /// The person's description of a network Vela does not ship (spec 111
+    /// B3): its chain id, name, coin, RPC and explorer, as typed — never
+    /// looked up. Checked like any pick: the RPC must answer for the chain
+    /// and the contracts must be there.
+    ChainDescribed {
+        chain_id: u32,
+        name: String,
+        native_symbol: String,
+        rpc_url: String,
+        explorer_url: String,
     },
     /// A suggestion tap, or the wizard's "Recheck" buttons
     /// (`keep_custom_rpc: true` preserves the user-typed RPC, matching
@@ -1687,12 +1247,13 @@ pub enum Event {
         id: String,
         testnet: bool,
     },
-    /// The EIP-681 scan recovery path (`addCustomNetworkByChainId`): resolve
-    /// → check → save without user confirmation. Shares the wizard pipeline
-    /// AND the invariant-① dedup gate the TS scan path was missing.
+    /// The EIP-681 scan recovery path (`addCustomNetworkByChainId`): a Vela
+    /// network out of the person's lists is shown again; any other chain is
+    /// [`NetWizardErrorKind::NotFound`] — a chain id describes nothing, and
+    /// nothing is looked up (spec 111 B3). Shares the wizard pipeline AND the
+    /// invariant-① dedup gate the TS scan path was missing.
     AddByChainIdRequested {
         chain_id: u32,
-        now_iso: String,
     },
     /// The delete affordance on a custom network's card (the confirm dialog
     /// is the shell's).
@@ -1701,8 +1262,9 @@ pub enum Event {
     },
 
     // -- a page asks to add a network (spec 100) ------------------------------
-    /// `dapp_browser`'s `forward_to_add_network` (or the extension's request
-    /// window): check the chain the way the wizard does and show the sheet
+    /// A dApp connection forwarded `wallet_addEthereumChain` (the
+    /// extension's request window): check the chain the way the wizard does
+    /// and show the sheet
     /// ([`NetView::dapp_add`]). Its own state — a wizard open in Settings is
     /// not touched. Ends with exactly one [`NetOperation::DappAddSettled`],
     /// unless the page goes first ([`Event::DappAddCancelled`]).
@@ -1730,8 +1292,7 @@ pub enum Event {
     DappAddDeclined,
     /// The sheet's Retry after "unable to verify": the check runs again.
     DappAddRetried,
-    /// The page that asked is gone (`dapp_browser`'s `cancel_add_network`):
-    /// close the sheet, settle nothing.
+    /// The page that asked is gone: close the sheet, settle nothing.
     DappAddCancelled {
         tab: String,
         id: String,
@@ -1768,7 +1329,7 @@ pub enum Event {
     },
 
     // -- service endpoints --------------------------------------------------
-    /// The endpoint editor opened — probe all four fields. (TS also re-reads
+    /// The endpoint editor opened — probe both fields. (TS also re-reads
     /// storage here; the core model is the always-loaded mirror.)
     EndpointsOpened,
     EndpointEdited {
@@ -1776,7 +1337,7 @@ pub enum Event {
         value: String,
     },
     /// Blur — trim + CR/LF-strip (invariant ⑥), persist, flush pools,
-    /// re-probe all four.
+    /// re-probe both.
     EndpointBlurred {
         field: NetEndpointField,
     },
@@ -1810,22 +1371,12 @@ pub enum NetWizardErrorKind {
     /// 'This network is already added' — the invariant-① gate, now serving
     /// BOTH the wizard and the scan path.
     AlreadyAdded { chain_id: u32 },
-    /// `Chain {id} not found` — the registry has no such chain.
+    /// `Chain {id} not found` — Vela does not ship it and nothing describes
+    /// it (the scan path's chain id alone).
     NotFound { chain_id: u32 },
     /// 'No RPC endpoint available for this network' (wizard only:
     /// SettingsScreen.tsx:641-643).
     NoRpcEndpoint,
-    /// Scan path only: the checker said no. Verbatim to `add-network.ts:47`,
-    /// this FLATTENS an inconclusive RPC failure into not-compatible; the
-    /// wizard keeps the distinction via [`NetCompatibility::rpc_failure`].
-    NotCompatible { chain_id: u32 },
-    /// The check could not reach a verdict — the RPC probes failed, so
-    /// nothing was learned about the chain (spec 038 #E1). Distinct from
-    /// [`Self::NotCompatible`], which is a verdict: the scan path used to
-    /// flatten both into "not compatible" (ported verbatim from
-    /// `add-network.ts:47`), and a machine whose proxy was refusing told the
-    /// founder that Celo was incompatible. Celo is not. Additive.
-    CheckFailed { chain_id: u32 },
 }
 
 // ---------------------------------------------------------------------------
@@ -1852,12 +1403,7 @@ enum P256Probe {
 enum WizardPhase {
     #[default]
     Idle,
-    /// Debounce and/or index fetch in flight.
-    Searching,
     Suggested,
-    Resolving {
-        chain_id: u32,
-    },
     /// Racing the candidate probes for the fastest responsive RPC.
     Probing {
         chain_id: u32,
@@ -1882,15 +1428,18 @@ struct Wizard {
     phase: WizardPhase,
     query: String,
     custom_rpc: String,
-    suggestions: Vec<NetChainIndexEntry>,
+    suggestions: Vec<NetChainSuggestion>,
+    /// The person's description of the chain ([`Event::ChainDescribed`]):
+    /// what a pick of that chain is checked and saved as.
+    described: Option<NetChainInfo>,
     chain_info: Option<NetChainInfo>,
     compat: Option<NetCompatibility>,
-    /// `true` = the scan path: auto-save on compatible, no confirm step.
+    /// `true` = the scan path: a hidden Vela network is shown at once, with
+    /// no confirm step; nothing else is added from it.
     auto: bool,
-    /// The scan path's `added_at_iso` stamp, carried on its request event.
-    auto_now_iso: String,
     /// The person's choice of space for the network (spec 105); `None` until
-    /// they make one, read as what the registry says the chain is (set-5).
+    /// they make one, read as what the network is known as (a Vela network's
+    /// own word), else a testnet.
     testnet: Option<bool>,
     /// The pick is a Vela network out of the person's lists
     /// ([`shown_networks`]): nothing to check — adding it shows it again.
@@ -1904,15 +1453,9 @@ struct DappAdd {
     id: String,
     origin: String,
     ask: DappChainAsk,
-    /// What the network would be saved as: the catalog's entry, or — for a
-    /// chain the catalog does not know — one made of the page's words.
+    /// What the network would be saved as: Vela's own words for a network it
+    /// ships, else the page's (EIP-3085) — never looked up.
     info: Option<NetChainInfo>,
-    /// `info` is the page's, not the catalog's.
-    from_site: bool,
-    /// The RPCs tried are the page's although the catalog knows the chain: it
-    /// lists none Vela may use (dapp-13 — a local chain whose only listed RPC
-    /// is `http://127.0.0.1:8545`, which is not where the person's node is).
-    rpc_from_site: bool,
     /// The RPC the sheet names: the check's winner, else the first candidate.
     rpc_url: Option<String>,
     /// The shared check's own progress.
@@ -1976,9 +1519,6 @@ pub struct Model {
     /// Fields whose last blur was refused by the URL rule — nothing saved.
     /// Cleared by the next edit of that field, or a reset.
     endpoint_refused: BTreeSet<NetEndpointField>,
-    /// The shell keeps multisig accounts: the multisig service is one of its
-    /// endpoints ([`NetShellResult::StoreLoaded`]).
-    multisig_service: bool,
     /// Saved provider keys not yet retired — read only to become
     /// per-network RPCs, then deleted ([`retire_provider_keys`]).
     provider_keys: NetProviderKeys,
@@ -1995,7 +1535,6 @@ pub struct Model {
     /// is drawn from it, so an `attempt` value identifies exactly one wave.
     counter: u64,
     load_gen: u64,
-    search_gen: u64,
     wizard_gen: u64,
     dapp_gen: u64,
     endpoint_gen: u64,
@@ -2033,8 +1572,6 @@ pub enum NetServiceHealth {
     Checking,
     Ok {
         latency_ms: f64,
-        /// Fiat only: how many currencies the endpoint served.
-        rate_count: Option<u32>,
     },
     NotHttps,
     Unreachable {
@@ -2042,8 +1579,7 @@ pub enum NetServiceHealth {
         http_status: Option<u32>,
         latency_ms: Option<f64>,
     },
-    /// Reachable but not the service it must be (identity mismatch, empty
-    /// rate map). A warning badge — it does NOT gate saves (current
+    /// Reachable but not the service it must be (identity mismatch). A warning badge — it does NOT gate saves (current
     /// behavior, kept).
     InvalidResponse {
         latency_ms: f64,
@@ -2055,9 +1591,7 @@ pub enum NetServiceHealth {
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum NetWizardPhase {
     Idle,
-    Searching,
     Suggested,
-    Resolving,
     Checking,
     Checked,
     Error,
@@ -2091,22 +1625,17 @@ pub struct NetWizardView {
     pub phase: NetWizardPhase,
     pub query: String,
     pub custom_rpc: String,
-    pub suggestions: Vec<NetChainIndexEntry>,
+    pub suggestions: Vec<NetChainSuggestion>,
     pub chain_info: Option<NetChainInfo>,
-    /// The check's result — in the `Checked` phase, and ALSO beside an
-    /// `Error` the check itself raised (a refusal or an inconclusive probe on
-    /// the path that saves without a confirm step): the reason
+    /// The check's result, in the `Checked` phase: the reason
     /// ([`NetCompatibility::hint_key`]) and the Chain Setup link
-    /// ([`NetCompatibility::setup_url`]) are drawn from it on every path a
-    /// network is added by.
+    /// ([`NetCompatibility::setup_url`]) are drawn from it.
     pub compat: Option<NetCompatibility>,
     pub error: Option<NetWizardErrorKind>,
     /// The corpus key of the sentence for [`Self::error`], so no shell words
     /// a stop itself (three of them had no words on the web and read
     /// "Incompatible"): [`WIZARD_ALREADY_ADDED`], [`WIZARD_NOT_FOUND`],
-    /// [`WIZARD_NO_RPC_ENDPOINT`], [`WIZARD_CHECK_FAILED`], and for a refusal
-    /// the check's own reason ([`NetCompatibility::hint_key`]) when it kept
-    /// one, else [`WIZARD_NOT_COMPATIBLE`]. `None` with no error.
+    /// [`WIZARD_NO_RPC_ENDPOINT`]. `None` with no error.
     #[serde(default)]
     pub error_key: Option<String>,
     /// The RPC field under the result, and "Re-check with this RPC" with it —
@@ -2125,8 +1654,8 @@ pub struct NetWizardView {
     /// The "Add network" button renders only when this is true.
     pub can_add: bool,
     /// The space the network goes to (spec 105): the person's choice
-    /// ([`Event::WizardTestnetChosen`]), else what the chain registry says the
-    /// chain is (set-5), else a testnet.
+    /// ([`Event::WizardTestnetChosen`]), else a Vela network's own space,
+    /// else a testnet.
     #[serde(default)]
     pub testnet: bool,
     /// The pick is a Vela network out of the person's lists: Vela supports
@@ -2257,14 +1786,11 @@ pub struct NetDappAddView {
     /// The asking page's host — the sheet names it.
     pub host: String,
     pub chain_id: u32,
-    /// The catalog's name for the chain; the page's when the catalog does not
-    /// know it (`from_site`); empty until the catalog has answered.
+    /// The page's name for the chain (Vela's own for a network it ships).
     pub name: String,
     pub native_symbol: String,
     pub rpc_host: Option<String>,
     pub explorer_host: Option<String>,
-    /// Name, coin, RPC and explorer are the page's, not Vela's catalog's.
-    pub from_site: bool,
     pub phase: NetDappAddPhase,
     /// `wrong_rpc`: the chain id the page's RPC answered.
     pub reported_chain_id: Option<u32>,
@@ -2272,9 +1798,6 @@ pub struct NetDappAddView {
     pub compat: Option<NetCompatibility>,
     /// "Add Network" acts.
     pub can_add: bool,
-    /// The RPC tried is the page's, though the catalog names the chain (it
-    /// lists no RPC Vela may use).
-    pub rpc_from_site: bool,
     /// `check_failed` with an RPC to save that never answered for another
     /// chain: the person may add it unverified, on an explicit confirmation
     /// ([`Event::DappAddApprovedUnverified`]). A local node a probe cannot
@@ -2308,10 +1831,20 @@ impl App for NetworkAdmin {
 
             // -- wizard ------------------------------------------------------
             Event::SearchInput { query } => search_input(model, query),
+            Event::ChainDescribed {
+                chain_id,
+                name,
+                native_symbol,
+                rpc_url,
+                explorer_url,
+            } => chain_described(
+                model,
+                described_chain_info(chain_id, &name, &native_symbol, &rpc_url, &explorer_url),
+            ),
             Event::ChainSelected {
                 chain_id,
                 keep_custom_rpc,
-            } => select_chain(model, chain_id, keep_custom_rpc, false, String::new()),
+            } => select_chain(model, chain_id, keep_custom_rpc, false),
             Event::CustomRpcEdited { value } => {
                 model.wizard.custom_rpc = value;
                 render()
@@ -2323,9 +1856,7 @@ impl App for NetworkAdmin {
                 model.wizard_gen = next_gen(model);
                 render()
             }
-            Event::AddByChainIdRequested { chain_id, now_iso } => {
-                select_chain(model, chain_id, false, true, now_iso)
-            }
+            Event::AddByChainIdRequested { chain_id } => select_chain(model, chain_id, false, true),
             Event::DeleteConfirmed { id } => delete_custom(model, &id),
             Event::WizardTestnetChosen { testnet } => {
                 model.wizard.testnet = Some(testnet);
@@ -2382,13 +1913,6 @@ impl App for NetworkAdmin {
 
             // -- endpoints ---------------------------------------------------
             Event::EndpointsOpened | Event::EndpointsRefreshRequested => endpoint_probe_wave(model),
-            // A field this shell does not have (the multisig service where
-            // there are no multisigs) is not edited or saved from anywhere.
-            Event::EndpointEdited { field, .. } | Event::EndpointBlurred { field }
-                if !has_endpoint(model, field) =>
-            {
-                Command::done()
-            }
             Event::EndpointEdited { field, value } => {
                 model.endpoint_drafts.set(field, value);
                 model.endpoint_refused.remove(&field);
@@ -2406,7 +1930,8 @@ impl App for NetworkAdmin {
             loaded: model.loaded,
             networks: network_rows(model),
             wizard: wizard_view(model),
-            endpoints: endpoint_fields(model)
+            endpoints: ENDPOINT_FIELDS
+                .into_iter()
                 .map(|field| NetEndpointView {
                     field,
                     value: model.endpoint_drafts.get(field).to_owned(),
@@ -2440,79 +1965,200 @@ fn search_input(model: &mut Model, query: String) -> Command<NetEffect, Event> {
     model.wizard.vela_network = false;
     // Any in-flight resolve/check belongs to the cleared selection.
     model.wizard_gen = next_gen(model);
-    if query.trim().is_empty() {
-        model.wizard.suggestions.clear();
-        model.wizard.phase = WizardPhase::Idle;
-        return render();
-    }
-    model.wizard.phase = WizardPhase::Searching;
-    model.search_gen = next_gen(model);
-    requests_with(
-        model.search_gen,
-        vec![NetOperation::StartSearchDebounce {
-            ms: SEARCH_DEBOUNCE_MS,
-        }],
-    )
+    model.wizard.suggestions = vela_suggestions(model, &query);
+    model.wizard.phase = if model.wizard.suggestions.is_empty() {
+        WizardPhase::Idle
+    } else {
+        WizardPhase::Suggested
+    };
+    render()
 }
 
-/// `searchChains` (chain-registry.ts:116-145): exact chainId hit first
-/// (invariant ⑧), then substring matches over name/symbol/shortName/id,
-/// deduped, capped at 10.
-pub fn rank_search(chains: &[NetChainIndexEntry], query: &str) -> Vec<NetChainIndexEntry> {
-    let trimmed = query.trim();
-    if trimmed.is_empty() {
-        return Vec::new();
+/// What the person typed for a network Vela does not ship, as the wizard
+/// checks and saves it: the name and coin trimmed (the add sheet's defaults
+/// where one is left blank), the RPC as given, the explorer only when the
+/// URL rule allows it — whatever is saved here becomes a link's `href`.
+/// A testnet until the person says otherwise (owner, 2026-10-27: a network
+/// nobody vouched for never counts as value).
+fn described_chain_info(
+    chain_id: u32,
+    name: &str,
+    native_symbol: &str,
+    rpc_url: &str,
+    explorer_url: &str,
+) -> NetChainInfo {
+    let name = name.trim();
+    let symbol = native_symbol.trim();
+    let symbol = if symbol.is_empty() { "ETH" } else { symbol };
+    let rpc_url = rpc_url.trim();
+    let explorer_url = explorer_url.trim();
+    NetChainInfo {
+        chain_id,
+        name: if name.is_empty() {
+            format!("Chain {chain_id}")
+        } else {
+            name.to_owned()
+        },
+        short_name: String::new(),
+        native_name: symbol.to_owned(),
+        native_symbol: symbol.to_owned(),
+        native_decimals: 18,
+        rpc_url: rpc_url.to_owned(),
+        rpc_urls: if rpc_url.is_empty() {
+            Vec::new()
+        } else {
+            vec![rpc_url.to_owned()]
+        },
+        explorer_url: if is_allowed_endpoint_url(explorer_url) {
+            explorer_url.to_owned()
+        } else {
+            String::new()
+        },
+        is_testnet: true,
     }
-    let q = trimmed.to_lowercase();
-
-    let exact =
-        parse_int_prefix(&q).and_then(|n| chains.iter().find(|c| i64::from(c.chain_id) == n));
-
-    let mut results: Vec<NetChainIndexEntry> = Vec::new();
-    if let Some(hit) = exact {
-        results.push(hit.clone());
-    }
-    for c in chains {
-        let matches = c.name.to_lowercase().contains(&q)
-            || c.native_currency_symbol.to_lowercase().contains(&q)
-            || c.short_name.to_lowercase().contains(&q)
-            || c.chain_id.to_string().contains(&q);
-        if matches && !results.iter().any(|r| r.chain_id == c.chain_id) {
-            results.push(c.clone());
-        }
-        if results.len() >= 10 {
-            break;
-        }
-    }
-    results
 }
 
-/// `parseInt(q, 10)` — an optional sign then leading decimal digits; anything
-/// else is NaN. (So "137abc" → 137 and "0x89" → 0, exactly as JS.)
-fn parse_int_prefix(s: &str) -> Option<i64> {
-    let bytes = s.as_bytes();
-    let mut i = 0;
-    let mut negative = false;
-    if i < bytes.len() && (bytes[i] == b'+' || bytes[i] == b'-') {
-        negative = bytes[i] == b'-';
-        i += 1;
-    }
-    let start = i;
-    let mut value: i64 = 0;
-    while i < bytes.len() && bytes[i].is_ascii_digit() {
-        value = value
-            .saturating_mul(10)
-            .saturating_add(i64::from(bytes[i] - b'0'));
-        i += 1;
-    }
-    if i == start {
+/// One field of the describe-a-network form (spec 111 B3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub enum DescribeField {
+    ChainId,
+    Name,
+    NativeSymbol,
+    RpcUrl,
+    ExplorerUrl,
+}
+
+/// What is wrong with one field, and the corpus key that says it
+/// (`settingsModals.addNetwork.describe.*`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "bindings", derive(TS))]
+pub struct DescribeIssue {
+    pub field: DescribeField,
+    pub key: String,
+}
+
+/// The describe-a-network form's corpus keys, in the form's order — the label
+/// a field is drawn under (existing keys, shared with the add-token sheet) and
+/// the form's own lines. One set for every shell.
+pub const DESCRIBE_LABEL_KEYS: [(DescribeField, &str); 5] = [
+    (DescribeField::ChainId, "addToken.labelChainId"),
+    (DescribeField::Name, "addToken.labelName"),
+    (DescribeField::NativeSymbol, "addToken.labelSymbol"),
+    (DescribeField::RpcUrl, "addToken.labelRpcUrl"),
+    (
+        DescribeField::ExplorerUrl,
+        "settingsModals.addNetwork.describe.explorerOptional",
+    ),
+];
+pub const DESCRIBE_TITLE_KEY: &str = "settingsModals.addNetwork.describe.title";
+pub const DESCRIBE_BODY_KEY: &str = "settingsModals.addNetwork.describe.body";
+/// The form's button: the compatibility check it starts.
+pub const DESCRIBE_SUBMIT_KEY: &str = "settingsModals.addNetwork.compatibilityCheck";
+
+/// A chain id as the form holds it: a whole number above zero that fits `u32`.
+#[must_use]
+pub fn describe_chain_id(text: &str) -> Option<u32> {
+    let text = text.trim();
+    if text.is_empty() || text.len() > 10 || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
-    Some(if negative { -value } else { value })
+    text.parse::<u32>().ok().filter(|id| *id > 0)
+}
+
+/// What a described network still lacks — every field's issue, in the form's
+/// order; empty when [`Event::ChainDescribed`] may be sent. The chain id is the
+/// form's text (a shell may hold it as typed); the URLs follow the one rule for
+/// every address a person types ([`is_allowed_endpoint_url`]), the explorer
+/// being optional.
+#[must_use]
+pub fn describe_issues(
+    chain_id: &str,
+    name: &str,
+    native_symbol: &str,
+    rpc_url: &str,
+    explorer_url: &str,
+) -> Vec<DescribeIssue> {
+    let issue = |field, key: &str| DescribeIssue {
+        field,
+        key: format!("settingsModals.addNetwork.describe.{key}"),
+    };
+    let mut issues = Vec::new();
+    if describe_chain_id(chain_id).is_none() {
+        issues.push(issue(DescribeField::ChainId, "chainIdInvalid"));
+    }
+    if name.trim().is_empty() {
+        issues.push(issue(DescribeField::Name, "nameRequired"));
+    }
+    let symbol = native_symbol.trim();
+    if symbol.is_empty() {
+        issues.push(issue(DescribeField::NativeSymbol, "symbolRequired"));
+    } else if symbol.chars().count() > 11 || !symbol.chars().all(char::is_alphanumeric) {
+        issues.push(issue(DescribeField::NativeSymbol, "symbolInvalid"));
+    }
+    let rpc = rpc_url.trim();
+    if rpc.is_empty() {
+        issues.push(issue(DescribeField::RpcUrl, "rpcRequired"));
+    } else if !is_allowed_endpoint_url(rpc) {
+        issues.push(issue(DescribeField::RpcUrl, "rpcInvalid"));
+    }
+    let explorer = explorer_url.trim();
+    if !explorer.is_empty() && !is_allowed_endpoint_url(explorer) {
+        issues.push(issue(DescribeField::ExplorerUrl, "explorerInvalid"));
+    }
+    issues
+}
+
+/// The form's words for the bindings: `{title_key, body_key, submit_key,
+/// labels: [{field, key}]}`.
+#[must_use]
+pub fn describe_form_json() -> String {
+    serde_json::json!({
+        "title_key": DESCRIBE_TITLE_KEY,
+        "body_key": DESCRIBE_BODY_KEY,
+        "submit_key": DESCRIBE_SUBMIT_KEY,
+        "labels": DESCRIBE_LABEL_KEYS
+            .iter()
+            .map(|(field, key)| serde_json::json!({ "field": field, "key": key }))
+            .collect::<Vec<_>>(),
+    })
+    .to_string()
+}
+
+/// [`describe_issues`] over JSON for the bindings: `[{field, key}]`.
+#[must_use]
+pub fn describe_issues_json(
+    chain_id: &str,
+    name: &str,
+    native_symbol: &str,
+    rpc_url: &str,
+    explorer_url: &str,
+) -> String {
+    serde_json::to_string(&describe_issues(
+        chain_id,
+        name,
+        native_symbol,
+        rpc_url,
+        explorer_url,
+    ))
+    .unwrap_or_else(|_| "[]".to_owned())
+}
+
+/// [`Event::ChainDescribed`]: the description is kept, its RPC is the one
+/// typed, and the chain is picked — checked as any pick is. The form's own
+/// field errors ([`describe_issues`]) are advisory: a description without a
+/// usable RPC still reaches the wizard, which says so in its own words.
+fn chain_described(model: &mut Model, info: NetChainInfo) -> Command<NetEffect, Event> {
+    let chain_id = info.chain_id;
+    model.wizard.custom_rpc = info.rpc_url.clone();
+    model.wizard.testnet = None;
+    model.wizard.described = Some(info);
+    select_chain(model, chain_id, true, false)
 }
 
 // ---------------------------------------------------------------------------
-// Wizard — select, resolve, check
+// Wizard — select, check
 // ---------------------------------------------------------------------------
 
 fn select_chain(
@@ -2520,7 +2166,6 @@ fn select_chain(
     chain_id: u32,
     keep_custom_rpc: bool,
     auto: bool,
-    now_iso: String,
 ) -> Command<NetEffect, Event> {
     // The dedup gate reads the custom-network ledger; acting before it is
     // loaded could add a duplicate. Fail closed.
@@ -2529,16 +2174,16 @@ fn select_chain(
     }
     if !keep_custom_rpc {
         model.wizard.custom_rpc.clear();
-        // A space chosen for another chain is not this one's (set-5): the
-        // registry's word on the new pick is preselected again. A re-check of
-        // the same pick (`keep_custom_rpc`) keeps the person's choice.
+        // A space chosen for another chain is not this one's (set-5). A
+        // re-check of the same pick (`keep_custom_rpc`) keeps the person's
+        // choice — and their description of it.
         model.wizard.testnet = None;
+        model.wizard.described = None;
     }
     model.wizard.suggestions.clear();
     model.wizard.chain_info = None;
     model.wizard.compat = None;
     model.wizard.auto = auto;
-    model.wizard.auto_now_iso = now_iso;
     model.wizard.vela_network = false;
     model.wizard_gen = next_gen(model);
 
@@ -2547,7 +2192,7 @@ fn select_chain(
     // The pick is the network as Vela ships it, and adding it shows it again.
     if let Some(chain) = hidden_builtin(model, chain_id) {
         if auto {
-            // The scan path saves what it finds, with no confirm step.
+            // The scan path shows it at once, with no confirm step.
             model.wizard = Wizard::default();
             return show_network(model, chain_id, true);
         }
@@ -2570,119 +2215,40 @@ fn select_chain(
         return render();
     }
 
-    model.wizard.phase = WizardPhase::Resolving { chain_id };
-    requests_with(
-        model.wizard_gen,
-        vec![NetOperation::FetchChainInfo { chain_id }],
-    )
-}
-
-/// `parseChainData` (chain-registry.ts:62-78) — every `??` default kept.
-pub fn parse_chain_data(
-    data: &NetRawChainData,
-    requested_chain_id: u32,
-    ethereum_data_url: &str,
-) -> NetChainInfo {
-    NetChainInfo {
-        chain_id: data.chain_id.unwrap_or(requested_chain_id),
-        name: data
-            .name
-            .clone()
-            .unwrap_or_else(|| format!("Chain {requested_chain_id}")),
-        short_name: data.short_name.clone().unwrap_or_default(),
-        native_name: data
-            .native_currency_name
-            .clone()
-            .unwrap_or_else(|| "Ether".to_owned()),
-        native_symbol: data
-            .native_currency_symbol
-            .clone()
-            .unwrap_or_else(|| "ETH".to_owned()),
-        native_decimals: data.native_currency_decimals.unwrap_or(18),
-        rpc_url: extract_rpc_url(&data.rpc),
-        rpc_urls: extract_all_rpc_urls(&data.rpc),
-        // The first explorer the URL rule allows: the catalog is data from
-        // the network, and whatever is saved here becomes a link's `href`.
-        explorer_url: data
-            .explorers
-            .iter()
-            .find(|url| is_allowed_endpoint_url(url))
-            .cloned()
-            .unwrap_or_default(),
-        // The marks' one rule (`remote_mark::chain_logo_url`): the base trimmed
-        // of spaces and trailing slashes, a blank one the built-in endpoint.
-        // Formatted here it stored `…//chainlogos/…` for a base saved with a
-        // trailing slash, a URL no other network mark used.
-        logo_url: super::remote_mark::chain_logo_url(ethereum_data_url, requested_chain_id)
-            .unwrap_or_default(),
-        is_testnet: registry_says_testnet(data),
-    }
-}
-
-/// `extractAllRpcUrls` (chain-registry.ts:151-156): HTTPS only, and a URL
-/// carrying a key placeholder (`${` or `API_KEY`) NEVER enters the candidate
-/// list (invariant ⑧).
-pub fn extract_all_rpc_urls(rpc: &[String]) -> Vec<String> {
-    rpc.iter()
-        .filter(|u| u.starts_with("https://") && !u.contains("${") && !u.contains("API_KEY"))
-        .cloned()
-        .collect()
-}
-
-/// `extractRpcUrl` (chain-registry.ts:158-169): prefer a clean HTTPS URL;
-/// fall back to the first HTTPS one even with a placeholder — verbatim.
-pub fn extract_rpc_url(rpc: &[String]) -> String {
-    let https: Vec<&String> = rpc.iter().filter(|u| u.starts_with("https://")).collect();
-    https
-        .iter()
-        .find(|u| !u.contains("${") && !u.contains("API_KEY"))
-        .or_else(|| https.first())
-        .map(|u| (*u).clone())
-        .unwrap_or_default()
-}
-
-fn chain_info_fetched(
-    model: &mut Model,
-    chain_id: u32,
-    data: Option<NetRawChainData>,
-) -> Command<NetEffect, Event> {
-    let WizardPhase::Resolving { chain_id: expected } = model.wizard.phase else {
-        return Command::done();
-    };
-    if expected != chain_id {
-        return Command::done();
-    }
-
-    let Some(raw) = data else {
+    // Nothing about a network is looked up (spec 111 B3): a chain Vela does
+    // not ship is checked as the person described it, or not at all.
+    let Some(info) = model
+        .wizard
+        .described
+        .clone()
+        .filter(|info| info.chain_id == chain_id && !auto)
+    else {
         model.wizard.phase = WizardPhase::Error {
             kind: NetWizardErrorKind::NotFound { chain_id },
         };
         return render();
     };
+    check_chain(model, info)
+}
 
-    let info = parse_chain_data(&raw, chain_id, effective_ethereum_data_url(model));
-    if !model.wizard.auto {
-        // `setQuery(info.name)` — the search box shows the resolved name.
-        model.wizard.query = info.name.clone();
-    }
+/// Check `info` — a network the person described: its RPC raced (the one
+/// typed in the field first, when it differs), then the contracts and the
+/// P-256 verifier on the winner. Only the wizard comes here: the scan path
+/// has nothing to describe a chain with.
+fn check_chain(model: &mut Model, info: NetChainInfo) -> Command<NetEffect, Event> {
+    let chain_id = info.chain_id;
+    // `setQuery(info.name)` — the search box shows the network's name.
+    model.wizard.query = info.name.clone();
 
-    // Candidate assembly. Wizard (SettingsScreen.tsx:634-643): the typed RPC
-    // first, then the registry list (or its single URL). Scan path
-    // (add-network.ts:46): the registry list as-is.
+    // Candidate assembly (SettingsScreen.tsx:634-643): the typed RPC first,
+    // then the description's.
+    let own = model.wizard.custom_rpc.trim().to_owned();
     let mut rpcs: Vec<String> = Vec::new();
-    if !model.wizard.auto {
-        let custom = model.wizard.custom_rpc.trim();
-        if !custom.is_empty() {
-            rpcs.push(custom.to_owned());
-        }
+    if !own.is_empty() {
+        rpcs.push(own.clone());
     }
-    if !info.rpc_urls.is_empty() {
-        rpcs.extend(info.rpc_urls.iter().cloned());
-    } else if !info.rpc_url.is_empty() {
-        rpcs.push(info.rpc_url.clone());
-    }
-
-    if !model.wizard.auto && rpcs.is_empty() {
+    rpcs.extend(info.rpc_urls.iter().cloned());
+    if rpcs.is_empty() {
         model.wizard.chain_info = Some(info);
         model.wizard.phase = WizardPhase::Error {
             kind: NetWizardErrorKind::NoRpcEndpoint,
@@ -2691,17 +2257,9 @@ fn chain_info_fetched(
     }
 
     // `checkNetworkCompatibility` step 1 (network-checker.ts:49-57): HTTPS
-    // filter + Set dedup, then the registry's single URL appended. (The TS
-    // re-fetches chain info for that append; folded here — module doc.)
-    let own = if model.wizard.auto {
-        ""
-    } else {
-        model.wizard.custom_rpc.trim()
-    };
-    let candidates = probe_candidates(rpcs, &info, own);
-
+    // filter + Set dedup.
+    let candidates = probe_candidates(rpcs, &own);
     model.wizard.chain_info = Some(info);
-
     let step = begin_probes(&mut model.wizard.phase, chain_id, candidates);
     wizard_step(model, step)
 }
@@ -2738,21 +2296,18 @@ enum Step {
 }
 
 /// `checkNetworkCompatibility` step 1 (network-checker.ts:49-57): HTTPS
-/// filter + Set dedup of `rpcs`, then the registry's single URL appended.
+/// filter + Set dedup of `rpcs`.
 ///
-/// Minus the hosts known to be dead ([`is_dead_rpc_host`]) that the chain
-/// index listed: probing one buys a timeout and tells a third party which
-/// network this wallet is about to add. `own` — the RPC the person typed —
-/// is theirs and always stays; so does a dead host when it is all there is.
-fn probe_candidates(rpcs: Vec<String>, info: &NetChainInfo, own: &str) -> Vec<String> {
+/// Minus the hosts known to be dead ([`is_dead_rpc_host`]): probing one
+/// buys a timeout and tells a third party which network this wallet is about
+/// to add. `own` — the RPC the person typed — is theirs and always stays; so
+/// does a dead host when it is all there is.
+fn probe_candidates(rpcs: Vec<String>, own: &str) -> Vec<String> {
     let mut candidates: Vec<String> = Vec::new();
     for url in rpcs {
         if url.starts_with("https://") && !candidates.contains(&url) {
             candidates.push(url);
         }
-    }
-    if !info.rpc_url.is_empty() && !candidates.contains(&info.rpc_url) {
-        candidates.push(info.rpc_url.clone());
     }
     let dropped = |url: &String| url != own && is_dead_rpc_host(url);
     if candidates.iter().all(dropped) {
@@ -3064,57 +2619,8 @@ pub fn net_blocker(p256_available: bool, single_key_deployed: bool) -> Option<Ne
 }
 
 fn finish_check(model: &mut Model, compat: NetCompatibility) -> Command<NetEffect, Event> {
-    if !model.wizard.auto {
-        model.wizard.compat = Some(compat);
-        model.wizard.phase = WizardPhase::Checked;
-        return render();
-    }
-
-    // Scan path: auto-save on compatible, no confirm step.
-    if compat.compatible {
-        let Some(info) = model.wizard.chain_info.clone() else {
-            // Unreachable by construction; refuse rather than save garbage.
-            // No reason is kept: the check found none.
-            model.wizard.phase = WizardPhase::Error {
-                kind: NetWizardErrorKind::NotCompatible {
-                    chain_id: compat.chain_id,
-                },
-            };
-            return render();
-        };
-        let now_iso = model.wizard.auto_now_iso.clone();
-        let record = build_custom_network(
-            model,
-            &info,
-            compat.best_rpc_url.as_deref(),
-            now_iso,
-            wizard_testnet(model),
-        );
-        model.wizard = Wizard::default();
-        return save_custom_network(model, record);
-    }
-
-    // Two verdicts, kept apart (spec 038 #E1): a probe that failed says
-    // "could not check" — with the retry the wizard already draws — and
-    // never "not compatible". `add-network.ts:47` flattened them; that was
-    // the trap, not a rule worth porting.
-    model.wizard.phase = WizardPhase::Error {
-        kind: if compat.rpc_failure.is_some() {
-            NetWizardErrorKind::CheckFailed {
-                chain_id: compat.chain_id,
-            }
-        } else {
-            NetWizardErrorKind::NotCompatible {
-                chain_id: compat.chain_id,
-            }
-        },
-    };
-    // The check is kept beside the error (PR 3 notes 5 and 10). This path
-    // used to drop it, so a refusal here could only say "Incompatible":
-    // whether the network has no P-256 verifier (nothing can be deployed;
-    // money sent there is stuck) or only lacks contracts (Chain Setup) was
-    // known and thrown away — on the one path with no confirm step to show it.
     model.wizard.compat = Some(compat);
+    model.wizard.phase = WizardPhase::Checked;
     render()
 }
 
@@ -3196,7 +2702,6 @@ fn vela_chain_info(chain: &NetBuiltinChain) -> NetChainInfo {
         rpc_url: chain.rpc_url.to_owned(),
         rpc_urls: vec![chain.rpc_url.to_owned()],
         explorer_url: chain.explorer_url.to_owned(),
-        logo_url: String::new(),
         is_testnet: chain.testnet,
     }
 }
@@ -3220,9 +2725,8 @@ fn vela_compat(chain: &NetBuiltinChain) -> NetCompatibility {
 }
 
 /// The Vela networks out of the person's lists that `query` names (name,
-/// id, coin or chain id), for the top of the search's answer: Add network
-/// finds them whether or not the chain index answers, and as what they are.
-fn vela_suggestions(model: &Model, query: &str) -> Vec<NetChainIndexEntry> {
+/// id, coin or chain id): the search's whole answer, as what they are.
+fn vela_suggestions(model: &Model, query: &str) -> Vec<NetChainSuggestion> {
     let q = query.trim().to_lowercase();
     if q.is_empty() {
         return Vec::new();
@@ -3235,25 +2739,18 @@ fn vela_suggestions(model: &Model, query: &str) -> Vec<NetChainIndexEntry> {
                 || c.native_symbol.to_lowercase().contains(&q)
                 || c.chain_id.to_string().contains(&q)
         })
-        .map(|c| NetChainIndexEntry {
+        .map(|c| NetChainSuggestion {
             chain_id: c.chain_id,
             name: c.display_name.to_owned(),
             short_name: c.id.to_owned(),
             native_currency_symbol: c.native_symbol.to_owned(),
-            has_logo: true,
-            vela: true,
         })
         .collect()
 }
 
-/// The `CustomNetwork` record both entry points build (SettingsScreen.tsx:
-/// 653-667 and `chainInfoToCustomNetwork` — identical given the parser's
-/// defaults).
-/// The space the wizard's network goes to: the person's choice; else what
-/// the chain registry says the chain is (set-5: a mainnet preselected as a
-/// testnet read as the wallet not knowing Gnosis from Chiado); else, with no
-/// registry document to go by, a testnet — a network nobody vouched for
-/// never counts as value (owner, 2026-10-27).
+/// The space the wizard's network goes to: the person's choice; else a
+/// testnet — a network nobody vouched for never counts as value (owner,
+/// 2026-10-27).
 fn wizard_testnet(model: &Model) -> bool {
     model.wizard.testnet.unwrap_or_else(|| {
         model
@@ -3264,6 +2761,8 @@ fn wizard_testnet(model: &Model) -> bool {
     })
 }
 
+/// The `CustomNetwork` record both entry points build (SettingsScreen.tsx:
+/// 653-667 and `chainInfoToCustomNetwork`).
 fn build_custom_network(
     model: &Model,
     info: &NetChainInfo,
@@ -3278,9 +2777,8 @@ fn build_custom_network(
         icon_label: info.native_symbol.chars().take(4).collect(),
         icon_color: "#888888".to_owned(),
         icon_bg: "#F0F0F0".to_owned(),
-        logo_url: info.logo_url.clone(),
         is_l2: false,
-        // The fastest RPC wins; the registry's single URL is the fallback.
+        // The fastest RPC wins; the one given is the fallback.
         rpc_url: best_rpc_url.unwrap_or(&info.rpc_url).to_owned(),
         explorer_url: info.explorer_url.clone(),
         bundler_url: format!("{}/{}", effective_bundler_service_url(model), info.chain_id),
@@ -3395,8 +2893,6 @@ fn dapp_add_requested(
         origin,
         ask,
         info: None,
-        from_site: false,
-        rpc_from_site: false,
         rpc_url: None,
         check: WizardPhase::Idle,
         phase: NetDappAddPhase::Checking,
@@ -3411,7 +2907,7 @@ fn dapp_add_requested(
     dapp_add_begin(model)
 }
 
-/// (Re)start the check: dedup, then the catalog.
+/// (Re)start the check: dedup, then the page's own RPCs.
 fn dapp_add_begin(model: &mut Model) -> Command<NetEffect, Event> {
     let Some(chain_id) = model.dapp_add.as_ref().map(|add| add.ask.chain_id) else {
         return Command::done();
@@ -3436,8 +2932,6 @@ fn dapp_add_begin(model: &mut Model) -> Command<NetEffect, Event> {
         // still the person's call, as any network a page asks for.
         if let Some(add) = model.dapp_add.as_mut() {
             add.info = Some(vela_chain_info(chain));
-            add.from_site = false;
-            add.rpc_from_site = false;
             add.rpc_url = Some(chain.rpc_url.to_owned());
             add.compat = Some(vela_compat(chain));
             add.reported_other = None;
@@ -3447,81 +2941,32 @@ fn dapp_add_begin(model: &mut Model) -> Command<NetEffect, Event> {
         }
         return render();
     }
-    if let Some(add) = model.dapp_add.as_mut() {
-        add.info = None;
-        add.from_site = false;
-        add.rpc_from_site = false;
-        add.rpc_url = None;
-        add.compat = None;
-        add.reported_other = None;
-        add.vela_network = false;
-        add.phase = NetDappAddPhase::Checking;
-        add.check = WizardPhase::Resolving { chain_id };
-    }
-    requests_with(
-        model.dapp_gen,
-        vec![NetOperation::FetchChainInfo { chain_id }],
-    )
-}
-
-/// The catalog's answer. Known: its name, coin, explorer and RPCs — the
-/// page's are not used, unless the catalog lists no RPC Vela may use (then
-/// the page's are tried, each held to the chain id as below, and the sheet
-/// says whose they are). Unknown: the page's words and the page's RPCs (each
-/// must answer `eth_chainId` with the chain asked for).
-fn dapp_chain_info(
-    model: &mut Model,
-    chain_id: u32,
-    data: Option<NetRawChainData>,
-) -> Command<NetEffect, Event> {
-    let data_url = effective_ethereum_data_url(model).to_owned();
+    // Nothing about a network is looked up (spec 111 B3): it is what the
+    // page said, and the page's RPCs must answer for the chain it asked for
+    // (EIP-3085).
     let Some(add) = model.dapp_add.as_mut() else {
         return Command::done();
     };
-    if add.check != (WizardPhase::Resolving { chain_id }) {
-        return Command::done();
-    }
-    let (info, candidates, from_site, rpc_from_site) = match data {
-        Some(raw) => {
-            let info = parse_chain_data(&raw, chain_id, &data_url);
-            let rpcs = if info.rpc_urls.is_empty() && !info.rpc_url.is_empty() {
-                vec![info.rpc_url.clone()]
-            } else {
-                info.rpc_urls.clone()
-            };
-            let candidates = probe_candidates(rpcs, &info, "");
-            if candidates.is_empty() && !add.ask.rpc_urls.is_empty() {
-                // dapp-13: the catalog's only RPCs are ones Vela never uses
-                // (a dev chain's `http://127.0.0.1:8545`). The page's — read
-                // as Vela reads any page's (`usable_rpc_url`) — are tried.
-                (info, add.ask.rpc_urls.clone(), false, true)
-            } else {
-                (info, candidates, false, false)
-            }
-        }
-        None => (
-            site_chain_info(&add.ask, &data_url),
-            add.ask.rpc_urls.clone(),
-            true,
-            false,
-        ),
-    };
+    let info = site_chain_info(&add.ask);
+    let candidates = add.ask.rpc_urls.clone();
     add.rpc_url = candidates.first().cloned();
     add.info = Some(info);
-    add.from_site = from_site;
-    add.rpc_from_site = rpc_from_site;
-    if from_site && candidates.is_empty() {
+    add.compat = None;
+    add.reported_other = None;
+    add.vela_network = false;
+    if candidates.is_empty() {
         add.check = WizardPhase::Checked;
         add.phase = NetDappAddPhase::NoRpc;
         return render();
     }
+    add.phase = NetDappAddPhase::Checking;
     let step = begin_probes(&mut add.check, chain_id, candidates);
     dapp_step(model, step)
 }
 
-/// A network made of a page's words, for a chain the catalog does not know —
-/// `parse_chain_data`'s defaults where the page said nothing.
-fn site_chain_info(ask: &DappChainAsk, ethereum_data_url: &str) -> NetChainInfo {
+/// A network made of a page's words (EIP-3085), with the sheet's defaults
+/// where the page said nothing. No logo: it is drawn with its glyph.
+fn site_chain_info(ask: &DappChainAsk) -> NetChainInfo {
     let chain_id = ask.chain_id;
     let symbol = ask
         .native_symbol
@@ -3540,8 +2985,6 @@ fn site_chain_info(ask: &DappChainAsk, ethereum_data_url: &str) -> NetChainInfo 
         rpc_url: ask.rpc_urls.first().cloned().unwrap_or_default(),
         rpc_urls: ask.rpc_urls.clone(),
         explorer_url: ask.explorer_url.clone().unwrap_or_default(),
-        logo_url: super::remote_mark::chain_logo_url(ethereum_data_url, chain_id)
-            .unwrap_or_default(),
         is_testnet: false,
     }
 }
@@ -3583,7 +3026,7 @@ fn dapp_step(model: &mut Model, step: Step) -> Command<NetEffect, Event> {
                 } else {
                     NetDappAddPhase::NotCompatible
                 }
-            } else if (add.from_site || add.rpc_from_site) && add.reported_other.is_some() {
+            } else if add.reported_other.is_some() {
                 // Proof, not silence: the page's RPC serves another chain.
                 NetDappAddPhase::WrongRpc
             } else {
@@ -3720,14 +3163,12 @@ fn dapp_add_view(add: &DappAdd) -> NetDappAddView {
             .map(|info| info.explorer_url.as_str())
             .filter(|url| !url.is_empty())
             .and_then(url_host),
-        from_site: add.from_site,
         phase: add.phase,
         reported_chain_id: (add.phase == NetDappAddPhase::WrongRpc)
             .then_some(add.reported_other)
             .flatten(),
         compat: add.compat.clone(),
         can_add: add.phase == NetDappAddPhase::Ready,
-        rpc_from_site: add.rpc_from_site,
         can_add_unverified: dapp_add_can_add_unverified(add),
         vela_network: add.vela_network,
     }
@@ -3996,22 +3437,9 @@ fn commit_override(model: &mut Model, chain_id: u32) -> Command<NetEffect, Event
 // Service endpoints
 // ---------------------------------------------------------------------------
 
-/// `getEthereumDataURL()` — the configured value, or the default when unset
-/// or empty (`||` semantics, storage.ts:194-196).
-fn effective_ethereum_data_url(model: &Model) -> &str {
-    model.endpoints.effective(NetEndpointField::EthereumData)
-}
-
 /// `getBundlerServiceURL()` (storage.ts:202-204).
 fn effective_bundler_service_url(model: &Model) -> &str {
     model.endpoints.effective(NetEndpointField::BundlerService)
-}
-
-/// `getPasskeyIndexURL()` (storage.ts:198-200). Spec 081 FR-002 — the one
-/// endpoint no shell was asking the core about.
-#[must_use]
-pub fn effective_passkey_index_url(model: &Model) -> &str {
-    model.endpoints.effective(NetEndpointField::PasskeyIndex)
 }
 
 /// The HTTPS exception: `/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/`
@@ -4111,7 +3539,7 @@ fn endpoint_probe_wave(model: &mut Model) -> Command<NetEffect, Event> {
     model.probe_when_loaded = false;
     model.endpoint_gen = next_gen(model);
     let mut ops = Vec::new();
-    let fields: Vec<NetEndpointField> = endpoint_fields(model).collect();
+    let fields: Vec<NetEndpointField> = ENDPOINT_FIELDS.into_iter().collect();
     for field in fields {
         let url = model.endpoint_drafts.get(field).to_owned();
         if url.is_empty() {
@@ -4138,21 +3566,14 @@ fn endpoint_probe_wave(model: &mut Model) -> Command<NetEffect, Event> {
         model
             .endpoint_health
             .insert(field, NetServiceHealth::Checking);
-        if field == NetEndpointField::FiatRates {
-            // Fiat keeps its query string; only trim + CR/LF strip.
-            ops.push(NetOperation::FetchFiatRates {
-                url: clean_endpoint_value(&url),
-            });
-        } else {
-            // `/api/health` identity check: trim, CR/LF strip, one trailing
-            // slash off.
-            let base = clean_endpoint_value(&url);
-            let base = base.strip_suffix('/').unwrap_or(&base).to_owned();
-            ops.push(NetOperation::FetchServiceHealth {
-                field,
-                base_url: base,
-            });
-        }
+        // `/api/health` identity check: trim, CR/LF strip, one trailing
+        // slash off.
+        let base = clean_endpoint_value(&url);
+        let base = base.strip_suffix('/').unwrap_or(&base).to_owned();
+        ops.push(NetOperation::FetchServiceHealth {
+            field,
+            base_url: base,
+        });
     }
     requests_with(model.endpoint_gen, ops)
 }
@@ -4226,50 +3647,16 @@ fn service_health_result(
         NetHealthBody::Identity { service, status } => {
             // Invariant ⑥: the endpoint must BE the service it claims —
             // a passkey index pointed elsewhere is a login-safety failure.
-            let identity_ok = identity_accepted(field, service.as_deref())
-                && health_status_accepted(field, status.as_deref());
+            let identity_ok =
+                identity_accepted(field, service.as_deref()) && status.as_deref() == Some("ok");
             if identity_ok {
-                NetServiceHealth::Ok {
-                    latency_ms,
-                    rate_count: None,
-                }
+                NetServiceHealth::Ok { latency_ms }
             } else {
                 NetServiceHealth::InvalidResponse { latency_ms }
             }
         }
-        // An identity endpoint answering a rates body is not that service.
-        NetHealthBody::Rates { .. } => NetServiceHealth::InvalidResponse { latency_ms },
     };
     model.endpoint_health.insert(field, health);
-    render()
-}
-
-fn fiat_health_result(
-    model: &mut Model,
-    body: NetHealthBody,
-    latency_ms: f64,
-) -> Command<NetEffect, Event> {
-    let health = match body {
-        NetHealthBody::Failed => NetServiceHealth::Unreachable {
-            http_status: None,
-            latency_ms: None,
-        },
-        NetHealthBody::HttpError { status } => NetServiceHealth::Unreachable {
-            http_status: Some(status),
-            latency_ms: Some(latency_ms),
-        },
-        // 'No rates returned' — reachable but not a rates service.
-        NetHealthBody::Rates { rate_count: 0 } => NetServiceHealth::InvalidResponse { latency_ms },
-        NetHealthBody::Rates { rate_count } => NetServiceHealth::Ok {
-            latency_ms,
-            rate_count: Some(rate_count),
-        },
-        // A fiat endpoint answering an identity body has no rates.
-        NetHealthBody::Identity { .. } => NetServiceHealth::InvalidResponse { latency_ms },
-    };
-    model
-        .endpoint_health
-        .insert(NetEndpointField::FiatRates, health);
     render()
 }
 
@@ -4405,29 +3792,6 @@ fn provider_keys_retired(
 // Explorer links (invariant ⑨)
 // ---------------------------------------------------------------------------
 
-/// `explorerBaseURL` (network.ts:87-90): the chain's explorer with one
-/// trailing slash stripped — or `None` for an unknown chain or an empty
-/// configured URL. Security surfaces (the signing sheet) must show NO link
-/// rather than a misleading etherscan.io one; the etherscan fallback lives
-/// only in the display-side tx/address/token builders, which stay in the
-/// shell.
-pub fn explorer_base_url(chain_id: u32, custom_networks: &[NetCustomNetwork]) -> Option<String> {
-    let url = builtin(chain_id)
-        .map(|b| b.explorer_url.to_owned())
-        .or_else(|| {
-            custom_networks
-                .iter()
-                .find(|n| n.chain_id == chain_id)
-                .map(|n| n.explorer_url.clone())
-        })?;
-    // An explorer the URL rule refuses is no explorer: no link, rather than a
-    // `javascript:` one.
-    if url.is_empty() || !is_allowed_endpoint_url(&url) {
-        return None;
-    }
-    Some(url.strip_suffix('/').unwrap_or(&url).to_owned())
-}
-
 // ---------------------------------------------------------------------------
 // Shell results — routing
 // ---------------------------------------------------------------------------
@@ -4439,32 +3803,18 @@ fn accept(model: &mut Model, attempt: u64, result: NetShellResult) -> Command<Ne
             network_configs,
             endpoints,
             provider_keys,
-            multisig_service,
             shown_networks,
         } => {
             if attempt != model.load_gen {
                 return Command::done();
             }
-            model.multisig_service = multisig_service;
             model.custom_networks = custom_networks;
             model.overrides = network_configs;
             model.shown = shown_networks;
             model.endpoints = NetServiceEndpoints {
-                ethereum_data_url: endpoints
-                    .ethereum_data_url
-                    .unwrap_or_else(|| DEFAULT_ETHEREUM_DATA_URL.to_owned()),
-                passkey_index_url: endpoints
-                    .passkey_index_url
-                    .unwrap_or_else(|| DEFAULT_PASSKEY_INDEX_URL.to_owned()),
                 bundler_service_url: endpoints
                     .bundler_service_url
                     .unwrap_or_else(|| DEFAULT_BUNDLER_SERVICE_URL.to_owned()),
-                fiat_rates_url: endpoints
-                    .fiat_rates_url
-                    .unwrap_or_else(|| DEFAULT_FIAT_RATES_URL.to_owned()),
-                genesis_service_url: endpoints
-                    .genesis_service_url
-                    .unwrap_or_else(default_genesis_service_url),
             };
             model.endpoint_drafts = model.endpoints.clone();
             model.provider_keys = provider_keys;
@@ -4490,43 +3840,6 @@ fn accept(model: &mut Model, attempt: u64, result: NetShellResult) -> Command<Ne
             Command::all([render(), add, retire])
         }
 
-        NetShellResult::DebounceElapsed => {
-            if attempt != model.search_gen {
-                // A superseded keystroke's timer — dropping it IS the
-                // debounce (only the last timer may search).
-                return Command::done();
-            }
-            requests_with(model.search_gen, vec![NetOperation::FetchSearchIndex])
-        }
-        NetShellResult::SearchIndex { chains } => {
-            if attempt != model.search_gen {
-                return Command::done();
-            }
-            // Vela's own networks out of the lists first, as what they are;
-            // the index's entry for the same chain is not listed twice.
-            let mut suggestions = vela_suggestions(model, &model.wizard.query);
-            for entry in rank_search(&chains, &model.wizard.query) {
-                if suggestions.len() >= 10 {
-                    break;
-                }
-                if !suggestions.iter().any(|s| s.chain_id == entry.chain_id) {
-                    suggestions.push(entry);
-                }
-            }
-            model.wizard.suggestions = suggestions;
-            model.wizard.phase = WizardPhase::Suggested;
-            render()
-        }
-
-        NetShellResult::ChainInfo { chain_id, data } => {
-            if model.dapp_add.is_some() && attempt == model.dapp_gen {
-                return dapp_chain_info(model, chain_id, data);
-            }
-            if attempt != model.wizard_gen {
-                return Command::done();
-            }
-            chain_info_fetched(model, chain_id, data)
-        }
         NetShellResult::Code { url, address, code } => {
             if model.dapp_add.is_some() && attempt == model.dapp_gen {
                 let step = match model.dapp_add.as_mut() {
@@ -4631,12 +3944,6 @@ fn accept(model: &mut Model, attempt: u64, result: NetShellResult) -> Command<Ne
                 return Command::done();
             }
             service_health_result(model, field, body, latency_ms)
-        }
-        NetShellResult::FiatRates { body, latency_ms } => {
-            if attempt != model.endpoint_gen {
-                return Command::done();
-            }
-            fiat_health_result(model, body, latency_ms)
         }
 
         NetShellResult::ProviderKeysRetired {
@@ -4873,9 +4180,7 @@ fn only_mine_changed(model: &mut Model, chain_id: u32, on: bool) -> Command<NetE
 fn wizard_view(model: &Model) -> NetWizardView {
     let (phase, error) = match &model.wizard.phase {
         WizardPhase::Idle => (NetWizardPhase::Idle, None),
-        WizardPhase::Searching => (NetWizardPhase::Searching, None),
         WizardPhase::Suggested => (NetWizardPhase::Suggested, None),
-        WizardPhase::Resolving { .. } => (NetWizardPhase::Resolving, None),
         WizardPhase::Probing { .. } | WizardPhase::CheckingContracts { .. } => {
             (NetWizardPhase::Checking, None)
         }
@@ -4885,9 +4190,7 @@ fn wizard_view(model: &Model) -> NetWizardView {
     let can_add = phase == NetWizardPhase::Checked
         && !model.wizard.auto
         && model.wizard.compat.as_ref().is_some_and(|c| c.compatible);
-    let error_key = error
-        .as_ref()
-        .map(|kind| wizard_error_key(kind, model.wizard.compat.as_ref()).to_owned());
+    let error_key = error.as_ref().map(|kind| wizard_error_key(kind).to_owned());
     // A Vela network is added as it ships; its RPC is set on its own card.
     let rpc_field = if model.wizard.vela_network {
         NetRpcField::None
@@ -4928,9 +4231,6 @@ pub fn wizard_rpc_field(
 ) -> NetRpcField {
     match (phase, error) {
         (NetWizardPhase::Error, Some(NetWizardErrorKind::NoRpcEndpoint)) => NetRpcField::Required,
-        (NetWizardPhase::Error, Some(NetWizardErrorKind::CheckFailed { .. })) => {
-            NetRpcField::Optional
-        }
         // Compatible, or inconclusive: no blocker was found.
         (NetWizardPhase::Checked, _) if compat.is_none_or(|c| c.blocker.is_none()) => {
             NetRpcField::Optional
@@ -4939,22 +4239,15 @@ pub fn wizard_rpc_field(
     }
 }
 
-/// The sentence for a wizard stop ([`NetWizardView::error_key`]). A refusal
-/// says the check's own reason when the check was kept; an inconclusive
-/// check is never worded as one (invariant ③).
+/// The sentence for a wizard stop ([`NetWizardView::error_key`]). A check's
+/// refusal is not a stop: it is drawn beside the check, with the check's own
+/// reason ([`NetCompatibility::hint_key`]).
 #[must_use]
-pub fn wizard_error_key<'a>(
-    kind: &NetWizardErrorKind,
-    compat: Option<&'a NetCompatibility>,
-) -> &'a str {
+pub fn wizard_error_key(kind: &NetWizardErrorKind) -> &'static str {
     match kind {
         NetWizardErrorKind::AlreadyAdded { .. } => WIZARD_ALREADY_ADDED,
         NetWizardErrorKind::NotFound { .. } => WIZARD_NOT_FOUND,
         NetWizardErrorKind::NoRpcEndpoint => WIZARD_NO_RPC_ENDPOINT,
-        NetWizardErrorKind::NotCompatible { .. } => compat
-            .and_then(|compat| compat.hint_key.as_deref())
-            .unwrap_or(WIZARD_NOT_COMPATIBLE),
-        NetWizardErrorKind::CheckFailed { .. } => WIZARD_CHECK_FAILED,
     }
 }
 

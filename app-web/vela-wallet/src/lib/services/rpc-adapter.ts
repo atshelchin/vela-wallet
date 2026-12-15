@@ -5,12 +5,18 @@
  * Routes through the RPC pool which handles endpoint discovery,
  * latency-based sorting, load balancing, and automatic failover.
  *
- * RPC methods  → poolRpcCall     (public RPCs + ethereum-data built-ins)
+ * RPC methods  → poolRpcCall     (public RPCs + the core's built-in RPCs)
  * Bundler methods → poolBundlerCall (user bundler + vela-relay.getvela.app)
  */
 
 import { receiptShouldStaySilent, relayShouldFail, submitShouldReject } from './fault-injection';
-import { PoolFailedError, poolBundlerCall, poolRpcCall } from './rpc-pool';
+import {
+	PoolFailedError,
+	poolBundlerCall,
+	poolCorroboratedCall,
+	poolRpcCall,
+	type CorroboratedAnswer
+} from './rpc-pool';
 
 // ---------------------------------------------------------------------------
 // Method classification
@@ -53,11 +59,14 @@ interface RPCResponse {
  *
  * Bundler methods are routed through the bundler endpoint pool.
  * Standard RPC methods are routed through the RPC endpoint pool.
+ * `options.person`: the person asked for this read themselves (r17-10) — the
+ * pool sweeps every node past its cooldowns, and always actually sends it.
  */
 export async function rpcCall(
 	method: string,
 	params: unknown[],
-	chainId: number
+	chainId: number,
+	options: { person?: boolean } = {}
 ): Promise<RPCResponse> {
 	if (BUNDLER_METHODS.has(method)) {
 		// The relay faults (spec 026 T223) sit at this chokepoint, so every
@@ -83,5 +92,19 @@ export async function rpcCall(
 		}
 		return poolBundlerCall(method, params, chainId);
 	}
-	return poolRpcCall(method, params, chainId);
+	return poolRpcCall(method, params, chainId, 0, options);
+}
+
+/**
+ * A read asked of two independent endpoints (the pool's corroborated call,
+ * R22): both bodies and the endpoints that gave them, or — "Only use my
+ * node" — the person's node alone, said as such. Rejects when no node
+ * answered. What the two mean is the core's.
+ */
+export async function rpcCorroboratedCall(
+	method: string,
+	params: unknown[],
+	chainId: number
+): Promise<CorroboratedAnswer> {
+	return poolCorroboratedCall(method, params, chainId);
 }

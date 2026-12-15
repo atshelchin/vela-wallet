@@ -64,11 +64,11 @@ Vela that could; WebAuthn doesn't allow it. The wallet is a
 <a href="/docs/account-contract">Safe smart account</a> operated by a signature
 your device produces and we only ever receive. What the app you sign with does
 decide is <em>what</em> your key is asked to sign — which is why the
-<a href="/docs/whitepaper">threat model</a> spends so long on it.
+<a href="https://github.com/atshelchin/vela-wallet/blob/main/docs/SECURITY-MODEL.md">threat model</a> spends so long on it.
 </Callout>
 
 We made Vela **open source** so you can check that for yourself, and
-**self-hostable** so that an existing wallet keeps working without our company's
+**self-hostable** so that an existing wallet keeps working without our own
 servers — with one limit, the domain your passkeys belong to, which the
 [self-hosting guide](/docs/self-hosting) explains along with the ways around it.
 And we built on unmodified
@@ -91,15 +91,14 @@ secret to paste, and no fake site that can trick you into handing it over. Your
 browser offers it only to pages on the real domain.
 
 And the choice isn't binary. A wallet can be created with **up to seven
-signers**, any one of which can sign on its own — passkeys on different devices,
+signers**, any one of which can sign on its own by default — passkeys on different devices,
 a nearby phone you scan, or a USB/NFC security key. If you'd rather your wallet
 didn't depend on a platform account at all, you can use hardware security keys
 only — two of them, since a wallet can't rest on a single key that syncs nowhere.
-The one condition is timing: your address is derived from the full set of keys,
-so they're chosen when you create the wallet.
+Keys can be added, removed or replaced later, from the wallet itself.
 
 <Callout type="warning" title="What this does not buy you">
-Extra signers are a way back in, not a second lock. Because any single key can
+Extra signers are a way back in, not a second lock. When any single key can
 sign, adding a hardware key protects you against <em>losing</em> access — it does
 not stop somebody who has already taken over one of your keys. That's the honest
 shape of 1-of-n.
@@ -114,6 +113,6 @@ If you want to check the claims rather than take them: the
 [whitepaper](/docs/whitepaper) has the architecture,
 [Audits & known issues](/docs/security-audits) has every contract we depend on
 and what has and hasn't been audited, and all of the code is
-[on GitHub](https://github.com/mondaylabsltd/vela-wallet).
+[on GitHub](https://github.com/atshelchin/vela-wallet).
 
 Next: [install Vela](/docs/install).

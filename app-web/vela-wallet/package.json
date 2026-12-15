@@ -1,7 +1,7 @@
 {
 	"name": "wallet.getvela.app",
 	"private": true,
-	"version": "0.0.1",
+	"version": "0.9.12",
 	"type": "module",
 	"packageManager": "bun@1.4.2",
 	"scripts": {
@@ -9,9 +9,6 @@
 		"gen:tokens": "node scripts/gen-tokens.mjs",
 		"sync:wasm": "node scripts/sync-wasm.mjs",
 		"build": "node scripts/gen-tokens.mjs --check && node scripts/sync-wasm.mjs && wrangler types && vite build",
-		"build:extension": "bun extension/build.mjs",
-		"build:extension:safari": "bun extension/build.mjs --safari",
-		"package:extension": "bun extension/build.mjs --zip",
 		"preview": "wrangler dev .svelte-kit/cloudflare/_worker.js --port 4173",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "node scripts/gen-tokens.mjs --check && node scripts/sync-wasm.mjs --check && node ../../rust/scripts/gen-core-types.mjs wallet-state session --check && wrangler types && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -27,7 +24,6 @@
 		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.65.1",
 		"@sveltejs/adapter-cloudflare": "^8.0.2",
-		"@sveltejs/adapter-static": "^4.0.1",
 		"@sveltejs/kit": "^3.2.0",
 		"@sveltejs/vite-plugin-svelte": "^7.3.1",
 		"@types/node": "^22.20.5",
@@ -51,5 +47,9 @@
 	"imports": {
 		"#lib": "./src/lib/index.js",
 		"#lib/*": "./src/lib/*"
+	},
+	"overrides": {
+		"cross-spawn": "^7.1.2",
+		"ws": "^8.23.2"
 	}
 }

@@ -1,0 +1,710 @@
+{
+  "about": "Airkeys' test vectors for signing typed data and personal messages with an EVM account (docs/PROTOCOL.md §10 of the Airkeys repository). This file is their home: other implementations, Elume among them, copy it from here unchanged. 'request' and 'reply' are the exact bytes of airkeys-evm-sign.json and airkeys-evm-signed.json; 'digest' is what the phone computes and signs; 'digits' its first 4 bytes in hex, which the phone, the wallet and Elume show. 'phone' is what the phone's review states. 'refused' lists requests the phone refuses whole, with why; 'stage' is 'message' when the request itself is not valid, 'review' when it is valid but not for this wallet.",
+  "confirmedBy": {
+    "digests": "Every digest was computed by four implementations that share no code with Airkeys and agreed: viem 2.58.8 (hashTypedData, hashMessage), ethers 6.17.0 (TypedDataEncoder.hash, hashMessage), the dependency-free core of SignThis at commit e7bd69c (src/core, an eip712 or eip191 recipe), and Foundry cast 1.5.1 (wallet sign --data --from-file, and wallet sign of the message, whose signatures equal the signature over the digest). viem and cast took each request's values as written; ethers took them without EIP712Domain (it derives the domain's type, in the order Airkeys requires); SignThis took them in its own spelling (decimal integers, lowercase hex).",
+    "signatures": "Each signature was made over the digest by viem (RFC 6979) and by cast (wallet sign --no-hash), byte for byte the same, and recovered to the account's address by viem (recoverAddress) and ethers (recoverAddress).",
+    "script": "make-vectors.ts, a one-off script outside this repository, run with bun; viem and ethers installed in a scratch directory."
+  },
+  "recoveryPhrase": "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+  "passphrase": "",
+  "account": {
+    "index": 0,
+    "path": "m/65738275'/44'/60'/0'/0'/0'",
+    "address": "0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158",
+    "privateKey": "0x5096559b7acbd0f9e7c1c925480f9c8e276b2e5b6a9f91b50d891f92cf3c00f8"
+  },
+  "safeTxType": "SafeTx(address to,uint256 value,bytes data,uint8 operation,uint256 safeTxGas,uint256 baseGas,uint256 gasPrice,address gasToken,address refundReceiver,uint256 nonce)",
+  "safeDomainType": "EIP712Domain(uint256 chainId,address verifyingContract)",
+  "valid": [
+    {
+      "name": "mail",
+      "what": "EIP-712's own example (its digest is in the EIP)",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}",
+      "digest": "0xbe609aee343fb3c4b28e1df9e632fca64fcfaede20f02e86244efddf30957bd2",
+      "digits": "be609aee",
+      "signature": "0x80baf55c839d2f637d11fd0f36999c947ebd6165e40d746c4fbf5adbb5ec709f06f143e52ac3077577b86ff81f21ab10c6afdf11dad66347148381cb937e2caf1c",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"mail\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0xbe609aee343fb3c4b28e1df9e632fca64fcfaede20f02e86244efddf30957bd2\",\"signature\":\"0x80baf55c839d2f637d11fd0f36999c947ebd6165e40d746c4fbf5adbb5ec709f06f143e52ac3077577b86ff81f21ab10c6afdf11dad66347148381cb937e2caf1c\"}",
+      "phone": {
+        "kind": "typedData",
+        "primaryType": "Mail",
+        "domainName": "Ether Mail",
+        "chainId": "1",
+        "verifyingContract": "0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC"
+      }
+    },
+    {
+      "name": "safeTokenTransfer",
+      "what": "Safe on Ethereum: transfer(0x8617…070D, 100 USDC) on the USDC contract, a call",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"0\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}",
+      "digest": "0x795ac3d267f0ba3277ca5358234e5942ab5fb7db614cc11b5389c078840cbbb7",
+      "digits": "795ac3d2",
+      "signature": "0x1590776357a2dba9f1187c3dad42bef1e7bd1fe6e74f76c95e7e9e2bfe1e50021e5dbf6061d295a86cf110f96610edc79a8f7e2ad2c3f2faccfaaf0e89d85be91c",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"safeTokenTransfer\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0x795ac3d267f0ba3277ca5358234e5942ab5fb7db614cc11b5389c078840cbbb7\",\"signature\":\"0x1590776357a2dba9f1187c3dad42bef1e7bd1fe6e74f76c95e7e9e2bfe1e50021e5dbf6061d295a86cf110f96610edc79a8f7e2ad2c3f2faccfaaf0e89d85be91c\"}",
+      "phone": {
+        "kind": "safe",
+        "primaryType": "SafeTx",
+        "chainId": "1",
+        "verifyingContract": "0x4F2083f5fBede34C2714aFfb3105539775f7FE64",
+        "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "value": "0",
+        "operation": 0,
+        "dataBytes": 68
+      }
+    },
+    {
+      "name": "safeMultiSend",
+      "what": "Safe on Base: a delegatecall to MultiSend 1.4.1, two transactions (25 USDC, 0.001 ETH)",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeMultiSend\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":8453,\"verifyingContract\":\"0x7D12A6bC60C64f03e3e1f9A8B7e0f2cC31c0dE42\"},\"message\":{\"to\":\"0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526\",\"value\":\"0\",\"data\":\"0x8d80ff0a000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000ee00833589fcd6edb6e08f4c7c32d4f71b54bda0291300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000044a9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d00000000000000000000000000000000000000000000000000000000017d7840008617e340b3d01fa5f11f306f4090fd50e238070d00000000000000000000000000000000000000000000000000038d7ea4c680000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\",\"operation\":1,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":\"12\"}}}",
+      "digest": "0x8b5a919f517266a0373c4f791cbb33214cded5baf1ec01609b1064001cd3635f",
+      "digits": "8b5a919f",
+      "signature": "0x91fbf94dbe7675e6652b8aef4507d78610d7be492c96b8fc16dd13285b4e277d1f7ddcc7bd42ed365200ed92f6145398f6aef46da3613b9179acb8894caf06c21b",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"safeMultiSend\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0x8b5a919f517266a0373c4f791cbb33214cded5baf1ec01609b1064001cd3635f\",\"signature\":\"0x91fbf94dbe7675e6652b8aef4507d78610d7be492c96b8fc16dd13285b4e277d1f7ddcc7bd42ed365200ed92f6145398f6aef46da3613b9179acb8894caf06c21b\"}",
+      "phone": {
+        "kind": "safe",
+        "primaryType": "SafeTx",
+        "chainId": "8453",
+        "verifyingContract": "0x7D12A6bC60C64f03e3e1f9A8B7e0f2cC31c0dE42",
+        "to": "0x38869bf66a61cF6bDB996A6aE40D5853Fd43B526",
+        "value": "0",
+        "operation": 1,
+        "dataBytes": 324
+      }
+    },
+    {
+      "name": "safeLongData",
+      "what": "Safe on Base: a zero-value call with 644 bytes of data",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeLongData\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":8453,\"verifyingContract\":\"0x7D12A6bC60C64f03e3e1f9A8B7e0f2cC31c0dE42\"},\"message\":{\"to\":\"0x1F98431c8aD98523631AE4a59f267346ea31F984\",\"value\":\"0\",\"data\":\"0xb6c0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffee01\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":13}}}",
+      "digest": "0x9c2d1c006b6436470ebff8fb1b5d48124559124c9b68415f9a2bd1cea757a473",
+      "digits": "9c2d1c00",
+      "signature": "0xe7fc8ef73c28a537e07d5f13179d216a2a5dbb8891e2884f3b77b6d8bc8356e7065ab09994d53ff611bab691899b90969def62688a065a3cebb38062a04a3a351b",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"safeLongData\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0x9c2d1c006b6436470ebff8fb1b5d48124559124c9b68415f9a2bd1cea757a473\",\"signature\":\"0xe7fc8ef73c28a537e07d5f13179d216a2a5dbb8891e2884f3b77b6d8bc8356e7065ab09994d53ff611bab691899b90969def62688a065a3cebb38062a04a3a351b\"}",
+      "phone": {
+        "kind": "safe",
+        "primaryType": "SafeTx",
+        "chainId": "8453",
+        "verifyingContract": "0x7D12A6bC60C64f03e3e1f9A8B7e0f2cC31c0dE42",
+        "to": "0x1F98431c8aD98523631AE4a59f267346ea31F984",
+        "value": "0",
+        "operation": 0,
+        "dataBytes": 644
+      }
+    },
+    {
+      "name": "safeEthWithRefund",
+      "what": "Safe on Ethereum: 1.5 ETH to 0x8617…070D, with a gas refund to a relayer",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeEthWithRefund\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":\"0x1\",\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0x8617E340B3D01FA5F11F306F4090FD50E238070D\",\"value\":\"1500000000000000000\",\"data\":\"0x\",\"operation\":0,\"safeTxGas\":\"50000\",\"baseGas\":21000,\"gasPrice\":\"1000000000\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x2222222222222222222222222222222222222222\",\"nonce\":\"0x8\"}}}",
+      "digest": "0xabc581a3cc5e1ce2ce30b6034b370c4da3b3274e2ae82c69f37e184fa6af4184",
+      "digits": "abc581a3",
+      "signature": "0xdf039968187e089e672b38785e4e63b75b4e1382ee8f298b51ee1336c5a8a073643ac5304dce6f8c6e99fb223e800e4fda9509e2fcca69bd6b6772cfb066dfcb1c",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"safeEthWithRefund\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0xabc581a3cc5e1ce2ce30b6034b370c4da3b3274e2ae82c69f37e184fa6af4184\",\"signature\":\"0xdf039968187e089e672b38785e4e63b75b4e1382ee8f298b51ee1336c5a8a073643ac5304dce6f8c6e99fb223e800e4fda9509e2fcca69bd6b6772cfb066dfcb1c\"}",
+      "phone": {
+        "kind": "safe",
+        "primaryType": "SafeTx",
+        "chainId": "1",
+        "verifyingContract": "0x4F2083f5fBede34C2714aFfb3105539775f7FE64",
+        "to": "0x8617E340B3D01FA5F11F306F4090FD50E238070D",
+        "value": "1500000000000000000",
+        "operation": 0,
+        "dataBytes": 0
+      }
+    },
+    {
+      "name": "safeAddOwner",
+      "what": "Safe on Ethereum: a call to the Safe itself, addOwnerWithThreshold(0x1111…1111, 2)",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeAddOwner\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\",\"value\":\"0\",\"data\":\"0x0d582f1300000000000000000000000011111111111111111111111111111111111111110000000000000000000000000000000000000000000000000000000000000002\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":9}}}",
+      "digest": "0x7320fd5848d0d04b08518b13d3485d2b17667b90f0525bb8a364092ec98f966a",
+      "digits": "7320fd58",
+      "signature": "0xec8aabf64411510f8d3d43c749322f7cb60514ea1fb593af126dd86f94a92e704c01da835302bd4d17577c54f6a1fe41e101cf5d7a691c83ddf358ffe5532b271c",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"safeAddOwner\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0x7320fd5848d0d04b08518b13d3485d2b17667b90f0525bb8a364092ec98f966a\",\"signature\":\"0xec8aabf64411510f8d3d43c749322f7cb60514ea1fb593af126dd86f94a92e704c01da835302bd4d17577c54f6a1fe41e101cf5d7a691c83ddf358ffe5532b271c\"}",
+      "phone": {
+        "kind": "safe",
+        "primaryType": "SafeTx",
+        "chainId": "1",
+        "verifyingContract": "0x4F2083f5fBede34C2714aFfb3105539775f7FE64",
+        "to": "0x4F2083f5fBede34C2714aFfb3105539775f7FE64",
+        "value": "0",
+        "operation": 0,
+        "dataBytes": 68
+      }
+    },
+    {
+      "name": "safeTxOldDomain",
+      "what": "A SafeTx under a Safe 1.1 domain (verifyingContract only): typed data, not shown as a Safe transaction, and no chain",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTxOldDomain\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0x8617E340B3D01FA5F11F306F4090FD50E238070D\",\"value\":\"1\",\"data\":\"0x\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":1}}}",
+      "digest": "0xae4aab77d0ff748d1c013012a75aceb270aa3e3ddb6be63e753457eb39e2a4f7",
+      "digits": "ae4aab77",
+      "signature": "0x1fd6b061d08b0cd953f92f003e84cee3da73f843d2f85a6189d6512ee58383ce6db4031c7e674dc56e30ad5143a66a7e0dc2269b378b9877829987574d44028e1c",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"safeTxOldDomain\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0xae4aab77d0ff748d1c013012a75aceb270aa3e3ddb6be63e753457eb39e2a4f7\",\"signature\":\"0x1fd6b061d08b0cd953f92f003e84cee3da73f843d2f85a6189d6512ee58383ce6db4031c7e674dc56e30ad5143a66a7e0dc2269b378b9877829987574d44028e1c\"}",
+      "phone": {
+        "kind": "typedData",
+        "primaryType": "SafeTx",
+        "verifyingContract": "0x4F2083f5fBede34C2714aFfb3105539775f7FE64"
+      }
+    },
+    {
+      "name": "safeTxLookalike",
+      "what": "A type named SafeTx whose operation is a uint256: not Safe's type, so not shown as a Safe transaction",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTxLookalike\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint256\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0x8617E340B3D01FA5F11F306F4090FD50E238070D\",\"value\":\"1\",\"data\":\"0x\",\"operation\":1,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":1}}}",
+      "digest": "0xc6f2f4aebc56c50ec47bb930a9f81f4818f7d8313da0c336f559dca5d6294da1",
+      "digits": "c6f2f4ae",
+      "signature": "0x1e89c1da86da553d050b642ba62dfd0d89b591aa3df770107e5b6adfc84d621f582252c510b0aa5ba5365e1d0f75b4733b83e986a1a16726406ec553468762f91b",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"safeTxLookalike\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0xc6f2f4aebc56c50ec47bb930a9f81f4818f7d8313da0c336f559dca5d6294da1\",\"signature\":\"0x1e89c1da86da553d050b642ba62dfd0d89b591aa3df770107e5b6adfc84d621f582252c510b0aa5ba5365e1d0f75b4733b83e986a1a16726406ec553468762f91b\"}",
+      "phone": {
+        "kind": "typedData",
+        "primaryType": "SafeTx",
+        "chainId": "1",
+        "verifyingContract": "0x4F2083f5fBede34C2714aFfb3105539775f7FE64"
+      }
+    },
+    {
+      "name": "permit",
+      "what": "ERC-2612 Permit for USDC on Polygon, an unlimited allowance (the largest uint256)",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"permit\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Permit\":[{\"name\":\"owner\",\"type\":\"address\"},{\"name\":\"spender\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"nonce\",\"type\":\"uint256\"},{\"name\":\"deadline\",\"type\":\"uint256\"}]},\"primaryType\":\"Permit\",\"domain\":{\"name\":\"USD Coin\",\"version\":\"2\",\"chainId\":137,\"verifyingContract\":\"0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359\"},\"message\":{\"owner\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"spender\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\",\"value\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"nonce\":0,\"deadline\":\"1893456000\"}}}",
+      "digest": "0xd269536938a0d85ed70117e79dfc8321b12899ea434bde4141a9d3051f2ba811",
+      "digits": "d2695369",
+      "signature": "0x60627be869be879ef623a4f2fa4093b61ab09446948f8f75ce939c43e5c1bb1b7f389bf317ea8c06ae81cf30e29137588f8560732062f47f39621128aea0bd081b",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"permit\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0xd269536938a0d85ed70117e79dfc8321b12899ea434bde4141a9d3051f2ba811\",\"signature\":\"0x60627be869be879ef623a4f2fa4093b61ab09446948f8f75ce939c43e5c1bb1b7f389bf317ea8c06ae81cf30e29137588f8560732062f47f39621128aea0bd081b\"}",
+      "phone": {
+        "kind": "typedData",
+        "primaryType": "Permit",
+        "domainName": "USD Coin",
+        "chainId": "137",
+        "verifyingContract": "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359"
+      }
+    },
+    {
+      "name": "nested",
+      "what": "Nested structs and arrays: a struct array, a fixed array of strings, a 2-D int array, bytes and strings, negative ints",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"nested\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"}],\"Order\":[{\"name\":\"maker\",\"type\":\"Party\"},{\"name\":\"items\",\"type\":\"Item[]\"},{\"name\":\"grid\",\"type\":\"int32[2][]\"},{\"name\":\"tags\",\"type\":\"string[3]\"},{\"name\":\"blobs\",\"type\":\"bytes[]\"},{\"name\":\"memo\",\"type\":\"string\"},{\"name\":\"proof\",\"type\":\"bytes\"}],\"Party\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallets\",\"type\":\"address[]\"}],\"Item\":[{\"name\":\"id\",\"type\":\"uint64\"},{\"name\":\"delta\",\"type\":\"int128\"},{\"name\":\"tag\",\"type\":\"bytes4\"},{\"name\":\"party\",\"type\":\"Party\"}]},\"primaryType\":\"Order\",\"domain\":{\"name\":\"Nested\",\"chainId\":\"0xa\"},\"message\":{\"maker\":{\"name\":\"Maker\",\"wallets\":[\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"0x8617e340b3d01fa5f11f306f4090fd50e238070d\"]},\"items\":[{\"id\":1,\"delta\":\"-5\",\"tag\":\"0xdeadbeef\",\"party\":{\"name\":\"\",\"wallets\":[]}},{\"id\":\"18446744073709551615\",\"delta\":\"-170141183460469231731687303715884105728\",\"tag\":\"0xCAFEBABE\",\"party\":{\"name\":\"Bob\",\"wallets\":[\"0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]}}],\"grid\":[[-1,2],[3,\"-2147483648\"]],\"tags\":[\"a\",\"\",\"c\"],\"blobs\":[\"0x\",\"0x00ff\",\"0xDEADbeef\"],\"memo\":\"日本語 ✓ émoji 🚀 \\\"quoted\\\" \\\\ back\",\"proof\":\"0x01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101\"}}}",
+      "digest": "0xa29186d147aca341e3947ba2a56cf1b8baa579d37f315ed70e071b40156bbb9e",
+      "digits": "a29186d1",
+      "signature": "0x26be28ddf985e63596b6ff19bbc1cb33ad325ed4795991a8cb11328d3d280bc23adb159fde60ab75e8eb5898440bffaf7b6e4b4e4d901fc28480996618e30d591c",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"nested\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0xa29186d147aca341e3947ba2a56cf1b8baa579d37f315ed70e071b40156bbb9e\",\"signature\":\"0x26be28ddf985e63596b6ff19bbc1cb33ad325ed4795991a8cb11328d3d280bc23adb159fde60ab75e8eb5898440bffaf7b6e4b4e4d901fc28480996618e30d591c\"}",
+      "phone": {
+        "kind": "typedData",
+        "primaryType": "Order",
+        "domainName": "Nested",
+        "chainId": "10"
+      }
+    },
+    {
+      "name": "integers",
+      "what": "Integer and byte spellings at their limits, all five domain members, on Sepolia (a testnet)",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"integers\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"},{\"name\":\"salt\",\"type\":\"bytes32\"}],\"Limits\":[{\"name\":\"maxDecimal\",\"type\":\"uint256\"},{\"name\":\"maxHex\",\"type\":\"uint256\"},{\"name\":\"minInt256\",\"type\":\"int256\"},{\"name\":\"minusOne\",\"type\":\"int256\"},{\"name\":\"int8Min\",\"type\":\"int8\"},{\"name\":\"int8Max\",\"type\":\"int8\"},{\"name\":\"uint8Max\",\"type\":\"uint8\"},{\"name\":\"paddedHex\",\"type\":\"uint16\"},{\"name\":\"safeNumber\",\"type\":\"uint64\"},{\"name\":\"negativeNumber\",\"type\":\"int64\"},{\"name\":\"zero\",\"type\":\"uint256\"},{\"name\":\"b1\",\"type\":\"bytes1\"},{\"name\":\"b32\",\"type\":\"bytes32\"},{\"name\":\"yes\",\"type\":\"bool\"},{\"name\":\"no\",\"type\":\"bool\"},{\"name\":\"lower\",\"type\":\"address\"},{\"name\":\"checksummed\",\"type\":\"address\"}]},\"primaryType\":\"Limits\",\"domain\":{\"name\":\"Limits\",\"version\":\"1\",\"chainId\":\"11155111\",\"verifyingContract\":\"0x0000000000000000000000000000000000000001\",\"salt\":\"0xabababababababababababababababababababababababababababababababab\"},\"message\":{\"maxDecimal\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"maxHex\":\"0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"minInt256\":\"-57896044618658097711785492504343953926634992332820282019728792003956564819968\",\"minusOne\":-1,\"int8Min\":\"-128\",\"int8Max\":127,\"uint8Max\":\"0xff\",\"paddedHex\":\"0x0000000000ff\",\"safeNumber\":9007199254740991,\"negativeNumber\":-9007199254740991,\"zero\":\"0\",\"b1\":\"0x00\",\"b32\":\"0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb\",\"yes\":true,\"no\":false,\"lower\":\"0xcd2a3d9f938e13cd947ec05abc7fe734df8dd826\",\"checksummed\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"}}}",
+      "digest": "0xd0709e60bef62ca622f4b8e5ee62eab3843bba7b68794b3b97e53b4d375cc009",
+      "digits": "d0709e60",
+      "signature": "0x9e0879f5ee0d573e525d8fabb9de716960433a967faaec5c5da34ce631a9755146ca7615443413c14fab2dc18be81e3cc435a8c02e0d5d9883d00b4c9cda02251b",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"integers\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0xd0709e60bef62ca622f4b8e5ee62eab3843bba7b68794b3b97e53b4d375cc009\",\"signature\":\"0x9e0879f5ee0d573e525d8fabb9de716960433a967faaec5c5da34ce631a9755146ca7615443413c14fab2dc18be81e3cc435a8c02e0d5d9883d00b4c9cda02251b\"}",
+      "phone": {
+        "kind": "typedData",
+        "primaryType": "Limits",
+        "domainName": "Limits",
+        "chainId": "11155111",
+        "verifyingContract": "0x0000000000000000000000000000000000000001"
+      }
+    },
+    {
+      "name": "emptyDomain",
+      "what": "An empty domain (EIP712Domain with no members): the signature names no chain and no contract",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"emptyDomain\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[],\"Note\":[{\"name\":\"text\",\"type\":\"string\"}]},\"primaryType\":\"Note\",\"domain\":{},\"message\":{\"text\":\"no domain\"}}}",
+      "digest": "0x146ade1b49a36c5e9a70a3e82cebd67c002482b88199605d75314436b06fe91d",
+      "digits": "146ade1b",
+      "signature": "0x0aa839feb838eead88d87e9b702357ce690180f109ec63b8ac90ecd537be187c2fa2eb6069247c2c26d9588f5d9ebae37b143299cdfda1a27250f7a8ef7948361c",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"emptyDomain\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0x146ade1b49a36c5e9a70a3e82cebd67c002482b88199605d75314436b06fe91d\",\"signature\":\"0x0aa839feb838eead88d87e9b702357ce690180f109ec63b8ac90ecd537be187c2fa2eb6069247c2c26d9588f5d9ebae37b143299cdfda1a27250f7a8ef7948361c\"}",
+      "phone": {
+        "kind": "typedData",
+        "primaryType": "Note"
+      }
+    },
+    {
+      "name": "messageText",
+      "what": "A short text message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageText\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"0x48656c6c6f2066726f6d204169726b657973\"}",
+      "digest": "0x92ca8122c232b057022a6c7d4afc0ad0becb2bdf97c9ccb9ad068253b467db17",
+      "digits": "92ca8122",
+      "signature": "0x37114df31674387ec4c853b71889f88ae1f5019616cd830308127bed89103f5f72714e078d18ff037a37a38d289a6431a8c1e3e7237e5a52cb3067c1f4858cdd1b",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"messageText\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0x92ca8122c232b057022a6c7d4afc0ad0becb2bdf97c9ccb9ad068253b467db17\",\"signature\":\"0x37114df31674387ec4c853b71889f88ae1f5019616cd830308127bed89103f5f72714e078d18ff037a37a38d289a6431a8c1e3e7237e5a52cb3067c1f4858cdd1b\"}",
+      "phone": {
+        "kind": "message",
+        "bytes": 18,
+        "shownAs": "text"
+      }
+    },
+    {
+      "name": "messageSiwe",
+      "what": "A Sign-In with Ethereum (EIP-4361) message, on several lines",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageSiwe\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"0x6578616d706c652e636f6d2077616e747320796f7520746f207369676e20696e207769746820796f757220457468657265756d206163636f756e743a0a3078463233353231444536653242313131423338346331333038623363353941636337426635653135380a0a5369676e20696e20746f204578616d706c652e0a0a5552493a2068747470733a2f2f6578616d706c652e636f6d2f6c6f67696e0a56657273696f6e3a20310a436861696e2049443a20310a4e6f6e63653a2033323839313735360a4973737565642041743a20323032362d31312d32375431303a30303a30302e3030305a\"}",
+      "digest": "0x8a95c75f26f630c10fa00087784b1d3849ad96fa3178f4da28b54f41f73e41c6",
+      "digits": "8a95c75f",
+      "signature": "0xc26c2ad7ab702977d66fd1ffd65dd0767714269ff4bce33acbb08df9aaf18eda559eb9223d3a73cdfc6ae9f24452d0843a2113af83814a87fe7bb492f18caceb1c",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"messageSiwe\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0x8a95c75f26f630c10fa00087784b1d3849ad96fa3178f4da28b54f41f73e41c6\",\"signature\":\"0xc26c2ad7ab702977d66fd1ffd65dd0767714269ff4bce33acbb08df9aaf18eda559eb9223d3a73cdfc6ae9f24452d0843a2113af83814a87fe7bb492f18caceb1c\"}",
+      "phone": {
+        "kind": "message",
+        "bytes": 231,
+        "shownAs": "text"
+      }
+    },
+    {
+      "name": "messageBinary",
+      "what": "32 bytes that are not text: shown as hex",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageBinary\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"0x000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f\"}",
+      "digest": "0x04c3a0e6f47dd8889a200887da01ab4fa88d85f15fb01537cd4b7bcc1ef6f991",
+      "digits": "04c3a0e6",
+      "signature": "0xee368200e28e76fd22970796c8f22912f93b55c4d8b30e95b044fafb7a7d94524088eaa5a531fa8145ec0cc78d5a10ffc58e7603e57a01ce97590bbad7f0c86a1b",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"messageBinary\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0x04c3a0e6f47dd8889a200887da01ab4fa88d85f15fb01537cd4b7bcc1ef6f991\",\"signature\":\"0xee368200e28e76fd22970796c8f22912f93b55c4d8b30e95b044fafb7a7d94524088eaa5a531fa8145ec0cc78d5a10ffc58e7603e57a01ce97590bbad7f0c86a1b\"}",
+      "phone": {
+        "kind": "message",
+        "bytes": 32,
+        "shownAs": "hex"
+      }
+    },
+    {
+      "name": "messageInvisible",
+      "what": "Text with a zero-width space and a right-to-left override: shown with both written out",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageInvisible\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"0x53656e64e2808b20746fe280ae20656d\"}",
+      "digest": "0x7529e9331aafd3ab227210cfd57d9ac3e23eff34e94372a1a7f1f30abdd7f605",
+      "digits": "7529e933",
+      "signature": "0x4e8886f49706abb79b2786ca23f90dc67ebaa6f528250c269881730a1fcb86435f7bde21ff588c180ae4be41245b24ec5913a0c5c47e80836d94f14cffdb3be41b",
+      "reply": "{\"airkeys\":1,\"type\":\"evm-signed\",\"id\":\"messageInvisible\",\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"digest\":\"0x7529e9331aafd3ab227210cfd57d9ac3e23eff34e94372a1a7f1f30abdd7f605\",\"signature\":\"0x4e8886f49706abb79b2786ca23f90dc67ebaa6f528250c269881730a1fcb86435f7bde21ff588c180ae4be41245b24ec5913a0c5c47e80836d94f14cffdb3be41b\"}",
+      "phone": {
+        "kind": "message",
+        "bytes": 16,
+        "shownAs": "text"
+      }
+    }
+  ],
+  "refused": [
+    {
+      "name": "bothPayloads",
+      "why": "both typedData and message",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}},\"message\":\"0x68656c6c6f\"}"
+    },
+    {
+      "name": "noPayload",
+      "why": "neither typedData nor message",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"}}"
+    },
+    {
+      "name": "bareHash",
+      "why": "a hash to sign as it is (eth_sign): no such field",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"hash\":\"0x1111111111111111111111111111111111111111111111111111111111111111\"}"
+    },
+    {
+      "name": "unknownField",
+      "why": "an unknown top-level field",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}},\"chainId\":1}"
+    },
+    {
+      "name": "nullField",
+      "why": "a field set to null",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageText\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":null}"
+    },
+    {
+      "name": "badId",
+      "why": "an id with a space",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"not valid\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"0x48656c6c6f2066726f6d204169726b657973\"}"
+    },
+    {
+      "name": "fromExtra",
+      "why": "“from” with a field besides index and address",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageText\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"network\":\"evm\"},\"message\":\"0x48656c6c6f2066726f6d204169726b657973\"}"
+    },
+    {
+      "name": "fromNoIndex",
+      "why": "“from” without its index",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageText\",\"from\":{\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"0x48656c6c6f2066726f6d204169726b657973\"}"
+    },
+    {
+      "name": "otherVersion",
+      "why": "protocol version 2",
+      "stage": "message",
+      "request": "{\"airkeys\":2,\"type\":\"evm-sign\",\"id\":\"messageText\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"0x48656c6c6f2066726f6d204169726b657973\"}"
+    },
+    {
+      "name": "messageEmpty",
+      "why": "a message of no bytes",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageText\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"0x\"}"
+    },
+    {
+      "name": "messageUppercase",
+      "why": "message hex in upper case",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageText\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"0x48656C6C6F\"}"
+    },
+    {
+      "name": "messageNoPrefix",
+      "why": "message hex without 0x",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageText\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"48656c6c6f\"}"
+    },
+    {
+      "name": "messageOdd",
+      "why": "an odd number of hex digits",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageText\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"0x123\"}"
+    },
+    {
+      "name": "messageText",
+      "why": "a message given as text, not hex",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"messageText\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"message\":\"Hello\"}"
+    },
+    {
+      "name": "typedDataExtra",
+      "why": "an unknown member of typedData",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"},\"domainSeparator\":\"0x0000000000000000000000000000000000000000000000000000000000000000\"}}"
+    },
+    {
+      "name": "typedDataString",
+      "why": "typedData as a JSON string",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":\"{\\\"types\\\":{\\\"EIP712Domain\\\":[{\\\"name\\\":\\\"name\\\",\\\"type\\\":\\\"string\\\"},{\\\"name\\\":\\\"version\\\",\\\"type\\\":\\\"string\\\"},{\\\"name\\\":\\\"chainId\\\",\\\"type\\\":\\\"uint256\\\"},{\\\"name\\\":\\\"verifyingContract\\\",\\\"type\\\":\\\"address\\\"}],\\\"Person\\\":[{\\\"name\\\":\\\"name\\\",\\\"type\\\":\\\"string\\\"},{\\\"name\\\":\\\"wallet\\\",\\\"type\\\":\\\"address\\\"}],\\\"Mail\\\":[{\\\"name\\\":\\\"from\\\",\\\"type\\\":\\\"Person\\\"},{\\\"name\\\":\\\"to\\\",\\\"type\\\":\\\"Person\\\"},{\\\"name\\\":\\\"contents\\\",\\\"type\\\":\\\"string\\\"}]},\\\"primaryType\\\":\\\"Mail\\\",\\\"domain\\\":{\\\"name\\\":\\\"Ether Mail\\\",\\\"version\\\":\\\"1\\\",\\\"chainId\\\":1,\\\"verifyingContract\\\":\\\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\\\"},\\\"message\\\":{\\\"from\\\":{\\\"name\\\":\\\"Cow\\\",\\\"wallet\\\":\\\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\\\"},\\\"to\\\":{\\\"name\\\":\\\"Bob\\\",\\\"wallet\\\":\\\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\\\"},\\\"contents\\\":\\\"Hello, Bob!\\\"}}\"}"
+    },
+    {
+      "name": "noDomainType",
+      "why": "types without EIP712Domain",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "domainOrder",
+      "why": "EIP712Domain members out of EIP-712 order",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "domainNonStandard",
+      "why": "an EIP712Domain member EIP-712 does not define",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"},{\"name\":\"owner\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "domainWrongType",
+      "why": "chainId declared as a string",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"string\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "domainExtraValue",
+      "why": "a domain value its type does not list",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\",\"salt\":\"0x0000000000000000000000000000000000000000000000000000000000000000\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "domainMissingValue",
+      "why": "a domain member with no value",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "primaryIsDomain",
+      "why": "EIP712Domain as the primary type",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"EIP712Domain\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "primaryMissing",
+      "why": "a primary type not in types",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Letter\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "unresolvedType",
+      "why": "a member type that does not resolve",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Persn\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "bareUint",
+      "why": "“uint” without a size",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"uint\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "uint7",
+      "why": "uint7, not a multiple of 8",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"uint7\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "bytes33",
+      "why": "bytes33",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"bytes33\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "spaceInType",
+      "why": "a space in a type",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address \"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "zeroLengthArray",
+      "why": "an array of fixed length 0",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address[0]\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "unusedType",
+      "why": "a type the message does not use",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}],\"Extra\":[{\"name\":\"x\",\"type\":\"uint8\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "recursiveType",
+      "why": "a type that contains itself",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"},{\"name\":\"friends\",\"type\":\"Person[]\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "tooDeep",
+      "why": "a message 17 deep (each struct and array dimension counts one)",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address[][][][][][][][][][][][][][][]\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "memberTwice",
+      "why": "a struct with the same member twice",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"name\",\"type\":\"string\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "typeNamedUint8",
+      "why": "a struct named like an atomic type",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}],\"uint8\":[]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "memberExtraKey",
+      "why": "a member entry with a field besides name and type",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\",\"description\":\"x\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "missingMember",
+      "why": "a message member missing",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"}}}}"
+    },
+    {
+      "name": "extraMember",
+      "why": "a message member its type does not have",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\",\"cc\":\"Alice\"}}}"
+    },
+    {
+      "name": "nullMember",
+      "why": "a member set to null",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":null}}}"
+    },
+    {
+      "name": "badChecksum",
+      "why": "an address with a wrong EIP-55 checksum",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD827\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "addressCapitals",
+      "why": "an address in capitals: no checksum (viem refuses it too)",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2A3D9F938E13CD947EC05ABC7FE734DF8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "shortAddress",
+      "why": "an address of 19 bytes",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xcd2a3d9f938e13cd947ec05abc7fe734df8dd8\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "addressNumber",
+      "why": "an address as a JSON number",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":1},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "stringAsNumber",
+      "why": "a string as a JSON number",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":5}}}"
+    },
+    {
+      "name": "uint8Over",
+      "why": "operation 256 for a uint8",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"0\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":256,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "uintNegative",
+      "why": "a negative value for a uint256",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"-1\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "uint256Over",
+      "why": "2^256 for a uint256",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"115792089237316195423570985008687907853269984665640564039457584007913129639936\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "leadingZero",
+      "why": "a decimal with a leading zero",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"01\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "plusSign",
+      "why": "a decimal with a + sign",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"+1\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "decimalPoint",
+      "why": "a decimal with a point",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"1.0\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "exponentString",
+      "why": "an exponent in a string",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"1e18\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "fractionNumber",
+      "why": "a JSON number with a fraction",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"0\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":1.5}}}"
+    },
+    {
+      "name": "exponentNumber",
+      "why": "a JSON number with an exponent",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"0\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":1e3}}}"
+    },
+    {
+      "name": "unsafeNumber",
+      "why": "a JSON number above 2^53 − 1",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"0\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":9007199254740992}}}"
+    },
+    {
+      "name": "minusZero",
+      "why": "the decimal -0 for an int",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"integers\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"},{\"name\":\"salt\",\"type\":\"bytes32\"}],\"Limits\":[{\"name\":\"maxDecimal\",\"type\":\"uint256\"},{\"name\":\"maxHex\",\"type\":\"uint256\"},{\"name\":\"minInt256\",\"type\":\"int256\"},{\"name\":\"minusOne\",\"type\":\"int256\"},{\"name\":\"int8Min\",\"type\":\"int8\"},{\"name\":\"int8Max\",\"type\":\"int8\"},{\"name\":\"uint8Max\",\"type\":\"uint8\"},{\"name\":\"paddedHex\",\"type\":\"uint16\"},{\"name\":\"safeNumber\",\"type\":\"uint64\"},{\"name\":\"negativeNumber\",\"type\":\"int64\"},{\"name\":\"zero\",\"type\":\"uint256\"},{\"name\":\"b1\",\"type\":\"bytes1\"},{\"name\":\"b32\",\"type\":\"bytes32\"},{\"name\":\"yes\",\"type\":\"bool\"},{\"name\":\"no\",\"type\":\"bool\"},{\"name\":\"lower\",\"type\":\"address\"},{\"name\":\"checksummed\",\"type\":\"address\"}]},\"primaryType\":\"Limits\",\"domain\":{\"name\":\"Limits\",\"version\":\"1\",\"chainId\":\"11155111\",\"verifyingContract\":\"0x0000000000000000000000000000000000000001\",\"salt\":\"0xabababababababababababababababababababababababababababababababab\"},\"message\":{\"maxDecimal\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"maxHex\":\"0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"minInt256\":\"-57896044618658097711785492504343953926634992332820282019728792003956564819968\",\"minusOne\":\"-0\",\"int8Min\":\"-128\",\"int8Max\":127,\"uint8Max\":\"0xff\",\"paddedHex\":\"0x0000000000ff\",\"safeNumber\":9007199254740991,\"negativeNumber\":-9007199254740991,\"zero\":\"0\",\"b1\":\"0x00\",\"b32\":\"0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb\",\"yes\":true,\"no\":false,\"lower\":\"0xcd2a3d9f938e13cd947ec05abc7fe734df8dd826\",\"checksummed\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"}}}"
+    },
+    {
+      "name": "minusZeroNumber",
+      "why": "the JSON number -0",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"integers\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"},{\"name\":\"salt\",\"type\":\"bytes32\"}],\"Limits\":[{\"name\":\"maxDecimal\",\"type\":\"uint256\"},{\"name\":\"maxHex\",\"type\":\"uint256\"},{\"name\":\"minInt256\",\"type\":\"int256\"},{\"name\":\"minusOne\",\"type\":\"int256\"},{\"name\":\"int8Min\",\"type\":\"int8\"},{\"name\":\"int8Max\",\"type\":\"int8\"},{\"name\":\"uint8Max\",\"type\":\"uint8\"},{\"name\":\"paddedHex\",\"type\":\"uint16\"},{\"name\":\"safeNumber\",\"type\":\"uint64\"},{\"name\":\"negativeNumber\",\"type\":\"int64\"},{\"name\":\"zero\",\"type\":\"uint256\"},{\"name\":\"b1\",\"type\":\"bytes1\"},{\"name\":\"b32\",\"type\":\"bytes32\"},{\"name\":\"yes\",\"type\":\"bool\"},{\"name\":\"no\",\"type\":\"bool\"},{\"name\":\"lower\",\"type\":\"address\"},{\"name\":\"checksummed\",\"type\":\"address\"}]},\"primaryType\":\"Limits\",\"domain\":{\"name\":\"Limits\",\"version\":\"1\",\"chainId\":\"11155111\",\"verifyingContract\":\"0x0000000000000000000000000000000000000001\",\"salt\":\"0xabababababababababababababababababababababababababababababababab\"},\"message\":{\"maxDecimal\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"maxHex\":\"0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"minInt256\":\"-57896044618658097711785492504343953926634992332820282019728792003956564819968\",\"minusOne\":-0,\"int8Min\":\"-128\",\"int8Max\":127,\"uint8Max\":\"0xff\",\"paddedHex\":\"0x0000000000ff\",\"safeNumber\":9007199254740991,\"negativeNumber\":-9007199254740991,\"zero\":\"0\",\"b1\":\"0x00\",\"b32\":\"0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb\",\"yes\":true,\"no\":false,\"lower\":\"0xcd2a3d9f938e13cd947ec05abc7fe734df8dd826\",\"checksummed\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"}}}"
+    },
+    {
+      "name": "int8Under",
+      "why": "-129 for an int8",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"integers\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"},{\"name\":\"salt\",\"type\":\"bytes32\"}],\"Limits\":[{\"name\":\"maxDecimal\",\"type\":\"uint256\"},{\"name\":\"maxHex\",\"type\":\"uint256\"},{\"name\":\"minInt256\",\"type\":\"int256\"},{\"name\":\"minusOne\",\"type\":\"int256\"},{\"name\":\"int8Min\",\"type\":\"int8\"},{\"name\":\"int8Max\",\"type\":\"int8\"},{\"name\":\"uint8Max\",\"type\":\"uint8\"},{\"name\":\"paddedHex\",\"type\":\"uint16\"},{\"name\":\"safeNumber\",\"type\":\"uint64\"},{\"name\":\"negativeNumber\",\"type\":\"int64\"},{\"name\":\"zero\",\"type\":\"uint256\"},{\"name\":\"b1\",\"type\":\"bytes1\"},{\"name\":\"b32\",\"type\":\"bytes32\"},{\"name\":\"yes\",\"type\":\"bool\"},{\"name\":\"no\",\"type\":\"bool\"},{\"name\":\"lower\",\"type\":\"address\"},{\"name\":\"checksummed\",\"type\":\"address\"}]},\"primaryType\":\"Limits\",\"domain\":{\"name\":\"Limits\",\"version\":\"1\",\"chainId\":\"11155111\",\"verifyingContract\":\"0x0000000000000000000000000000000000000001\",\"salt\":\"0xabababababababababababababababababababababababababababababababab\"},\"message\":{\"maxDecimal\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"maxHex\":\"0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"minInt256\":\"-57896044618658097711785492504343953926634992332820282019728792003956564819968\",\"minusOne\":-1,\"int8Min\":\"-129\",\"int8Max\":127,\"uint8Max\":\"0xff\",\"paddedHex\":\"0x0000000000ff\",\"safeNumber\":9007199254740991,\"negativeNumber\":-9007199254740991,\"zero\":\"0\",\"b1\":\"0x00\",\"b32\":\"0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb\",\"yes\":true,\"no\":false,\"lower\":\"0xcd2a3d9f938e13cd947ec05abc7fe734df8dd826\",\"checksummed\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"}}}"
+    },
+    {
+      "name": "emptyHexNumber",
+      "why": "0x with no digits for a uint",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"0x\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "longHexNumber",
+      "why": "0x and 65 hex digits for a uint",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"0x00000000000000000000000000000000000000000000000000000000000000000\",\"data\":\"0xa9059cbb0000000000000000000000008617e340b3d01fa5f11f306f4090fd50e238070d0000000000000000000000000000000000000000000000000000000005f5e100\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "negativeHex",
+      "why": "a negative hex integer",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"integers\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"},{\"name\":\"salt\",\"type\":\"bytes32\"}],\"Limits\":[{\"name\":\"maxDecimal\",\"type\":\"uint256\"},{\"name\":\"maxHex\",\"type\":\"uint256\"},{\"name\":\"minInt256\",\"type\":\"int256\"},{\"name\":\"minusOne\",\"type\":\"int256\"},{\"name\":\"int8Min\",\"type\":\"int8\"},{\"name\":\"int8Max\",\"type\":\"int8\"},{\"name\":\"uint8Max\",\"type\":\"uint8\"},{\"name\":\"paddedHex\",\"type\":\"uint16\"},{\"name\":\"safeNumber\",\"type\":\"uint64\"},{\"name\":\"negativeNumber\",\"type\":\"int64\"},{\"name\":\"zero\",\"type\":\"uint256\"},{\"name\":\"b1\",\"type\":\"bytes1\"},{\"name\":\"b32\",\"type\":\"bytes32\"},{\"name\":\"yes\",\"type\":\"bool\"},{\"name\":\"no\",\"type\":\"bool\"},{\"name\":\"lower\",\"type\":\"address\"},{\"name\":\"checksummed\",\"type\":\"address\"}]},\"primaryType\":\"Limits\",\"domain\":{\"name\":\"Limits\",\"version\":\"1\",\"chainId\":\"11155111\",\"verifyingContract\":\"0x0000000000000000000000000000000000000001\",\"salt\":\"0xabababababababababababababababababababababababababababababababab\"},\"message\":{\"maxDecimal\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"maxHex\":\"0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"minInt256\":\"-57896044618658097711785492504343953926634992332820282019728792003956564819968\",\"minusOne\":\"-0x1\",\"int8Min\":\"-128\",\"int8Max\":127,\"uint8Max\":\"0xff\",\"paddedHex\":\"0x0000000000ff\",\"safeNumber\":9007199254740991,\"negativeNumber\":-9007199254740991,\"zero\":\"0\",\"b1\":\"0x00\",\"b32\":\"0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb\",\"yes\":true,\"no\":false,\"lower\":\"0xcd2a3d9f938e13cd947ec05abc7fe734df8dd826\",\"checksummed\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"}}}"
+    },
+    {
+      "name": "boolAsString",
+      "why": "a bool as the string \"true\"",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"integers\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"},{\"name\":\"salt\",\"type\":\"bytes32\"}],\"Limits\":[{\"name\":\"maxDecimal\",\"type\":\"uint256\"},{\"name\":\"maxHex\",\"type\":\"uint256\"},{\"name\":\"minInt256\",\"type\":\"int256\"},{\"name\":\"minusOne\",\"type\":\"int256\"},{\"name\":\"int8Min\",\"type\":\"int8\"},{\"name\":\"int8Max\",\"type\":\"int8\"},{\"name\":\"uint8Max\",\"type\":\"uint8\"},{\"name\":\"paddedHex\",\"type\":\"uint16\"},{\"name\":\"safeNumber\",\"type\":\"uint64\"},{\"name\":\"negativeNumber\",\"type\":\"int64\"},{\"name\":\"zero\",\"type\":\"uint256\"},{\"name\":\"b1\",\"type\":\"bytes1\"},{\"name\":\"b32\",\"type\":\"bytes32\"},{\"name\":\"yes\",\"type\":\"bool\"},{\"name\":\"no\",\"type\":\"bool\"},{\"name\":\"lower\",\"type\":\"address\"},{\"name\":\"checksummed\",\"type\":\"address\"}]},\"primaryType\":\"Limits\",\"domain\":{\"name\":\"Limits\",\"version\":\"1\",\"chainId\":\"11155111\",\"verifyingContract\":\"0x0000000000000000000000000000000000000001\",\"salt\":\"0xabababababababababababababababababababababababababababababababab\"},\"message\":{\"maxDecimal\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"maxHex\":\"0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"minInt256\":\"-57896044618658097711785492504343953926634992332820282019728792003956564819968\",\"minusOne\":-1,\"int8Min\":\"-128\",\"int8Max\":127,\"uint8Max\":\"0xff\",\"paddedHex\":\"0x0000000000ff\",\"safeNumber\":9007199254740991,\"negativeNumber\":-9007199254740991,\"zero\":\"0\",\"b1\":\"0x00\",\"b32\":\"0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb\",\"yes\":\"true\",\"no\":false,\"lower\":\"0xcd2a3d9f938e13cd947ec05abc7fe734df8dd826\",\"checksummed\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"}}}"
+    },
+    {
+      "name": "boolAsNumber",
+      "why": "a bool as 1",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"integers\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"},{\"name\":\"salt\",\"type\":\"bytes32\"}],\"Limits\":[{\"name\":\"maxDecimal\",\"type\":\"uint256\"},{\"name\":\"maxHex\",\"type\":\"uint256\"},{\"name\":\"minInt256\",\"type\":\"int256\"},{\"name\":\"minusOne\",\"type\":\"int256\"},{\"name\":\"int8Min\",\"type\":\"int8\"},{\"name\":\"int8Max\",\"type\":\"int8\"},{\"name\":\"uint8Max\",\"type\":\"uint8\"},{\"name\":\"paddedHex\",\"type\":\"uint16\"},{\"name\":\"safeNumber\",\"type\":\"uint64\"},{\"name\":\"negativeNumber\",\"type\":\"int64\"},{\"name\":\"zero\",\"type\":\"uint256\"},{\"name\":\"b1\",\"type\":\"bytes1\"},{\"name\":\"b32\",\"type\":\"bytes32\"},{\"name\":\"yes\",\"type\":\"bool\"},{\"name\":\"no\",\"type\":\"bool\"},{\"name\":\"lower\",\"type\":\"address\"},{\"name\":\"checksummed\",\"type\":\"address\"}]},\"primaryType\":\"Limits\",\"domain\":{\"name\":\"Limits\",\"version\":\"1\",\"chainId\":\"11155111\",\"verifyingContract\":\"0x0000000000000000000000000000000000000001\",\"salt\":\"0xabababababababababababababababababababababababababababababababab\"},\"message\":{\"maxDecimal\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"maxHex\":\"0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"minInt256\":\"-57896044618658097711785492504343953926634992332820282019728792003956564819968\",\"minusOne\":-1,\"int8Min\":\"-128\",\"int8Max\":127,\"uint8Max\":\"0xff\",\"paddedHex\":\"0x0000000000ff\",\"safeNumber\":9007199254740991,\"negativeNumber\":-9007199254740991,\"zero\":\"0\",\"b1\":\"0x00\",\"b32\":\"0xAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAbAb\",\"yes\":1,\"no\":false,\"lower\":\"0xcd2a3d9f938e13cd947ec05abc7fe734df8dd826\",\"checksummed\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"}}}"
+    },
+    {
+      "name": "bytes32Short",
+      "why": "a bytes32 of 31 bytes",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"integers\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"},{\"name\":\"salt\",\"type\":\"bytes32\"}],\"Limits\":[{\"name\":\"maxDecimal\",\"type\":\"uint256\"},{\"name\":\"maxHex\",\"type\":\"uint256\"},{\"name\":\"minInt256\",\"type\":\"int256\"},{\"name\":\"minusOne\",\"type\":\"int256\"},{\"name\":\"int8Min\",\"type\":\"int8\"},{\"name\":\"int8Max\",\"type\":\"int8\"},{\"name\":\"uint8Max\",\"type\":\"uint8\"},{\"name\":\"paddedHex\",\"type\":\"uint16\"},{\"name\":\"safeNumber\",\"type\":\"uint64\"},{\"name\":\"negativeNumber\",\"type\":\"int64\"},{\"name\":\"zero\",\"type\":\"uint256\"},{\"name\":\"b1\",\"type\":\"bytes1\"},{\"name\":\"b32\",\"type\":\"bytes32\"},{\"name\":\"yes\",\"type\":\"bool\"},{\"name\":\"no\",\"type\":\"bool\"},{\"name\":\"lower\",\"type\":\"address\"},{\"name\":\"checksummed\",\"type\":\"address\"}]},\"primaryType\":\"Limits\",\"domain\":{\"name\":\"Limits\",\"version\":\"1\",\"chainId\":\"11155111\",\"verifyingContract\":\"0x0000000000000000000000000000000000000001\",\"salt\":\"0xabababababababababababababababababababababababababababababababab\"},\"message\":{\"maxDecimal\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\",\"maxHex\":\"0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\",\"minInt256\":\"-57896044618658097711785492504343953926634992332820282019728792003956564819968\",\"minusOne\":-1,\"int8Min\":\"-128\",\"int8Max\":127,\"uint8Max\":\"0xff\",\"paddedHex\":\"0x0000000000ff\",\"safeNumber\":9007199254740991,\"negativeNumber\":-9007199254740991,\"zero\":\"0\",\"b1\":\"0x00\",\"b32\":\"0x00000000000000000000000000000000000000000000000000000000000000\",\"yes\":true,\"no\":false,\"lower\":\"0xcd2a3d9f938e13cd947ec05abc7fe734df8dd826\",\"checksummed\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"}}}"
+    },
+    {
+      "name": "bytesOdd",
+      "why": "bytes with an odd number of hex digits",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"0\",\"data\":\"0x123\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "bytesNoPrefix",
+      "why": "bytes without 0x",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"safeTokenTransfer\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"SafeTx\":[{\"name\":\"to\",\"type\":\"address\"},{\"name\":\"value\",\"type\":\"uint256\"},{\"name\":\"data\",\"type\":\"bytes\"},{\"name\":\"operation\",\"type\":\"uint8\"},{\"name\":\"safeTxGas\",\"type\":\"uint256\"},{\"name\":\"baseGas\",\"type\":\"uint256\"},{\"name\":\"gasPrice\",\"type\":\"uint256\"},{\"name\":\"gasToken\",\"type\":\"address\"},{\"name\":\"refundReceiver\",\"type\":\"address\"},{\"name\":\"nonce\",\"type\":\"uint256\"}]},\"primaryType\":\"SafeTx\",\"domain\":{\"chainId\":1,\"verifyingContract\":\"0x4F2083f5fBede34C2714aFfb3105539775f7FE64\"},\"message\":{\"to\":\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\",\"value\":\"0\",\"data\":\"a9059cbb\",\"operation\":0,\"safeTxGas\":\"0\",\"baseGas\":\"0\",\"gasPrice\":\"0\",\"gasToken\":\"0x0000000000000000000000000000000000000000\",\"refundReceiver\":\"0x0000000000000000000000000000000000000000\",\"nonce\":7}}}"
+    },
+    {
+      "name": "fixedArrayLength",
+      "why": "a string[3] with two elements",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"nested\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"}],\"Order\":[{\"name\":\"maker\",\"type\":\"Party\"},{\"name\":\"items\",\"type\":\"Item[]\"},{\"name\":\"grid\",\"type\":\"int32[2][]\"},{\"name\":\"tags\",\"type\":\"string[3]\"},{\"name\":\"blobs\",\"type\":\"bytes[]\"},{\"name\":\"memo\",\"type\":\"string\"},{\"name\":\"proof\",\"type\":\"bytes\"}],\"Party\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallets\",\"type\":\"address[]\"}],\"Item\":[{\"name\":\"id\",\"type\":\"uint64\"},{\"name\":\"delta\",\"type\":\"int128\"},{\"name\":\"tag\",\"type\":\"bytes4\"},{\"name\":\"party\",\"type\":\"Party\"}]},\"primaryType\":\"Order\",\"domain\":{\"name\":\"Nested\",\"chainId\":\"0xa\"},\"message\":{\"maker\":{\"name\":\"Maker\",\"wallets\":[\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"0x8617e340b3d01fa5f11f306f4090fd50e238070d\"]},\"items\":[{\"id\":1,\"delta\":\"-5\",\"tag\":\"0xdeadbeef\",\"party\":{\"name\":\"\",\"wallets\":[]}},{\"id\":\"18446744073709551615\",\"delta\":\"-170141183460469231731687303715884105728\",\"tag\":\"0xCAFEBABE\",\"party\":{\"name\":\"Bob\",\"wallets\":[\"0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]}}],\"grid\":[[-1,2],[3,\"-2147483648\"]],\"tags\":[\"a\",\"b\"],\"blobs\":[\"0x\",\"0x00ff\",\"0xDEADbeef\"],\"memo\":\"日本語 ✓ émoji 🚀 \\\"quoted\\\" \\\\ back\",\"proof\":\"0x01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101\"}}}"
+    },
+    {
+      "name": "arrayNotList",
+      "why": "an array given as an object",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"nested\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"}],\"Order\":[{\"name\":\"maker\",\"type\":\"Party\"},{\"name\":\"items\",\"type\":\"Item[]\"},{\"name\":\"grid\",\"type\":\"int32[2][]\"},{\"name\":\"tags\",\"type\":\"string[3]\"},{\"name\":\"blobs\",\"type\":\"bytes[]\"},{\"name\":\"memo\",\"type\":\"string\"},{\"name\":\"proof\",\"type\":\"bytes\"}],\"Party\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallets\",\"type\":\"address[]\"}],\"Item\":[{\"name\":\"id\",\"type\":\"uint64\"},{\"name\":\"delta\",\"type\":\"int128\"},{\"name\":\"tag\",\"type\":\"bytes4\"},{\"name\":\"party\",\"type\":\"Party\"}]},\"primaryType\":\"Order\",\"domain\":{\"name\":\"Nested\",\"chainId\":\"0xa\"},\"message\":{\"maker\":{\"name\":\"Maker\",\"wallets\":[\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\",\"0x8617e340b3d01fa5f11f306f4090fd50e238070d\"]},\"items\":[{\"id\":1,\"delta\":\"-5\",\"tag\":\"0xdeadbeef\",\"party\":{\"name\":\"\",\"wallets\":[]}},{\"id\":\"18446744073709551615\",\"delta\":\"-170141183460469231731687303715884105728\",\"tag\":\"0xCAFEBABE\",\"party\":{\"name\":\"Bob\",\"wallets\":[\"0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"]}}],\"grid\":[[-1,2],[3,\"-2147483648\"]],\"tags\":[\"a\",\"\",\"c\"],\"blobs\":{\"0\":\"0x\"},\"memo\":\"日本語 ✓ émoji 🚀 \\\"quoted\\\" \\\\ back\",\"proof\":\"0x01010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101010101\"}}}"
+    },
+    {
+      "name": "memberTwiceInJson",
+      "why": "an object with the same member twice",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\",\"contents\":\"Hello, Eve!\"}}}"
+    },
+    {
+      "name": "loneSurrogate",
+      "why": "a string with a lone surrogate escape",
+      "stage": "message",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, \\ud800Bob!\"}}}"
+    },
+    {
+      "name": "otherWallet",
+      "why": "from is not this wallet’s account #0",
+      "stage": "review",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xEA373B5359e70C7fE76d048fdfe435f6b910Ccd8\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "fromLowercase",
+      "why": "from.address in lower case: not spelled as the phone derives it",
+      "stage": "review",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":0,\"address\":\"0xf23521de6e2b111b384c1308b3c59acc7bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    },
+    {
+      "name": "fromIndexMismatch",
+      "why": "from.index 1 with the address of #0",
+      "stage": "review",
+      "request": "{\"airkeys\":1,\"type\":\"evm-sign\",\"id\":\"mail\",\"from\":{\"index\":1,\"address\":\"0xF23521DE6e2B111B384c1308b3c59Acc7Bf5e158\"},\"typedData\":{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}}"
+    }
+  ]
+}

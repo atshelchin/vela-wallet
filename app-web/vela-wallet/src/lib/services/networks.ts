@@ -19,9 +19,10 @@ import {
 } from './records';
 import { loadShownNetworks, settleShownNetworks } from './shown-networks';
 import { allowedOrNull } from './url-policy';
-import { onWalletSyncElsewhere } from '#lib/wallet/core/wallet-sync.ts';
+import { announceWalletSync, onWalletSyncElsewhere } from '#lib/wallet/core/wallet-sync.ts';
 import type { NetShownNetworks } from '#lib/core/generated/NetShownNetworks.ts';
 import { SERVICE_DEFAULTS } from '#lib/core/generated/serviceDefaults.ts';
+import { builtinNetworkDisplayName } from '#lib/core/kernels.ts';
 
 /**
  * A network as the services know it. Its logo is not a field: it lives on the
@@ -168,6 +169,24 @@ let _settled: Promise<void> | null = null;
 export function ensureShownNetworks(): Promise<void> {
 	_settled ??= (async () => {
 		await ensureCustomNetworks().catch(() => undefined);
+		// Spec 111 D14, once per device and before anything is listed: a
+		// network Vela no longer ships stays the person's where this browser
+		// shows them using it (`retired-networks.ts`). Imported here, not at
+		// the top: it writes through the Settings executor, which reads this
+		// module.
+		try {
+			const { settleRetiredNetworks } = await import('./retired-networks');
+			const changed = await settleRetiredNetworks({
+				custom: _customNetworkCache,
+				configs: _networkConfigCache
+			});
+			if (changed) {
+				await refreshCustomNetworks();
+				announceWalletSync({ topic: 'networks' });
+			}
+		} catch {
+			// Not settled: nothing was recorded, and the next start tries again.
+		}
 		try {
 			const record = await settleShownNetworks({
 				custom: _customNetworkCache,
@@ -276,9 +295,23 @@ export function chainName(chainId: number): string {
  */
 export function namedChain(chainId: number): string | undefined {
 	return (
+		builtinName(chainId) ??
 		DEFAULT_NETWORKS.find((n) => n.chainId === chainId)?.displayName ??
 		_customNetworkCache.find((n) => n.chainId === chainId)?.displayName
 	);
+}
+
+/**
+ * A built-in network's name is the core's (`builtin_network_display_name`).
+ * The table's `displayName` answers only before the wasm has loaded (a
+ * prerendered or first frame), and `chains.test.ts` pins it to the core's.
+ */
+function builtinName(chainId: number): string | undefined {
+	try {
+		return builtinNetworkDisplayName(chainId);
+	} catch {
+		return undefined;
+	}
 }
 
 export function networkForChainId(chainId: number): Network | null {

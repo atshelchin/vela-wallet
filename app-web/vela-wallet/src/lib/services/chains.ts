@@ -35,12 +35,6 @@ export interface ChainMeta {
 	rpcURL: string;
 	explorerURL: string;
 	/**
-	 * How gas is settled on this chain. Defaults to `'native'` (standard ERC-4337:
-	 * UserOp paid in the native coin via EntryPoint). `'tempo'` marks chains with
-	 * no native coin where gas is paid in a USD stablecoin — see services/tempo.ts.
-	 */
-	gasModel?: 'native' | 'tempo';
-	/**
 	 * A testnet (spec 105): its coins have no real value, and it belongs to the
 	 * testnet space. The core's `BUILTIN_CHAINS` says the same.
 	 */
@@ -125,65 +119,11 @@ export const CHAINS: ChainMeta[] = [
 		explorerURL: 'https://arbiscan.io'
 	},
 	{
-		id: 'avalanche',
-		displayName: 'Avalanche',
-		chainId: 43114,
-		apiNetworkId: 'avax-mainnet',
-		nativeSymbol: 'AVAX',
-		iconLabel: 'AVAX',
-		iconColor: '#E84142',
-		iconBg: '#FFF0F0',
-		isL2: false,
-		rpcURL: 'https://api.avax.network/ext/bc/C/rpc',
-		explorerURL: 'https://snowtrace.io'
-	},
-	{
-		id: 'optimism',
-		displayName: 'Optimism',
-		chainId: 10,
-		apiNetworkId: 'opt-mainnet',
-		nativeSymbol: 'ETH',
-		iconLabel: 'OP',
-		iconColor: '#FF0420',
-		iconBg: '#FFECEC',
-		isL2: true,
-		rpcURL: 'https://mainnet.optimism.io',
-		explorerURL: 'https://optimistic.etherscan.io'
-	},
-	{
-		id: 'monad',
-		displayName: 'Monad',
-		chainId: 143,
-		apiNetworkId: 'monad-mainnet',
-		nativeSymbol: 'MON',
-		iconLabel: 'MON',
-		iconColor: '#836EF9',
-		iconBg: '#EFEBFF',
-		isL2: false,
-		rpcURL: 'https://rpc.monad.xyz',
-		explorerURL: 'https://monadscan.com'
-	},
-	{
-		id: 'robinhood',
-		displayName: 'Robinhood Chain',
-		chainId: 4663,
-		apiNetworkId: 'robinhood-mainnet',
-		nativeSymbol: 'ETH',
-		iconLabel: 'RH',
-		iconColor: '#00C805',
-		iconBg: '#E3F8E5',
-		isL2: true,
-		rpcURL: 'https://rpc.mainnet.chain.robinhood.com',
-		explorerURL: 'https://robinhoodchain.blockscout.com'
-	},
-	{
 		// Circle's USDC-native L1 (spec 060). The native coin IS USDC: 18
 		// decimals on-chain, with a 6-decimal ERC-20 view of the SAME balance at
-		// 0x3600…0000 that must never be listed as a token. No DEX and no
-		// Chainlink deployment — the core's $1 peg prices it, which is also what
-		// earns Arc the same $0.01 fee floor every other network applies.
-		// NOT gasModel 'tempo': Tempo has no native coin at all, Arc pays gas
-		// natively; only the coin's price is special.
+		// 0x3600…0000 that must never be listed as a token. Priced by
+		// Chainlink's USDC / USD feed on Ethereum (spec 111 B5); Arc pays gas
+		// natively.
 		id: 'arc',
 		displayName: 'Arc',
 		chainId: 5042,
@@ -195,200 +135,6 @@ export const CHAINS: ChainMeta[] = [
 		isL2: false,
 		rpcURL: 'https://rpc.mainnet.arc.io',
 		explorerURL: 'https://explorer.arc.io'
-	},
-	{
-		id: 'xlayer',
-		displayName: 'X Layer',
-		chainId: 196,
-		apiNetworkId: 'xlayer-mainnet',
-		nativeSymbol: 'OKB',
-		iconLabel: 'OKB',
-		iconColor: '#000000',
-		iconBg: '#ECECEC',
-		isL2: true,
-		rpcURL: 'https://rpc.xlayer.tech',
-		explorerURL: 'https://www.oklink.com/xlayer'
-	},
-	{
-		id: 'mantle',
-		displayName: 'Mantle',
-		chainId: 5000,
-		apiNetworkId: 'mantle-mainnet',
-		nativeSymbol: 'MNT',
-		iconLabel: 'MNT',
-		iconColor: '#000000',
-		iconBg: '#ECECEC',
-		isL2: true,
-		rpcURL: 'https://rpc.mantle.xyz',
-		explorerURL: 'https://mantlescan.xyz'
-	},
-	{
-		id: 'gnosis',
-		displayName: 'Gnosis',
-		chainId: 100,
-		apiNetworkId: 'gnosis-mainnet',
-		nativeSymbol: 'xDAI',
-		iconLabel: 'xDAI',
-		iconColor: '#04795B',
-		iconBg: '#E8F5F0',
-		isL2: false,
-		rpcURL: 'https://rpc.gnosischain.com',
-		explorerURL: 'https://gnosisscan.io'
-	},
-	{
-		// Tempo has NO native gas coin: gas is paid in USD stablecoins (TIP-20).
-		// gasModel 'tempo' routes sends through services/tempo.ts (maxFee=0 UserOp +
-		// bundler 0x76 + batched stablecoin reimbursement). See that module.
-		id: 'tempo',
-		displayName: 'Tempo',
-		chainId: 4217,
-		apiNetworkId: 'tempo-mainnet',
-		nativeSymbol: 'USD',
-		iconLabel: 'USD',
-		iconColor: '#0B0B0B',
-		iconBg: '#ECECEC',
-		isL2: false,
-		rpcURL: 'https://rpc.mainnet.tempo.xyz',
-		explorerURL: 'https://explore.tempo.xyz',
-		gasModel: 'tempo'
-	},
-	{
-		id: 'worldchain',
-		displayName: 'World Chain',
-		chainId: 480,
-		apiNetworkId: 'worldchain-mainnet',
-		nativeSymbol: 'ETH',
-		iconLabel: 'WLD',
-		iconColor: '#000000',
-		iconBg: '#ECECEC',
-		isL2: true,
-		rpcURL: 'https://worldchain.drpc.org',
-		explorerURL: 'https://worldscan.org'
-	},
-	{
-		id: 'celo',
-		displayName: 'Celo',
-		chainId: 42220,
-		apiNetworkId: 'celo-mainnet',
-		nativeSymbol: 'CELO',
-		iconLabel: 'CELO',
-		iconColor: '#FCFF52',
-		iconBg: '#FCFDE3',
-		isL2: true,
-		rpcURL: 'https://forno.celo.org',
-		explorerURL: 'https://celoscan.io'
-	},
-	{
-		id: 'unichain',
-		displayName: 'Unichain',
-		chainId: 130,
-		apiNetworkId: 'unichain-mainnet',
-		nativeSymbol: 'ETH',
-		iconLabel: 'UNI',
-		iconColor: '#F50DB4',
-		iconBg: '#FDE8F6',
-		isL2: true,
-		rpcURL: 'https://mainnet.unichain.org',
-		explorerURL: 'https://uniscan.xyz'
-	},
-	{
-		id: 'ink',
-		displayName: 'Ink',
-		chainId: 57073,
-		apiNetworkId: 'ink-mainnet',
-		nativeSymbol: 'ETH',
-		iconLabel: 'INK',
-		iconColor: '#7132F5',
-		iconBg: '#EEE8FD',
-		isL2: true,
-		rpcURL: 'https://rpc-gel.inkonchain.com',
-		explorerURL: 'https://explorer.inkonchain.com'
-	},
-	{
-		id: 'soneium',
-		displayName: 'Soneium',
-		chainId: 1868,
-		apiNetworkId: 'soneium-mainnet',
-		nativeSymbol: 'ETH',
-		iconLabel: 'SON',
-		iconColor: '#1F1F1F',
-		iconBg: '#ECECEC',
-		isL2: true,
-		rpcURL: 'https://rpc.soneium.org',
-		explorerURL: 'https://soneium.blockscout.com'
-	},
-	{
-		id: 'kaia',
-		displayName: 'Kaia',
-		chainId: 8217,
-		apiNetworkId: 'kaia-mainnet',
-		nativeSymbol: 'KAIA',
-		iconLabel: 'KAIA',
-		iconColor: '#BFF009',
-		iconBg: '#F5FCE1',
-		isL2: false,
-		rpcURL: 'https://public-en.node.kaia.io',
-		explorerURL: 'https://kaiascope.com'
-	},
-	// Shown on the person's word only (owner decision 2026-10-29), as the
-	// core's `shown_by_default` says: Vela networks like every other, out of
-	// the default list. Stable's native coin is USDT0 — the core pegs it and
-	// refuses its ERC-20 mirror, exactly as Arc.
-	{
-		id: 'stable',
-		displayName: 'Stable',
-		chainId: 988,
-		apiNetworkId: 'stable-mainnet',
-		nativeSymbol: 'USDT0',
-		iconLabel: 'USDT',
-		iconColor: '#009393',
-		iconBg: '#E3F5F3',
-		isL2: false,
-		rpcURL: 'https://rpc.stable.xyz',
-		explorerURL: 'https://stablescan.xyz',
-		shownByDefault: false
-	},
-	{
-		id: 'megaeth',
-		displayName: 'MegaETH',
-		chainId: 4326,
-		apiNetworkId: 'megaeth-mainnet',
-		nativeSymbol: 'ETH',
-		iconLabel: 'MEGA',
-		iconColor: '#111111',
-		iconBg: '#ECECEC',
-		isL2: true,
-		rpcURL: 'https://megaeth.drpc.org',
-		explorerURL: 'https://megaeth.blockscout.com',
-		shownByDefault: false
-	},
-	{
-		id: 'plume',
-		displayName: 'Plume',
-		chainId: 98866,
-		apiNetworkId: 'plume-mainnet',
-		nativeSymbol: 'PLUME',
-		iconLabel: 'PLUME',
-		iconColor: '#111111',
-		iconBg: '#ECECEC',
-		isL2: true,
-		rpcURL: 'https://rpc.plume.org',
-		explorerURL: 'https://explorer.plume.org',
-		shownByDefault: false
-	},
-	{
-		id: 'xrplevm',
-		displayName: 'XRPL EVM',
-		chainId: 1440000,
-		apiNetworkId: 'xrpl-evm-mainnet',
-		nativeSymbol: 'XRP',
-		iconLabel: 'XRP',
-		iconColor: '#23292F',
-		iconBg: '#ECECEC',
-		isL2: false,
-		rpcURL: 'https://rpc.xrplevm.org',
-		explorerURL: 'https://explorer.xrplevm.org',
-		shownByDefault: false
 	},
 	// The testnet space (spec 105): common public testnets where this wallet
 	// works, in the core's order. Their API id is the custom-network form, so a
@@ -436,20 +182,6 @@ export const CHAINS: ChainMeta[] = [
 		testnet: true
 	},
 	{
-		id: 'optimism-sepolia',
-		displayName: 'OP Sepolia',
-		chainId: 11155420,
-		apiNetworkId: 'chain-11155420',
-		nativeSymbol: 'ETH',
-		iconLabel: 'OP',
-		iconColor: '#FF0420',
-		iconBg: '#FFE8EA',
-		isL2: true,
-		rpcURL: 'https://sepolia.optimism.io',
-		explorerURL: 'https://sepolia-optimism.etherscan.io',
-		testnet: true
-	},
-	{
 		id: 'polygon-amoy',
 		displayName: 'Polygon Amoy',
 		chainId: 80002,
@@ -478,20 +210,6 @@ export const CHAINS: ChainMeta[] = [
 		testnet: true
 	},
 	{
-		id: 'avalanche-fuji',
-		displayName: 'Avalanche Fuji',
-		chainId: 43113,
-		apiNetworkId: 'chain-43113',
-		nativeSymbol: 'AVAX',
-		iconLabel: 'AVAX',
-		iconColor: '#E84142',
-		iconBg: '#FDECEC',
-		isL2: false,
-		rpcURL: 'https://api.avax-test.network/ext/bc/C/rpc',
-		explorerURL: 'https://testnet.snowscan.xyz',
-		testnet: true
-	},
-	{
 		id: 'arc-testnet',
 		displayName: 'Arc Testnet',
 		chainId: 5042002,
@@ -503,21 +221,6 @@ export const CHAINS: ChainMeta[] = [
 		isL2: false,
 		rpcURL: 'https://rpc.testnet.arc.network',
 		explorerURL: 'https://testnet.arcscan.app',
-		testnet: true
-	},
-	{
-		id: 'tempo-moderato',
-		displayName: 'Tempo Moderato',
-		chainId: 42431,
-		apiNetworkId: 'chain-42431',
-		nativeSymbol: 'USD',
-		iconLabel: 'USD',
-		iconColor: '#0B0B0B',
-		iconBg: '#ECECEC',
-		isL2: false,
-		rpcURL: 'https://rpc.moderato.tempo.xyz',
-		explorerURL: 'https://explore.testnet.tempo.xyz',
-		gasModel: 'tempo',
 		testnet: true
 	}
 ];

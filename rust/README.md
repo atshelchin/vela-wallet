@@ -2,7 +2,9 @@
 
 Pure, deterministic, correctness-critical computation for Vela Wallet: parsing,
 encoding, hashing, big-integer math, data assembly and validation. No I/O, no
-network, no UI, no randomness. One implementation, four surfaces.
+network, no UI, no randomness. One implementation, reached by the web wallet
+(spec 111 D8/D9/D15: the iOS, Android and desktop apps that also linked it,
+and the browser extension built from the web wallet, are gone).
 
 Feature spec and design docs: [`specs/001-rust-core-bindings/`](../specs/001-rust-core-bindings/).
 [`contracts/core-api.md`](../specs/001-rust-core-bindings/contracts/core-api.md)
@@ -29,12 +31,9 @@ crates/vela-core          pure logic, zero FFI dependencies
   webauthn                COSE extract, DER→low-s, client data, 2-assertion recovery
   identicon               account avatars — exact port of identicons-esm@1.0.1
   identicon_features      GENERATED artwork table (84 SVG fragments)
-crates/vela-core-uniffi   uniffi 0.32 shell → Kotlin (Android) + Swift (iOS)
 crates/vela-core-wasm     wasm-bindgen shell → the web app
-crates/vela-uniffi-bindgen  build-time ONLY — the `uniffi-bindgen` generator
 pkg-web/                  GENERATED, committed — the shipped web artifact
-harness/{kotlin,swift}    corpus replay through the generated bindings
-scripts/                  build, verify, smoke, bench
+scripts/                  build, verify, bench, cross-checks
 ```
 
 **Never hand-roll a primitive.** Hashing, curve math, ABI coding and CBOR come
@@ -46,35 +45,32 @@ workspace `Cargo.toml`; the reasoning behind each is in
 
 | What | Command |
 |---|---|
-| Test the crate | `cd rust && cargo test --workspace --features vela-core/i18n-all` |
+| Test the crate | `cd rust && cargo test --workspace` (vela-core's tests turn on `i18n-all`, `dev-fixtures` and `crux` themselves — see its `[dev-dependencies]`) |
 | Lint | `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings` |
 | Regenerate conformance vectors | `npm --prefix scripts run dump:vectors` (from the repo root; the tooling package is `scripts/`) |
 | Regenerate the identicon artwork table | `npm --prefix scripts run gen:identicon-features` |
 | Regenerate the i18n tables + `assets/i18n` | `npm --prefix scripts run gen:i18n` |
 | Report the i18n corpus defect register | `npm --prefix scripts run lint:i18n` |
-| i18n residency (SC-005) | `cargo test -p vela-core --features i18n-all --test i18n_residency -- --nocapture` |
-| i18n budget (SC-007) | `cargo test -p vela-core --features i18n-all --release --test i18n_bench -- --nocapture` |
+| i18n residency (SC-005) | `cargo test -p vela-core --test i18n_residency -- --nocapture` |
+| i18n budget (SC-007) | `cargo test -p vela-core --release --test i18n_bench -- --nocapture` |
 | Identicon parity vs the pinned `identicons-esm` | `npm --prefix scripts run verify:identicon` |
 | i18n parity vs the pinned `i18next` | `npm --prefix scripts run verify:i18n` |
 | Build the web artifact | `npm --prefix scripts run build:wasm` |
 | Verify the shipped web artifact | `npm --prefix scripts run verify:wasm` |
-| Kotlin bindings conformance | `rust/scripts/smoke-kotlin.sh` |
-| Swift bindings conformance (macOS) | `rust/scripts/smoke-swift.sh` |
 | Benchmark the web artifact | `npm --prefix scripts run bench:core` |
 
-CI runs all of these (`rust` job on ubuntu, `rust-macos` for Swift).
+CI runs all of these (the `rust` and `app` jobs).
 
 ## The conformance corpus
 
 `crates/vela-core/tests/vectors/*.json` is the contract. Each case was extracted
 by `scripts/dump-vectors/` from the **production TypeScript** — the behavior that
 actually shipped — so a red test means a byte divergence from what users' wallets
-do today, not a failed unit test. The same corpus is replayed through all four
-surfaces: the crate (`cargo test`), the shipped wasm (`verify-web.mjs`), and the
-Kotlin and Swift bindings (`smoke-*.sh`). All four must agree.
+do today, not a failed unit test. The same corpus is replayed through the crate
+(`cargo test`) and the shipped wasm (`verify-web.mjs`). Both must agree.
 
-The identity vector — `compute_safe_address` → `0x762EdA60D3B68755c271D608644650278f88329F`,
-cross-referenced with the iOS and Android test suites — is a **release blocker**:
+The identity vector — `compute_safe_address` → `0x762EdA60D3B68755c271D608644650278f88329F`
+— is a **release blocker**:
 existing users' wallet addresses must never change.
 
 The identicon suites work the same way but have a different oracle: the pinned
@@ -87,16 +83,15 @@ how a user recognises an account at a glance. Two files back it: `identicon.json
 lives in `npm run verify:identicon`, which regenerates rather than commits.
 
 Two suites are hand-written. `marks.json`: which logo a token or a network
-wears (`app/remote_mark.rs`), pinned from the rule the four shells each used to
+wears (`app/remote_mark.rs`), pinned from the rule the shells each used to
 copy (2026-10-08). There is no oracle to dump it from; edit it by hand, and its
 URLs are spelled out in full so a case never asks the code under test what the
 answer is. `relative-time.json`: the compact relative time ("now", "2m", "3h",
-a weekday, the date — `I18n::format_relative_time`), which the phones and the
-web client used to port (2026-10-08); its expectations come from the shipped
-catalogs' `time.*` words, the ICU weekday table and an independent calendar,
-never from the code under test. Every runner replays it
-through its own route: the engine and the words form in Rust, the words form
-in wasm (`formatRelativeTime`), the `I18n` object in Kotlin and Swift.
+a weekday, the date — `I18n::format_relative_time`), which the shells used to
+port (2026-10-08); its expectations come from the shipped catalogs' `time.*`
+words, the ICU weekday table and an independent calendar, never from the code
+under test. Every runner replays it through its own route: the engine and the
+words form in Rust, the words form in wasm (`formatRelativeTime`).
 
 Regenerate the corpus only by re-running the dump against the TypeScript oracle,
 and review the resulting diff like code. A changed expectation means either a
@@ -127,54 +122,10 @@ because the old output was garbage. **An un-enumerated behavior change is a bug.
 - **The build remaps `$CARGO_HOME`.** Registry panic-location strings otherwise
   embed the builder's home directory, which both leaks into production and makes
   the artifact impossible to reproduce on another machine.
-- **Every shell links this crate.** iOS and Android through the UniFFI
-  bindings (with the `crux` feature on since spec 019), the web shell through
-  the wasm artifact, the desktop as a crate dependency. The TypeScript
+- **The web shell links this crate** through the wasm artifact. The TypeScript
   implementations the corpus was extracted from were deleted in PR #168, and
   the React Native / Expo app that hosted them in spec 039 — there is no
   second implementation anywhere.
-
-## Bumping uniffi
-
-Bindings are checksum-coupled to the uniffi version: Kotlin, Swift and any
-consumer must regenerate together, or calls fail at runtime. Bump the workspace
-pin, regenerate, and run both smoke harnesses before committing.
-
-### The generator is not part of what ships
-
-`uniffi/cli` links the whole `uniffi_bindgen` generator — plus `uniffi_udl`,
-weedle, nom, clap, goblin, `cargo_metadata`, rustix, tempfile, askama and toml
-— into whatever crate enables it. It used to be enabled on `vela-core-uniffi`,
-the crate that *is* the shipped iOS static library, which measured
-169,581,752 bytes and 554 objects on `aarch64-apple-ios` against 122,825,640
-bytes and 516 objects without it. Spec 081 FR-014 moved the binary into its own
-crate:
-
-```bash
-cargo run --release -p vela-uniffi-bindgen --bin uniffi-bindgen -- generate \
-  --library target/release/libvela_core_uniffi.dylib --language swift --out-dir bindings/swift
-```
-
-`generate --library` reads the interface metadata back out of the **built**
-library, so one generator serves `vela-core-uniffi` and
-`vela-dev-fixtures-uniffi` and depends on neither. Two rules keep it out:
-never re-enable `uniffi/cli` on a library crate, and always build the shipped
-library with `-p vela-core-uniffi` — cargo unifies features across the packages
-of a single invocation, so a workspace-wide build would fold `cli` back in.
-`vela-uniffi-bindgen` is therefore in `members` but not in `default-members`,
-and `.github/workflows/ios-package.yml` runs an `nm -u` gate on the archived
-app binary as the backstop.
-
-Be accurate about what the split changed, because FR-014's research was not:
-`nm -u` over the archived arm64 `.app` is **byte-identical** before and after,
-since `ld` was already dead-stripping the unreachable generator. The binary's
-`stat`/`fstat`/`lstat` imports — Apple's *FileTimestamp* required-reason API —
-come from Rust's own `std` codegen unit, which a static archive links whole,
-and they are declared in `app-ios/VelaWallet/VelaWallet/PrivacyInfo.xcprivacy`
-for that reason. What the split buys is that 46 MB of build-time-only code and
-eleven crates of supply chain are no longer *inside* the artifact a wallet
-ships, held out of users' hands by a linker optimisation.
-
 
 ## i18n / L10n
 
@@ -191,17 +142,16 @@ file set.** Everything downstream is generated and CI fails on drift:
 | `src/i18n_catalogs/*.rs` | one compiled-in value blob per locale |
 | `src/l10n/datetime_data.rs` | day periods + weekday names, from ICU |
 | `assets/i18n/<lng>.json` | the runtime on-demand asset the web route fetches |
-| `../../src/i18n/resources.ts` | what the React Native app imports |
-| `tests/vectors/i18n-*.json` | 18,975 conformance cases, from the real JS package |
+| `tests/vectors/i18n-*.json` | the conformance cases, from the real JS package |
 
-Edit a string, run `npm run gen:i18n`, and commit the regeneration **with** the
+Edit a string, run `npm --prefix scripts run gen:i18n`, and commit the regeneration **with** the
 corpus change — a corpus edit without it leaves the app rendering the old string
 while the Rust suite renders the new one, and both would be green.
 
-Locales are per-locale cargo features and the default set is **zero**: all 15
-compiled in measure 1,315,023 wasm bytes against a 1,000,000 ceiling, and even one
-costs more over the wire compiled in than fetched as JSON. Web fetches
-`/i18n/<lng>.json` on demand; desktop and native may compile in what they ship.
+Locales are per-locale cargo features (English and Simplified Chinese only since
+spec 111 D7) and the default set is **zero**: a locale costs more over the wire
+compiled in than fetched as JSON, so the web fetches `/i18n/<lng>.json` on
+demand.
 
 
 ## `vela-core/src/app/` — portable business state machines
@@ -227,34 +177,10 @@ Two rules make it worth having, and both are enforceable:
    machine pays for none. `crux_core`, `futures` and their trees stay out of its
    dependency graph entirely.
 
-   Until spec 019 this rule had a second half — `vela-core-uniffi` must *never*
-   link the framework, "because web is the one runtime that can execute it,
-   Hermes has no WebAssembly":
-
-   ```bash
-   cargo tree -p vela-core-uniffi | grep -c crux   # was: must be 0
-   ```
-
-   That reason was about the **Expo React Native client**, whose JavaScript
-   engine genuinely could not load wasm. It stopped describing reality when
-   `app-ios` and `app-android` became native Swift and Kotlin: they have no
-   Hermes, no wasm, and reach Rust only through uniffi. Keeping the rule would
-   not have protected anything — it would have obliged the two native clients to
-   re-implement the onboarding rules by hand, the exact duplication this crate
-   exists to prevent.
-
-   Since 019 the four clients run the same machines by four routes: the web and
-   the browser extension through `vela-core-wasm`, the desktop app by linking
-   `vela-core` directly, and iOS and Android through
-   `vela-core-uniffi/src/onboarding_bridge.rs` — which is the wasm bridge's
-   semantics, not a second implementation of them.
-
-   What replaced the prohibition is a **measurement**: enabling `crux` on the
-   uniffi crate costs +785,864 stripped bytes on arm64-v8a (2,369,528 →
-   3,155,392). The figure lives in
-   `specs/019-onboarding-live-wiring/results.md`, and moving it materially is a
-   decision to take again rather than a diff to wave through. What is still an
-   invariant:
+   The web wallet runs the machines through
+   `vela-core-wasm`. (From spec 019 to spec 111 the iOS and Android apps ran
+   them through a uniffi bridge and the desktop by linking `vela-core`
+   directly; those apps are gone, D8/D9.) What is an invariant:
 
    ```bash
    cargo tree -p vela-core-wasm | grep -c crux     # must be > 0

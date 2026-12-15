@@ -1,5 +1,9 @@
 # N05 · In-Memory Metrics & Failure Ring Buffer (No Telemetry Backend)
 
+> **Spec 111 D18 (2026-12-15):** the bug report (N04) is gone, so nothing is ever attached or sent:
+> no metric leaves the device in any case. Read FR-4, AC-3 and every "attached to a bug report" below
+> as history.
+
 | | |
 |---|---|
 | **Epic** | N — Settings, Self-Host & Diagnostics |

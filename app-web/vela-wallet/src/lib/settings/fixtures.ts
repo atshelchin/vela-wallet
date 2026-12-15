@@ -15,12 +15,6 @@ import { resetEndpointsQuestion } from './questions';
 import { fill } from '#lib/wallet/messages.ts';
 import { pluralForm } from '#lib/i18n/plural.ts';
 import type { SettingsMessages } from './messages';
-import type { SigningPage } from '#lib/core/generated/SigningPage.ts';
-import type { SigningPageRow } from '#lib/core/generated/SigningPageRow.ts';
-import type { SigningVenue } from '#lib/core/generated/SigningVenue.ts';
-import type { VenueChoice } from '#lib/core/generated/VenueChoice.ts';
-import { BOARD_CHECK_TIME } from './board-check';
-import { integrityLineModel, signingPagesModel, venueModel } from './venue';
 import type {
 	AboutModel,
 	AccountsSheetModel,
@@ -31,15 +25,12 @@ import type {
 	ConfirmSheetModel,
 	DesktopSettingsStateId,
 	EndpointsModel,
-	FeedbackModel,
-	IndexDownModel,
 	MobileSettingsStateId,
 	NetworkDetailModel,
 	NetworkRowModel,
 	RelayerModel,
 	RpcBannerModel,
 	RpcFixModel,
-	SafeWalletLineModel,
 	SelectRowModel,
 	SelectSheetModel,
 	SettingsDesktopModel,
@@ -50,10 +41,7 @@ import type {
 	SettingsRowModel,
 	SettingsSectionModel,
 	StorageModel,
-	IntegrityLineModel,
-	SigningPagesModel,
-	UnreachableModel,
-	VenueModel
+	UnreachableModel
 } from './model';
 
 /** Re-exported so routes can enumerate states without importing `model`. */
@@ -62,7 +50,6 @@ export {
 	MOBILE_SETTINGS_STATES as MOBILE_STATES
 } from './model';
 import { BUILD_COMMIT, BUILD_VERSION } from '#lib/build/info.ts';
-import { MAX_SCREENSHOTS } from '#lib/services/bug-report.ts';
 
 /** The signed-in account the mocks draw. Shared with the wallet fixtures. */
 export const ACCOUNT_NAME = '大表哥';
@@ -100,6 +87,7 @@ export const MARKS: Record<string, ChainMarkModel> = {
 	polygon: { letter: 'P', color: '#8247E5' },
 	arbitrum: { letter: 'A', color: '#28A0F0' },
 	base: { letter: 'B', color: '#0052FF' },
+	arc: { letter: 'A', color: '#2775CA' },
 	gnosis: { letter: 'G', color: '#2E9E7E' },
 	tempo: { letter: 'T', color: '#8C8C8C' },
 	xlayer: { letter: 'X', color: '#8C8C8C' },
@@ -117,36 +105,23 @@ const NETWORKS = [
 	{ id: 'polygon', name: 'Polygon', chainId: 137, latency: 45 },
 	{ id: 'arbitrum', name: 'Arbitrum', chainId: 42161, latency: 45 },
 	{ id: 'base', name: 'Base', chainId: 8453, latency: 45 },
-	{ id: 'gnosis', name: 'Gnosis', chainId: 100, latency: 45 },
-	{ id: 'tempo', name: 'Tempo', chainId: 4217, latency: 45 },
+	{ id: 'arc', name: 'Arc', chainId: 5042, latency: 45 },
 	{ id: 'xlayer', name: 'X Layer', chainId: 196, latency: 0, custom: true }
 ];
 
 const NETWORK_COUNT = 12;
 
 /**
- * Language endonyms.
+ * Language endonyms — the core's `i18n::endonym` for its two locales
+ * (spec 111 D7; `fixtures.test.ts` pins them to `i18nEndonym`).
  *
  * NOT corpus strings: a language picker names each language IN that language,
  * so the row reads the same whichever locale the app is in — which is the
- * whole point of showing 日本語 to somebody who cannot read the current UI.
+ * whole point of showing 简体中文 to somebody who cannot read the current UI.
  */
 export const LOCALE_ENDONYMS: { id: string; label: string }[] = [
 	{ id: 'en', label: 'English' },
-	{ id: 'zh', label: '简体中文' },
-	{ id: 'zh-TW', label: '繁體中文（台灣）' },
-	{ id: 'zh-HK', label: '繁體中文（香港）' },
-	{ id: 'ja', label: '日本語' },
-	{ id: 'ko', label: '한국어' },
-	{ id: 'vi', label: 'Tiếng Việt' },
-	{ id: 'id', label: 'Bahasa Indonesia' },
-	{ id: 'tr', label: 'Türkçe' },
-	{ id: 'es-MX', label: 'Español (México)' },
-	{ id: 'pt-BR', label: 'Português (Brasil)' },
-	{ id: 'fr', label: 'Français' },
-	{ id: 'de', label: 'Deutsch' },
-	{ id: 'ru', label: 'Русский' },
-	{ id: 'it', label: 'Italiano' }
+	{ id: 'zh', label: '简体中文' }
 ];
 
 /**
@@ -218,17 +193,6 @@ export function chainMeta(m: SettingsMessages, chainId: number): string {
 function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionModel[] {
 	return [
 		{
-			rows: [
-				{
-					id: 'contacts',
-					icon: 'users-round',
-					title: m.contacts,
-					subtitle: m.account.contactsSubtitle,
-					trailing: 'chevron'
-				}
-			]
-		},
-		{
 			label: m.sections.appearance,
 			appearanceControls: true,
 			rows: [
@@ -238,12 +202,10 @@ function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionMo
 					title: m.language.title,
 					value: `简体中文 · ${m.common.system}`,
 					trailing: 'chevron'
-				}
-			]
-		},
-		{
-			label: m.sections.localization,
-			rows: [
+				},
+				// Region format belongs under Appearance (owner, 2026-12-07): the
+				// currency and the three formats follow the language, after the
+				// text-size and theme controls.
 				{
 					id: 'currency',
 					icon: 'coins',
@@ -302,31 +264,6 @@ function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionMo
 					subtitle: m.advanced.endpointsSubtitle,
 					trailing: 'chevron'
 				},
-				// Spec 068. It sits in 高级 rather than 本地化 because it is not
-				// about how a figure READS — it changes what a transaction costs
-				// and how fast it lands. The value shown is the committed
-				// preference; the fixture draws the factory default.
-				// `clock`, not the `zap` above it: two adjacent rows wearing the same
-				// lightning bolt read as one group and neither is scannable, and a
-				// money-and-speed preference is nothing like a list of endpoints.
-				{
-					id: 'fee-speed',
-					icon: 'clock',
-					title: m.advanced.feeSpeedTitle,
-					subtitle: m.advanced.feeSpeedSubtitle,
-					value: m.feeSpeed.fast,
-					trailing: 'chevron'
-				},
-				// Spec 102: the pages this device trusts to show and sign requests.
-				// A device preference beside the others — which page an ACCOUNT
-				// signs on is that account's own row, under it.
-				{
-					id: 'signing-pages',
-					icon: 'shield-check',
-					title: m.signing.title,
-					subtitle: m.signing.subtitle,
-					trailing: 'chevron'
-				},
 				{
 					id: 'storage',
 					icon: 'hard-drive',
@@ -336,16 +273,8 @@ function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionMo
 				}
 			]
 		},
-		// The official accounts (founder, 2026-09-27), directly above the
-		// last group — so the page ends Advanced → Community → About.
-		{
-			label: m.sections.community,
-			rows: communityRows()
-		},
-		// The last group, the same on all four shells (2026-09-27): About, then
-		// Send feedback — "what is this" and "something is wrong" are one
-		// errand, and the report opens a sheet here, so its trailing mark is
-		// the chevron of a row that goes somewhere in the app.
+		// The last group: About (spec 111 D18 — Send feedback went; About
+		// links to GitHub issues).
 		{
 			rows: [
 				{
@@ -353,13 +282,6 @@ function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionMo
 					icon: 'info',
 					title: m.about.title,
 					value: fill(m.about.subtitleTemplate, { version: APP_VERSION }),
-					trailing: 'chevron'
-				},
-				{
-					id: 'feedback',
-					icon: 'message-square-text',
-					title: m.feedback.title,
-					subtitle: m.feedback.subtitle,
 					trailing: 'chevron'
 				}
 			]
@@ -438,7 +360,9 @@ function addNetwork(
 					meta: chainMeta(m, 999999999),
 					tag: m.addNetwork.testnet
 				}
-			]
+			],
+			// Spec 111 B3: a network Vela does not ship is described, never looked up.
+			describe: m.addNetwork.describe
 		};
 	}
 	// Four rows in every mode: a refusal is only legible as an answer if it
@@ -533,34 +457,16 @@ function endpoints(m: SettingsMessages, withGuide: boolean): EndpointsModel {
 		description: m.endpoints.description,
 		fields: [
 			{
-				id: 'chain-data',
-				label: m.endpoints.chainDataLabel,
-				value: 'https://ethereum-data.getvela.app',
-				info: m.endpoints.chainDataHint,
-				badge: latencyPill(62)
-			},
-			{
-				id: 'passkey',
-				label: m.endpoints.passkeyLabel,
-				value: 'https://p256-index-rs.getvela.app',
-				info: m.endpoints.passkeyHint,
-				badge: latencyPill(88)
-			},
-			{
 				id: 'relay',
 				label: m.endpoints.bundlerLabel,
 				value: 'https://vela-relay-cf.getvela.app',
+				placeholder: 'https://vela-relay-cf.getvela.app',
 				info: m.endpoints.bundlerHint,
 				badge: latencyPill(104)
-			},
-			{
-				id: 'fiat',
-				label: m.endpoints.fiatLabel,
-				value: 'https://vela-currency.getvela.app/v2/…',
-				info: m.endpoints.fiatHint,
-				badge: latencyPill(1200, m.networks.slow)
 			}
 		],
+		change: m.services.change,
+		resetOne: m.services.reset,
 		reset: m.endpoints.reset,
 		resetSheet: resetEndpointsQuestion(m),
 		guide: withGuide ? m.endpoints.guide : undefined
@@ -591,23 +497,9 @@ function storage(m: SettingsMessages): StorageModel {
 						destructive: true
 					},
 					{
-						id: 'contacts',
-						label: m.storage.itemContacts,
-						meta: `${fill(m.storage.contactsCount, { count: 18 })} · 42 KB`,
-						action: m.storage.clear,
-						destructive: true
-					},
-					{
 						id: 'custom',
 						label: m.storage.itemCustom,
 						meta: `${fill(m.storage.itemsCount, { count: 5 })} · 12 KB`,
-						action: m.storage.clear,
-						destructive: true
-					},
-					{
-						id: 'browsing',
-						label: m.storage.itemBrowsing,
-						meta: `${fill(m.storage.records, { count: 31 })} · 58 KB`,
 						action: m.storage.clear,
 						destructive: true
 					}
@@ -623,7 +515,6 @@ function storage(m: SettingsMessages): StorageModel {
 						meta: '0.6 MB',
 						action: m.storage.clear
 					},
-					{ id: 'rates', label: m.storage.itemRates, meta: '96 KB', action: m.storage.clear },
 					{ id: 'scan', label: m.storage.itemScan, meta: '31 KB', action: m.storage.clear }
 				]
 			},
@@ -694,8 +585,7 @@ const APP_NAME = 'Vela';
  * policy, the terms and the code, and the one slogan. No "technical
  * details": Safe v1.4.1, a passkey signer and ERC-4337 describe a Vela
  * account, not a multisig, so they were wrong as a statement about the
- * wallet. That an account is a Safe is said under the account instead
- * ({@link safeWalletLine}).
+ * wallet.
  */
 function about(m: SettingsMessages, withLinksHeading: boolean): AboutModel {
 	const version = fill(m.about.version, { version: APP_VERSION, commit: APP_COMMIT });
@@ -708,7 +598,8 @@ function about(m: SettingsMessages, withLinksHeading: boolean): AboutModel {
 		copiedLabel: m.about.copied,
 		sectionLinks: withLinksHeading ? m.about.sectionLinks : undefined,
 		// Spec 095 (App Review 5.1.1(i)): a way to reach us, the policy and the
-		// terms, reachable after onboarding too — the same three on every shell.
+		// terms, reachable after onboarding too. Spec 111 D18: GitHub issues
+		// is a plain link — nothing prefilled, nothing sent.
 		links: [
 			{
 				label: m.about.linkSupport,
@@ -716,6 +607,13 @@ function about(m: SettingsMessages, withLinksHeading: boolean): AboutModel {
 				mono: true,
 				external: true,
 				href: 'https://getvela.app/support'
+			},
+			{
+				label: m.about.linkIssues,
+				value: 'github.com/atshelchin/vela-wallet/issues',
+				mono: true,
+				external: true,
+				href: 'https://github.com/atshelchin/vela-wallet/issues'
 			},
 			{
 				label: m.about.linkPrivacy,
@@ -733,30 +631,16 @@ function about(m: SettingsMessages, withLinksHeading: boolean): AboutModel {
 			},
 			{
 				label: m.about.linkGitHub,
-				value: 'github.com/mondaylabsltd/vela-wallet',
+				value: 'github.com/atshelchin/vela-wallet',
 				mono: true,
 				external: true,
-				href: 'https://github.com/mondaylabsltd/vela-wallet'
+				href: 'https://github.com/atshelchin/vela-wallet'
 			}
 		],
+		// The official accounts (owner, 2026-12-07: Community moved into About).
+		community: { title: m.sections.community, rows: communityRows() },
 		footer: m.about.footer
 	};
-}
-
-/** Safe{Wallet}'s own name — a product, never translated. */
-const SAFE_WALLET = 'Safe{Wallet}';
-
-/**
- * "This account is a standard Safe — you can also open it in Safe{Wallet}",
- * under a Vela account's keys and a multisig's members alike: both are Safes.
- * The link is Safe{Wallet}'s front door rather than one account on one chain:
- * an account here is the same address on every network, and Safe{Wallet}'s
- * deep link (`/home?safe=<shortName>:<address>`) names one network by a short
- * name this page does not hold.
- */
-export function safeWalletLine(m: SettingsMessages): SafeWalletLineModel {
-	const [before, after = ''] = m.account.openInSafe.split('{{app}}');
-	return { before, app: SAFE_WALLET, after, href: 'https://app.safe.global' };
 }
 
 // ---------------------------------------------------------------------------
@@ -786,9 +670,8 @@ function accountsSheet(
 function signOutSheet(m: SettingsMessages, warned: boolean): ConfirmSheetModel {
 	return {
 		title: m.signOut.title,
-		body: m.signOut.desc,
 		note: m.signOut.keeps,
-		callout: warned ? { tone: 'warning', text: m.signOut.warning } : undefined,
+		callout: warned ? { tone: 'warning', text: m.signOut.notActive } : undefined,
 		confirm: warned ? m.signOut.anyway : m.signOut.button,
 		cancel: m.signOut.cancel,
 		tone: 'danger'
@@ -820,30 +703,6 @@ function languageSheet(m: SettingsMessages, current: string): SelectSheetModel {
 		rows: languageRows(m, current),
 		footerNote: m.language.contributeNote,
 		footerLink: m.language.contributeCta
-	};
-}
-
-/**
- * The default-speed sheet (spec 068).
- *
- * Three rows, fastest first, each NAMED by its speed and DESCRIBED by what
- * that speed buys — the owner's ruling: the heading asks 交易速度, so every
- * option has to be a speed, and the advantage goes on the second line where it
- * is the reason somebody would pick the slow one. `rapid` is not offered — it
- * is a dead variant nothing constructs and the bundler refuses on the wire.
- * The subtitle is load-bearing: it says that this is where every transaction
- * STARTS, and that a single send can still be changed, so nobody reads the
- * send screen's picker as having quietly rewritten this.
- */
-function feeSpeedSheet(m: SettingsMessages): SelectSheetModel {
-	return {
-		title: m.feeSpeed.title,
-		subtitle: m.feeSpeed.subtitle,
-		rows: [
-			{ id: 'fast', label: m.feeSpeed.fast, detail: m.feeSpeed.fastHint, selected: true },
-			{ id: 'standard', label: m.feeSpeed.standard, detail: m.feeSpeed.standardHint },
-			{ id: 'slow', label: m.feeSpeed.slow, detail: m.feeSpeed.slowHint }
-		]
 	};
 }
 
@@ -910,89 +769,6 @@ function removeNetworkSheet(m: SettingsMessages): ConfirmSheetModel {
 	};
 }
 
-function eraseSheet(m: SettingsMessages): ConfirmSheetModel {
-	return {
-		title: m.erase.title,
-		body: m.erase.desc,
-		note: m.erase.keeps,
-		callout: { tone: 'danger', text: m.erase.loses },
-		confirm: m.erase.confirm,
-		cancel: m.erase.cancel,
-		tone: 'danger'
-	};
-}
-
-/** What the report sheet reads: the corpus's report words, and "Try again". */
-export type FeedbackMessages = Pick<SettingsMessages, 'bugReport'> & {
-	common: Pick<SettingsMessages['common'], 'tryAgain'>;
-};
-
-/**
- * ST15, the report sheet. One builder for every door into it: Settings →
- * Send feedback, and a relay stop's "Report this" on the wallet (issue 466),
- * whose route carries only the report's slice of the corpus.
- */
-export function feedbackPanel(m: FeedbackMessages): FeedbackModel {
-	return {
-		title: m.bugReport.helpTitle,
-		subtitle: m.bugReport.helpSubtitle,
-		placeholder: m.bugReport.helpPlaceholder,
-		label: m.bugReport.whatLabel,
-		details: {
-			included: m.bugReport.detailsIncluded,
-			view: m.bugReport.detailsView,
-			hide: m.bugReport.detailsHide
-		},
-		// Label AND value on every line: the point of this block is that the
-		// person can read what is about to leave their device, and a bare list
-		// of values is not readable.
-		//
-		// These five are the BOARD's — a picture of a phone in Chinese on iOS,
-		// which is what a gallery state is for. The live screen replaces every
-		// one of them through `live.withFeedback`, and it must: the consent
-		// note promises the preview is what gets sent, and until spec 081 the
-		// only thing this list described was itself.
-		previewLines: [
-			`${m.bugReport.previewVersion}: v${APP_VERSION} (${APP_COMMIT})`,
-			`${m.bugReport.previewPlatform}: iOS 26.0`,
-			`${m.bugReport.previewLanguage}: zh`,
-			`${m.bugReport.previewRpc}: ${m.bugReport.previewNone}`,
-			`${m.bugReport.previewFailures}: ${m.bugReport.previewNone}`
-		],
-		consent: m.bugReport.consent,
-		send: m.bugReport.sendHelp,
-		sending: m.bugReport.sending,
-		success: {
-			title: m.bugReport.thanksTitle,
-			body: m.bugReport.thanksBody,
-			followUp: m.bugReport.followUpGithub,
-			dropped: m.bugReport.screenshotsDropped,
-			done: m.bugReport.done
-		},
-		fallback: {
-			title: m.bugReport.fallbackTitle,
-			body: m.bugReport.fallbackBody,
-			open: m.bugReport.openGithub,
-			screenshots: m.bugReport.fallbackScreenshots,
-			retry: m.common.tryAgain
-		},
-		screenshots: {
-			label: m.bugReport.screenshotsLabel,
-			add: m.bugReport.attachScreenshot,
-			public: m.bugReport.screenshotsPublic,
-			remove: m.bugReport.removeScreenshot,
-			limit: fill(m.bugReport.screenshotsLimit, { max: MAX_SCREENSHOTS }),
-			full: fill(m.bugReport.screenshotsFull, { max: MAX_SCREENSHOTS }),
-			unsupported: m.bugReport.screenshotUnsupported,
-			dropHint: m.bugReport.dropHint,
-			max: MAX_SCREENSHOTS,
-			view: m.bugReport.viewScreenshot,
-			close: m.bugReport.closeViewer,
-			removeFromViewer: m.bugReport.removeFromViewer
-		}
-	};
-}
-
 // ---------------------------------------------------------------------------
 // Rescue (SR / DSR)
 // ---------------------------------------------------------------------------
@@ -1002,7 +778,7 @@ function rpcBanner(m: SettingsMessages): RpcBannerModel {
 		text: fill(m.rescue.unreachableMany, { n: 2 }),
 		chips: [
 			{ id: 'polygon', mark: MARKS.polygon, name: 'Polygon', action: m.rescue.rpcFix },
-			{ id: 'gnosis', mark: MARKS.gnosis, name: 'Gnosis', action: m.rescue.rpcFix }
+			{ id: 'arbitrum', mark: MARKS.arbitrum, name: 'Arbitrum', action: m.rescue.rpcFix }
 		]
 	};
 }
@@ -1014,7 +790,7 @@ function rpcBanner(m: SettingsMessages): RpcBannerModel {
  *
  * - `networks`: two networks that did not answer. Each row offers "Fix", the
  *   network's RPC editor.
- * - `tokenList`: Tempo, whose RPC is fine and whose token list could not be
+ * - `tokenList`: Base, whose RPC is fine and whose token list could not be
  *   loaded. The title says that, and the row offers nothing to press — there
  *   is no endpoint to repair.
  *
@@ -1039,24 +815,24 @@ export function unreachableBoards(m: SettingsMessages): {
 					action: m.rescue.rpcFix
 				},
 				{
-					id: '100',
-					chainId: 100,
-					mark: MARKS.gnosis,
-					name: 'Gnosis',
+					id: '42161',
+					chainId: 42161,
+					mark: MARKS.arbitrum,
+					name: 'Arbitrum',
 					line: m.rescue.lines['assets.notReadYet'] ?? '',
 					action: m.rescue.rpcFix
 				}
 			]
 		},
 		tokenList: {
-			title: fill(m.rescue.tokenListUnreachable, { name: 'Tempo' }),
+			title: fill(m.rescue.tokenListUnreachable, { name: 'Base' }),
 			summary: m.rescue.unreachableBody,
 			rows: [
 				{
-					id: '4217',
-					chainId: 4217,
-					mark: MARKS.tempo,
-					name: 'Tempo',
+					id: '8453',
+					chainId: 8453,
+					mark: MARKS.base,
+					name: 'Base',
 					line: lastSeen('$120.00')
 				}
 			]
@@ -1093,8 +869,7 @@ function rpcFix(m: SettingsMessages, restored: boolean): RpcFixModel {
 					{ label: 'QuickNode', href: 'https://quicknode.com' },
 					{ label: 'dRPC', href: 'https://drpc.org' },
 					{ label: 'Chainlist', href: 'https://chainlist.org' }
-				],
-		report: restored ? undefined : m.rescue.rpcReport
+				]
 	};
 }
 
@@ -1113,9 +888,9 @@ function balanceDetail(m: SettingsMessages): BalanceDetailModel {
 				tone: 'neutral'
 			},
 			{
-				id: 'gnosis',
-				mark: MARKS.gnosis,
-				name: 'Gnosis',
+				id: 'arbitrum',
+				mark: MARKS.arbitrum,
+				name: 'Arbitrum',
 				status: m.balanceDetail.statusFailed,
 				tone: 'error',
 				action: m.balanceDetail.retry
@@ -1124,9 +899,9 @@ function balanceDetail(m: SettingsMessages): BalanceDetailModel {
 			// loaded: the core's other short status (`status_key`, PR 3 final
 			// note F21) — "RPC unavailable" would be false of it.
 			{
-				id: 'tempo',
-				mark: MARKS.tempo,
-				name: 'Tempo',
+				id: 'base',
+				mark: MARKS.base,
+				name: 'Base',
 				status: m.balanceDetail.statuses['home.balanceDetailStatusTokenList'],
 				tone: 'error',
 				action: m.balanceDetail.retry
@@ -1146,295 +921,18 @@ function relayer(m: SettingsMessages): RelayerModel {
 	return {
 		title: m.relayer.title,
 		lead: m.relayer.operatorLead,
-		mark: MARKS.gnosis,
-		name: 'Gnosis',
-		amountHint: fill(m.relayer.amountHint, { amount: '0.01', symbol: 'xDAI' }),
+		mark: MARKS.arbitrum,
+		name: 'Arbitrum',
+		amountHint: fill(m.relayer.amountHint, { amount: '0.001', symbol: 'ETH' }),
 		qrCaption: m.relayer.addressLabel,
 		addressDisplay: '0x7Bd0...4E9c',
 		copyLabel: m.relayer.copyBtn,
 		callout: { tone: 'warning', text: m.relayer.disclaimer },
 		primary: m.relayer.retryBtn,
-		// Gnosis is a network Vela ships, so the gallery shows the case that
-		// leads with telling the operator (spec 060).
-		report: {
-			label: m.relayer.reportBtn,
-			selfFundLabel: m.relayer.selfFundToggle
-		}
+		// Arbitrum is a network Vela ships, so the gallery shows the case that
+		// folds funding away (spec 060).
+		selfFundLabel: m.relayer.selfFundToggle
 	};
-}
-
-function indexDown(m: SettingsMessages): IndexDownModel {
-	return {
-		title: m.indexDown.title,
-		subtitle: m.indexDown.subtitle,
-		callout: { tone: 'warning', text: m.indexDown.warning },
-		field: {
-			id: 'endpoint',
-			label: m.indexDown.endpointLabel,
-			value: 'https://p256-index-rs.getvela.app',
-			badge: { tone: 'error', label: m.networks.offline, dot: true }
-		},
-		primary: m.common.tryAgain,
-		secondary: m.indexDown.editEndpoint,
-		footer: m.indexDown.passkeyHint
-	};
-}
-
-// ---------------------------------------------------------------------------
-// Spec 102 — where you review and sign, and the pages this device trusts
-// ---------------------------------------------------------------------------
-
-/** The official page, as the core normalises it. */
-export const OFFICIAL_PAGE = 'https://sign.getvela.app/';
-/** A page the person deployed on their own domain, saved in Settings and named. */
-export const OWN_PAGE = 'https://sign.example.com/';
-/**
- * A second self-hosted page, saved without a name — so it is called
- * "Self-hosted · sign.example.org" — whose check asks to trust a version it
- * does not know (ST18).
- */
-export const NEW_PAGE = 'https://sign.example.org/';
-/** The build of {@link OWN_PAGE} the person trusted on this device (D-15: per page). */
-export const OWN_PAGE_TRUSTED = '3f9a1c22' + '5e07b6d1'.repeat(7);
-/** The unknown build {@link NEW_PAGE} serves: the version "Trust this version" would store. */
-export const NEW_PAGE_VERSION = '9be01d44' + 'a3c58f20'.repeat(7);
-
-/** What Settings → Signing pages keeps on the drawn device (the official page is never stored). */
-export const SAVED_PAGES: SigningPage[] = [
-	{ url: OWN_PAGE, name: 'Home server', trusted: [OWN_PAGE_TRUSTED] },
-	{ url: NEW_PAGE, name: '' }
-];
-
-/** A drawn account's venue, as an app and as the web read it. */
-interface VenueAccount {
-	domain: string;
-	venue: SigningVenue;
-	/** `signingVenueChoices(domain, venue, SAVED_PAGES)` — an app's rows. */
-	choices: VenueChoice[];
-	/**
-	 * The web's and the extension's reading (2026-10-30, the page everywhere):
-	 * the apps' rows for the same account, `signingVenueChoices(domain, venue,
-	 * [])` — the web saves no pages of its own, so the official page and the
-	 * account's own — every reachable row a choice.
-	 */
-	web: { choices: VenueChoice[] };
-}
-
-/**
- * The account the boards draw, on `getvela.app`, reviewing on the official
- * page — and one on the person's own domain, locked to its page (R2).
- * `choices` (and `web.choices`) are EXACTLY what the core's
- * `signingVenueChoices` answers (`venue.test.ts` asks it), so the board is a
- * screen the core can produce.
- */
-export const VENUE_ACCOUNTS: Record<'app' | 'own', VenueAccount> = {
-	app: {
-		domain: 'getvela.app',
-		venue: { type: 'page', url: OFFICIAL_PAGE },
-		choices: [
-			{
-				venue: { type: 'in_vela' },
-				name: '',
-				domain: 'getvela.app',
-				official: false,
-				active: false
-			},
-			{
-				venue: { type: 'page', url: OFFICIAL_PAGE },
-				name: '',
-				domain: 'getvela.app',
-				official: true,
-				active: true
-			},
-			{
-				venue: { type: 'page', url: OWN_PAGE },
-				name: 'Home server',
-				domain: 'sign.example.com',
-				official: false,
-				active: false,
-				blocked: {
-					type: 'page_on_other_domain',
-					page_domain: 'sign.example.com',
-					domain: 'getvela.app'
-				}
-			},
-			{
-				venue: { type: 'page', url: NEW_PAGE },
-				name: '',
-				domain: 'sign.example.org',
-				official: false,
-				active: false,
-				blocked: {
-					type: 'page_on_other_domain',
-					page_domain: 'sign.example.org',
-					domain: 'getvela.app'
-				}
-			}
-		],
-		web: {
-			choices: [
-				{
-					venue: { type: 'in_vela' },
-					name: '',
-					domain: 'getvela.app',
-					official: false,
-					active: false
-				},
-				{
-					venue: { type: 'page', url: OFFICIAL_PAGE },
-					name: '',
-					domain: 'getvela.app',
-					official: true,
-					active: true
-				}
-			]
-		}
-	},
-	own: {
-		domain: 'sign.example.com',
-		venue: { type: 'page', url: OWN_PAGE },
-		choices: [
-			{
-				venue: { type: 'in_vela' },
-				name: '',
-				domain: 'getvela.app',
-				official: false,
-				active: false,
-				blocked: { type: 'app_cannot_reach', domain: 'sign.example.com' }
-			},
-			{
-				venue: { type: 'page', url: OFFICIAL_PAGE },
-				name: '',
-				domain: 'getvela.app',
-				official: true,
-				active: false,
-				blocked: {
-					type: 'page_on_other_domain',
-					page_domain: 'getvela.app',
-					domain: 'sign.example.com'
-				}
-			},
-			{
-				venue: { type: 'page', url: OWN_PAGE },
-				name: 'Home server',
-				domain: 'sign.example.com',
-				official: false,
-				active: true
-			},
-			{
-				venue: { type: 'page', url: NEW_PAGE },
-				name: '',
-				domain: 'sign.example.org',
-				official: false,
-				active: false,
-				blocked: {
-					type: 'page_on_other_domain',
-					page_domain: 'sign.example.org',
-					domain: 'sign.example.com'
-				}
-			}
-		],
-		web: {
-			choices: [
-				{
-					venue: { type: 'in_vela' },
-					name: '',
-					domain: 'getvela.app',
-					official: false,
-					active: false,
-					blocked: { type: 'app_cannot_reach', domain: 'sign.example.com' }
-				},
-				{
-					venue: { type: 'page', url: OFFICIAL_PAGE },
-					name: '',
-					domain: 'getvela.app',
-					official: true,
-					active: false,
-					blocked: {
-						type: 'page_on_other_domain',
-						page_domain: 'getvela.app',
-						domain: 'sign.example.com'
-					}
-				},
-				{
-					venue: { type: 'page', url: OWN_PAGE },
-					name: '',
-					domain: 'sign.example.com',
-					official: false,
-					active: true
-				}
-			]
-		}
-	}
-};
-
-/** Settings → Signing pages as the core's `SigningPagesView.pages` lists them. */
-export const SIGNING_PAGE_ROWS: SigningPageRow[] = [
-	{ url: OFFICIAL_PAGE, name: '', domain: 'getvela.app', official: true, trusted: [] },
-	{
-		url: OWN_PAGE,
-		name: 'Home server',
-		domain: 'sign.example.com',
-		official: false,
-		trusted: [OWN_PAGE_TRUSTED]
-	},
-	{ url: NEW_PAGE, name: '', domain: 'sign.example.org', official: false, trusted: [] }
-];
-
-/**
- * The integrity lines the boards draw — the core's `IntegrityLine` states,
- * checked at `BOARD_CHECK`, its time as the core's `checked_time` draws it
- * (`board-check.ts`). The official page matches the published build list;
- * the named self-hosted page is a build the person trusted on this device;
- * the unnamed one serves a build nobody vouched for, and asks. ST18b shows
- * what a page that will NOT open looks like.
- */
-function integrityLines(
-	m: SettingsMessages,
-	refused: boolean
-): Partial<Record<string, IntegrityLineModel>> {
-	const time = BOARD_CHECK_TIME;
-	const line = (state: string, version: string) =>
-		integrityLineModel({ key: `componentsUi.signing.integrity.${state}`, version }, time, m);
-	return {
-		[OFFICIAL_PAGE]: line('matches', '0ba8ee8c'),
-		[OWN_PAGE]: refused
-			? line('mismatch', '7d41e0b9')
-			: line('trusted', OWN_PAGE_TRUSTED.slice(0, 8)),
-		[NEW_PAGE]: line('askTrust', NEW_PAGE_VERSION.slice(0, 8))
-	};
-}
-
-function venue(m: SettingsMessages, which: 'app' | 'own'): VenueModel {
-	const account = VENUE_ACCOUNTS[which];
-	return venueModel(
-		{ domain: account.domain, choices: account.choices, integrity: integrityLines(m, false) },
-		m
-	);
-}
-
-/**
- * The web's and the extension's reading of the same account (2026-10-30, the
- * page everywhere): a real choice, and what a signing page protects against
- * and what it does not.
- */
-export function webVenue(m: SettingsMessages, which: 'app' | 'own'): VenueModel {
-	const account = VENUE_ACCOUNTS[which];
-	return venueModel({ domain: account.domain, choices: account.web.choices, honest: true }, m);
-}
-
-function signingPages(m: SettingsMessages, refused: boolean): SigningPagesModel {
-	return signingPagesModel(
-		{
-			pages: SIGNING_PAGE_ROWS,
-			integrity: integrityLines(m, refused),
-			askTrust: { [NEW_PAGE]: NEW_PAGE_VERSION },
-			// ST18b: the address typed is one already saved, so nothing was added.
-			addError: refused ? 'duplicate' : null,
-			draft: refused ? OWN_PAGE : ''
-		},
-		m
-	);
 }
 
 // ---------------------------------------------------------------------------
@@ -1472,18 +970,11 @@ const MOBILE_SHAPE: Record<
 	st13: { page: 'storage', overlay: 'none' },
 	st13b: { page: 'storage', overlay: 'clear-caches', backdrop: 'storage' },
 	st14: { page: 'about', overlay: 'none' },
-	st15: { page: 'home', overlay: 'feedback' },
-	st16: { page: 'home', overlay: 'erase-device' },
-	st17: { page: 'signing-venue', overlay: 'none' },
-	st17b: { page: 'signing-venue', overlay: 'none' },
-	st18: { page: 'signing-pages', overlay: 'none' },
-	st18b: { page: 'signing-pages', overlay: 'none' },
 	sr1: { page: 'home', overlay: 'none', tab: 'wallet' },
 	sr2: { page: 'home', overlay: 'rpc-fix', tab: 'wallet', backdrop: 'wallet' },
 	sr2b: { page: 'home', overlay: 'rpc-fix', tab: 'wallet', backdrop: 'wallet' },
 	sr3: { page: 'home', overlay: 'balance-detail', tab: 'wallet', backdrop: 'wallet' },
-	sr4: { page: 'home', overlay: 'relayer', tab: 'wallet', backdrop: 'send' },
-	sr5: { page: 'home', overlay: 'none', tab: 'wallet' }
+	sr4: { page: 'home', overlay: 'relayer', tab: 'wallet', backdrop: 'send' }
 };
 
 export function buildMobileState(
@@ -1524,8 +1015,6 @@ export function buildMobileState(
 			action: m.account.switch
 		},
 		sections: sections(m, state === 'st1b'),
-		venue: venue(m, state === 'st17b' ? 'own' : 'app'),
-		signingPages: signingPages(m, state === 'st18b'),
 		appearance: {
 			theme: {
 				label: m.appearance.themeTitle,
@@ -1541,7 +1030,6 @@ export function buildMobileState(
 			textScale: { label: m.appearance.textScale, steps: 6, index: 2 }
 		},
 		signOut: { label: m.signOut.button },
-		erase: { title: m.erase.title, subtitle: m.erase.subtitle },
 		networks: {
 			title: m.advanced.networksTitle,
 			subtitle: m.advanced.networksSubtitle,
@@ -1556,12 +1044,10 @@ export function buildMobileState(
 		endpoints: endpoints(m, false),
 		storage: storage(m),
 		about: about(m, false),
-		safeWallet: safeWalletLine(m),
 		accountsSheet: accountsSheet(m, identicon),
 		signOutSheet: signOutSheet(m, state === 'st3b'),
 		languageSheet: languageSheet(m, 'zh'),
 		currencySheet: currencySheet(m),
-		feeSpeedSheet: feeSpeedSheet(m),
 		numberSheet: formatSheet(
 			m,
 			m.localization.numberTitle,
@@ -1582,13 +1068,10 @@ export function buildMobileState(
 			m.formatNote.h12
 		]),
 		clearCachesSheet: clearCachesSheet(m),
-		eraseSheet: eraseSheet(m),
-		feedback: feedbackPanel(m),
 		rpcBanner: state === 'sr1' ? rpcBanner(m) : undefined,
 		rpcFix: rpcFix(m, state === 'sr2b'),
 		balanceDetail: balanceDetail(m),
 		relayer: relayer(m),
-		indexDown: indexDown(m),
 		backdropTitle,
 		closeLabel: m.common.close
 	};
@@ -1597,14 +1080,13 @@ export function buildMobileState(
 const DESKTOP_PAGE: Record<DesktopSettingsStateId, SettingsPageId> = {
 	dst1: 'account',
 	dst2: 'appearance',
-	dst3: 'localization',
+	dst3: 'appearance',
 	dst4: 'networks',
 	dst4b: 'networks',
 
 	dst6: 'endpoints',
 	dst7: 'storage',
 	dst8: 'about',
-	dst9: 'signing-pages',
 	dsr1: 'account'
 };
 
@@ -1616,26 +1098,13 @@ export function buildDesktopState(
 	const nav: SettingsNavItemModel[] = [
 		{ id: 'account', icon: 'users-round', label: m.sections.account },
 		{ id: 'appearance', icon: 'sun', label: m.sections.appearance },
-		{ id: 'localization', icon: 'coins', label: m.sections.localization },
 		{ id: 'networks', icon: 'network', label: m.advanced.networksTitle },
 
 		{ id: 'endpoints', icon: 'zap', label: m.advanced.endpointsTitle },
-		// Spec 068, in the phone's own order: the 高级 section puts 交易速度
-		// between 服务端点 and 存储, and this list mirrors that list.
-		{ id: 'fee-speed', icon: 'clock', label: m.advanced.feeSpeedTitle },
-		// Spec 102, in the phone's order: Signing pages sits just before Storage.
-		{ id: 'signing-pages', icon: 'shield-check', label: m.signing.title },
 		{ id: 'storage', icon: 'hard-drive', label: m.storage.title },
-		// Spec 081 FR-016. The wide layout had no way in at all — the report was
-		// reachable only from `/gallery`, which no person who owns this wallet
-		// will ever open. It sits beside 关于 for the same reason the phone puts
-		// it there: "something is wrong" and "what is this" are the same errand.
-		// The phone's Community group, one click from Settings like About —
-		// and the phone's order after it: About, then Send feedback (the same
-		// on all four shells, 2026-09-27).
-		{ id: 'community', icon: 'messages-square', label: m.sections.community },
-		{ id: 'about', icon: 'info', label: m.about.title },
-		{ id: 'feedback', icon: 'message-square-text', label: m.feedback.title }
+		// About last; the official accounts and GitHub issues are in it
+		// (owner, 2026-12-07; spec 111 D18).
+		{ id: 'about', icon: 'info', label: m.about.title }
 	];
 	const accounts = accountsSheet(m, identicon);
 
@@ -1652,12 +1121,8 @@ export function buildDesktopState(
 			rows: accounts.rows,
 			primary: accounts.primary,
 			secondary: accounts.secondary,
-			signOutLabel: m.signOut.button,
-			signOutNote: m.signOut.desc,
-			erase: { title: m.erase.title, subtitle: m.erase.subtitle, action: m.erase.confirm },
-			venue: venue(m, 'app')
+			signOutLabel: m.signOut.button
 		},
-		signingPages: signingPages(m, false),
 		appearance: {
 			title: m.sections.appearance,
 			language: {
@@ -1688,8 +1153,6 @@ export function buildDesktopState(
 			}
 		},
 		localization: {
-			title: m.sections.localization,
-			description: m.localization.numberSubtitle,
 			rows: [
 				{
 					id: 'currency',
@@ -1717,18 +1180,6 @@ export function buildDesktopState(
 				}
 			]
 		},
-		feeSpeed: {
-			title: m.feeSpeed.title,
-			description: m.feeSpeed.subtitle,
-			rows: [
-				{
-					id: 'fee-speed',
-					label: m.advanced.feeSpeedTitle,
-					kind: 'dropdown',
-					value: m.feeSpeed.fast
-				}
-			]
-		},
 		networks: {
 			title: m.advanced.networksTitle,
 			subtitle: m.advanced.networksSubtitle,
@@ -1737,18 +1188,13 @@ export function buildDesktopState(
 			removeSheet: removeNetworkSheet(m),
 			// DST4 expands Ethereum in place and drops the built-ins below Base
 			// into the custom tail, which is what the mock shows.
-			rows: networkRows(m, 'ethereum').filter((r) => !['gnosis', 'tempo'].includes(r.id)),
+			rows: networkRows(m, 'ethereum').filter((r) => r.id !== 'arc'),
 			detail: networkDetail(m, false)
 		},
 
 		endpoints: endpoints(m, true),
 		storage: storage(m),
 		clearCachesSheet: clearCachesSheet(m),
-		eraseSheet: eraseSheet(m),
-		feedback: feedbackPanel(m),
-		community: { title: m.sections.community, rows: communityRows() },
-		privacy: { title: m.sections.privacy },
-		safeWallet: safeWalletLine(m),
 		about: about(m, true),
 		addNetwork: addNetwork(m, 'compatible'),
 		rpcFix: rpcFix(m, false),

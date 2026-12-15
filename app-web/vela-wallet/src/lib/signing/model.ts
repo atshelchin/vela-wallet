@@ -8,8 +8,6 @@
  * decoded ones instead of forking the layout.
  */
 
-import type { AgentAdviceCardModel } from '#lib/agent/advisor.ts';
-
 export type SigningStateId =
 	| 'cs1'
 	| 'cs2'
@@ -505,7 +503,7 @@ export interface SigningModel {
 		name: string;
 		/** The drawn fallback beneath the logo — a real colour, never a keyword. */
 		dot: string;
-		/** The chain's logo from the chain-data endpoint; the dot shows until it lands. */
+		/** The chain's bundled logo; the dot shows until it lands. */
 		logoUrl?: string;
 	};
 	/**
@@ -533,13 +531,6 @@ export interface SigningModel {
 	 * landed first must still be in sight once it has. Absent once read.
 	 */
 	reading?: 'out';
-	/**
-	 * The person's AI agent's opinion on this request (spec 103,
-	 * `vela_advise`), drawn in its own card under the blocks and over the fee
-	 * — set by the host beside the model, never by `blocksFor`, and read by
-	 * nothing else: no block, tone or confirm depends on it.
-	 */
-	advice?: AgentAdviceCardModel | null;
 	tech: TechModel;
 	/** cs29 ships the disclosure open — the whole point of that mock. */
 	techOpen: boolean;
@@ -606,50 +597,30 @@ export interface SigningModel {
 	 */
 	dismissOnly?: string;
 	/**
-	 * Spec 102 (D4): this account reviews and signs on a trusted page, so the
-	 * sheet is a HAND-OFF, not a second preview — the page is the authority,
-	 * and two previews that could disagree left people unsure which to trust.
-	 * Drawn instead of the preview; `blocks` stay empty, while the fee row and
-	 * the signing account stay above the card (D-18). Only the apps open pages
-	 * (P2-05); the web never sets this, and the gallery draws it as the design
-	 * the phones build to.
+	 * Spec 111 (B8): beside `dismissOnly`, Try again — the activation gate
+	 * refused because Ethereum did not answer (`GateView.retry`), and the
+	 * core reads it again (`retry_tapped`).
 	 */
-	handoff?: HandoffModel;
+	gateRetry?: string;
+	/**
+	 * Spec 110 step 3: the short sheet of an account that signs on SignThis
+	 * (`short-sheet.ts`) — no field-by-field reading, no technical details,
+	 * no signing account row; the confirm opens the signing page. `state` is
+	 * the page's check, started when the sheet opened: while `checking` the
+	 * confirm is shut and says so; once `failed`, `failure` stands in place
+	 * of the confirm, with `retry`. Absent for every other sheet.
+	 */
+	signthis?: {
+		state: 'checking' | 'ready' | 'failed';
+		failure?: string;
+		retry?: string;
+		/**
+		 * The extension the person chose could not be used (gone, or a
+		 * version the core does not accept): the web page opens instead —
+		 * said once, under the button.
+		 */
+		notice?: string;
+	};
 	/** Desktop third-column heading — "签名请求". */
 	panelTitle: string;
-}
-
-/**
- * The hand-off card (spec 102, D4): the key, the page, what was checked, Open.
- *
- * No fee: the sheet's own fee row — with its speed control and fee-coin
- * picker — stays on screen above the card, where the fee was chosen before
- * the page opens (D-18), so the fee is said once on the screen.
- */
-export interface HandoffModel {
-	/** "Review and sign on a trusted signing page". */
-	title: string;
-	/**
-	 * The key row, drawn as the sheet's own label | value rows
-	 * (「确认方式 | 手机或平板」): `label` is `KeyLabel.label_key`'s words, `value`
-	 * the key's own name or, failing that, its place (`SigningPlan.key_label`).
-	 */
-	key: { label: string; value: string };
-	/** The page that opens: its name ("Vela's official signing page", or the person's) and host. */
-	page: { name: string; host: string };
-	/** The one line that backs the word "trusted" (R6). */
-	integrity: import('#lib/settings/model.ts').IntegrityLineModel;
-	/** Open — enabled only when the check says the page may open (`IntegrityLine.opens`). */
-	open: {
-		label: string;
-		enabled: boolean;
-		/** R22: the confirm behind the card was an "… anyway" or a danger. */
-		danger?: boolean;
-		/** R22: held this long (the confirm's `hold_ms`), and its words. */
-		holdMs?: number;
-		holdLabel?: string;
-		againLabel?: string;
-	};
-	/** After Open: the page is up, and Vela waits for its answer. */
-	waiting?: { title: string; hint: string; reopen: string };
 }

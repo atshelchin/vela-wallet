@@ -46,6 +46,11 @@ function key(over: Partial<CreateKeyRow> = {}): CreateKeyRow {
 		kind: 'platform',
 		...over
 	};
+	// The core's `backup` from the same signals, unless the fixture pinned it
+	// (an AirKeys key is backed up and says so by its provider's phrase).
+	if (!('backup' in over) && row.synced_known) {
+		row.backup = row.synced ? 'synced' : 'device_bound';
+	}
 	// The report decides, unless the fixture pinned a kind itself.
 	return 'kind' in over
 		? row
@@ -53,6 +58,23 @@ function key(over: Partial<CreateKeyRow> = {}): CreateKeyRow {
 				...row,
 				kind: reportedKind(row.authenticator_attachment, row.transports) ?? row.method
 			};
+}
+
+/**
+ * A passkey AirKeys made (spec 110, AirKeys PROTOCOL §9.3): to the page a
+ * security key that reports no transports, backed up, its AAGUID AirKeys'
+ * own — so the core names it and says it comes back from its phrase.
+ */
+function airkeysKey(over: Partial<CreateKeyRow> = {}): CreateKeyRow {
+	return key({
+		authenticator_attachment: 'cross-platform',
+		transports: '',
+		aaguid: '64f0777a-f0b6-4091-890c-dfa2058e27b6',
+		provider_name: 'AirKeys',
+		method: 'security_key',
+		backup: 'recovery_phrase',
+		...over
+	});
 }
 
 /** `vela_core::safe::MAX_MULTI_KEYS`. */
@@ -98,17 +120,18 @@ function base(
 		status: null,
 		show_start_over: false,
 		address: null,
-		sync_error_detail: null,
 		can_go_back: true,
 		keys: [],
+		// Spec 112: "Signatures needed" — 1, drawn from the second key on.
+		threshold: 1,
+		threshold_shown: false,
+		threshold_max: 0,
 		can_add_key: false,
 		can_finish: false,
 		needs_second_key: false,
 		// Spec 102: always the three places — a signing page is not one.
 		add_methods: ['platform', 'hybrid', 'security_key'],
 		signing_domain: 'getvela.app',
-		signing_page: null,
-		can_choose_page: true,
 		// ob-7 / ob-12: no prompt waiting; the name's budget against its size.
 		can_cancel: false,
 		name_bytes: new TextEncoder().encode((over.name ?? '').trim()).length,
@@ -178,6 +201,38 @@ export const CREATE_FIXTURES: CreateFixture[] = [
 			stage: 'add_keys',
 			name: 'Everyday wallet',
 			keys: [key({ synced: false, transports: 'internal' })],
+			can_add_key: true,
+			needs_second_key: true
+		})
+	},
+	{
+		code: 'K6',
+		label: 'Keys · one AirKeys key (its phrase restores it)',
+		view: view({
+			stage: 'add_keys',
+			name: 'Everyday wallet',
+			keys: [airkeysKey()],
+			can_add_key: true,
+			can_finish: true,
+			sole_key_note: 'onboarding.create.solePhraseKeyNote'
+		})
+	},
+	{
+		code: 'K7',
+		label: 'Keys · an old AirKeys key (flags 45: a plain security key)',
+		view: view({
+			stage: 'add_keys',
+			name: 'Everyday wallet',
+			keys: [
+				key({
+					authenticator_attachment: 'cross-platform',
+					transports: '',
+					aaguid: '',
+					provider_name: '',
+					method: 'security_key',
+					synced: false
+				})
+			],
 			can_add_key: true,
 			needs_second_key: true
 		})
@@ -254,27 +309,23 @@ export const CREATE_FIXTURES: CreateFixture[] = [
 		})
 	},
 	{
-		code: 'P3',
-		label: 'Progress · writing the index',
-		view: view({ stage: 'add_keys', busy: true, status: 'syncing_key', keys: [key()] })
-	},
-	{
-		code: 'R1',
-		label: 'Retry · the publish never landed',
-		view: view({
-			stage: 'sync_failed',
-			name: 'Everyday wallet',
-			keys: [key()],
-			sync_error_detail: 'Register failed: 503'
-		})
-	},
-	{
 		code: 'D1',
 		label: 'Done · one key',
 		view: view({
 			stage: 'created',
 			name: 'Everyday wallet',
 			keys: [key()],
+			address: '0x71C7A4E9b2F03D8cA51e7F6d92B4c8035E9A3F1c',
+			can_go_back: false
+		})
+	},
+	{
+		code: 'D3',
+		label: 'Done · one AirKeys key',
+		view: view({
+			stage: 'created',
+			name: 'Everyday wallet',
+			keys: [airkeysKey()],
 			address: '0x71C7A4E9b2F03D8cA51e7F6d92B4c8035E9A3F1c',
 			can_go_back: false
 		})
@@ -352,19 +403,38 @@ export const PROMPT_FIXTURES: { code: string; label: string; kind: PromptKind }[
 	},
 	{
 		code: 'E7',
-		label: 'Recovery offer (the one confirmable prompt)',
-		kind: { type: 'recover_offer' }
+		label: 'Can’t read the blockchain — Try again reads again (the one confirmable prompt)',
+		kind: { type: 'chain_unreachable' }
 	},
-	{ code: 'E8', label: 'Recovery did not pin one key', kind: { type: 'recover_failed' } },
+	{
+		code: 'E8',
+		label: 'Sign-in refused — this passkey is not one of the wallet’s keys',
+		kind: {
+			type: 'sign_in_refused',
+			refusal: 'not_one_of_keys',
+			title_key: 'onboarding.login.refused.notOneOfKeysTitle',
+			body_key: 'onboarding.login.refused.notOneOfKeysBody'
+		}
+	},
 	{
 		code: 'E10',
-		label: 'Can’t look up your wallet — a free retry, no new passkey',
-		kind: { type: 'registry_unreachable', local: false }
+		label: 'Sign-in refused — a multi-key wallet not activated yet',
+		kind: {
+			type: 'sign_in_refused',
+			refusal: 'multi_key_not_active',
+			title_key: 'onboarding.login.refused.multiKeyNotActiveTitle',
+			body_key: 'onboarding.login.refused.multiKeyNotActiveBody'
+		}
 	},
 	{
 		code: 'E11',
-		label: 'The lookup never left this device',
-		kind: { type: 'registry_unreachable', local: true }
+		label: 'Sign-in refused — not set up by Vela',
+		kind: {
+			type: 'sign_in_refused',
+			refusal: 'not_vela_setup',
+			title_key: 'onboarding.login.refused.notVelaSetupTitle',
+			body_key: 'onboarding.login.refused.notVelaSetupBody'
+		}
 	},
 	{
 		code: 'E9',

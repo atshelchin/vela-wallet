@@ -16,9 +16,14 @@
 //! the async seed, because the seed's rate fetch takes real network time in
 //! which the user may have picked something in Settings.
 //!
-//! The shell owns the rate *sources* (Chainlink → FX endpoint), the currency
-//! catalog (names/symbols), formatting, and the storage key — the core only
-//! decides what may be paired, persisted and shown.
+//! A rate has one source: the currency's own Chainlink fiat / USD feed on
+//! Ethereum ([`super::price_feeds`], spec 111 B5) — the shell reads its
+//! `latestRoundData()` and hands it to
+//! [`super::price_feeds::display_rate_from_round_data`]; USD is 1. The
+//! currencies are exactly [`OFFERED_CURRENCIES`]: a stored or device code
+//! outside them is not one the wallet can price, and the person sees USD.
+//! The shell owns the catalog's names and symbols, formatting, and the
+//! storage key — the core decides what may be paired, persisted and shown.
 //!
 //! # The withhold rule: no fiat figure before the currency commits
 //!
@@ -52,6 +57,7 @@
 //! the stored code with its rate (or with none, which formats as USD), or
 //! USD itself.
 
+use crate::l10n::currency::OFFERED_CURRENCIES;
 use crux_core::capability::Operation;
 use crux_core::macros::effect;
 use crux_core::{render::render, render::RenderOperation, App, Command};
@@ -78,9 +84,11 @@ pub enum CurrencyOperation {
     /// The device region's currency, from the primary locale only. `None` on
     /// web and for regionless locales.
     ReadDeviceCurrency,
-    /// Price one currency: USD→code multiplier, or `None` when no source can
-    /// price it right now. `None` is NOT 1 — the seed decision depends on the
-    /// difference (research.md D5 / FR-007).
+    /// Price one currency: the USD→code multiplier its Chainlink feed gives
+    /// ([`super::price_feeds::display_rate_from_round_data`]), or `None` when
+    /// the feed cannot be read or its round is stale. `None` is NOT 1 — the
+    /// seed decision depends on the difference (research.md D5 / FR-007).
+    /// Only ever asked for an offered currency other than USD.
     ResolveRate { code: String },
 }
 
@@ -270,6 +278,22 @@ impl App for DisplayCurrency {
                 request(model, CurrencyOperation::ReadStoredCode)
             }
             Event::UserChose { code } => {
+                if !offered(&code) {
+                    // Not a currency the wallet can price: no picker offers
+                    // it, and nothing changes.
+                    return Command::done();
+                }
+                if code == "USD" {
+                    model.attempt += 1;
+                    model.phase = Phase::Idle;
+                    commit(model, "USD", Some(1.0));
+                    let attempt = model.attempt;
+                    return Command::all([
+                        Command::request_from_shell(CurrencyOperation::WriteStoredCode { code })
+                            .then_send(move |result| Event::ShellCompleted { attempt, result }),
+                        render(),
+                    ]);
+                }
                 // Persist first, price second — the pair still commits
                 // atomically when the rate arrives; until then the previous
                 // committed pair keeps rendering (no flicker to USD).
@@ -328,8 +352,7 @@ impl App for DisplayCurrency {
 fn accept(model: &mut Model, result: CurrencyShellResult) -> Command<CurrencyEffect, Event> {
     match (&model.phase, result) {
         (Phase::LoadingStored, CurrencyShellResult::StoredCode { code: Some(code) }) => {
-            model.phase = Phase::ResolvingDisplay { code: code.clone() };
-            request(model, CurrencyOperation::ResolveRate { code })
+            display_stored(model, code)
         }
         (Phase::LoadingStored, CurrencyShellResult::StoredCode { code: None }) => {
             if model.seed_attempted {
@@ -379,10 +402,11 @@ fn accept(model: &mut Model, result: CurrencyShellResult) -> Command<CurrencyEff
         (Phase::ReadingDevice, CurrencyShellResult::DeviceCurrency { code }) => {
             let candidate = code
                 .map(|c| c.trim().to_uppercase())
-                .filter(|c| is_iso_shape(c) && c != "USD");
+                .filter(|c| is_iso_shape(c) && c != "USD" && offered(c));
             match candidate {
                 None => {
-                    // No region signal, or the region already is USD.
+                    // No region signal, the region already is USD, or its
+                    // currency has no feed to price it.
                     model.phase = Phase::Idle;
                     commit(model, "USD", Some(1.0));
                     render()
@@ -434,8 +458,7 @@ fn accept(model: &mut Model, result: CurrencyShellResult) -> Command<CurrencyEff
         (Phase::RecheckingStored { .. }, CurrencyShellResult::StoredCode { code: Some(code) }) => {
             // The user chose during the seed's rate fetch. Their pick wins;
             // the seed is NOT persisted. Price their choice instead.
-            model.phase = Phase::ResolvingDisplay { code: code.clone() };
-            request(model, CurrencyOperation::ResolveRate { code })
+            display_stored(model, code)
         }
 
         // A best-effort write acknowledged, or a result for a phase that no
@@ -456,6 +479,24 @@ fn commit(model: &mut Model, code: &str, rate: Option<f64>) {
         code: code.to_owned(),
         rate,
     });
+}
+
+/// A stored choice: priced from its feed — or, for USD and for a code that is
+/// no longer a display currency (a pick from before spec 111 B5 narrowed them
+/// to the Chainlink fiat feeds), USD at 1, with the stored word left as it is.
+fn display_stored(model: &mut Model, code: String) -> Command<CurrencyEffect, Event> {
+    if code == "USD" || !offered(&code) {
+        model.phase = Phase::Idle;
+        commit(model, "USD", Some(1.0));
+        return render();
+    }
+    model.phase = Phase::ResolvingDisplay { code: code.clone() };
+    request(model, CurrencyOperation::ResolveRate { code })
+}
+
+/// One of [`OFFERED_CURRENCIES`] — a currency there is a feed for (or USD).
+fn offered(code: &str) -> bool {
+    OFFERED_CURRENCIES.contains(&code)
 }
 
 /// Three ASCII uppercase letters — the `/^[A-Z]{3}$/` guard on device codes.

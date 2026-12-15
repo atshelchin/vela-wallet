@@ -1,10 +1,12 @@
 //! The self-call guard — a dApp may never ask the wallet to rewrite who
 //! controls it (spec 081, FR-005).
 //!
-//! A Vela account is a Safe whose owners, threshold, modules, guard and
-//! fallback handler are set at creation and never touched by Vela again. A
-//! dApp, however, can ask for an ordinary transaction whose target happens to
-//! be the account itself: `addOwnerWithThreshold`, `enableModule`,
+//! A Vela account is a Safe whose modules, guard and fallback handler are set
+//! at creation and never touched again, and whose owners and threshold change
+//! only through the wallet's own Keys screen (spec 112 K11: built by
+//! `safe_keys::build_key_change`, recognised by `safe_keys::own_key_change`,
+//! never from a site). A dApp, however, can ask for an ordinary transaction
+//! whose target happens to be the account itself: `addOwnerWithThreshold`, `enableModule`,
 //! `setFallbackHandler`… Signed once, any of those hands the account over as
 //! completely as the payload that drained Bybit — and the old behaviour only
 //! *decoded* them, leaving the user to notice.

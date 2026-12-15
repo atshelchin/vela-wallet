@@ -9,8 +9,6 @@
  * — local names win over the network — comes from the session store.
  */
 
-import { accountName } from '#lib/multisig/core/account-name.ts';
-import { multisigAccountsForExt } from '#lib/multisig/core/ext.ts';
 import { loadCore } from '#lib/core/client.ts';
 import type { FeedPresence } from '#lib/core/generated/FeedPresence.ts';
 import type { FeedView } from '#lib/core/generated/FeedView.ts';
@@ -38,7 +36,7 @@ function readsNative(chainId: number): boolean {
 	let reads = nativeChains[chainId];
 	if (reads === undefined) {
 		try {
-			reads = balanceReadPlan(chainId, [], null, []).some((slot) => slot.kind === 'native');
+			reads = balanceReadPlan(chainId, []).some((slot) => slot.kind === 'native');
 		} catch {
 			reads = false;
 		}
@@ -64,12 +62,6 @@ export function shownNative(address: string, chainId: number): bigint | undefine
 
 class Feed {
 	view = $state<FeedView>(INITIAL_VIEW);
-	/**
-	 * Spec 093: the contact the core was last told is open — whose rows
-	 * `view.contact_rows` holds. A page draws them only under that contact,
-	 * so the rows of the one just closed never stand under the next.
-	 */
-	contactAddress = $state<string | null>(null);
 
 	#booted: Promise<void> | null = null;
 
@@ -77,14 +69,13 @@ class Feed {
 		if (this.#booted) return this.#booted;
 		this.#booted = (async () => {
 			await loadCore();
-			// Every account here names itself on a row, multisigs among them.
-			ensureActivityFeed(() => [
-				...session.view.accounts.map((row) => ({
+			// Every account here names itself on a row.
+			ensureActivityFeed(() =>
+				session.view.accounts.map((row) => ({
 					address: row.account.address,
-					name: accountName(row.account.address, row.account.name)
-				})),
-				...multisigAccountsForExt().accounts.map((a) => ({ address: a.address, name: a.name }))
-			]);
+					name: row.account.name
+				}))
+			);
 			subscribeActivityFeed((view) => {
 				// A transfer the scan just found moved the balances too: the hero
 				// refetches past the token cache (issue 188). The core celebrates only
@@ -233,8 +224,8 @@ class Feed {
 	/**
 	 * Settings' Device storage cleared the transaction history (agent-23): the
 	 * core reads its store again — the store is the source of truth even
-	 * about emptiness — so neither Activity nor the agent's
-	 * `recent_transactions` go on showing what was just removed.
+	 * about emptiness — so Activity does not go on showing what was just
+	 * removed.
 	 */
 	historyCleared(): void {
 		if (!this.#booted) return;
@@ -250,18 +241,6 @@ class Feed {
 	chainFilter(chainId: number | null): void {
 		if (!this.#booted) return;
 		dispatchActivityFeed({ type: 'chain_filter_changed', chain_id: chainId });
-	}
-
-	/**
-	 * A contact's page opened (`address`) or closed (`null`): the core then
-	 * hands `view.contact_rows` — what passed between the account and that
-	 * address, worded as Activity words it (spec 093). Waits for the core,
-	 * so a page opened before it booted is not lost.
-	 */
-	async contactFilter(address: string | null): Promise<void> {
-		await this.boot();
-		dispatchActivityFeed({ type: 'contact_filter_changed', address });
-		this.contactAddress = address;
 	}
 
 	deleteRecord(id: string): void {

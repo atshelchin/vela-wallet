@@ -3,13 +3,17 @@
 | GHSA form field | Value |
 | --- | --- |
 | Title | A connected site could make a Vela account approve or execute for a Safe it owns |
-| Ecosystem / package | Other / `mondaylabsltd/vela-wallet` |
+| Ecosystem / package | Other / `atshelchin/vela-wallet` |
 | Affected versions | `<= 0.9.9` when the Vela account is an owner of another Safe (0.9.9 only for a non-canonical address spelling, or a `SafeMessage`/`SafeOp` on a Safe v1.5.0 parent; see "Affected versions"). The multisig feature never shipped with it. |
 | Patched versions | 0.9.9 for targets written `0x` + 40 hex digits; completed in **0.9.10** |
 | Severity | High (Vela's assessment); CVSS 3.1 base 6.1 |
 | CVSS vector | `CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:N/I:H/A:N` |
 | Weakness | CWE-441: Unintended Proxy or Intermediary ("Confused Deputy") |
 | Credit | An external researcher (reported 2026-09-29, in the appendix to the VELA-2026-001 report) |
+
+*Spec 111 (2026-12-06): multisig was removed; the parent-Safe guard (`parent_safe_guard.rs`)
+stays, for a Vela account that owns any other Safe. The multisig machines doc linked below was
+deleted with multisig and is in git history.*
 | Status | **Fixed.** 0.9.9 refused the attack for targets written `0x` + 40 hex digits; 0.9.10 completes it: a non-canonical address (bare hex, `0X`, under-width) is refused at arrival (-32602), and `SafeTx`, `SafeMessage` and `SafeOp` for any Safe the account owns are refused whatever its version (a Safe v1.5.0 parent accepts an owner's wrapped signature). Vela multisig never shipped with the issue. Publish once 0.9.10 is released. |
 
 ## Summary
@@ -96,7 +100,7 @@ setup.
 ## Fix
 
 Merge **`64da454d34415f2c24208c191f1e2d4f45869727`** (2026-11-07, "Merge p0-parent-safe-guard"),
-documented in [`docs/multisig-machines.md` §31](../../multisig-machines.md#31-parent-safe-guard).
+documented in the multisig machines doc §31 (deleted in spec 111; in git history).
 The rule lives in one core module,
 [`parent_safe_guard.rs`](../../../rust/crates/vela-core/src/app/parent_safe_guard.rs), and every
 surface applies it.
@@ -123,7 +127,7 @@ as a vector on every shell (`ParentSafeGuardTests`, `ParentSafeGuardVectorTest`,
 The fix ships with the first release made from `feat/multisig-account`.
 
 **Gap in the fix, now fixed (final review, 2026-11-12; closed by `f09326124`,
-`docs/multisig-machines.md` §41).** The guard looked at a call's `to` and
+the multisig machines doc §41).** The guard looked at a call's `to` and
 a typed-data `verifyingContract` only when it is written as `0x` followed by exactly 40 hex
 digits (`parent_safe_guard.rs`, `is_address`); a target written any other way is skipped, not
 refused. Other parts of the core read addresses more loosely: `primitives::parse_address`
@@ -164,6 +168,6 @@ Until a release contains the fix:
 
 ## References
 
-- [`docs/multisig-machines.md` §31](../../multisig-machines.md#31-parent-safe-guard)
+- The multisig machines doc §31 (deleted in spec 111; in git history)
 - Safe `checkSignatures` (`v = 1`: approved hash or `msg.sender`; `v = 0`: EIP-1271 contract
   signature)

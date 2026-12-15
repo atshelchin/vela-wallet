@@ -13,9 +13,9 @@ sources:
   - rust/crates/vela-core/src/app/fee_policy.rs#L923-L935
   - rust/crates/vela-core/src/app/fee_policy.rs#L1016-L1035
   - rust/crates/vela-core/src/app/fee_policy.rs#L2827-L2883
-  - https://github.com/mondaylabsltd/vela-relay/blob/main/docs/fees.md
-  - https://github.com/mondaylabsltd/vela-relay/blob/main/vela-relay-core/src/quote.rs#L122-L135
-  - https://github.com/mondaylabsltd/vela-relay/blob/main/vela-relay-core/src/settlement.rs#L443-L471
+  - https://github.com/atshelchin/vela-wallet/blob/main/services/vela-relay/docs/fees.md
+  - https://github.com/atshelchin/vela-wallet/blob/main/services/vela-relay/vela-relay-core/src/quote.rs#L122-L135
+  - https://github.com/atshelchin/vela-wallet/blob/main/services/vela-relay/vela-relay-core/src/settlement.rs#L443-L471
 docs: networks-and-fees
 related:
   - paying-less/pay-many-people-one-fee
@@ -32,8 +32,8 @@ to the token's storage, so the operation uses a little more gas.
 
 A stablecoin fee is still useful when you hold none of the network's coin, because you can send
 without buying any. It needs a price, though. If the relay has no price for the network's coin,
-there is nothing to convert at, so a stablecoin can't pay the fee on that network. On Tempo, which
-has no native coin, every fee is paid in pathUSD.
+there is nothing to convert at, so a stablecoin can't pay the fee on that network. On Tempo (a network you
+add yourself), which has no native coin, every fee is paid in pathUSD.
 
 ## Which coin Vela picks
 

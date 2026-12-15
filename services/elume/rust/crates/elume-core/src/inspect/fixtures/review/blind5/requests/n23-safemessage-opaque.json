@@ -1,0 +1,7 @@
+{
+ "method": "eth_signTypedData_v4",
+ "params": [
+  "0x0cc733B6201861B85D05BD54cB1f0ad455AEA0FD",
+  "{\"types\": {\"EIP712Domain\": [{\"name\": \"chainId\", \"type\": \"uint256\"}, {\"name\": \"verifyingContract\", \"type\": \"address\"}], \"SafeMessage\": [{\"name\": \"message\", \"type\": \"bytes\"}]}, \"primaryType\": \"SafeMessage\", \"domain\": {\"chainId\": 1, \"verifyingContract\": \"0xC67aAD57ea006fDA2E1B3E5E6497895fc30E50AA\"}, \"message\": {\"message\": \"0x907e3862d1fd1141e2c7212c40d0c494e4f92a6c090104274907184a4b2fe50e\"}}"
+ ]
+}

@@ -50,10 +50,19 @@ import {
 	userOpSubmitStep,
 	type RelayRejection,
 	type SubmitReply,
-	userOpValidityWindow
+	userOpValidityWindow,
+	initCodeForAccount
 } from '#lib/core/kernels.ts';
+import {
+	accountRpIdOfSigners,
+	dummySignature,
+	userOpValidityWindowFor,
+	type OwnerSet
+} from '#lib/core/keys.ts';
+import { ensureSigners, signersKept, storedAccount } from './signers';
 import { rpcCall } from './rpc-adapter';
 import { maybeDeliveredOf, PoolFailedError } from './rpc-pool';
+import { refusedByThisBuild } from './production-guard';
 import type { OperationReview } from './sign-attest';
 import { assertChallengeSigned, attestedSafeOpHash } from './sign-attest';
 import { requestUserOpReceipt, USER_OP_RECEIPT_POLL_INTERVAL_MS } from './tx-reconciler';
@@ -128,8 +137,19 @@ export interface UserOperation {
  * core's rule (`userOpValidityWindow`): validAfter 0, validUntil now + 30
  * minutes. Every attempt stamps again, so a re-sign has its own window.
  */
-export function stampValidity(userOp: UserOperation, nowMs: number = Date.now()): void {
-	const { validAfter, validUntil } = userOpValidityWindow(nowMs);
+export function stampValidity(
+	userOp: UserOperation,
+	nowMs: number = Date.now(),
+	chainId?: number
+): void {
+	// Spec 112 (K10): an account whose signers there need more than one
+	// signature gets the longer window (up to a day, the deadline shown);
+	// every other account the 30 minutes it always had.
+	const signers = chainId === undefined ? null : signersKept(userOp.sender, chainId);
+	const { validAfter, validUntil } =
+		signers !== null && signers.threshold > 1
+			? userOpValidityWindowFor(nowMs, signers.threshold)
+			: userOpValidityWindow(nowMs);
 	userOp.validAfter = validAfter;
 	userOp.validUntil = validUntil;
 }
@@ -220,6 +240,12 @@ export type SignFn = ((
 	/** Which credential produced the assertion — a multi-key wallet's signer
 	 *  identity. Absent ⇒ the wallet's first (shared-signer) key. */
 	credentialId?: string;
+	/**
+	 * Spec 112: the whole `signature` (window and m parts, `0x` hex) when it
+	 * was collected key by key — used as it is. Absent: the one assertion
+	 * above is encoded as it always was.
+	 */
+	encodedSignature?: string;
 }>) & { beforePost?: BeforePost; beforeSign?: BeforeSign };
 
 /**
@@ -880,6 +906,8 @@ async function estimateTempoFee(
 	batchCalls?: { to: string; value?: string; data?: string }[],
 	feeToken: string = TEMPO_DEFAULT_FEE_TOKEN
 ): Promise<TransactionFeeEstimate> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(from, chainId);
 	const [deployed, { gasPrice }, info] = await Promise.all([
 		isDeployed(from, chainId),
 		getGasPrices(chainId),
@@ -931,7 +959,7 @@ async function estimateTempoFee(
 				maxFeePerGas: 0n,
 				maxPriorityFeePerGas: 0n,
 				paymasterAndData: new Uint8Array(0),
-				signature: buildDummySignature()
+				signature: buildDummySignature(from, chainId)
 			};
 			const est = await estimateGas(dummyOp, chainId);
 			expectedGas = bigintMax(
@@ -1001,6 +1029,8 @@ export async function estimateTransactionFee(
 	// its full key set — a single key would derive the WRONG initCode.
 	publicKeyHex?: WalletSigner
 ): Promise<TransactionFeeEstimate> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(from, chainId);
 	// Tempo pays gas in a stablecoin, not the native coin — separate model. Forward the tx so a
 	// dApp contract call is quoted off its REAL gas, not a transfer-sized default. The visible
 	// fee asset remains a normal ERC-20; only Tempo's outer transaction envelope differs.
@@ -1090,7 +1120,7 @@ export async function estimateTransactionFee(
 	const estimateAccount = deployed
 		? { nonce, initCode: new Uint8Array(0) }
 		: publicKeyHex
-			? { nonce: '0x0', initCode: buildInitCodeFor(publicKeyHex) }
+			? { nonce: '0x0', initCode: buildInitCodeFor(from, publicKeyHex) }
 			: null;
 	if (!estimateAccount) {
 		throw new Error(
@@ -1135,7 +1165,7 @@ export async function estimateTransactionFee(
 		// A Safe that does not exist yet has nonce 0 and its real initCode. A
 		// deployed Safe carries its current EntryPoint nonce.
 		const verificationGas = deployed ? VERIFICATION_GAS_DEPLOYED : VERIFICATION_GAS_UNDEPLOYED;
-		const dummySig = buildDummySignature();
+		const dummySig = buildDummySignature(from, chainId);
 		const dummyOp: UserOperation = {
 			sender: from,
 			nonce: estimateAccount.nonce,
@@ -1693,6 +1723,8 @@ async function runUserOpGasSimulation(params: {
 	calls: { to: string; value: string; data: string }[];
 	publicKeyHex?: WalletSigner;
 }): Promise<UserOpGasSimulation> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(params.account, params.chainId);
 	const { chainId, account, deployed, calls, publicKeyHex } = params;
 
 	let nonce: string;
@@ -1704,7 +1736,7 @@ async function runUserOpGasSimulation(params: {
 		} else {
 			if (!publicKeyHex) return { kind: 'context_unavailable' };
 			nonce = '0x0';
-			initCode = buildInitCodeFor(publicKeyHex);
+			initCode = buildInitCodeFor(account, publicKeyHex);
 		}
 	} catch {
 		return { kind: 'context_unavailable' };
@@ -1737,7 +1769,7 @@ async function runUserOpGasSimulation(params: {
 				maxFeePerGas: 0n,
 				maxPriorityFeePerGas: 0n,
 				paymasterAndData: new Uint8Array(0),
-				signature: buildDummySignature()
+				signature: buildDummySignature(account, chainId)
 			},
 			chainId
 		);
@@ -1926,6 +1958,8 @@ async function sendUserOpTempo(
 	quotedFee?: QuotedInBandFee,
 	review: OperationReview | null = null
 ): Promise<SubmitResult> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(safeAddress, chainId);
 	await verifyChainReady(chainId);
 
 	// The reimbursement recipient: the bundler's per-Safe EOA (which pays the outer
@@ -1952,7 +1986,9 @@ async function sendUserOpTempo(
 			'Could not fetch the account nonce — the network may be unstable. Please try again.'
 		);
 	}
-	const initCode: Uint8Array = deployed ? new Uint8Array(0) : buildInitCodeFor(publicKeyHex);
+	const initCode: Uint8Array = deployed
+		? new Uint8Array(0)
+		: buildInitCodeFor(safeAddress, publicKeyHex);
 	const nonce: string = deployed ? (nonceResult as string) : '0x0';
 
 	// Static realistic-gas model — a floor/fallback for pricing the reimbursement.
@@ -1983,7 +2019,7 @@ async function sendUserOpTempo(
 		maxFeePerGas: 0n, // Tempo: zero native gas accounting (avoids AA21)
 		maxPriorityFeePerGas: 0n,
 		paymasterAndData: new Uint8Array(0),
-		signature: buildDummySignature()
+		signature: buildDummySignature(safeAddress, chainId)
 	};
 
 	// The bundler's own un-padded estimate (verification + call + preVerification) tracks the
@@ -2055,7 +2091,7 @@ async function sendUserOpTempo(
 	// stablecoin to charge for the outer 0x76. The core rebuilds the batch from the
 	// calls and the reimbursement it was shown and attests the hash first (spec 028
 	// Phase 8); an assertion over any other challenge is discarded.
-	stampValidity(userOp); // §35: just before the hash
+	stampValidity(userOp, Date.now(), chainId); // §35: just before the hash
 	const safeOpHash = attestedSafeOpHash(
 		userOp,
 		chainId,
@@ -2069,19 +2105,7 @@ async function sendUserOpTempo(
 	);
 	const assertion = await signFn(safeOpHash, operationToSign(userOp, innerCalls));
 	assertChallengeSigned(assertion.clientDataJSON, safeOpHash);
-	const rawSig = derSignatureToRaw(assertion.signature);
-	if (!rawSig) {
-		throw new Error('Failed to create signature: DER to raw conversion failed');
-	}
-	const clientDataFields = extractClientDataFields(assertion.clientDataJSON);
-	userOp.signature = buildUserOpSignature(
-		{ validAfter: userOp.validAfter ?? 0n, validUntil: userOp.validUntil ?? 0n },
-		assertion.authenticatorData,
-		clientDataFields,
-		rawSig.slice(0, 32),
-		rawSig.slice(32),
-		signerAddressFor(publicKeyHex, assertion.credentialId ?? null)
-	);
+	userOp.signature = assembledSignature(userOp, assertion, publicKeyHex);
 
 	return submitSigned(
 		userOp,
@@ -2130,6 +2154,8 @@ export async function estimateInBandBasisGas(
 	gasFeeToken: string | null,
 	chainId: number
 ): Promise<bigint> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(safeAddress, chainId);
 	// A nonce failure is not permission to simulate as nonce 0.
 	const nonce = await getNonce(safeAddress, chainId);
 	const userOp: UserOperation = {
@@ -2148,7 +2174,7 @@ export async function estimateInBandBasisGas(
 		maxFeePerGas: 0n,
 		maxPriorityFeePerGas: 0n,
 		paymasterAndData: new Uint8Array(0),
-		signature: buildDummySignature()
+		signature: buildDummySignature(safeAddress, chainId)
 	};
 	const est = await estimateGas(userOp, chainId);
 	return est.verificationGasLimit + est.callGasLimit + est.preVerificationGas;
@@ -2183,6 +2209,8 @@ async function sendUserOpInBand(
 	/** The gas the confirmed fee was priced on (`PreparedInBandGas`). */
 	prepared: PreparedInBandGas | null = null
 ): Promise<SubmitResult> {
+	// Spec 112: who signs here, read first for an account that does not sign plainly.
+	await ensureSigners(safeAddress, chainId);
 	await verifyChainReady(chainId);
 
 	_gasPriceCache.delete(chainId);
@@ -2199,7 +2227,9 @@ async function sendUserOpInBand(
 			'Could not fetch the account nonce — the network may be unstable. Please try again.'
 		);
 	}
-	const initCode: Uint8Array = deployed ? new Uint8Array(0) : buildInitCodeFor(publicKeyHex);
+	const initCode: Uint8Array = deployed
+		? new Uint8Array(0)
+		: buildInitCodeFor(safeAddress, publicKeyHex);
 	const nonce: string = deployed ? (nonceResult as string) : '0x0';
 
 	// The batch: the user's calls + one fee leg (native value or stablecoin transfer).
@@ -2227,7 +2257,7 @@ async function sendUserOpInBand(
 		maxFeePerGas: 0n, // in-band: zero native gas accounting (prefund no-op)
 		maxPriorityFeePerGas: 0n,
 		paymasterAndData: new Uint8Array(0),
-		signature: buildDummySignature()
+		signature: buildDummySignature(safeAddress, chainId)
 	};
 
 	// A batch carrying a real contract call (not just transfers) can burn far more than the
@@ -2345,7 +2375,7 @@ async function sendUserOpInBand(
 	// is Tempo-envelope-specific; the generic outer tx is a native raw tx. The core
 	// rebuilds the batch from the calls and the displayed fee and attests the hash
 	// first (spec 028 Phase 8); an assertion over any other challenge is discarded.
-	stampValidity(userOp); // §35: just before the hash
+	stampValidity(userOp, Date.now(), chainId); // §35: just before the hash
 	const safeOpHash = attestedSafeOpHash(
 		userOp,
 		chainId,
@@ -2359,19 +2389,7 @@ async function sendUserOpInBand(
 	);
 	const assertion = await signFn(safeOpHash, operationToSign(userOp, innerCalls));
 	assertChallengeSigned(assertion.clientDataJSON, safeOpHash);
-	const rawSig = derSignatureToRaw(assertion.signature);
-	if (!rawSig) {
-		throw new Error('Failed to create signature: DER to raw conversion failed');
-	}
-	const clientDataFields = extractClientDataFields(assertion.clientDataJSON);
-	userOp.signature = buildUserOpSignature(
-		{ validAfter: userOp.validAfter ?? 0n, validUntil: userOp.validUntil ?? 0n },
-		assertion.authenticatorData,
-		clientDataFields,
-		rawSig.slice(0, 32),
-		rawSig.slice(32),
-		signerAddressFor(publicKeyHex, assertion.credentialId ?? null)
-	);
+	userOp.signature = assembledSignature(userOp, assertion, publicKeyHex);
 
 	return submitSigned(userOp, chainId, safeAddress, undefined, quotedFee?.tier, signFn.beforePost);
 }
@@ -2537,9 +2555,15 @@ export function buildInitCodeForKeys(publicKeyHexes: string[]): Uint8Array {
 	return assembleInitCode(setupData, saltNonce);
 }
 
-/** InitCode for whatever signer shape a call site carries. */
-export function buildInitCodeFor(signer: WalletSigner): Uint8Array {
-	return buildInitCodeForKeys(keyHexesOf(signer));
+/**
+ * The initCode an undeployed `account` is deployed with, from whatever signer
+ * shape a call site carries — through the core's guard
+ * (`initCodeForAccount`): refused unless the keys derive `account`, so a wrong
+ * key set (one key of a multi-key wallet, another wallet's keys) never reaches
+ * a passkey prompt or the bundler.
+ */
+export function buildInitCodeFor(account: string, signer: WalletSigner): Uint8Array {
+	return initCodeForAccount(account, keyHexesOf(signer));
 }
 
 // ---------------------------------------------------------------------------
@@ -2731,6 +2755,33 @@ export function buildUserOpSignature(
 }
 
 /**
+ * The operation's `signature` from what the sign function returned: the
+ * core's m-part encoding when the signature was collected key by key (spec
+ * 112, `signatureProgress` checked each part and put them together), else
+ * the one assertion encoded as it always was.
+ */
+function assembledSignature(
+	userOp: UserOperation,
+	assertion: Awaited<ReturnType<SignFn>>,
+	publicKeyHex: WalletSigner
+): Uint8Array {
+	if (assertion.encodedSignature) return fromHex(stripHexPrefix(assertion.encodedSignature));
+	const rawSig = derSignatureToRaw(assertion.signature);
+	if (!rawSig) {
+		throw new Error('Failed to create signature: DER to raw conversion failed');
+	}
+	const clientDataFields = extractClientDataFields(assertion.clientDataJSON);
+	return buildUserOpSignature(
+		{ validAfter: userOp.validAfter ?? 0n, validUntil: userOp.validUntil ?? 0n },
+		assertion.authenticatorData,
+		clientDataFields,
+		rawSig.slice(0, 32),
+		rawSig.slice(32),
+		signerAddressFor(publicKeyHex, assertion.credentialId ?? null)
+	);
+}
+
+/**
  * Build contract signature for EIP-1271 isValidSignature (dApp signing context).
  *
  * Same as buildUserOpSignature but WITHOUT the 12-byte validity padding,
@@ -2818,16 +2869,77 @@ function abiEncodeWebAuthnSig(
 	);
 }
 
+/** SHA-256 of each Vela rpId: a dummy's `authenticatorData` starts with the real one's. */
+const RP_ID_HASH: Record<string, string> = {
+	'getvela.app': 'a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df349',
+	'signthis.getvela.app': '45c357b658579644b1acfe1ee3c54c723c8dd85cf64847059004eacba0fe284b'
+};
+
+/** SignThis's origins, as `clientDataJSON` writes them (the extension's is the longer). */
+const SIGNTHIS_WEB_ORIGIN = 'https://signthis.getvela.app';
+const SIGNTHIS_EXTENSION_ORIGIN = 'chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl';
+
+/**
+ * Spec 114: the rpId and the origin a signature by `account` will carry —
+ * the keys' rpId (the account's, or on a network not updated since a move,
+ * the founding keys'), and the SignThis it signs in (a legacy key: the
+ * extension, C4). A legacy account that signs plainly keeps the historical
+ * dummy byte for byte (`getvela.app`, `https://getvela.app`).
+ */
+function dummyShape(
+	account: string | undefined,
+	signers: OwnerSet | null
+): { rpId: string; origin: string } | null {
+	const stored = account === undefined ? undefined : storedAccount(account);
+	if (stored === undefined) return null;
+	let rpId = stored.signing_domain;
+	if (signers !== null) {
+		try {
+			rpId = accountRpIdOfSigners(stored, signers) ?? rpId;
+		} catch {
+			/* the account's own */
+		}
+	}
+	if (RP_ID_HASH[rpId] === undefined) return null;
+	if (rpId === 'getvela.app') {
+		return signers === null ? null : { rpId, origin: SIGNTHIS_EXTENSION_ORIGIN };
+	}
+	const venue = stored.signing_venue as { type: string; channel?: string } | undefined;
+	const origin =
+		venue?.type === 'signthis' && venue.channel === 'extension'
+			? SIGNTHIS_EXTENSION_ORIGIN
+			: SIGNTHIS_WEB_ORIGIN;
+	return { rpId, origin };
+}
+
 /** Build a dummy signature for gas estimation. */
-function buildDummySignature(): Uint8Array {
+function buildDummySignature(account?: string, chainId?: number): Uint8Array {
+	// Spec 112 (B6): m parts for an account whose signers on this network the
+	// signing will read — the verifiers of m keys that can sign there. An
+	// account that signs plainly keeps the historical dummy byte for byte.
+	const signers =
+		account !== undefined && chainId !== undefined ? signersKept(account, chainId) : null;
+	const shape = dummyShape(account, signers);
+	if (signers !== null) {
+		return fromHex(
+			stripHexPrefix(
+				dummySignature({
+					signers,
+					rpId: shape?.rpId ?? 'getvela.app',
+					clientDataFields: `"origin":"${shape?.origin ?? 'https://getvela.app'}","crossOrigin":false`,
+					forOperation: true
+				})
+			)
+		);
+	}
 	// Match a real assertion's 37-byte shape exactly:
 	// rpIdHash(32) | flags(UP|UV) | signatureCounter(4). The previous sentinel
 	// placed 0x01 inside rpIdHash and left the flags byte at zero, so a bundler
 	// that parses the WebAuthn envelope could reject it before simulation.
 	const fakeAuthData = new Uint8Array(37);
-	fakeAuthData.set(fromHex('a69533717b230610f14ea657c0bd8231dd6fc7b7108f1215a874fbb1d14df349'));
+	fakeAuthData.set(fromHex(RP_ID_HASH[shape?.rpId ?? 'getvela.app']));
 	fakeAuthData[32] = 0x05; // user present | user verified
-	const fakeClientFields = '"origin":"https://getvela.app","crossOrigin":false';
+	const fakeClientFields = `"origin":"${shape?.origin ?? 'https://getvela.app'}","crossOrigin":false`;
 	const fakeR = new Uint8Array(32);
 	fakeR[31] = 0x01;
 	const fakeS = new Uint8Array(32);
@@ -3375,6 +3487,10 @@ async function submitUserOp(
 	// Round 3 (send-5): a server error's JSON-RPC `error` from the relay, the
 	// last one heard — handed to the tracker beside the nonce, never judged here.
 	let relayRefusal: string | null = null;
+	// §28: this test build's guard refused a POST of the submission before it
+	// left. Nothing is decided by it — the pool told the core `not_connected`
+	// and the core's verdict stands — but a "not sent" then says why.
+	let productionWriteRefused = false;
 	for (let attempt = 0; ; attempt++) {
 		// `[userOperation, entryPoint, tier?]` — the relay's wire since it learned
 		// about speed (`vela-relay-core/src/wire.rs`, `docs/fees.md` §2a). The
@@ -3397,8 +3513,20 @@ async function submitUserOp(
 		const params = tier === undefined ? [dict, ENTRY_POINT] : [dict, ENTRY_POINT, tier];
 		let reply: SubmitReply;
 		let relayMessage = '';
+		// A developer build prints the submission whole, and what came back or
+		// what was thrown: "may have been sent" with no request on the wire is
+		// otherwise impossible to tell from one whose reply was lost.
+		if (import.meta.env.DEV) {
+			console.info(
+				`[UserOp] POST eth_sendUserOperation attempt=${attempt + 1} chain=${chainId} hash=${localHash}`,
+				JSON.stringify(params)
+			);
+		}
 		try {
 			const response = await rpcCall('eth_sendUserOperation', params, chainId);
+			if (import.meta.env.DEV) {
+				console.info('[UserOp] relay answered', JSON.stringify(response));
+			}
 			maybeDelivered ||= maybeDeliveredOf(response);
 			// The core's `SubmitReply`, read as the desktop and Android read it:
 			// an `error` member is the relay's refusal for the core to judge;
@@ -3418,7 +3546,17 @@ async function submitUserOp(
 			// The pool reached nobody. Whether a POST of it may still have
 			// arrived is the pool's fact; anything else thrown is unknown — so
 			// it may have.
+			if (import.meta.env.DEV) {
+				console.error(
+					'[UserOp] no answer to the submission:',
+					error instanceof PoolFailedError
+						? `the pool gave up (maybeDelivered=${error.maybeDelivered}, relayRefusal=${error.relayRefusal ?? 'none'}): ${error.message}`
+						: 'something threw before or while sending, so the wallet assumes it may have gone out',
+					error
+				);
+			}
 			maybeDelivered ||= error instanceof PoolFailedError ? error.maybeDelivered : true;
+			productionWriteRefused ||= refusedByThisBuild(error);
 			if (error instanceof PoolFailedError && error.relayRefusal) {
 				relayRefusal = error.relayRefusal;
 			}
@@ -3474,7 +3612,9 @@ async function submitUserOp(
 								// hash is never this request's, nor is the relay's sentence
 								// carrying it.
 								userOpPreviousPendingDetail()
-							: relayMessage
+							: relayMessage,
+					// Only for a "not sent" no relay refused: the guard's, then.
+					productionWriteRefused && verdict.rejection === null
 				);
 		}
 	}
@@ -3567,7 +3707,14 @@ async function readSubmitBlock(chainId: number): Promise<number | null> {
 export class UserOpNotSentError extends Error {
 	constructor(
 		readonly rejection: RelayRejection | null,
-		message: string
+		message: string,
+		/**
+		 * §28 (r18-8): nothing was sent because this test build's guard
+		 * refused the submission before it left (`production-guard.ts`) — said
+		 * with `common.testBuild.productionWriteRefused`, never as the relay's
+		 * or the network's. It changes nothing else: still "not sent".
+		 */
+		readonly productionWriteRefused = false
 	) {
 		super(message);
 		this.name = 'UserOpNotSentError';

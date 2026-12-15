@@ -1,0 +1,16 @@
+{
+	"pageTitle": "Accedi · sub3",
+	"title": "Accedi con il wallet",
+	"intro": "Basta firmare un messaggio: nessuna transazione, nessun costo.",
+	"signingTitle": "Firma il messaggio",
+	"signingDetail": "Conferma nel wallet ({address}).",
+	"doneTitle": "Accesso effettuato",
+	"returning": "Ti riportiamo su {origin}…",
+	"cancel": "Annulla",
+	"foot": "Le chiavi restano nel wallet. sub3 vede solo il tuo indirizzo.",
+	"keyTitle": "Questo sito chiede anche di autorizzare una chiave",
+	"keyDetail": "Firmando, la chiave che {origin} conserva in questo browser potrà agire per te su quel sito fino al {date}. Firma solo se ti fidi di questo sito.",
+	"keyInvalid": "Questo sito ha chiesto una chiave in un formato che sub3 non accetta.",
+	"keyUseDetail": "Firmando, una chiave del tipo che {origin} chiama <code>{use}</code> potrà agire per te su quel sito, con scadenza {date}. Questa chiave non è conservata in questo browser e può essere usata anche fuori, per esempio da un programma: chi la possiede può agire come te su quel sito fino a quella data. Firma solo se ti fidi di questo sito e l’hai chiesto tu.",
+	"keyUseInvalid": "Questo sito ha chiesto una chiave con un uso o una durata che sub3 non accetta."
+}

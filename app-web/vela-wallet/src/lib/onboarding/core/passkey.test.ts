@@ -1,18 +1,9 @@
 /**
- * Which relying party a ceremony runs under (spec 027 D31 / FR-307 / SC-306).
+ * Which relying party a ceremony runs under (spec 027 D31 / FR-307 / SC-306):
+ * the page's host decides, by the core's rule, held to the shared vector.
  *
- * The failure this prevents is the quiet one. Under `chrome-extension://` the
- * document's hostname is the extension id, and a ceremony that takes it mints a
- * VALID passkey — nothing throws, nothing warns — for a relying party
- * `https://getvela.app` cannot see. The address is derived from the keys, so
- * the extension silently becomes a second, empty wallet. It was found by
- * installing the extension in real Chrome and reading the dialog: it named the
- * extension id. No test in the suite had an opinion.
- *
- * This runs in the NODE project on purpose. The browser project's page is a
- * real https origin and can never be a `chrome-extension:` one, so it could
- * only ever assert the branch that was already correct; supplying the location
- * is what makes the extension branch testable at all.
+ * This runs in the NODE project on purpose: supplying the location is what
+ * makes every host testable from one origin.
  */
 import '#lib/i18n/wasm-init.server.ts';
 import { readFileSync } from 'node:fs';
@@ -22,8 +13,7 @@ import { classifySign, relyingPartyId, SIGN_TIMEOUT_MS } from './passkey';
 
 /**
  * Put the module at a location. Both globals are stubbed with the SAME object
- * because that is what a browser has: `relyingPartyId` reads `window.location`,
- * and the packaged-app predicate it defers to reads the bare `location`.
+ * because that is what a browser has.
  */
 function atLocation(protocol: string, hostname: string): void {
 	const location = { protocol, hostname };
@@ -42,11 +32,6 @@ afterEach(() => {
 });
 
 describe('the relying party', () => {
-	it('is getvela.app inside the extension, never the extension id', () => {
-		atLocation('chrome-extension:', 'bjbdmnmpgcfkocfcfdocopkioacojkhl');
-		expect(relyingPartyId()).toBe('getvela.app');
-	});
-
 	it('is the hosted site itself, and its subdomains resolve to it', () => {
 		atLocation('https:', 'getvela.app');
 		expect(relyingPartyId()).toBe('getvela.app');
@@ -61,6 +46,20 @@ describe('the relying party', () => {
 		atLocation('https:', 'preview-027.vela-wallet.pages.dev');
 		expect(relyingPartyId()).toBe('preview-027.vela-wallet.pages.dev');
 		atLocation('http:', 'localhost');
+		expect(relyingPartyId()).toBe('localhost');
+	});
+
+	it('follows VITE_VELA_RPID in a development build, and ignores what is not a domain', () => {
+		// Spec 110: `VITE_VELA_RPID=getvela.app bun run dev` puts a local wallet
+		// on the released wallet's route. (A test run is a development build.)
+		atLocation('http:', 'localhost');
+		vi.stubEnv('VITE_VELA_RPID', 'getvela.app');
+		expect(relyingPartyId()).toBe('getvela.app');
+		for (const bad of ['https://getvela.app', 'getvela.app/x', 'GetVela.app', 'localhost', ' ']) {
+			vi.stubEnv('VITE_VELA_RPID', bad);
+			expect(relyingPartyId(), bad).toBe('localhost');
+		}
+		vi.unstubAllEnvs();
 		expect(relyingPartyId()).toBe('localhost');
 	});
 
@@ -152,13 +151,13 @@ describe('the relying party, against the core and the shared vector', () => {
 			),
 			'utf8'
 		)
-	) as { web: { name: string; host: string; packaged: boolean; rpId: string }[] };
+	) as { web: { name: string; host: string; rpId: string }[] };
 
 	for (const c of vector.web) {
 		it(c.name, () => {
-			atLocation(c.packaged ? 'chrome-extension:' : 'https:', c.host);
+			atLocation('https:', c.host);
 			expect(relyingPartyId()).toBe(c.rpId);
-			expect(webRelyingPartyId(c.host, c.packaged)).toBe(c.rpId);
+			expect(webRelyingPartyId(c.host)).toBe(c.rpId);
 		});
 	}
 });

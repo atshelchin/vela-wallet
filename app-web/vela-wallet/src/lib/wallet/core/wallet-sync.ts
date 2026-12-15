@@ -9,8 +9,7 @@
  * raises no `storage` event). The account, the network space and the
  * privacy eye already followed (their own listeners); this is the rest.
  *
- * One BroadcastChannel, the house pattern (`contacts-sync.ts`,
- * `privacy-sync.ts`), three words:
+ * One BroadcastChannel, the house pattern (`privacy-sync.ts`), three words:
  *
  *   - `holdings` — a round of THIS document's settled for an account and
  *     space: a document showing the same account reads again now, past its

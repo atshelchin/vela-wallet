@@ -1,5 +1,5 @@
 vela-qr
-Copyright 2026 MONDAY LABS LTD
+Copyright 2026 Shelchin
 
 This crate is a derivative work. Its detector, sampler and decoder are ported
 from the following projects, all licensed under the Apache License 2.0

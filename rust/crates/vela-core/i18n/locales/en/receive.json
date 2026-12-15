@@ -1,69 +1,20 @@
 {
   "receive": {
     "title": "Receive",
-    "noAddress": "No address",
-    "shareGenerating": "Generating...",
-    "shareButton": "Share",
     "listeningForDeposits": "Listening for deposits",
     "warningTitle": "Before you receive",
-    "warningBody": "Only send assets on supported networks — unsupported transfers may be lost permanently.",
-    "warningCounterfactual": "Your address is the same on every supported network. Funds sent here are safe and yours — even before your wallet is deployed.",
-    "warningConfirm": "I Understand",
     "warningReminder": "Supported networks only — transfers on other networks may be lost.",
-    "networksLabel": "Supported networks",
     "networksLine": "One address across all {{count}} networks",
     "networkDetail": "{{name}} · Chain ID {{id}}",
-    "viewOnExplorer": "View {{name}} on explorer",
     "shareCardHeadline": "Scan to Send Me Crypto",
-    "shareDialogTitle": "{{name}} Wallet Address",
-    "modeAddress": "Address",
-    "modeRequest": "Request",
     "copied": "Copied",
-    "copyRequestLink": "Copy payment link",
-    "shareAddressSummary": "My wallet address",
     "a11yBack": "Back",
-    "a11yCopyAddress": "Copy address",
     "request": {
-      "network": "Network",
-      "token": "Token",
-      "amount": "Amount",
-      "amountPlaceholder": "0.00",
-      "amountHint": "Leave blank to let the sender choose the amount",
-      "nativeToken": "{{symbol}} (native)",
-      "selectNetwork": "Select network",
-      "selectToken": "Select token",
-      "tokenSearchPlaceholder": "Search or paste a token address",
-      "addByContract": "Add token by address",
-      "tokenNotFound": "Couldn't find that token on this network",
-      "noTokens": "No tokens found",
-      "summaryAmount": "Request {{amount}} {{symbol}} · {{network}}",
-      "summaryOpen": "Any amount of {{symbol}} · {{network}}",
-      "share": "Share",
-      "save": "Save",
-      "saveImage": "Save image",
-      "savedTitle": "Saved",
-      "savedBody": "The payment QR was saved to your photos.",
-      "downloadedBody": "Image downloaded to your device.",
-      "permTitle": "Permission needed",
-      "permBody": "Allow photo access to save the image.",
-      "shareError": "Couldn't share the image."
+      "saveImage": "Save image"
     },
     "pay": {
       "title": "Payment request",
-      "open": "Open in Vela Wallet",
-      "other": "Pay with another wallet",
-      "scanHint": "Scan with an EIP-681 wallet",
-      "scanHintAddress": "Any wallet can scan — pick the network, token & amount yourself",
-      "qrEip681": "Request",
-      "qrAddress": "Address",
-      "openApp": "Open in wallet app",
-      "manualNote": "Or enter these details by hand:",
       "recipient": "Recipient",
-      "network": "Network",
-      "token": "Token",
-      "native": "{{symbol}} (native coin)",
-      "amount": "Amount",
-      "anyAmount": "Any amount",
       "invalidTitle": "Invalid payment link",
       "invalidBody": "This link is missing a valid recipient or network. Ask the sender for a new one.",
       "invalidToken": "The token in this link isn't a contract address. Ask the sender for a new one.",
@@ -89,6 +40,14 @@
     "refuted": {
       "title": "This isn't your registered wallet",
       "body": "The registry on-chain holds a different set of keys for your passkey than the key index gave. Don't receive anything here — remove this wallet and sign in again."
+    },
+    "beforeActivation": {
+      "notActive": "Until this wallet is saved to Ethereum, receive on Ethereum only.",
+      "othersLocked": "Opens once saved to Ethereum"
+    },
+    "notInStep": {
+      "title": "Not in step with Ethereum",
+      "body": "This network still has keys Ethereum no longer lists. Update it in Settings → Keys before receiving here."
     }
   }
 }

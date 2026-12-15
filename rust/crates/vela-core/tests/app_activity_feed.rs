@@ -13,7 +13,7 @@ mod support;
 
 use support::DomainDriver;
 use vela_core::app::activity_feed::{
-    history_empty_key, home_empty_key, is_stable, tx_usd_value, ActivityFeed, Event, FeedAllowance,
+    history_empty_key, home_empty_key, tx_usd_value, ActivityFeed, Event, FeedAllowance,
     FeedBatchKind, FeedCounterpartyRole, FeedDappChange, FeedDappContent, FeedDappOperation,
     FeedDirection, FeedFact, FeedItem, FeedLine, FeedOperation as Op, FeedRow,
     FeedShellResult as Res, FeedTxKind, FeedTxRecord, FeedTxStatus, FeedView, HISTORY_EMPTY_ALL,
@@ -55,7 +55,6 @@ fn base(id: &str, ts: f64) -> FeedTxRecord {
         value: "1".to_owned(),
         symbol: "USDC".to_owned(),
         decimals: 6,
-        logo_urls: None,
         chain_id: 8453,
         timestamp: ts,
         day_start_ms: day_of(ts),
@@ -796,7 +795,7 @@ fn json_from_before_082_still_decodes() {
         "logo_urls": null, "chain_id": 8453, "timestamp": 1.0, "day_start_ms": 0.0,
         "status": "confirmed", "kind": "dapp_tx", "usd": null
     }))
-    .expect("a record without dapp_url");
+    .expect("a record without dapp_url (and with the retired logo_urls)");
     assert_eq!(record.dapp_url, None);
     assert_eq!(record.call_data, None);
 
@@ -1281,17 +1280,6 @@ fn the_feed_shows_only_the_space_in_front() {
     });
     assert_eq!(item_ids(&sut.view().rows), ["t"]);
 
-    sut.dispatch(Event::ContactFilterChanged {
-        address: Some("0xBob".to_owned()),
-    });
-    let contact: Vec<String> = sut
-        .view()
-        .contact_rows
-        .iter()
-        .map(|i| i.id.clone())
-        .collect();
-    assert_eq!(contact, ["t"], "a contact's page is the space's too");
-
     sut.dispatch(Event::SpaceChainsChanged { chain_ids: None });
     assert_eq!(item_ids(&sut.view().rows), ["t", "m"]);
 }
@@ -1539,52 +1527,43 @@ fn unresolved_alias_never_retries() {
 }
 
 // ---------------------------------------------------------------------------
-// ⑧ — stablecoin face-value: never $0.00
+// ⑧, spec 111 B5 — a figure only from a price: no stablecoin peg
 // ---------------------------------------------------------------------------
 
 #[test]
-fn stablecoin_face_value_is_never_zero() {
-    // No stored USD at all → face value.
+fn a_stored_price_is_the_only_figure() {
+    // No stored USD: price unavailable, whatever the coin — a stablecoin is
+    // worth what its Chainlink feed says, not a $1 peg.
     let r = recv("r", "0xBob", "45.5", "USDT", 100_000.0);
-    assert_eq!(tx_usd_value(&r), 45.5);
+    assert_eq!(tx_usd_value(&r), 0.0);
+    let r = recv("r", "0xBob", "12", "USD₮0", 100_000.0);
+    assert_eq!(tx_usd_value(&r), 0.0);
 
-    // Stored "$0.00" (the legacy unknown marker) → face value, not zero.
+    // Stored "$0.00" (the legacy unknown marker) is unknown too.
     let mut r = recv("r", "0xBob", "45.5", "USDT", 100_000.0);
     r.usd = Some("$0.00".to_owned());
-    assert_eq!(tx_usd_value(&r), 45.5);
+    assert_eq!(tx_usd_value(&r), 0.0);
 
-    // The on-chain Tether glyph folds: "USD₮0" is a stablecoin.
-    let r = recv("r", "0xBob", "12", "USD₮0", 100_000.0);
-    assert_eq!(tx_usd_value(&r), 12.0);
-
-    // A real stored value wins over the face value ("$1,234.56" → 1234.56).
+    // A real stored value is the figure ("$1,234.56" → 1234.56).
     let mut r = recv("r", "0xBob", "45.5", "USDT", 100_000.0);
     r.usd = Some("$1,234.56".to_owned());
     assert_eq!(tx_usd_value(&r), 1234.56);
-
-    // Unpriced non-stablecoins honestly stay 0.
-    let r = recv("r", "0xBob", "4840000", "SNDRA", 100_000.0);
-    assert_eq!(tx_usd_value(&r), 0.0);
-
-    // Empty value string → parseFloat('0') → no face value to show.
-    let mut r = recv("r", "0xBob", "", "USDT", 100_000.0);
-    r.usd = Some(String::new()); // falsy, like an absent field
-    assert_eq!(tx_usd_value(&r), 0.0);
-
-    assert!(is_stable("usdc.e"), "case-folded match");
-    assert!(!is_stable("WETH"));
 }
 
-/// The valuation flows into the folded items (both directions).
+/// The valuation flows into the folded items (both directions): unpriced rows
+/// say so.
 #[test]
-fn items_carry_the_stable_face_value() {
-    let r1 = recv("r1", "0xBob", "45.5", "USDT", 200_000.0);
+fn items_carry_no_figure_without_a_price() {
+    let mut r1 = recv("r1", "0xBob", "45.5", "USDT", 200_000.0);
+    r1.usd = Some("$45.49".to_owned());
     let s1 = send("s1", "0xU1", "0xCafe", "10", 100_000.0); // USDC, no usd stored
     let mut sut = boot(vec![r1, s1]);
     drain_aliases(&mut sut);
     let rows = items(&sut);
-    assert_eq!(rows[0].usd_value, 45.5);
-    assert_eq!(rows[1].usd_value, 10.0);
+    assert_eq!(rows[0].usd_value, 45.49);
+    assert!(rows[0].priced);
+    assert_eq!(rows[1].usd_value, 0.0);
+    assert!(!rows[1].priced);
 }
 
 // ---------------------------------------------------------------------------
@@ -1653,7 +1632,7 @@ fn switching_accounts_drops_in_flight_answers() {
 }
 
 /// r15-1 (S3, Android): a cold start opened one account, then a link put a
-/// never-funded multisig in front while every Arc node hung — its home listed
+/// never-funded account in front while every Arc node hung — its home listed
 /// the first account's "Received" rows for as long as its own store read
 /// took. The feed says whose rows it holds (`account`) and whether "No
 /// activity yet" may be said (`settled`: this account's store read AND its
@@ -1680,7 +1659,7 @@ fn a_switched_feed_never_shows_the_previous_accounts_rows_and_says_when_it_has_l
     );
     assert_eq!(items(&sut).len(), 1);
 
-    // A link puts a multisig in front.
+    // Another, never-funded account in front.
     sut.dispatch(Event::AccountSwitched {
         address: "0x7F3C000000000000000000000000000000De87".to_owned(),
     });
@@ -1690,7 +1669,6 @@ fn a_switched_feed_never_shows_the_previous_accounts_rows_and_says_when_it_has_l
         "never another account's rows"
     );
     assert!(view.transactions.is_empty(), "nor its records");
-    assert!(view.contact_rows.is_empty());
     assert_eq!(view.account, "0x7f3c000000000000000000000000000000de87");
     assert!(!view.settled, "not looked yet: never 'No activity yet'");
 
@@ -2487,8 +2465,8 @@ fn a_swap_row_says_what_left_and_what_was_expected_back() {
             (FeedDirection::Out, Some("0.1"), "USDC", Some(6)),
         ]
     );
-    // A stablecoin out is worth its face; ETH has no stored price.
-    assert!((rows[2].usd_value - 0.1).abs() < 1e-9);
+    // No stored price, no figure — a stablecoin included (spec 111 B5).
+    assert!(rows[2].usd_value.abs() < f64::EPSILON);
     assert!(rows[0].usd_value.abs() < f64::EPSILON);
 
     // What the wallet itself sent is a fact; an outflow the sheet measured is
@@ -3440,78 +3418,11 @@ fn the_detail_names_who_got_the_money() {
     assert_eq!(Some(address), rows[1].counterparty.clone());
 }
 
-/// A contact's page draws what passed between the account and that address
-/// from the same items Activity does (spec 093): a send, a receipt, and a
-/// dApp's token transfer that paid them — titled by its verb, never "Sent" —
-/// on every network whatever the home's filter, each second line its status
-/// (when not settled), network and day. A signature pays nobody: never there.
-#[test]
-fn a_contacts_rows_are_the_feeds_items_for_that_address() {
-    let mut to_founder = send("s-f", "0xU9", FOUNDER, "2", RECENT);
-    to_founder.status = FeedTxStatus::Pending;
-    to_founder.day_start_ms = day_of(RECENT);
-    let mut from_founder = recv("r-f", FOUNDER, "3", "USDT", 280_000.0);
-    from_founder.chain_id = 1;
-    let mut dapp_paid = dapp_tx_h2(
-        "d-f",
-        "0x2222222222222222222222222222222222222222",
-        "0x0",
-        Some("Send"),
-        270_000.0,
-    );
-    dapp_paid.status = FeedTxStatus::Confirmed;
-    dapp_paid.call_data = Some(transfer_to_founder());
-    let other = send("s-o", "0xU8", "0xCafe", "1", 260_000.0);
-    let mut signature = base("m-f", 250_000.0);
-    signature.kind = Some(FeedTxKind::SignMessage);
-    signature.from = ADDR.to_owned();
-    signature.to = FOUNDER.to_owned();
-
-    let mut sut = boot(vec![to_founder, from_founder, dapp_paid, other, signature]);
-    assert!(sut.view().contact_rows.is_empty(), "no contact open");
-    sut.dispatch(Event::ChainFilterChanged {
-        chain_id: Some(8453),
-    });
-    sut.dispatch(Event::ContactFilterChanged {
-        address: Some(FOUNDER.to_uppercase().replacen("0X", "0x", 1)),
-    });
-    let rows = sut.view().contact_rows;
-    let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
-    assert_eq!(ids, vec!["s-f", "r-f", "d-f"]);
-    assert_eq!(
-        rows[0].subtitle,
-        vec![
-            FeedLine::Status {
-                status: FeedTxStatus::Pending
-            },
-            FeedLine::Network { chain_id: 8453 },
-            FeedLine::Day {
-                day_start_ms: day_of(RECENT)
-            },
-        ]
-    );
-    assert_eq!(
-        rows[1].subtitle,
-        vec![
-            FeedLine::Network { chain_id: 1 },
-            FeedLine::Day {
-                day_start_ms: day_of(280_000.0)
-            },
-        ]
-    );
-    let dapp = rows[2].dapp.clone().expect("the dApp's transfer");
-    assert_eq!(dapp.intent_term, Some(ClearTerm::IntentSend));
-
-    sut.dispatch(Event::ContactFilterChanged { address: None });
-    assert!(sut.view().contact_rows.is_empty());
-}
-
 // ---------------------------------------------------------------------------
 // Balance privacy (invariant ⑧, `app::privacy`): one rule, decided here
 // ---------------------------------------------------------------------------
 
-/// The feed carries its own `hidden`, so History, a contact's page and the
-/// detail sheets mask on the feed's word — not on a flag each shell threads
+/// The feed carries its own `hidden`, so History and the detail sheets mask on the feed's word — not on a flag each shell threads
 /// from the balance machine.
 #[test]
 fn the_feed_says_when_the_balance_is_hidden() {
@@ -3525,7 +3436,7 @@ fn the_feed_says_when_the_balance_is_hidden() {
 
 /// Which row figures are money: an amount, a mixed batch's count and a capped
 /// allowance mask; an unlimited allowance (a risk to see) and a signature with
-/// no figure (nothing to hide) do not. The same rule on a contact's page.
+/// no figure (nothing to hide) do not.
 #[test]
 fn each_row_says_whether_its_figure_is_money() {
     let mut a = send("m-0", "0xM", "0xSameGuy", "10", 400_000.0);
@@ -3558,7 +3469,7 @@ fn each_row_says_whether_its_figure_is_money() {
             ts,
         )
     };
-    let mut sut = boot(vec![
+    let sut = boot(vec![
         send("s", "", "0xBob", "7", 600_000.0),
         recv("r", "0xBob", "5", "USDT", 500_000.0),
         a,
@@ -3589,20 +3500,6 @@ fn each_row_says_whether_its_figure_is_money() {
             ("unlimited".to_owned(), false),
             ("native".to_owned(), true),
         ]
-    );
-    // A contact's page draws the same items, decided the same way.
-    sut.dispatch(Event::ContactFilterChanged {
-        address: Some("0xBob".to_owned()),
-    });
-    let contact: Vec<(String, bool)> = sut
-        .view()
-        .contact_rows
-        .into_iter()
-        .map(|row| (row.id, row.figure_maskable))
-        .collect();
-    assert_eq!(
-        contact,
-        vec![("s".to_owned(), true), ("r".to_owned(), true)]
     );
 }
 
@@ -4016,10 +3913,6 @@ fn every_change_renders() {
             chain_ids: Some(vec![1]),
         },
         Event::SpaceChainsChanged { chain_ids: None },
-        Event::ContactFilterChanged {
-            address: Some("0xbeef".to_owned()),
-        },
-        Event::ContactFilterChanged { address: None },
         Event::PrivacyChanged { hidden: true },
         Event::PrivacyChanged { hidden: false },
     ] {
@@ -4272,7 +4165,7 @@ fn no_activity_is_claimed_per_space_and_account_only_over_networks_really_read()
     sut.dispatch(Event::FocusTick);
     sut.resolve(loaded(&sut, vec![], T0 + 1_000.0));
     sut.dispatch(Event::SpaceChainsChanged {
-        chain_ids: Some(vec![1, 130]),
+        chain_ids: Some(vec![1, 8453]),
     });
     sut.resolve(loaded(&sut, vec![], T0 + 1_500.0));
     let view = sut.view();
@@ -4286,16 +4179,16 @@ fn no_activity_is_claimed_per_space_and_account_only_over_networks_really_read()
     assert!(view.unread_chains.is_empty(), "Arc is not of this space");
     assert_eq!(view.unread_key, None);
     assert!(!view.settled, "a scan of the other space settles nothing");
-    // This space's scan: Unichain unread, by name.
+    // This space's scan: Base unread, by name.
     sut.dispatch(Event::FocusTick);
     sut.resolve(loaded(&sut, vec![], T0 + 2_000.0));
     sut.resolve(Res::SyncCompleted {
         new_count: 0,
-        unread_chains: vec![130, ARC],
+        unread_chains: vec![8453, ARC],
     });
     let view = sut.view();
-    assert_eq!(view.unread_chains, vec![130], "only this space's network");
-    assert_eq!(view.unread_network.as_deref(), Some("Unichain"));
+    assert_eq!(view.unread_chains, vec![8453], "only this space's network");
+    assert_eq!(view.unread_network.as_deref(), Some("Base"));
     assert!(!view.settled);
     // Two unread: counted — and named by nobody's chain id.
     sut.dispatch(Event::BalanceRead {

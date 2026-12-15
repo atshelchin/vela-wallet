@@ -1,9 +1,11 @@
 # getvela.app
 
-The Vela Wallet website and its small API: the landing page, docs, blog and
-notes in fifteen languages, the download links, the on-chain wallet registry,
-and the endpoints the apps use to file bug reports and fetch exchange rates. It
-is a SvelteKit 3 app that runs as one Cloudflare Worker, `getvela`.
+The Vela Wallet website: the landing page, docs, blog and notes in English
+and Simplified Chinese, the read-only on-chain wallet registry, and the
+answers to the retired apps' old download and update links (no app store, no
+phone, desktop or extension app — spec 111 D8/D9/D15). It has no API: the
+bug report endpoint went with spec 111 D18. It is a SvelteKit 3 app that runs
+as one Cloudflare Worker, `getvela`.
 
 This is not the wallet itself. The web wallet is `app-web/vela-wallet`, served
 at wallet.getvela.app, and it is deployed separately. Deploying this site never
@@ -31,22 +33,30 @@ files:
 
 - everything under `src/routes/[[locale=locale]]/`: the landing page, about,
   roadmap, get-started, chain-setup and docs, in every locale. English is at
-  `/`, other locales add a prefix (`/ja/`, `/pt-BR/docs/faq`).
+  `/`, Simplified Chinese adds a prefix (`/zh/`, `/zh/docs/faq`). The thirteen
+  locales removed in spec 111 redirect (308) to the one they resolve to.
 - `blog/`, `notes/`, `sitemap.xml` and the blog's `rss.xml`.
+- the files for programs (spec 111 D16; the whitepaper's A.13): `/whitepaper.md` and
+  `/zh/whitepaper.md` (the whitepaper as Markdown), `/spec/…` (every file of `docs/spec/` and
+  SignThis's `SPEC.md`, `CHANNELS.md`, `DEPLOY.md`, `TOKENS.md`, `EXAMPLES.md` and their Chinese
+  translations), `/llms.txt` (each of them, one line) and `/llms-full.txt` (their Markdown, whole).
+  Each is the repository's file byte for byte, written at build time from one list,
+  `src/lib/content/machine-files.ts`; `machine-files.test.ts` and `e2e/machine-files.e2e.ts` fail
+  when a served file is not its source. `llms.txt` is also committed, `src/content/llms.txt`, so it
+  can be read without a build; `machine-files.test.ts` fails when it is not what the build serves
+  (`VELA_WRITE_LLMS_TXT=1 bun run test:unit -- --run machine-files` rewrites it).
 
 The rest is rendered by the Worker on each request:
 
-| Path                                               | What it does                                                                                                |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `/registry`                                        | Lists the wallets recorded on chain. It reads the chain from the browser; the Worker only renders the page. |
-| `/privacy`, `/terms`, `/support`, `/delete`        | Legal and support pages.                                                                                    |
-| `/download/<platform>`                             | Serves the latest release from the R2 mirror, filling it from GitHub Releases on the first request.         |
-| `/pay`                                             | Redirects payment links to `https://wallet.getvela.app/pay`.                                                |
-| `/.well-known/*`                                   | `assetlinks.json`, `apple-app-site-association` and `security.txt`, for the Android and iOS apps.           |
-| `/api/downloads`                                   | The latest release's version and files.                                                                     |
-| `/api/exchange-rate`                               | USD exchange rates from frankfurter.app, cached for an hour.                                                |
-| `/api/bug-report`, `/api/bug-report/attachments/*` | Files a GitHub issue from the apps; screenshots go to R2.                                                   |
-| `/api/peerconnect-token`                           | Issues PeerConnect tokens to the apps.                                                                      |
+| Path                                        | What it does                                                                                                                                         |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/registry`                                 | Lists the wallets recorded on chain. It reads the chain from the browser; the Worker only renders the page.                                          |
+| `/privacy`, `/terms`, `/support`, `/delete` | Legal and support pages.                                                                                                                             |
+| `/download/*`                               | 308 for the retired download links: `/download/extension` to `/docs/vela-extension`, the desktop ids (`/download/macos-arm64`, …) to `/get-started`. |
+| `/extension/latest.json`                    | 410 Gone (JSON): the retired extension's release feed (spec 111 D15).                                                                                |
+| `/desktop/releases/*`                       | 410 Gone (JSON): the discontinued desktop app's updater feed address; no feed was ever published there.                                              |
+| `/pay`                                      | Redirects payment links to `https://wallet.getvela.app/pay`.                                                                                         |
+| `/.well-known/security.txt`                 | Where to report a security issue.                                                                                                                    |
 
 `src/hooks.server.ts` adds the security headers to every Worker response. For
 static files the same headers come from `_headers`, and
@@ -65,7 +75,6 @@ src/
     components/        shared Svelte components
     i18n/              locales, URL rules and UI strings (messages/en.ts is the source)
     evm/               the site's own EVM client, ABI coding and the wasm loader
-    server/            code that only runs in the Worker (downloads, bug reports, tokens)
     content/           reading notes and building the social-preview card list
   env.ts               the Worker's secrets and variables (see Configuration)
   params.ts            the `locale` route matcher
@@ -76,7 +85,7 @@ e2e/                   Playwright tests, run against a production build in the l
 static/                icons, manifest, robots.txt
 _headers               headers for static files
 vite.config.ts         Vite and SvelteKit config, mdsvex, notes index, OG images
-wrangler.jsonc         the Worker: name, assets and the R2 binding
+wrangler.jsonc         the Worker: name and assets
 ```
 
 The `.md` files in `src/content` are compiled as Svelte components by
@@ -115,33 +124,17 @@ routing, locales or anything the Worker renders.
 
 ## Configuration
 
-The site needs no configuration to build or run. Every variable is optional,
-declared once in `src/env.ts` and read through `$app/env/private`. None of them
-reach the browser.
-
-| Variable                 | Used by                  | When it is not set                                                     |
-| ------------------------ | ------------------------ | ---------------------------------------------------------------------- |
-| `GITHUB_BUG_TOKEN`       | `/api/bug-report`        | Answers `not_configured`. The apps then open a prefilled GitHub issue. |
-| `GITHUB_BUG_REPO`        | `/api/bug-report`        | `mondaylabsltd/vela-wallet`.                                           |
-| `PEERCONNECT_APP_SECRET` | `/api/peerconnect-token` | Answers 503 `not_configured`.                                          |
-| `PEERCONNECT_APP_ID`     | `/api/peerconnect-token` | The id built into `src/lib/server/peerconnect-token.ts`.               |
-
-Where to put them:
-
-- `bun run dev`: a `.env` file in this folder.
-- `bun run preview` and e2e: a `.dev.vars` file in this folder.
-- production: `bunx wrangler secret put <NAME>`.
-
-`.env` and `.dev.vars` are git-ignored. Only create them to test the real
-GitHub or PeerConnect call; the "not configured" answer is a path worth
-testing too.
+The site needs no configuration to build or run, and today it reads no
+variables or secrets. If one is ever added, declare it in `src/env.ts`, read it
+through `$app/env/private`, and keep it optional. Locally it goes in a `.env`
+file (`bun run dev`) or `.dev.vars` (`bun run preview`, e2e), both
+git-ignored; in production, `bunx wrangler secret put <NAME>`.
 
 ### Cloudflare bindings
 
-The one binding is the R2 bucket `vela-downloads`, bound as `DOWNLOADS`. It is
-the download mirror, and it also stores bug-report screenshots. Server code
-reads it with `import { env, waitUntil } from 'cloudflare:workers'`. In
-`bun run dev` that module is backed by a local, empty bucket.
+The Worker has no bindings beyond its static assets. The R2 bucket it once
+used, for the download mirror and then bug report screenshots, is no longer
+bound (spec 111 D18).
 
 The types for `cloudflare:workers` are written by hand in
 `src/cloudflare-workers.d.ts`. Do not generate them with `wrangler types`: its
@@ -165,15 +158,12 @@ Worker (`bunx wrangler login`).
 2. Run the checks: `bun install --frozen-lockfile && bun run check && bun run lint`.
 3. Deploy: `bun run deploy`. It runs the unit tests, builds, and runs
    `wrangler deploy`. It stops if a test fails.
-4. If a secret is new or has been rotated, set it: `bunx wrangler secret put GITHUB_BUG_TOKEN`.
-5. Check the live site:
+4. Check the live site:
 
    ```sh
    curl -sI https://getvela.app/ | head -1                          # 200
    curl -sI https://getvela.app/registry | head -1                  # 200
-   curl -s "https://getvela.app/api/exchange-rate?currency=CNY"     # rates
-   curl -s https://getvela.app/api/downloads | head -c 300          # current version
-   curl -s https://getvela.app/.well-known/apple-app-site-association
+   curl -s https://getvela.app/extension/latest.json                # 410, the retired feed
    ```
 
    Then open `/registry` in a browser and check that wallets load.
@@ -184,9 +174,6 @@ The project-wide runbook is `docs/project-takeover/05-deployment-runbook.md`.
 
 ## Things that are easy to get wrong
 
-- **POSTs to the API must send a JSON `Content-Type`.** SvelteKit 3 rejects a
-  cross-origin POST that has no `Content-Type` or a form content type, with 403. All of the apps send `application/json`; keep it that way in new
-  clients.
 - **Server code must not compute anything from `import.meta.url` at import
   time.** In the Worker it is not a URL, and the error takes down every page
   that imports the module. `src/lib/evm/wasm.ts` resolves its wasm URL only
@@ -221,21 +208,24 @@ The project-wide runbook is `docs/project-takeover/05-deployment-runbook.md`.
   `node rust/scripts/build-web-site.mjs site-crypto` from the repository root
   and commit the output.
 - `rust/vela-og`: draws the social-preview images.
-- `app-web/vela-wallet`: its `SUPPORTED_LOCALES` must equal this site's locale
-  list, and a test checks it.
+- `rust/crates/vela-core/src/i18n/resolve.rs`: its `SUPPORTED` and `REMOVED`
+  must equal this site's locale lists, and a test checks it.
 
 ## Localization
 
-The site is served in fifteen locales. English lives at the unprefixed paths
-(`/`, `/docs/faq`); every other locale is a prefix (`/ja/`, `/pt-BR/docs/faq`).
-The full design is in `specs/059-getvela-site-i18n/`.
+The site is served in English and Simplified Chinese (spec 111 D7). English
+lives at the unprefixed paths (`/`, `/docs/faq`); Chinese is a prefix (`/zh/`,
+`/zh/docs/faq`). A link to one of the thirteen locales the site used to serve
+(`/ja/…`, `/zh-TW/…`) is redirected (308) to the same page in the language it
+resolves to — any Chinese tag to `/zh/…`, every other to English —
+`src/lib/i18n/redirect.ts`. The full design is in `specs/059-getvela-site-i18n/`.
 
 ### The three rules worth knowing before you touch it
 
 1. **Fallback is per page, not per key.** A page namespace is used only when it
    is complete; otherwise the whole namespace renders English under a notice in
    the reader's own language. A key-by-key merge would ship a page with a
-   Japanese heading and an English third paragraph, and nothing would catch it.
+   Chinese heading and an English third paragraph, and nothing would catch it.
 2. **`chrome` and `notice` must be complete in every locale.** They are the
    frame an untranslated page is drawn in — including the sentence that says the
    page is untranslated, which cannot itself fall back.

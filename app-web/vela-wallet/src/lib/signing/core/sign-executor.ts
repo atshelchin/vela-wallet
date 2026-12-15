@@ -3,9 +3,11 @@
 /**
  * The only place the `sign_request` core touches the outside world.
  *
- * Seven operations, each one existing service call — the vocabulary the core
- * declares (`SendResponse` / `CheckBundlerFunding` / `AttemptSponsorship` /
- * `SignAndSubmit` / `PersistRecord` / `UpdateRecord` / `SwitchActiveAccount`).
+ * Each operation is one existing service call — the vocabulary the core
+ * declares (`SendResponse` / `CheckBundlerFunding` / `SignAndSubmit` /
+ * `PersistRecord` / `UpdateRecord` / `SwitchActiveAccount`, and spec 111's
+ * `ReadActivation`, the activation gate's read). Nothing is sponsored
+ * (spec 111 D4): funding needed goes straight to top-up.
  * No branching on business meaning: single-flight, BUG-2's "a rejected pipeline
  * may not submit", the funding rid pin, the record-then-respond order and the
  * §12.1.6 sequencing all live in Rust.
@@ -55,7 +57,6 @@ import {
 	VenueBlockedError
 } from '#lib/signing/sign-challenge.ts';
 import {
-	attemptSilentSponsorship,
 	checkBundlerFunding,
 	clearBundlerCache,
 	fetchBundlerAccountInfo,
@@ -76,6 +77,9 @@ import {
 	type SigningAccount
 } from '#lib/services/dapp-submit.ts';
 import { UserOpNotSentError } from '#lib/services/safe-transaction.ts';
+import { refusedByThisBuild } from '#lib/services/production-guard.ts';
+import { readActivationReading } from '#lib/services/activation.ts';
+import { PRODUCTION_WRITE_REFUSED_ENGLISH } from '#lib/core/generated/serviceDefaults.ts';
 import { userOpExpiredDetail } from '#lib/core/kernels.ts';
 import {
 	dappReceiptWaitMs,
@@ -108,6 +112,16 @@ const REACTIVE_THRESHOLD_MARGIN_WEI = 100_000_000_000_000n;
 // ---------------------------------------------------------------------------
 // Wire codecs
 // ---------------------------------------------------------------------------
+
+/** The refusals whose words to the page are the core's (`signErrorWords`). */
+const CORE_WORDED_KINDS: ReadonlySet<string> = new Set([
+	'venue_blocked',
+	'parent_safe_blocked',
+	'sign_in_refused',
+	'not_activated',
+	'activation_unknown',
+	'activation_pending'
+]);
 
 /** `FundingNeeded` (bigints) → the core's decimal-string wire shape. */
 export function toWireFunding(funding: FundingNeeded): SignFundingNeeded {
@@ -391,16 +405,16 @@ export function createSignExecutor(
 					// reproduces the exact string it sent for each (a `submit_failed`
 					// detail IS `err.message`, verbatim) — and the core's own for a
 					// refusal it introduced: spec 102's `venue_blocked`, §31's
-					// `parent_safe_blocked` and §37's `sign_in_refused` are
+					// `parent_safe_blocked`, §37's `sign_in_refused` and spec
+					// 111's activation gate (`not_activated`, `activation_unknown`,
+					// `activation_pending` — EIP-1193 4100 with the reason) are
 					// `dapp_rpc::sign_error_words`, not a copy kept here.
 					const notice = { kind: operation.payload.kind, detail: operation.payload.message };
 					transport?.sendResponse(operation.id, undefined, {
 						code: operation.payload.code,
 						kind: operation.payload.kind,
 						message:
-							(notice.kind === 'venue_blocked' ||
-							notice.kind === 'parent_safe_blocked' ||
-							notice.kind === 'sign_in_refused'
+							(CORE_WORDED_KINDS.has(notice.kind)
 								? signErrorWords(notice.kind, notice.detail)
 								: null) ?? signErrorMessage(notice)
 					});
@@ -430,27 +444,17 @@ export function createSignExecutor(
 				}
 			}
 
-			case 'attempt_sponsorship': {
-				const funding: FundingNeeded = {
-					depositAddress: operation.funding.deposit_address,
-					safeAddress: operation.funding.safe_address,
-					chainId: operation.funding.chain_id,
-					nativeSym: operation.funding.native_symbol,
-					thresholdWei: fromWireWei(operation.funding.threshold_wei),
-					recommendedWei: fromWireWei(operation.funding.recommended_wei),
-					currentBalance: fromWireWei(operation.funding.current_balance_wei),
-					recommendedFormatted: '',
-					currentFormatted: ''
-				};
-				const silent = await attemptSilentSponsorship(funding, { force: operation.force });
-				if (silent.outcome === 'funded')
-					return { type: 'sponsorship', outcome: { type: 'funded' } };
-				if (silent.outcome === 'confirming') {
-					return { type: 'sponsorship', outcome: { type: 'confirming' } };
-				}
+			case 'read_activation': {
+				// Spec 111 (B8): the gate's fact — is the account active on
+				// Ethereum? The core rules on it; `unknown` never passes. The
+				// basis lets it say the wallet's own Save is still confirming
+				// (`deployment_pending`) rather than "Ethereum didn't answer".
+				const reading = await readActivationReading(operation.address);
 				return {
-					type: 'sponsorship',
-					outcome: { type: 'denied', reason: silent.denialReason ?? null }
+					type: 'activation_read',
+					id: operation.id,
+					activation: reading.activation,
+					basis: reading.basis
 				};
 			}
 
@@ -822,6 +826,18 @@ export function createSignExecutor(
 		if (error instanceof UserOpNotSentError && error.rejection === 'expired') {
 			return { type: 'failed', message: userOpExpiredDetail(), refused: true, signer: null };
 		}
+		// §28 (r18-8): this test build's guard refused the submission before it
+		// left. Classified as before (not sent, no refusal, Try again); its words
+		// are the guard's own sentence — what the page is told, and what the
+		// sheet reads to say it in the person's language (`signingStatus`).
+		if (refusedByThisBuild(error)) {
+			return {
+				type: 'failed',
+				message: PRODUCTION_WRITE_REFUSED_ENGLISH,
+				refused: false,
+				signer: null
+			};
+		}
 		return { type: 'failed', message, refused: isRelayRefusal(error), signer: null };
 	}
 
@@ -837,14 +853,9 @@ export function createSignExecutor(
 				// bundler must not block the approve — the post-submit classification
 				// above is the safety net.
 				return { type: 'pre_check', funding: null };
-			case 'attempt_sponsorship':
-				// Proactive: the same catch, so a failed grant proceeds to submit.
-				// Reactive (force): the TS fell to its generic error; opening the
-				// top-up sheet instead keeps the request answerable by the user and is
-				// the only outcome this operation can express.
-				return operation.force
-					? { type: 'sponsorship', outcome: { type: 'denied', reason: null } }
-					: { type: 'sponsorship', outcome: { type: 'funded' } };
+			case 'read_activation':
+				// `readActivationReading` never throws; a throw here read nothing.
+				return { type: 'activation_read', id: operation.id, activation: 'unknown' };
 			case 'sign_and_submit':
 				// `execute` classifies its own failures; this is the defensive tail.
 				return {

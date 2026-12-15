@@ -15,7 +15,6 @@
     "lint:passkey-providers": "cd .. && node scripts/gen-passkey-providers.mjs --check",
     "gen:launch": "cd .. && node scripts/gen-launch.mjs",
     "lint:launch": "cd .. && node scripts/gen-launch.mjs --check",
-    "check:native-reachability": "cd .. && node scripts/check-native-reachability.mjs",
     "check:expo-residue": "cd .. && node scripts/check-expo-residue.mjs --self-test && node scripts/check-expo-residue.mjs",
     "build:wasm": "cd .. && node rust/scripts/build-web.mjs",
     "build:wasm-qr": "cd .. && node rust/scripts/build-web-qr.mjs",
@@ -32,5 +31,8 @@
     "identicons-esm": "1.0.1",
     "viem": "2.54.6",
     "yaml": "2.9.1"
+  },
+  "overrides": {
+    "ws": "^8.23.2"
   }
 }

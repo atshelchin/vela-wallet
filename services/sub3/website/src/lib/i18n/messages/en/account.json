@@ -1,0 +1,48 @@
+{
+	"pageTitle": "Your purchases · sub3",
+	"title": "Your purchases",
+	"intro": "What you bought with sub3, and when each membership ends. Connect the wallet you use with these apps: nothing to sign, no cost.",
+	"wallet": "Wallet",
+	"otherWallet": "Use another wallet",
+	"loading": "Reading the chain…",
+	"nothing": "Nothing has been bought for this wallet with sub3 yet.",
+	"plans": "Plans",
+	"memberUntil": "{tier} · until {date}",
+	"memberEnded": "{tier} · ended {date}",
+	"active": "Active",
+	"ended": "Ended",
+	"lifetimeOwned": "{name} · yours for good",
+	"packsBought": {
+		"one": "{name} · {count} pack bought, {credits} credits",
+		"other": "{name} · {count} packs bought, {credits} credits"
+	},
+	"packsNote": "The app keeps your credits: what is left shows there.",
+	"perMonth": "{price} per month",
+	"once": "{price} once",
+	"perPack": "{price} for {credits} credits",
+	"buy": "Buy",
+	"subscribe": "Subscribe",
+	"renew": "Renew",
+	"upgrade": "Upgrade",
+	"buyMore": "Buy more",
+	"owned": "Owned",
+	"after": "After {date}",
+	"afterTitle": "You can switch to {name} after your current membership ends.",
+	"payments": {
+		"one": "{count} payment",
+		"other": "{count} payments"
+	},
+	"paymentsShown": "The latest {count} are listed.",
+	"actionPurchase": "Purchase",
+	"actionRenewal": "Renewal",
+	"actionUpgrade": "Upgrade",
+	"paymentMonths": {
+		"one": "{name} · {count} month",
+		"other": "{name} · {count} months"
+	},
+	"paymentPacks": {
+		"one": "{name} × {count}",
+		"other": "{name} × {count}"
+	},
+	"foot": "Read from the chain. Memberships do not renew by themselves: renew before they end."
+}

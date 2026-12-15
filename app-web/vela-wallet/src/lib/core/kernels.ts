@@ -16,20 +16,22 @@ import type { RpcKind } from '#lib/core/generated/RpcKind.ts';
 import type { RpcTransportOutcome } from '#lib/core/generated/RpcTransportOutcome.ts';
 import * as wasm from '../../../../../rust/pkg-web/vela_core.js';
 import type { Assertion } from '#lib/onboarding/core/passkey.ts';
-import type { IntegrityLine } from '#lib/core/generated/IntegrityLine.ts';
-import type { SigningPage } from '#lib/core/generated/SigningPage.ts';
 import type { SigningPlan } from '#lib/core/generated/SigningPlan.ts';
 import type { Account } from '#lib/core/generated/Account.ts';
 import type { Identity } from '#lib/core/generated/Identity.ts';
+import type { Activation } from '#lib/core/generated/Activation.ts';
+import type { ChainAnswer } from '#lib/onboarding/generated/ChainAnswer.ts';
+import type { ActivateCard } from '#lib/core/generated/ActivateCard.ts';
+import type { PreActivation } from '#lib/core/generated/PreActivation.ts';
+import type { ActivationCall } from '#lib/core/generated/ActivationCall.ts';
+import type { ActivationAnswers } from '#lib/core/generated/ActivationAnswers.ts';
+import type { ActivationReading } from '#lib/core/generated/ActivationReading.ts';
+import type { ActivationBasis } from '#lib/core/generated/ActivationBasis.ts';
+import type { GateView } from '#lib/core/generated/GateView.ts';
+import type { SubmitGate } from '#lib/core/generated/SubmitGate.ts';
+import type { NetworkDescribeForm, NetworkDescribeIssue } from '#lib/core/network-describe.ts';
 import type { SigningRoute } from '#lib/core/generated/SigningRoute.ts';
-import type { SigningSurface } from '#lib/core/generated/SigningSurface.ts';
-import type { KeyLabel } from '#lib/core/generated/KeyLabel.ts';
-import type { Registration } from '#lib/onboarding/generated/Registration.ts';
-import type { Assertion as CeremonyAssertion } from '#lib/onboarding/generated/Assertion.ts';
-import { SIGNING_SURFACE } from '#lib/signing/surface.ts';
-import type { SigningVenue } from '#lib/core/generated/SigningVenue.ts';
 import type { VenueBlock } from '#lib/core/generated/VenueBlock.ts';
-import type { VenueChoice } from '#lib/core/generated/VenueChoice.ts';
 import type { FeeCall } from '#lib/core/generated/FeeCall.ts';
 import type { FeeFailure } from '#lib/core/generated/FeeFailure.ts';
 import type { SendEstimateFailure } from '#lib/core/generated/SendEstimateFailure.ts';
@@ -39,7 +41,6 @@ import type { SignEnding } from '#lib/core/generated/SignEnding.ts';
 import type { SignEndingState } from '#lib/core/generated/SignEndingState.ts';
 import type { SignErrorKind } from '#lib/core/generated/SignErrorKind.ts';
 import type { SignResponsePayload } from '#lib/core/generated/SignResponsePayload.ts';
-import type { StableRef } from '#lib/core/generated/StableRef.ts';
 import type { TokenRef } from '#lib/core/generated/TokenRef.ts';
 import type { TrackEntryView } from '#lib/core/generated/TrackEntryView.ts';
 import type { TrackStatusAnswer } from '#lib/core/generated/TrackStatusAnswer.ts';
@@ -47,8 +48,6 @@ import type { TrackView } from '#lib/core/generated/TrackView.ts';
 import type { InFlightOp } from '#lib/core/generated/InFlightOp.ts';
 import type { ConfirmState } from '#lib/core/generated/ConfirmState.ts';
 import type { LandingPace } from '#lib/core/generated/LandingPace.ts';
-import type { DappChainAsk } from '#lib/core/generated/DappChainAsk.ts';
-import type { DappAddOutcome } from '#lib/core/generated/DappAddOutcome.ts';
 import type { SignView } from '#lib/core/generated/SignView.ts';
 import type { GuardView } from '#lib/core/generated/GuardView.ts';
 import type { ClearSigningView } from '#lib/core/generated/ClearSigningView.ts';
@@ -67,7 +66,6 @@ export {
 	SAFE_PROXY_RUNTIME_CODE,
 	SAFE_PROXY_FACTORY,
 	SAFE_SINGLETON,
-	FALLBACK_HANDLER,
 	ENTRY_POINT,
 	SAFE_4337_MODULE,
 	SAFE_MODULE_SETUP,
@@ -348,17 +346,6 @@ export function checksumAddress(address: string): string {
 	return translated(() => wasm.checksumAddress(address));
 }
 
-/**
- * What an entered address reads as (send-2, set-4): `valid`, `malformed`, or
- * `checksum` — mixed case that is not its EIP-55 checksum, a typo or an
- * altered copy. The core's one rule for every field that takes an address.
- */
-export type AddressEntry = 'valid' | 'malformed' | 'checksum';
-
-export function addressEntry(address: string): AddressEntry {
-	return wasm.addressEntry(address) as AddressEntry;
-}
-
 export function functionSelector(signature: string): Uint8Array {
 	return translated(() => wasm.functionSelector(signature));
 }
@@ -509,6 +496,18 @@ function concatKeyBlocks(publicKeyHexes: string[]): Uint8Array {
 }
 
 /** The counterfactual Safe for a founding key set; N=1 is byte-identical to `computeAddress`. */
+/**
+ * Spec 111 B10: the `initCode` of the account at `account`, from its key set —
+ * refused (a `CoreError`) unless those keys derive `account`
+ * (`user_op::init_code_for_account`). The guard that an undeployed Safe is
+ * only ever deployed from the keys that make its address, on any network.
+ */
+export function initCodeForAccount(account: string, publicKeyHexes: string[]): Uint8Array {
+	return translated(() =>
+		fromHex(stripHexPrefix(wasm.initCodeForAccount(account, JSON.stringify(publicKeyHexes))))
+	);
+}
+
 export function computeSafeAddressMulti(publicKeyHexes: string[]): {
 	address: string;
 	saltNonce: Uint8Array;
@@ -666,8 +665,8 @@ export function userOpValidityWindow(nowMs: number): { validAfter: bigint; valid
  * `relyingPartyId` follows (it must answer before the core loads; the shared
  * vector `rp-id.json` holds the two together).
  */
-export function webRelyingPartyId(host: string, packagedExtension: boolean): string {
-	return wasm.webRelyingPartyId(host, packagedExtension);
+export function webRelyingPartyId(host: string): string {
+	return wasm.webRelyingPartyId(host);
 }
 
 /** §35: what a page is told when its operation expired before it was submitted. */
@@ -768,195 +767,361 @@ export function attestSafeMessageHash(
 // ---------------------------------------------------------------------------
 
 /**
- * Where a multisig member's approval goes (`trusted_signer::approval::
- * approval_route` — the one rule every signature follows, `signingRoute`, for
- * `vela_multisigApprove`): the member's own passkey prompt, the trusted
- * signing page the member chose to review and sign on, or nowhere and why.
- * `account` is the member's record as STORED.
- */
-export type ApprovalRoute = SigningRoute;
-
-export function multisigApprovalRoute(account: unknown): ApprovalRoute | null {
-	const route = wasm.multisigApprovalRoute(JSON.stringify(account), SIGNING_SURFACE);
-	return route === undefined ? null : (JSON.parse(route) as ApprovalRoute);
-}
-
-/**
- * R7 (`signing_venue::signing_route`, owner 2026-10-30) — where a request of
- * `method` by the stored `account` goes, on the web and in the Chrome
- * extension exactly as in the apps: Vela's own sheet (`in_vela`), the
- * account's trusted signing page (`page`, its base address), or nowhere and
- * why (`blocked`). `method` is the JSON-RPC method — `''` for the wallet's own
- * send, `vela_multisigExecute` for a multisig executor's operation,
- * `vela_multisigApprove` for a member's approval. `null` for a record this
- * build cannot read, or a method no venue signs (`eth_sign`, anything
- * unknown).
- *
- * On THIS build's surface (R8, `#lib/signing/surface.ts`): in the Safari
- * package, whose pages cannot use a `getvela.app` passkey, nothing is answered
- * `in_vela` — a Vela-sheet account signs on the official page. `surface`
- * stands in for the build in tests and the shared vectors.
+ * Spec 111 B18 (`signing_venue::signing_route`) — where a request of `method`
+ * by the stored `account` goes: a SignThis endpoint (`signthis`, `channel`,
+ * `endpoint`), nowhere and why (`blocked`), or — on a development host whose
+ * own passkeys are not `getvela.app`'s — the wallet's own confirm
+ * (`in_vela`). `method` is the JSON-RPC method — `''` for the wallet's own
+ * send. `shellRpId` is the relying party this page names by default;
+ * `endpointsRaw` the stored SignThis endpoints. `null` for a record this
+ * build cannot read, or a method nothing signs (`eth_sign`).
  */
 export function signingRoute(
 	account: unknown,
 	method: string,
-	surface: SigningSurface = SIGNING_SURFACE
+	shellRpId: string,
+	endpointsRaw: string | null,
+	/**
+	 * Spec 114 (C2): the rpId of the keys asked, when it is not the account's
+	 * own (a network not updated since a migration answers to the founding
+	 * keys') — `accountRpIdOfSigners`. A legacy `getvela.app` key routes to
+	 * SignThis's extension only (C4).
+	 */
+	rpId?: string | null
 ): SigningRoute | null {
-	const route = wasm.signingRoute(JSON.stringify(account), method, surface);
+	const route = wasm.signingRoute(
+		JSON.stringify(account),
+		method,
+		shellRpId,
+		endpointsRaw ?? undefined,
+		rpId ?? undefined
+	);
 	return route === undefined ? null : (JSON.parse(route) as SigningRoute);
 }
 
 /**
- * The page's `{intent, context}` for a transaction, a batch, the wallet's own
- * send (`method: ''`), a multisig executor's operation or a message
- * (`trusted_signer::request`): the ASSEMBLED operation in the page's field
- * names (`userOp`) with its calls before the fee leg, the account, its keys
- * and route.
+ * Spec 111 B18 (`signing_venue::ceremony_route`) — where a key ceremony runs
+ * for a flow whose person chose `channel` (SignThis's extension by its line
+ * on the first card, else the web).
  */
-export function trustedSignerSignatureRequest(args: {
+export function ceremonyRoute(
+	shellRpId: string,
+	endpointsRaw: string | null,
+	channel: SignThisChannel,
+	/**
+	 * Spec 114: the rpId of the keys the ceremony is for — absent: a new
+	 * key's (`signthis.getvela.app`); a legacy `getvela.app` key's ceremony
+	 * runs in SignThis's extension, whatever `channel` says (C4).
+	 */
+	rpId?: string | null
+): SigningRoute {
+	return JSON.parse(
+		wasm.ceremonyRoute(shellRpId, endpointsRaw ?? undefined, channel, rpId ?? undefined)
+	) as SigningRoute;
+}
+
+/** The arguments of a signature request: what was asked, the operation, the account and its key. */
+export interface SignatureRequestArgs {
 	method: string;
 	params: unknown;
 	origin: string;
 	chainId: number;
-	chainName?: string | null;
-	nativeSymbol?: string | null;
 	account: string;
 	accountName?: string | null;
 	credentialIdsHex: string[];
 	keyRoute?: unknown;
 	userOp?: Record<string, string> | null;
 	calls?: { to: string; value: string; data: string }[];
-}): { intent: unknown; context: unknown } {
-	return JSON.parse(wasm.trustedSignerSignatureRequest(JSON.stringify(args))) as {
-		intent: unknown;
-		context: unknown;
+	/** The rpId of the keys asked: the request's `rpId` (absent: `signthis.getvela.app`). */
+	rpId?: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Spec 110 I1: signing through SignThis (`vela_core::signthis`)
+// ---------------------------------------------------------------------------
+
+/**
+ * A SignThis request as the core built it, kept by the shell until its
+ * answer: `request` is the exact string to send (CHANNELS §2), and the core
+ * reads `id`, `expect` and the credentials back from it when the answer
+ * comes (`signThisAccept` and kin). `kind` is the core's name for it.
+ */
+export interface SignThisKept {
+	kind: string;
+	id: string;
+	expect: string;
+	requestHash: string;
+	request: string;
+	/**
+	 * The SignThis the request was handed to — set by the hand-off when it
+	 * opens one. The core takes an answer only from that deployment's origin
+	 * (an answer from the other one is `wrong_origin`); absent is the web page.
+	 */
+	channel?: SignThisChannel;
+	/**
+	 * Spec 111 B18: the web endpoint (its origin) the request was handed to.
+	 * The core takes an answer only from that origin; absent is Vela's own.
+	 */
+	endpoint?: string;
+	/**
+	 * The request was given to the person by hand (pasted on another device,
+	 * CHANNELS §4): its answer is held to whichever pinned deployment its
+	 * signed origin names.
+	 */
+	byHand?: boolean;
+}
+
+/** Which SignThis: a web endpoint, or the SignThis extension (`SignThisChannel`). */
+export type SignThisChannel = 'web' | 'extension';
+
+/** The request as the core reads it back: its kind, its exact bytes, where it went. */
+function sentRequest(kept: SignThisKept) {
+	return {
+		kind: kept.kind,
+		request: kept.request,
+		channel: kept.channel ?? 'web',
+		endpoint: (kept.channel ?? 'web') === 'web' ? kept.endpoint : undefined,
+		byHand: kept.byHand === true
 	};
 }
 
+/** The paste text of a kept request (CHANNELS §4). */
+export function signThisPasteRequestText(kept: SignThisKept): string {
+	return wasm.signThisPasteRequestText(JSON.stringify(sentRequest(kept)));
+}
+
 /**
- * The page's answer to a signature request, as the passkey's `Assertion` — or
- * a throw whose message is the refusal's code (`wrong_challenge`,
- * `foreign_key`, `bad_signature`, `not_verified`, `refused`, `malformed`).
- * Accepted only as the core accepts it (`trusted_signer::accept_signature`):
- * over exactly the bytes the core computes from `request` — which must be
- * `digestHex`, the bytes this shell signs with it — by one of the account's
- * `keys`, user-verified, under the Safe verifier's client-data rules.
+ * A pasted text, read strictly: `{answer, id}`; throws `not_an_answer` |
+ * `unreadable`.
  */
-export function trustedSignerSignatureAccept(args: {
-	request: unknown;
-	result: unknown;
+export function signThisReadPasteAnswer(text: string): { answer: string; id: string } {
+	return JSON.parse(wasm.signThisReadPasteAnswer(text)) as { answer: string; id: string };
+}
+
+/** The deployments this build accepts an answer from (`signthis::pins`). */
+export interface SignThisPins {
+	/** Spec 114 (C1): the rpId of every new passkey, `signthis.getvela.app`. */
+	rpId: string;
+	/** Spec 114 (C4): the legacy rpId, `getvela.app` — extension only. */
+	legacyRpId: string;
+	webOrigin: string;
+	launchVersion: string;
+	webVersions: string[];
+	extensionId: string;
+	extensionOrigin: string;
+	extensionPage: string;
+	/** `extensionPage` with `#ch=post`. */
+	extensionLaunch: string;
+	extensionVersions: string[];
+}
+
+export function signThisPins(): SignThisPins {
+	return JSON.parse(wasm.signThisPins()) as SignThisPins;
+}
+
+// Spec 111 B18: the person's SignThis endpoints (`signthis::endpoints`).
+
+/** The store key of the endpoints (`vela.signthis.endpoints`). */
+export function signThisEndpointsKey(): string {
+	return wasm.signThisEndpointsKey();
+}
+
+/** The endpoints from their stored value: Vela's own first, and the default. */
+export function signThisEndpoints(raw: string | null): { list: string[]; default: string } {
+	return JSON.parse(wasm.signThisEndpoints(raw ?? undefined)) as {
+		list: string[];
+		default: string;
+	};
+}
+
+/** Why an address cannot be added, and the corpus key of the line to say it with. */
+export interface EndpointRefusal {
+	error: 'invalid' | 'insecure' | 'duplicate' | 'full';
+	key: string;
+}
+
+/** Add `input`: the new stored value, or why not. */
+export function signThisEndpointAdd(
+	raw: string | null,
+	input: string
+): { ok: string } | EndpointRefusal {
+	return JSON.parse(wasm.signThisEndpointAdd(raw ?? undefined, input)) as
+		{ ok: string } | EndpointRefusal;
+}
+
+/** Remove `origin` (never Vela's own): the new stored value. */
+export function signThisEndpointRemove(raw: string | null, origin: string): string {
+	return wasm.signThisEndpointRemove(raw ?? undefined, origin);
+}
+
+/** Make `origin` the default: the new stored value. */
+export function signThisEndpointDefault(raw: string | null, origin: string): string {
+	return wasm.signThisEndpointDefault(raw ?? undefined, origin);
+}
+
+/** One row of Settings → Service endpoints → SignThis, for the current account. */
+export interface EndpointRow {
+	origin: string;
+	host: string;
+	official: boolean;
+	default: boolean;
+	compatible: boolean;
+	in_use: boolean;
+}
+
+export function signThisEndpointRows(raw: string | null, rpId: string): EndpointRow[] {
+	return JSON.parse(wasm.signThisEndpointRows(raw ?? undefined, rpId)) as EndpointRow[];
+}
+
+/** The addresses to fetch, in order, to check `origin` (the first that answers 200 is hashed). */
+export function signThisEndpointCheckUrls(origin: string): string[] {
+	return JSON.parse(wasm.signThisEndpointCheckUrls(origin)) as string[];
+}
+
+/** The core's ruling on an endpoint's check: only `verified` opens, at `launch`. */
+export type EndpointAdmission =
+	| { state: 'verified'; version: string; launch: string }
+	| { state: 'unreachable' }
+	| { state: 'not_release'; observed: string }
+	| { state: 'invalid' };
+
+export function signThisEndpointAdmit(url: string, observed: string | null): EndpointAdmission {
+	return JSON.parse(wasm.signThisEndpointAdmit(url, observed ?? undefined)) as EndpointAdmission;
+}
+
+/**
+ * The core's ruling on the SignThis extension's page (`signthis::handoff::
+ * admit_extension`, spec 110 S6): `observed` is the SHA-256 hex of what
+ * `extensionPage` served, `null` when nothing could be fetched. `launch` is
+ * `null` unless the bytes are a version this build accepts.
+ */
+export function signThisExtensionAdmit(observed: string | null): {
+	found: 'absent' | 'accepted' | 'not_accepted';
+	version: string;
+	launch: string | null;
+} {
+	return JSON.parse(wasm.signThisExtensionAdmit(observed ?? undefined)) as ReturnType<
+		typeof signThisExtensionAdmit
+	>;
+}
+
+/**
+ * The SignThis request for a transaction, a batch, the wallet's own send
+ * (`method: ''`), a site's message or typed data (`signthis::request`) — the
+ * arguments of
+ * {@link trustedSignerSignatureRequest}, with `digestHex`: the bytes this
+ * shell signs with the answer, which must be the request's `expect`. `idHex`
+ * is 16 random bytes. Throws `refused: …` | `unsupported: …` | `malformed: …`.
+ */
+export function signThisSignatureRequest(
+	args: SignatureRequestArgs & { digestHex: string },
+	idHex: string
+): SignThisKept {
+	return JSON.parse(wasm.signThisSignatureRequest(JSON.stringify(args), idHex)) as SignThisKept;
+}
+
+/**
+ * The SignThis request for a key ceremony (`signthis::ceremony::request`):
+ * `operation` the machine's `RegisterPasskey` / `AuthenticatePasskey` /
+ * `SignProof` / `SignMemberProof`, `nowMs` the clock and `nonceHex` 8 random
+ * bytes that a creation's and a sign-in's challenge are made of.
+ */
+export function signThisCeremonyRequest(
+	args: {
+		operation: unknown;
+		walletName: string;
+		nowMs: number;
+		nonceHex: string;
+		/** The rpId the ceremony is for (absent: `signthis.getvela.app`, spec 114 C1). */
+		rpId?: string | null;
+	},
+	idHex: string
+): SignThisKept {
+	return JSON.parse(wasm.signThisCeremonyRequest(JSON.stringify(args), idHex)) as SignThisKept;
+}
+
+/**
+ * SignThis's answer (the page's `response` string, verbatim) to a signature by
+ * one of the account's `keys`, as the passkey's `Assertion` — accepted only by
+ * `signthis::answer::accept` (spec 110's five rules), over exactly
+ * `digestHex`. Throws the refusal's code: `declined` (the person's no),
+ * `refused:<the page's code>`, or the core's own (`not_this_request`,
+ * `unknown_version`, `wrong_origin`, `wrong_challenge`, `foreign_key`,
+ * `bad_signature`, `not_verified`, `malformed`, …).
+ */
+export function signThisAccept(args: {
+	request: SignThisKept;
+	answer: string;
 	keys: { credentialId: string; publicKeyHex: string }[];
 	digestHex: string;
 }): Assertion {
-	const accepted = JSON.parse(wasm.trustedSignerSignatureAccept(JSON.stringify(args))) as Omit<
-		Assertion,
-		'authenticatorAttachment'
-	>;
+	const accepted = JSON.parse(
+		wasm.signThisAccept(
+			JSON.stringify({
+				request: sentRequest(args.request),
+				answer: args.answer,
+				keys: args.keys,
+				digestHex: args.digestHex
+			})
+		)
+	) as Omit<Assertion, 'authenticatorAttachment'>;
 	return { ...accepted, authenticatorAttachment: '' };
 }
 
-/** The page's `{intent, context}` for a member's approval (`trusted_signer::approval::request`). */
-export function trustedSignerApprovalRequest(args: {
-	chainId: number;
-	chainName?: string | null;
-	nativeSymbol?: string | null;
-	multisig: string;
-	multisigName?: string | null;
-	tx: unknown;
-	member: string;
-	memberName?: string | null;
-	credentialIdsHex: string[];
-	keyRoute?: unknown;
-	/** r9-10: the review asks for "… anyway": the page says so, in the danger style. */
-	anyway?: boolean;
-	/** r10 page: the members and approvals now — a member change reads before → after. */
-	owners?: string[];
-	threshold?: number | null;
-}): { intent: unknown; context: unknown } {
-	return JSON.parse(wasm.trustedSignerApprovalRequest(JSON.stringify(args))) as {
-		intent: unknown;
-		context: unknown;
-	};
-}
-
-/**
- * The page's answer as the member's approval — or a throw whose message is
- * the refusal's code (`wrong_challenge`, `foreign_key`, `bad_signature`,
- * `not_verified`, `malformed`). Accepted only as the core accepts it: a
- * user-verified assertion over exactly the approval bytes the core computed,
- * by one of the member's keys, that verifies the way the chain will.
- */
-export function trustedSignerApprovalAccept<T>(args: {
-	result: unknown;
-	chainId: number;
-	member: string;
-	safeTxHash: string;
-	keys: { credentialId: string; publicKeyHex: string }[];
-}): T {
-	return JSON.parse(wasm.trustedSignerApprovalAccept(JSON.stringify(args))) as T;
-}
-
-/** R6: which version of the page at `base` is checked and opened (`launch::target`). */
-export function trustedSignerPageTarget(
-	base: string,
-	indexJson: string | null,
-	trusted: string[] = []
-): { url: string; version: string; shortVersion: string } {
-	return JSON.parse(
-		wasm.trustedSignerPageTarget(base, indexJson ?? undefined, JSON.stringify(trusted))
-	) as { url: string; version: string; shortVersion: string };
-}
-
-/**
- * R6's ruling on what the target's URL served (`launch::admit`): the line to
- * draw, the address to open (handed the request by `postMessage`) — `null`
- * unless the page was admitted — and, §38, the fragment to open THE BYTES THE
- * CHECK HASHED with instead (`fromBytes`, `CheckedPage::bytes_launch`):
- * `null` unless `openerOrigin` (this wallet's own origin) may open this
- * version that way.
- */
-export function trustedSignerPageAdmit(
-	base: string,
-	indexJson: string | null,
-	observed: string | null,
-	nowMs: number,
-	lang: string,
-	trusted: string[] = [],
-	openerOrigin: string | null = null
-): {
-	line: IntegrityLine;
-	launch: string | null;
-	fromBytes: string | null;
-	versionToTrust: string | null;
+/** A sign-in's or a proof's answer (`accept_discovery`, rules 1–4); throws as {@link signThisAccept}. */
+export function signThisAcceptDiscovery(args: { request: SignThisKept; answer: string }): {
+	credentialId: string;
+	signatureHex: string;
+	authenticatorDataHex: string;
+	clientDataJSONHex: string;
+	userHandleHex: string | null;
+	attachment: string | null;
 } {
 	return JSON.parse(
-		wasm.trustedSignerPageAdmit(
-			base,
-			indexJson ?? undefined,
-			JSON.stringify(trusted),
-			observed ?? undefined,
-			nowMs,
-			lang,
-			openerOrigin ?? undefined
+		wasm.signThisAcceptDiscovery(
+			JSON.stringify({
+				request: sentRequest(args.request),
+				answer: args.answer
+			})
 		)
-	) as {
-		line: IntegrityLine;
-		launch: string | null;
-		fromBytes: string | null;
-		versionToTrust: string | null;
-	};
+	) as ReturnType<typeof signThisAcceptDiscovery>;
 }
 
-/** The page versions the wallet may open from their bytes (`integrity::FROM_BYTES`, §38). */
-export function trustedSignerFromBytes(): string[] {
-	return JSON.parse(wasm.trustedSignerFromBytes()) as string[];
+/** A new passkey's answer (`accept_create`, rules 1–5); throws as {@link signThisAccept}. */
+export function signThisAcceptCreate(args: { request: SignThisKept; answer: string }): {
+	credentialId: string;
+	publicKeyHex: string;
+	attestationObjectHex: string;
+	clientDataJSONHex: string;
+	transports: string[];
+	attachment: string | null;
+} {
+	return JSON.parse(
+		wasm.signThisAcceptCreate(
+			JSON.stringify({
+				request: sentRequest(args.request),
+				answer: args.answer
+			})
+		)
+	) as ReturnType<typeof signThisAcceptCreate>;
+}
+
+/**
+ * Spec 110 D16, B48: the record a create or a sign-in saves when the person
+ * took that flow to `channel` — `SignThis { extension }` for a `getvela.app`
+ * account taken to the extension (the core rules, R1), else the record as the
+ * machine made it. `null` for a record this build cannot read.
+ */
+export function signThisAccountAfterFlow<T>(account: T, channel: SignThisChannel): T | null {
+	const saved = wasm.signThisAccountAfterFlow(JSON.stringify(account), channel);
+	return saved === undefined || saved === null ? null : (JSON.parse(saved) as T);
 }
 
 /**
  * How an account signs on this device — `vela_core::app::Account::
  * signing_plan`: its signing DOMAIN (the RP ID its keys live under), its
- * VENUE (where transactions and messages are reviewed and signed: in Vela, or
- * a trusted page) and its KEY route (the key it was created or last signed in
+ * VENUE (where it confirms, as stored: the route decides per surface) and its
+ * KEY route (the key it was created or last signed in
  * with here, and the place that reached it).
  *
  * `account` is the record as STORED: the core's reader migrates a record
@@ -1008,6 +1173,135 @@ export function accountWithIdentity(account: unknown, identity: Identity): Accou
 	return next === undefined ? null : (JSON.parse(next) as Account);
 }
 
+// ---------------------------------------------------------------------------
+// Activation on Ethereum (spec 111, step 6)
+// ---------------------------------------------------------------------------
+
+/**
+ * The activation from the answer to the `eth_getCode(address)` read on chain
+ * 1, handed over as the node gave it — the core's rule
+ * (`activation::activation_from_answer`): only code is `active`; no code is
+ * `not_active`; a node's error, a result that is not hex, or no node
+ * answering is `unknown`, which never counts as active.
+ */
+export function activationFromAnswer(answer: ChainAnswer): Activation {
+	return wasm.activationFromAnswer(JSON.stringify(answer)) as Activation;
+}
+
+/**
+ * THE activation rule (`activation::activation_from_answers`): every
+ * endpoint's `eth_getCode(address)` answer on chain 1 with its host, and the
+ * wallet's own receipt there when held. `active` needs two independent
+ * providers (one provider twice counts once), the wallet's own deploying
+ * receipt, or the person's own node alone by their choice; code against no
+ * code is `unknown` with `basis: 'disagreed'` — never a pick.
+ */
+export function activationFromAnswers(answers: ActivationAnswers): ActivationReading {
+	return JSON.parse(wasm.activationFromAnswers(JSON.stringify(answers))) as ActivationReading;
+}
+
+/**
+ * THE gate (B8): may a user operation on `chainId` go, for this activation?
+ * `basis` (the reading's, when held) only words a refusal: `deployment_pending`
+ * is the wallet's own Save still confirming, not a read that failed.
+ */
+export function activationSubmitGate(
+	chainId: number,
+	activation: Activation,
+	basis?: ActivationBasis | null
+): SubmitGate {
+	return JSON.parse(
+		wasm.activationSubmitGate(chainId, activation, basis ?? undefined)
+	) as SubmitGate;
+}
+
+/** A refused submit as a screen draws it; `null` when the gate allows it. */
+export function activationGateView(
+	chainId: number,
+	activation: Activation,
+	basis?: ActivationBasis | null
+): GateView | null {
+	const view = wasm.activationGateView(chainId, activation, basis ?? undefined);
+	return view === undefined ? null : (JSON.parse(view) as GateView);
+}
+
+/**
+ * The home's "Save to Ethereum" card — `null` when there is none (the wallet
+ * is active, or its activation is not known). `reading` is
+ * `activationFromAnswers`' ruling: the wallet's own Save on its way
+ * (`deployment_pending`) is drawn as confirming, with no button; an earlier
+ * one not confirmed (`deployment_lapsed`) is said as `lapsed`. `feeView` is
+ * the activation quote's live `FeeView` (`null` before one): the core weighs
+ * each coin's fee against its balance and says whether Save is shown.
+ */
+export function activateCard(
+	reading: ActivationReading,
+	address: string,
+	feeView: FeeView | null
+): ActivateCard | null {
+	const card = wasm.activateCard(
+		JSON.stringify(reading),
+		address,
+		feeView === null ? undefined : JSON.stringify(feeView)
+	);
+	return card === undefined ? null : (JSON.parse(card) as ActivateCard);
+}
+
+/**
+ * Spec 111 B14: what a wallet not known to be active ("not saved to
+ * Ethereum" in the copy) may receive where, and the corpus keys every place
+ * says it in — `null` once it is active. `basis`: the reading's, when held
+ * (`deployment_pending`: the wallet's own Save is on its way — Receive says
+ * "still confirming", not "can't confirm"). `storageDurable`: the browser's
+ * answer to `navigator.storage.persist()` (`false` refused or unavailable,
+ * `null` not asked yet).
+ */
+export function preActivation(
+	activation: Activation,
+	basis: ActivationBasis | null,
+	storageDurable: boolean | null
+): PreActivation | null {
+	const view = wasm.preActivation(activation, basis ?? undefined, storageDurable ?? undefined);
+	return view === undefined ? null : (JSON.parse(view) as PreActivation);
+}
+
+/** The activation's one call: zero value to the account itself on chain 1. */
+export function activationCall(address: string): ActivationCall {
+	return JSON.parse(wasm.activationCall(address)) as ActivationCall;
+}
+
+// ---------------------------------------------------------------------------
+// Describing a network Vela does not ship (spec 111 B3, "typed")
+// ---------------------------------------------------------------------------
+
+/** The form's corpus keys: title, body, submit and each field's label. */
+export function networkDescribeForm(): NetworkDescribeForm {
+	return JSON.parse(wasm.networkDescribeForm()) as NetworkDescribeForm;
+}
+
+/**
+ * What is wrong with a description, field by field (keys under
+ * `settingsModals.addNetwork.describe.*`) — advisory: the network check that
+ * follows is what decides.
+ */
+export function networkDescribeIssues(fields: {
+	chainId: string;
+	name: string;
+	nativeSymbol: string;
+	rpcUrl: string;
+	explorerUrl: string;
+}): NetworkDescribeIssue[] {
+	return JSON.parse(
+		wasm.networkDescribeIssues(
+			fields.chainId,
+			fields.name,
+			fields.nativeSymbol,
+			fields.rpcUrl,
+			fields.explorerUrl
+		)
+	) as NetworkDescribeIssue[];
+}
+
 /**
  * §37 (review 1-11, ERC-6492): the signature a site gets for a message —
  * `signatureHex` (the account's EIP-1271 signature) as it is when the account
@@ -1028,32 +1322,6 @@ export function messageSignature(
 }
 
 /**
- * Spec 102 R1 + R2: every venue an account on `domain` could pick, each
- * reachable or not and why — the apps' rows, on the web and in the extension
- * too (2026-10-30).
- */
-export function signingVenueChoices(
-	domain: string,
-	active: SigningVenue,
-	saved: SigningPage[]
-): VenueChoice[] {
-	const choices = wasm.signingVenueChoices(domain, JSON.stringify(active), JSON.stringify(saved));
-	return choices === undefined ? [] : (JSON.parse(choices) as VenueChoice[]);
-}
-
-/**
- * Spec 102 R1: why `venue` cannot reach the keys of an account on `domain`,
- * or `null` when it can. The web asks it of `in_vela` to tell a custom-domain
- * account in Settings (P2-10: its keys say "Keys on {{domain}}" once). Whether
- * the web may SIGN for an account is the web plan's (`signingPlan(record,
- * 'web')`), not this.
- */
-export function signingVenueBlock(domain: string, venue: SigningVenue): VenueBlock | null {
-	const block = wasm.signingVenueBlock(domain, JSON.stringify(venue));
-	return block === undefined ? null : (JSON.parse(block) as VenueBlock);
-}
-
-/**
  * A venue refusal's sentence as the core says it (`VenueBlock::key()` with
  * `VenueBlock::vars()`): the corpus key of the line, and the values it takes
  * by the corpus's own names (`domain`, `pageDomain`). Translate `key`, fill it
@@ -1071,144 +1339,14 @@ export function venueBlockLine(block: VenueBlock): VenueBlockLine | null {
 	return line === undefined ? null : (JSON.parse(line) as VenueBlockLine);
 }
 
-/** The domain whose keys a page at `url` can use: its host, or `getvela.app` for `*.getvela.app`. */
-export function signingPageDomain(url: string): string {
-	return wasm.signingPageDomain(url);
-}
-
-/** A venue row's corpus keys (`{title_key, line_key, line_name}`), or `null` for a name the core does not know. */
-export interface VenueWords {
-	title_key: string;
-	line_key: string;
-	line_name: string;
-}
-
-/**
- * `signing_page` is the apps' create / sign-in entry "Use a trusted signing
- * page" (D6). The web's choosers do not offer it (P2b-W3: it opens no page),
- * so the web asks only the two venue rows' words.
- */
-export function venueWords(row: 'in_vela' | 'page' | 'signing_page'): VenueWords | null {
-	const words = wasm.venueWords(row);
-	return words === undefined ? null : (JSON.parse(words) as VenueWords);
-}
-
-/**
- * `{{time}}` in a signing page's integrity line, "… · checked {{time}}"
- * (D-13) — `launch::checked_time`: the clock time in the person's format when
- * the check ran today, else the date and the time. `date` / `time` are the
- * person's presets with `auto` resolved; `utcOffsetMinutes` is
- * `-new Date().getTimezoneOffset()`. The web checks no page; its gallery
- * boards (the design the apps' screens build to) draw their lines with it.
- */
-export function signerIntegrityTime(
-	checkedAtMs: number,
-	nowMs: number,
-	utcOffsetMinutes: number,
-	formats: { date: string; time: string },
-	language: string
-): string {
-	return wasm.signerIntegrityTime(
-		checkedAtMs,
-		nowMs,
-		utcOffsetMinutes,
-		formats.date,
-		formats.time,
-		language
-	);
-}
-
 // ---------------------------------------------------------------------------
 // Keys and relying parties
 // ---------------------------------------------------------------------------
 
 /** One of the account's keys, as a signature by it is checked against them. */
-export interface TrustedSignerKey {
+export interface SignerKey {
 	credentialId: string;
 	publicKeyHex: string;
-}
-
-/**
- * The relying party a ceremony that runs on `page` is filed and proven under,
- * `null` for the app's own (spec 102 R3: `page` is set only for a wallet on a
- * custom domain, whose keys only its page can mint or use).
- *
- * A key made on a page is signed under THAT page's domain, so a challenge
- * fetched under the wallet's own could never match the answer.
- */
-export function trustedSignerRegistryRpId(page: string | null): string | null {
-	return wasm.trustedSignerRegistryRpId(page ?? undefined) ?? null;
-}
-
-/**
- * The page's request for a key ceremony a machine sent to a page (spec 102
- * R3, R8 — `register_passkey`, `authenticate_passkey`, `sign_proof`,
- * `sign_member_proof` with `page` set), built by the core from the operation
- * itself (`trusted_signer::ceremony::request`): `{id, intent, context}`.
- * `deployment` is the registry's `{chainId, contract}` for a member proof.
- * `null` for an operation that is not a ceremony.
- */
-export function trustedSignerCeremonyRequest(args: {
-	operation: unknown;
-	id: string;
-	walletName: string;
-	registry: string;
-	deployment?: { chainId: number; contract: string } | null;
-}): { id: string; intent: unknown; context: unknown } | null {
-	const request = wasm.trustedSignerCeremonyRequest(
-		JSON.stringify(args.operation),
-		args.id,
-		args.walletName,
-		args.registry,
-		args.deployment ? JSON.stringify(args.deployment) : undefined
-	);
-	return request === undefined
-		? null
-		: (JSON.parse(request) as { id: string; intent: unknown; context: unknown });
-}
-
-/** A ceremony's answer, as the core verified it: the machines' own wire types. */
-export type CeremonyAnswer =
-	| { type: 'registered'; registration: Registration }
-	| { type: 'asserted'; assertion: CeremonyAssertion };
-
-/**
- * The page's answer to a ceremony, judged as the apps judge it
- * (`trusted_signer::ceremony::verify`) — or a throw whose message is the
- * refusal's code (`declined`, `refused`, `wrong_challenge`, `foreign_key`,
- * `not_verified`, `malformed`). `signerOrigin` is the page this shell opened:
- * the origin the authenticator must have signed. `expectedMemberChallengeHex`
- * the registry's challenge this shell fetched, for a member proof.
- */
-export function trustedSignerCeremonyVerify(args: {
-	operation: unknown;
-	answer: unknown;
-	signerOrigin: string;
-	expectedMemberChallengeHex?: string | null;
-}): CeremonyAnswer {
-	return JSON.parse(
-		wasm.trustedSignerCeremonyVerify(
-			JSON.stringify(args.operation),
-			JSON.stringify(args.answer),
-			args.signerOrigin,
-			args.expectedMemberChallengeHex ?? undefined
-		)
-	) as CeremonyAnswer;
-}
-
-/**
- * The corpus key of the hand-off card's title while a ceremony waits on its
- * page (`componentsUi.signing.ceremonyCreate` | `.ceremonySignIn` |
- * `.ceremonyConfirm`), and the card's key row (`KeyLabel`) — the apps' card.
- */
-export function trustedSignerCeremonyCard(
-	operation: unknown
-): { titleKey: string; keyLabel: KeyLabel } | null {
-	const json = JSON.stringify(operation);
-	const titleKey = wasm.trustedSignerCeremonyTitleKey(json);
-	const keyLabel = wasm.trustedSignerCeremonyKeyLabel(json);
-	if (titleKey === undefined || keyLabel === undefined) return null;
-	return { titleKey, keyLabel: JSON.parse(keyLabel) as KeyLabel };
 }
 
 // ---------------------------------------------------------------------------
@@ -1226,18 +1364,6 @@ export function trustedSignerCeremonyCard(
  */
 export function minGasPriceWei(chainId: number): bigint {
 	return BigInt(wasm.minGasPriceWei(chainId));
-}
-
-/**
- * The USD price of a native gas coin that IS a dollar stablecoin — Tempo's
- * `USD`, Arc's `USDC`. `null` means "not pegged": the caller falls through to
- * the Chainlink/DEX ladder unchanged.
- *
- * One table, in the core, because this rule used to be a `symbol === 'USD'`
- * literal in each of the four shells (spec 060).
- */
-export function peggedNativeUsd(symbol: string): number | null {
-	return wasm.peggedNativeUsd(symbol) ?? null;
 }
 
 /**
@@ -1273,9 +1399,7 @@ export function signConfirmState(
 	 * R22: the sheet's own simulation verdict as held (`simOutcome`'s record);
 	 * `null` before it lands — a transaction without one is unread ("… anyway").
 	 */
-	sim: SimVerdict | null = null,
-	/** R22: the person's "Refuse blind signing" ({@link refuseBlindSigning}). */
-	refuseBlind = false
+	sim: SimVerdict | null = null
 ): ConfirmState | null {
 	const out = wasm.signConfirmState(
 		JSON.stringify(sign),
@@ -1284,8 +1408,7 @@ export function signConfirmState(
 		fee === null ? undefined : JSON.stringify(fee),
 		speedTier ?? undefined,
 		messageUnread,
-		sim === null ? undefined : JSON.stringify(sim),
-		refuseBlind
+		sim === null ? undefined : JSON.stringify(sim)
 	);
 	return out ? (JSON.parse(out) as ConfirmState) : null;
 }
@@ -1310,16 +1433,6 @@ export function rpcCorroboratedEnvelope(
 		ownNode,
 		soleProvider
 	);
-}
-
-/** R22: the stored "Refuse blind signing" (`on` / `off`) as a switch — off unless `on`. */
-export function refuseBlindSigning(raw: string | null | undefined): boolean {
-	return wasm.refuseBlindSigning(raw ?? undefined);
-}
-
-/** R22: the store key of "Refuse blind signing" (`vela.refuseBlindSigning`). */
-export function refuseBlindSigningKey(): string {
-	return wasm.refuseBlindSigningKey();
 }
 
 /** R22: how long a "… anyway" or danger confirm is held, in ms. */
@@ -1934,15 +2047,6 @@ export function dappReceiptWaitMs(elapsedMs: number): number {
 }
 
 /**
- * The page's "not confirmed yet" for an operation that may still land —
- * `sign_request::not_confirmed_detail` (083). The extension's worker mirrors
- * it (`maybeSentPayload`); `protocol.test.ts` pins the mirror here.
- */
-export function signNotConfirmedDetail(userOpHash: string): string {
-	return wasm.signNotConfirmedDetail(userOpHash);
-}
-
-/**
  * The chain a site with no chain of its own starts on (dapp-17) — the core's
  * `network_space::site_start_chain`: the network last put a site on in this
  * space while it is one of `spaceChainIds`, else the space's first.
@@ -1971,18 +2075,13 @@ export function siteStartChainFor(
 /**
  * r9-17: the networks an account's incoming scan reads, and where its native
  * balance is watched — the core's `incoming_scan::scan_plan` over the facts
- * the shell gathered (held chains, a multisig's networks, the space, the
+ * the shell gathered (held chains, the space, the
  * networks the person added). The scan itself plans from the same facts
  * (`token_trust`'s `scan_requested`); this is asked to prime the registry and
  * the native watch.
  */
 export function incomingScanPlan(facts: TrustScanFacts): IncomingScanPlan {
 	return JSON.parse(wasm.incomingScanPlan(JSON.stringify(facts))) as IncomingScanPlan;
-}
-
-/** The extension's request lifetime — the core's `EXTENSION_REQUEST_TTL_MS` (RB11). */
-export function signRequestTtlMs(): number {
-	return wasm.signRequestTtlMs();
 }
 
 /** The bound on one whole fee quote — the core's `QUOTE_DEADLINE_MS` (spec 094 S9). */
@@ -2001,11 +2100,6 @@ export function balanceChainReadDeadlineMs(): number {
 /** One endpoint's read budget — the core's `RPC_READ_TIMEOUT_MS` (RF2). */
 export function rpcReadTimeoutMs(): number {
 	return wasm.rpcReadTimeoutMs();
-}
-
-/** An endpoint's cool-down after `consecutiveFailures` in a row (RF2). */
-export function rpcCooldownMs(consecutiveFailures: number): number {
-	return wasm.rpcCooldownMs(consecutiveFailures);
 }
 
 /**
@@ -2055,9 +2149,9 @@ export interface SiteLabel {
 	host_line: string | null;
 }
 
-/** `browser_load::site_label` (RE7). */
-export function browserSiteLabel(title: string, host: string): SiteLabel {
-	return JSON.parse(wasm.browserSiteLabel(title, host)) as SiteLabel;
+/** `dapp_site::site_label` (RE7). */
+export function siteLabel(title: string, host: string): SiteLabel {
+	return JSON.parse(wasm.siteLabel(title, host)) as SiteLabel;
 }
 
 /**
@@ -2069,83 +2163,115 @@ export function markMissTtlMs(kind: string, status?: number | null): number | nu
 }
 
 /**
- * What a COIN's circle wears (`remote_mark::token_mark`): its glyph, its logo
- * candidates best first, and the corner badge's chain and logo (`null` = no
- * badge). `ethereumDataUrl` is the person's endpoint as stored; a blank one
- * is the built-in host, the core's call. `tokenAddress` is `null` for the
- * chain's own coin, never `''`. `named` are logos the API already named.
+ * What a COIN's circle wears (`remote_mark::token_mark`): its glyph, its
+ * bundled logo (a path relative to the app's `static/`, `logos/…`, or
+ * `null`), and the corner badge's chain and logo (`null` = no badge).
+ * `tokenAddress` is `null` for the chain's own coin, never `''`.
  */
-export function tokenMark(
-	ethereumDataUrl: string,
-	chainId: number,
-	symbol: string,
-	tokenAddress: string | null,
-	named: readonly string[]
-): MarkView {
-	return wasm.tokenMark(ethereumDataUrl, chainId, symbol, tokenAddress, [...named]) as MarkView;
+export function tokenMark(chainId: number, symbol: string, tokenAddress: string | null): MarkView {
+	return wasm.tokenMark(chainId, symbol, tokenAddress ?? undefined) as MarkView;
 }
 
 /** What a NETWORK's circle wears (`remote_mark::chain_mark`): its own logo, never a badge. */
-export function chainMark(
-	ethereumDataUrl: string,
-	chainId: number,
-	nativeSymbol: string
-): MarkView {
-	return wasm.chainMark(ethereumDataUrl, chainId, nativeSymbol) as MarkView;
+export function chainMark(chainId: number, nativeSymbol: string): MarkView {
+	return wasm.chainMark(chainId, nativeSymbol) as MarkView;
 }
 
-/** A chain's logo on the endpoint (`remote_mark::chain_logo_url`); none for chain 0. */
-export function chainLogoUrl(ethereumDataUrl: string, chainId: number): string | undefined {
-	return wasm.chainLogoUrl(ethereumDataUrl, chainId) ?? undefined;
+/** A network's bundled logo (`logos/chains/eip155-{id}.png`), or none shipped. */
+export function chainLogoAsset(chainId: number): string | undefined {
+	return wasm.chainLogoAsset(chainId) ?? undefined;
 }
 
-/** Which balances one chain's read covers, in order (RE9). */
-export function balanceReadPlan(
-	chainId: number,
-	stables: StableRef[],
-	wrappedNative: string | null,
-	custom: TokenRef[]
-): ReadSlot[] {
+/**
+ * Which balances one chain's read covers, in order (RE9, spec 111 B4): the
+ * native coin, the chain's built-in stablecoins, the person's own tokens —
+ * each slot with the Chainlink feed that prices it, or none.
+ */
+export function balanceReadPlan(chainId: number, custom: TokenRef[]): ReadSlot[] {
 	return translated(
 		() =>
 			JSON.parse(
-				wasm.balanceReadPlan(
-					chainId,
-					JSON.stringify(stables),
-					wrappedNative,
-					JSON.stringify(custom)
-				)
+				wasm.balanceReadPlan(chainId, custom.length === 0 ? '' : JSON.stringify(custom))
 			) as ReadSlot[]
 	);
 }
 
-/**
- * Spec 100: a page's `wallet_addEthereumChain` params, as the core reads them
- * (`dapp_rpc::add_chain_ask`) — the ask, or the words of a -32602. The
- * extension has no debug mode (spec 091 is the in-app browsers'), so a page's
- * http RPC is usable only on loopback.
- */
-export function dappAddChainAsk(
-	params: unknown,
-	debugMode = false
-): { ok: DappChainAsk } | { error: string } {
-	return JSON.parse(wasm.dappAddChainAsk(JSON.stringify(params ?? null), debugMode)) as
-		{ ok: DappChainAsk } | { error: string };
+/** One Chainlink feed of the core's table (`app::price_feeds`, spec 111 B5). */
+export interface PriceFeed {
+	asset: string;
+	pair: string;
+	address: string;
+	decimals: number;
+	heartbeat_s: number;
+	max_age_s: number;
+	kind: 'coin' | 'stablecoin' | 'fiat';
+}
+
+/** The core's feed table (`price_feeds_json`) — hand-written: no ts-rs type. */
+export interface PriceFeedTable {
+	chain_id: number;
+	future_skew_s: number;
+	feeds: PriceFeed[];
+	coin_aliases: Record<string, string>;
+	display_currencies: string[];
+}
+
+/** Every price feed, on Ethereum mainnet, and the display currencies they make. */
+export function priceFeeds(): PriceFeedTable {
+	return JSON.parse(wasm.priceFeeds()) as PriceFeedTable;
 }
 
 /**
- * Spec 100: how a page's add-network request is answered for `outcome` — the
- * core's one table (`dapp_rpc::add_outcome_error`): `null` when added, else
- * the error. The in-app browsers answer from the same table.
+ * The price a feed's raw `latestRoundData()` answer states at `nowS` (epoch
+ * seconds), or `null` — never a stale, zero or future-stamped one.
  */
-export function dappAddOutcomeError(
-	outcome: DappAddOutcome,
-	chainId: number
-): { code: number; message: string } | null {
-	return JSON.parse(wasm.dappAddOutcomeError(JSON.stringify(outcome), chainId)) as {
-		code: number;
-		message: string;
-	} | null;
+export function priceFromRoundData(
+	resultHex: string,
+	decimals: number,
+	nowS: number,
+	heartbeatS: number
+): number | null {
+	return wasm.priceFromRoundData(resultHex, decimals, nowS, heartbeatS) ?? null;
+}
+
+/** A display currency's rate (US$1 in `code`) from its feed's raw answer; USD is 1. */
+export function displayRateFromRoundData(
+	code: string,
+	resultHex: string,
+	nowS: number
+): number | null {
+	return wasm.displayRateFromRoundData(code, resultHex, nowS) ?? null;
+}
+
+/** A built-in network's name as the wallet writes it (`network_admin::builtin_display_name`). */
+export function builtinNetworkDisplayName(chainId: number): string | undefined {
+	return wasm.builtinNetworkDisplayName(chainId) ?? undefined;
+}
+
+/** The core's built-in keyless RPCs of a network (`app::chain_rpcs`), in order. */
+export function builtinRpcUrls(chainId: number): string[] {
+	return wasm.builtinRpcUrls(chainId);
+}
+
+/** Whether a stored key is one the core retired (old contacts, browsing data). */
+export function storageIsRetiredKey(key: string): boolean {
+	return wasm.storageIsRetiredKey(key);
+}
+
+/** The confirm's fee row (`fee_policy::confirm_fee_row`): its label's corpus key, and what goes before the amount. */
+export interface ConfirmFeeRow {
+	label_key: string;
+	amount_prefix: string;
+}
+
+/** r12 S4: the confirm's fee row — "Est. Fee" for a quote, "Estimated fee" for an estimate. */
+export function confirmFeeRow(quoted: boolean): ConfirmFeeRow {
+	return JSON.parse(wasm.confirmFeeRow(JSON.stringify({ quoted }))) as ConfirmFeeRow;
+}
+
+/** THE short form of an address (`primitives::short_address`: EIP-55, 0x+6…6). */
+export function shortAddress(address: string): string {
+	return wasm.shortAddress(address);
 }
 
 /**
@@ -2216,4 +2342,32 @@ export function dappRpcCallsStatus(
 			relayStatus === null || relayStatus === undefined ? null : JSON.stringify(relayStatus)
 		)
 	);
+}
+
+/**
+ * Spec 111 B12: the shipped locale (`en` | `zh`) for any language tag — the
+ * core's `i18n::resolve_locale`. Any Chinese tag, Traditional included, is
+ * `zh`; everything else `en`.
+ */
+export function i18nResolveLocale(tag: string): 'en' | 'zh' {
+	return wasm.i18nResolveLocale(tag) as 'en' | 'zh';
+}
+
+/**
+ * What "follow the browser" resolves to — the first of the preferred
+ * languages (`navigator.languages`) a shipped locale serves, else `en`: the
+ * core's `i18n::system_language`.
+ */
+export function i18nSystemLanguage(preferred: readonly string[]): 'en' | 'zh' {
+	return wasm.i18nSystemLanguage([...preferred]) as 'en' | 'zh';
+}
+
+/** The shipped locales, in picker order — the core's `i18n::SUPPORTED`. */
+export function i18nSupportedLanguages(): string[] {
+	return wasm.i18nSupportedLanguages();
+}
+
+/** What a shipped locale calls itself (`English`, `简体中文`) — the core's endonym. */
+export function i18nEndonym(tag: string): string {
+	return wasm.i18nEndonym(tag);
 }

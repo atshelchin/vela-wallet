@@ -16,11 +16,8 @@ use crux_core::macros::effect;
 use crux_core::render::RenderOperation;
 use serde::{Deserialize, Serialize};
 
-use super::{
-    Account, Assertion, FailureKind, KeyMethod, PendingUpload, PromptKind, Registration,
-    RegistryPublishMember, RegistryUnitMember,
-};
-use crate::registry_proof::RegistryProof;
+use super::activation::{ChainAnswer, ChainRead};
+use super::{Account, Assertion, FailureKind, KeyMethod, PromptKind, Registration};
 
 #[cfg(feature = "bindings")]
 use ts_rs::TS;
@@ -36,7 +33,8 @@ use ts_rs::TS;
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "bindings", derive(TS))]
 pub enum ProofPurpose {
-    /// Prove a freshly registered passkey can actually sign (issue #1).
+    /// Prove a freshly registered passkey can actually sign (issue #1): the
+    /// core checks the assertion against the key the registration reported.
     Verify,
     /// First of the two signatures that rebuild a lost public key.
     RecoverFirst,
@@ -88,20 +86,19 @@ pub enum ShellOperation {
         /// by this.
         #[serde(default)]
         method: KeyMethod,
-        /// Spec 102 R3: the signing page this ceremony runs on — `Some` only
-        /// for a wallet on a custom domain, whose keys only its page can mint.
-        /// `None`: in the app. The place (`method`) rides along either way, so
-        /// a page can hint the browser to it.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        page: Option<String>,
     },
     /// `navigator.credentials.get()` against a known credential.
     SignProof {
         credential_id: String,
         /// What the authenticator reported about ITSELF at registration, comma
         /// joined (`hybrid,internal`, `usb,nfc`, …), or empty when unknown.
-        /// See [`ShellOperation::SignMemberProof::transports`] — this is the
-        /// same fact and the same reason.
+        ///
+        /// **Load-bearing, not a hint.** A `get()` whose `allowCredentials`
+        /// entry carries no transports leaves the platform to guess where to
+        /// look, and Android's Credential Manager guesses "removable security
+        /// key" — a dead end for a passkey that lives on another phone
+        /// (device-found 2026-08-26). With `hybrid` present the platform offers
+        /// the other-device route instead.
         #[serde(default)]
         transports: String,
         /// Which authenticator route to sign over. A proof must reach the SAME
@@ -113,66 +110,6 @@ pub enum ShellOperation {
         #[serde(default)]
         method: KeyMethod,
         purpose: ProofPurpose,
-        /// Spec 102 R3: the page this proof is signed on — the custom-domain
-        /// wallet's, as the sign-in's. `None`: in the app.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        page: Option<String>,
-    },
-    /// Mint the one-time software group key for a wallet's registry group.
-    /// All randomness lives in the shell; the seed never touches the core's
-    /// serialized state beyond being echoed into the final publish.
-    GenerateGroupKey,
-    /// One founding passkey confirms its group membership AT CREATION: the
-    /// member challenge binds only (groupPublicKey, own attestation) — the
-    /// contract's `memberBindingFor` — so it exists before the rest of the
-    /// set does. The executor fetches the member-mode challenge, runs the
-    /// `get()`, and assembles the proof in the core.
-    SignMemberProof {
-        credential_id: String,
-        /// Uncompressed P-256 point, `04‖x‖y` hex.
-        public_key_hex: String,
-        /// Empty, or 20 versioned attestation bytes (hex).
-        attestation_hex: String,
-        /// WHERE this credential lives, as the authenticator reported it at
-        /// registration (`getTransports()`), comma joined: `hybrid,internal`,
-        /// `usb,nfc`, `internal`. Empty when it reported nothing.
-        ///
-        /// **Load-bearing, not a hint.** A `get()` whose `allowCredentials`
-        /// entry carries no transports leaves the platform to guess where to
-        /// look, and Android's Credential Manager guesses "removable security
-        /// key" — it drew "Connect your security key" for a passkey living in
-        /// Apple Passwords on another phone, which is a dead end the person
-        /// cannot answer (device-found 2026-08-26). With `hybrid` present the
-        /// platform offers the other-device route instead, which is the one
-        /// that can actually complete.
-        #[serde(default)]
-        transports: String,
-        /// Which authenticator route to sign over — the same fact, and the same
-        /// reason, as [`ShellOperation::SignProof::method`]. The confirmation
-        /// must reach the key that was JUST minted, so it runs on the route
-        /// that minted it: a key created on a phone over caBLE is confirmed on
-        /// that phone, not on whatever is in the USB port.
-        ///
-        /// `transports` above says the same thing to a platform that ROUTES for
-        /// itself (a browser, Android's Credential Manager). A shell that is its
-        /// own CTAP client picks the transport itself and has nothing to read it
-        /// from — which is why both fields ride along and neither replaces the
-        /// other.
-        #[serde(default)]
-        method: KeyMethod,
-        group_public_key_hex: String,
-        /// Spec 102 R3: the page the key was just minted on — the membership
-        /// is confirmed there, under that page's domain (the registry is asked
-        /// for the challenge under `registry_rp_id(page)`). `None`: in the
-        /// app, under the wallet's own relying party.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        page: Option<String>,
-    },
-    /// The v1 index's display name for a credential — the only place a
-    /// v1-era wallet's name survives (v1 stored it server-side; a handle
-    /// that decodes carries its own). Best-effort and read-only.
-    LookupLegacyName {
-        credential_id: String,
     },
     /// `navigator.credentials.get()` with no credential hint — "who are you?".
     /// `method` is the person's choice on the sign-in screen: `Platform` lets
@@ -183,82 +120,33 @@ pub enum ShellOperation {
     AuthenticatePasskey {
         #[serde(default)]
         method: KeyMethod,
-        /// Spec 102 R3: sign in on this page — the person's own signing page
-        /// on a custom domain, the only place its keys answer. `None`: in the
-        /// app.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        page: Option<String>,
     },
     /// Read every locally stored account.
     LoadAccounts,
     SaveAccount {
         account: Account,
     },
-    SavePendingUpload {
-        record: PendingUpload,
-    },
-    RemovePendingUpload {
-        credential_id: String,
-    },
-    /// Publish the wallet's key set as one possession-proven registry group.
-    /// With `group_seed_hex` set (the interleaved create flow), the members
-    /// carry proofs collected at creation and the executor only closes the
-    /// group (software group proof) and registers — no prompts. With it
-    /// empty (the login re-publish), the executor runs the whole legacy
-    /// mechanism: fresh group key, challenges, one `get()` per member.
-    /// `metadata_hex` is the group's opaque blob, already encoded.
-    RegistryPublish {
-        metadata_hex: String,
-        members: Vec<RegistryPublishMember>,
-        #[serde(default)]
-        group_seed_hex: String,
-        #[serde(default)]
-        group_public_key_hex: String,
-        /// Which authenticator route a member with no replayable proof must sign
-        /// its live possession proof over. It matters only on desktop, and only
-        /// for the recovery re-publish (a phone credential signs over caBLE, not
-        /// the USB path — which would find no key and show no QR); a create
-        /// replays its creation-time proof and never signs live. Defaults to the
-        /// platform authenticator, what a shell that never sets it expects.
-        #[serde(default)]
-        method: KeyMethod,
-        /// Issue 409: answer [`ShellResult::RegistryAccepted`] as soon as the
-        /// registry has ACCEPTED the write — its 202, a task id: the
-        /// registration is signed and queued durably server-side — instead of
-        /// polling that task until the group has landed on-chain.
-        ///
-        /// Set only for a ONE-key wallet's create, whose key stays recoverable
-        /// on-device from two signatures whatever the registry does. A
-        /// multi-key wallet's address can only be rebuilt elsewhere from the
-        /// on-chain group, so its create and every re-publish leave this
-        /// `false` — absent on the wire, which is today's operation byte for
-        /// byte — and are answered only once the group has landed.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        answer_when_accepted: bool,
-        /// Spec 102 R3: the page a member with no replayable proof signs its
-        /// live proof on, and whose domain the whole unit is filed under
-        /// (`registry_rp_id(page)`) — a custom-domain wallet's. `None`: the
-        /// app, and the wallet's own relying party.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        page: Option<String>,
-    },
-    /// Is this public key already an entry in the registry? Lets a sign-in
-    /// skip a redundant re-publish (and its extra signature).
-    RegistryQueryByPublicKey {
-        public_key_hex: String,
-    },
-    /// Fetch one registry group (Unit): its metadata blob and its founding
-    /// members. The only way a sibling device can reconstruct a multi-key
-    /// wallet's full key set — and with it the address.
+    /// Spec 111: one read on a chain, through the shell's RPC pool —
+    /// `eth_getCode` or `eth_call` at `latest`. Answered
+    /// [`ShellResult::ChainAnswered`] with the node's result, its JSON-RPC
+    /// error, or `unreachable`. The shell decides nothing from it.
     ///
-    /// `u32`, not `u64`: the wire is JSON (see [`ShellOperation::Wait`]); the
-    /// shell rejects an id past `2^32` as an index failure instead of
-    /// truncating it.
-    RegistryQueryUnit {
-        unit_id: u32,
+    /// **Answer it whatever the person's network list says.** The sign-in
+    /// machine reads chain 1 (the wallet's keys) and, for a wallet made
+    /// before spec 111, chain 100 (the legacy Gnosis registry contract, D6)
+    /// — and a person who removed Gnosis from their networks must still be
+    /// able to sign into such a wallet. So the shell answers a `ReadChain`
+    /// for a chain Vela ships through that chain's built-in endpoints — its
+    /// built-in default ([`crate::app::network_admin::BUILTIN_CHAINS`]), its
+    /// curated public RPCs ([`crate::app::network_admin::public_rpc_urls`])
+    /// and the built-in public tier
+    /// ([`crate::app::chain_rpcs::builtin_rpc_urls`]) — plus the person's own
+    /// endpoint when they have one, never refusing because the chain is not
+    /// in their list. Only `unreachable` when none of them answered.
+    ReadChain {
+        chain_id: u32,
+        read: ChainRead,
     },
-    /// One health probe of the index server.
-    ProbeIndexHealth,
     /// Wait, without the core owning a clock. Used for retry backoff.
     ///
     /// `u32`, not `u64`: the wire is JSON and `JSON.parse` yields a `number`, so
@@ -305,22 +193,6 @@ pub enum ShellResult {
         assertion: Assertion,
         now_iso: String,
     },
-    /// The one-time software group key the shell just minted.
-    GroupKeyGenerated {
-        seed_hex: String,
-        /// Uncompressed P-256 point, `04‖x‖y` hex (no `0x`).
-        group_public_key_hex: String,
-    },
-    /// A founding passkey's possession proof, assembled from its
-    /// creation-time `get()` over the member-mode challenge.
-    MemberProofSigned {
-        proof: RegistryProof,
-    },
-    /// The v1 record's display name, or None (absent record, offline, or a
-    /// v2-era wallet). Never an error — a lost name degrades the label only.
-    LegacyName {
-        name: Option<String>,
-    },
     PasskeyAuthenticated {
         assertion: Assertion,
         now_iso: String,
@@ -345,80 +217,21 @@ pub enum ShellResult {
         accounts: Vec<Account>,
     },
     AccountSaved,
-    PendingUploadSaved,
-    PendingUploadRemoved,
     StorageFailed {
         message: String,
     },
-    /// The registry publish landed on-chain (or the identical group was
-    /// already there).
-    RegistryPublished,
-    /// Issue 409: the registry ACCEPTED the publish and queued it under
-    /// `task_id`; whether it has landed is not yet known. Only ever the answer
-    /// to a publish that asked for it (`answer_when_accepted`) — and even then
-    /// an identical group already on-chain is answered
-    /// [`Self::RegistryPublished`], because that one HAS landed.
-    RegistryAccepted {
-        task_id: String,
+    /// The answer to a [`ShellOperation::ReadChain`].
+    ChainAnswered {
+        answer: ChainAnswer,
     },
-    /// The registry's answer to `RegistryQueryByPublicKey`.
-    RegistryKeyStatus {
-        registered: bool,
-        /// The ids of the groups (Units) this key is a founding member of,
-        /// ascending. Empty for a registered key predating groups.
-        #[serde(default)]
-        unit_ids: Vec<u32>,
-        /// Who vouched for this answer — the resolver's `Done.verified_by`,
-        /// passed through untouched. Only `gnosis` (the record's home) can
-        /// make a "no record" or a "registered, no groups" answer a verdict;
-        /// anything else is "nobody could say". Absent reads `none`: a shell
-        /// that predates the field fails closed (no rebuild is offered on an
-        /// answer nobody checked).
-        #[serde(default)]
-        verified_by: crate::registry_resolve::VerifiedBy,
-    },
-    /// The registry's answer to `RegistryQueryUnit`: the group's frozen
-    /// metadata blob plus its founding members in canonical founding order
-    /// (the ascending on-chain member order IS the founding order).
-    RegistryUnit {
-        metadata_hex: String,
-        members: Vec<RegistryUnitMember>,
-        /// §37 (review 1-7): who vouched for these members — the resolver's
-        /// `Done.verified_by` (`registry_resolve::unit_step`), passed through
-        /// untouched. Absent reads `none`: a multi-key group nobody checked
-        /// is saved unconfirmed (no receive address until a chain says so).
-        #[serde(default)]
-        verified_by: crate::registry_resolve::VerifiedBy,
-    },
-    IndexFailed {
-        message: String,
-        /// True when the request never reached the server (transport failure or
-        /// abort). Only the shell can tell that from a 4xx, so this one bit of
-        /// classification is delegated.
-        network: bool,
-        /// r18-8 (§28, §32): this test build's guard refused the write to
-        /// the live index before it left — said with
-        /// `common.testBuild.productionWriteRefused`, never the network or
-        /// the index. Omitted: `false`.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[cfg_attr(feature = "bindings", ts(optional))]
-        refused: Option<bool>,
-    },
-    IndexHealth {
-        ok: bool,
-    },
-    /// The health probe could not get OUT of the machine: every route the
-    /// shell knows — system proxy, environment proxy, direct — refused before
-    /// anything reached the index (spec 038 Part B). Distinct from
-    /// `IndexHealth { ok: false }`, where a route existed and the service did
-    /// not answer: the first is the person's machine, the second is our
-    /// service, and the screen must never blame one for the other. Additive —
-    /// a shell that cannot tell the two apart keeps sending `IndexHealth`.
-    IndexTransportFailed,
     Waited,
     PromptAnswered {
         accepted: bool,
     },
+    /// The person chose a prompt's secondary action — for
+    /// [`super::PromptKind::ChainUnreachable`] with `address_instead`, "Enter
+    /// the address instead".
+    PromptAlternative,
     OnboardingCompleted,
 }
 

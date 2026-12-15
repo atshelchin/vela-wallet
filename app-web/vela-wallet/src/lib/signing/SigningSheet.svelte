@@ -57,8 +57,6 @@
 		onclosestart?: () => void;
 		/** Spec 096 F8: "Try again" on a failure that sent nothing. */
 		onretry?: () => void;
-		/** Spec 102 (D4): Open on the hand-off card — the apps' only; absent on the web. */
-		onopenpage?: () => void;
 		/**
 		 * cs-10: the message on the sheet runs past the body's window and its
 		 * last line has (not) been in sight — for the core's gate.
@@ -68,6 +66,8 @@
 		onrecheck?: () => void;
 		/** §39 (A1): the held confirm's phase (`SigningAction`'s `onphase`). */
 		onconfirmphase?: (phase: HoldPhase) => void;
+		/** Spec 110 step 3: "Try again" on the signing page's failed check. */
+		onretrycheck?: () => void;
 	}
 
 	let {
@@ -84,10 +84,10 @@
 		onfeerefresh,
 		onclosestart,
 		onretry,
-		onopenpage,
 		onmessageunread,
 		onrecheck,
-		onconfirmphase
+		onconfirmphase,
+		onretrycheck
 	}: Props = $props();
 
 	/** The ✕'s own path: the host reads the close's meaning, then the exit plays. */
@@ -197,10 +197,7 @@
 			for (let nth = said - 1; nth >= 0; nth--) sheet?.reveal(VERDICT, { nth, under: HEADER });
 		});
 	});
-	/**
-	 * How long the confirm stays held once a verdict lands — the AI agent's
-	 * approval sheet's `ARM_MS` (`AgentLayer`).
-	 */
+	/** How long the confirm stays held once a verdict lands. */
 	const ARM_MS = 700;
 	/**
 	 * A verdict that lands (or changes) on the open sheet holds the confirm
@@ -208,8 +205,7 @@
 	 * not confirm a request whose verdict the person has not yet seen. The
 	 * core's gate (`model.confirm.enabled`, its `sign_confirm_state`) stays
 	 * the authority — this only ever holds a confirm it opened, never opens
-	 * one it shut, as `transfers.settling` does for an agent's draft. Drawn
-	 * shut (visibly), and a tap during it does nothing.
+	 * one it shut. Drawn shut (visibly), and a tap during it does nothing.
 	 */
 	let held = $state(false);
 	let holdTimer: ReturnType<typeof setTimeout> | undefined;
@@ -230,7 +226,7 @@
 	 * The form, with its one action in the foot. Not the status, and not a
 	 * hand-off (spec 102): its card carries its own Open.
 	 */
-	const showsForm = $derived(model.handoff === undefined && !showsStatus);
+	const showsForm = $derived(!showsStatus);
 	$effect(() => {
 		void showsStatus;
 		sheet?.recentre();
@@ -241,7 +237,15 @@
      never under a fold and never moved by what is read above it. -->
 {#snippet foot()}
 	<div class="foot" data-signing-foot>
-		<SigningAction {model} {held} onconfirm={confirmNow} {onclose} onphase={onconfirmphase} />
+		<SigningAction
+			{model}
+			{held}
+			onconfirm={confirmNow}
+			{onclose}
+			{onretry}
+			onphase={onconfirmphase}
+			{onretrycheck}
+		/>
 	</div>
 {/snippet}
 
@@ -276,7 +280,7 @@
 	</div>
 	<!-- Spec 102 (D4): a hand-off is drawn by the body, under the sheet's own
 	     fee row and signing account (`SigningBody`). -->
-	{#if model.status && model.handoff === undefined}
+	{#if model.status}
 		<div class="status" data-testid="signing-status" aria-live="polite">
 			<StatusHero
 				stage={model.status.stage}
@@ -304,6 +308,7 @@
 			pinned={showsForm}
 			onconfirm={confirmNow}
 			{onclose}
+			{onretry}
 			{onchip}
 			{oncustom}
 			{onfee}
@@ -311,9 +316,9 @@
 			{onspeed}
 			{onspeedpick}
 			{onfeerefresh}
-			{onopenpage}
 			{onmessageunread}
 			{onrecheck}
+			{onretrycheck}
 		/>
 	{/if}
 </BottomSheet>

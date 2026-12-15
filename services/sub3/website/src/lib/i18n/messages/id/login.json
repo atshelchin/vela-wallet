@@ -1,0 +1,16 @@
+{
+	"pageTitle": "Masuk · sub3",
+	"title": "Masuk dengan dompet Anda",
+	"intro": "Tanpa transaksi, tanpa biaya. Cukup tanda tangani pesan.",
+	"signingTitle": "Tanda tangani pesan",
+	"signingDetail": "Konfirmasi di dompet Anda ({address}).",
+	"doneTitle": "Berhasil masuk",
+	"returning": "Kembali ke {origin}…",
+	"cancel": "Batal",
+	"foot": "Kunci Anda tetap di dompet. sub3 hanya melihat alamat Anda.",
+	"keyTitle": "Situs ini juga meminta izin untuk sebuah kunci",
+	"keyDetail": "Dengan menandatangani, kunci yang disimpan {origin} di browser ini dapat bertindak atas nama Anda di situs itu hingga {date}. Tanda tangani hanya jika Anda memercayai situs ini.",
+	"keyInvalid": "Situs ini meminta kunci dalam format yang tidak diterima sub3.",
+	"keyUseDetail": "Dengan menandatangani, kunci jenis yang disebut {origin} sebagai <code>{use}</code> dapat bertindak atas nama Anda di situs itu hingga {date}. Kunci ini tidak disimpan di browser ini dan dapat digunakan di luar browser, misalnya oleh sebuah program. Siapa pun yang memegangnya dapat bertindak sebagai Anda di situs itu sampai saat itu. Tanda tangani hanya jika Anda memercayai situs ini dan Anda sendiri yang memintanya.",
+	"keyUseInvalid": "Situs ini meminta kunci dengan penggunaan atau durasi yang tidak diterima sub3."
+}

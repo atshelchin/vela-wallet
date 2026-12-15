@@ -10,19 +10,26 @@
  *   as it came — `returned` (its result verbatim), `rpc_error`, or
  *   `unreachable` (a throw, the pool giving up, no answer within one read's
  *   budget, a reply with no result) — and decides nothing from it;
- * - the device's multisig list (`multisigs_changed`) makes the machine refuse
- *   a request for one of them at once: the sheet opens refused, naming the
+ * - a Safe the request acts for is read first (an `eth_call` of `isOwner`):
+ *   read `true` it is refused `owner` — the sheet opens refused, naming the
  *   Safe, in the catalog's words; nothing is signed; closing it answers the
- *   site -32603 `parent_safe_blocked`;
- * - a Safe not on the list is read first (an `eth_call` of `isOwner`): read
- *   `true` it is refused `owner`, unreadable it is refused `unchecked`, and
- *   read `false` it is no refusal.
+ *   site -32603 `parent_safe_blocked` — unreadable it is refused
+ *   `unchecked`, and read `false` it is no refusal.
  */
 import '#lib/i18n/wasm-init.server.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 
 const submit = vi.hoisted(() => ({ calls: 0 }));
+// Spec 111: the wallet is active on Ethereum — this suite is about the
+// parent-Safe read, not the activation gate (`activation-gate.test.ts`).
+vi.mock('#lib/services/activation.ts', () => ({
+	readActivationReading: async () => ({
+		activation: 'active',
+		basis: 'corroborated',
+		deployment_lapsed: false
+	})
+}));
 vi.mock('#lib/services/dapp-submit.ts', async (importOriginal) => {
 	const actual = await importOriginal<typeof import('#lib/services/dapp-submit.ts')>();
 	return {
@@ -37,7 +44,6 @@ vi.mock('#lib/services/dapp-submit.ts', async (importOriginal) => {
 import * as wasm from '../../../../../../rust/pkg-web/vela_core.js';
 import type { SignView } from '#lib/core/generated/SignView.ts';
 import type { SignShellResult } from '#lib/core/generated/SignShellResult.ts';
-import { signErrorWords } from '#lib/core/kernels.ts';
 import { resolveSigningMessages } from '#lib/i18n/engine.server.ts';
 import { PoolFailedError } from '#lib/services/rpc-pool.ts';
 import { fill } from '#lib/wallet/messages.ts';
@@ -76,15 +82,13 @@ const VECTOR = JSON.parse(
 };
 
 /**
- * r18-23: the Safe as the sentence names it — EIP-55, shortened (the
- * vector's parent `0x5afe…5afe`, checksummed): never the lowercase the
- * request carried.
+ * r18-23: the Safe as the sentence names it — EIP-55, shortened: never the
+ * lowercase the request carried.
  */
-const PARENT_SHORT = '0x5afe5a…fe5AfE';
 const UNKNOWN_SHORT = '0x777777…777777';
 
 const CASE_A = VECTOR.cases.find(
-	(c) => c.name === 'a: execTransaction(swapOwner) on a multisig on the list, v=1'
+	(c) => c.name === 'a: execTransaction(swapOwner) on a Safe the account owns, v=1'
 )!;
 /** ABI `true` / `false`, as a node answers `isOwner`. */
 const TRUE = '0x' + '0'.repeat(63) + '1';
@@ -229,7 +233,7 @@ describe('read_safe_owner — the node’s answer, as it came', () => {
 	});
 
 	it('R22: one node saying "not an owner" does not stand — the request is refused unchecked', async () => {
-		const run = await arrive(caseParams('unknown contract: read first'), [], async () => ({
+		const run = await arrive(caseParams('unknown contract: read first'), async () => ({
 			body: { result: FALSE },
 			witnessBody: null,
 			ownNode: false
@@ -317,12 +321,11 @@ const APPROVE = {
 } as const;
 
 /**
- * The real core and the real executor: this device's multisigs, then a
- * site's request `params` from the vector's signer on the vector's chain.
+ * The real core and the real executor: a site's request `params` from the
+ * vector's signer on the vector's chain.
  */
 async function arrive(
 	params: unknown[],
-	known: string[],
 	ownerCall?: SafeOwnerCall,
 	method = 'eth_sendTransaction'
 ) {
@@ -346,7 +349,6 @@ async function arrive(
 		accounts: [{ address: VECTOR.signer, credential_id: 'cred-1' }],
 		active_index: 0
 	});
-	session.dispatch({ type: 'multisigs_changed', addresses: known });
 	session.dispatch({
 		type: 'request_arrived',
 		id: 'rid-31',
@@ -393,60 +395,9 @@ function caseParams(name: string): unknown[] {
 	return found.input.params;
 }
 
-describe('a multisig on this device’s list (multisigs_changed)', () => {
-	it('case (a) is refused at once — named, unsignable, answered -32603 parent_safe_blocked', async () => {
-		submit.calls = 0;
-		const run = await arrive(CASE_A.input.params, [VECTOR.parent]);
-		const view = run.view();
-		expect(view.surface).not.toBe('hidden');
-		expect(view.blocked).toMatchObject({
-			function: 'execTransaction',
-			parent: VECTOR.parent,
-			reason: 'member'
-		});
-		expect(view.error?.kind).toBe('parent_safe_blocked');
-		expect(view.confirm_gate_open).toBe(false);
-		expect(view.confirm_block).toBe('refused');
-		// No read for a Safe already known, and nothing answered yet: the sheet
-		// says why first.
-		expect(run.reads).toEqual([]);
-		expect(run.answers).toEqual([]);
-
-		// The sheet's words: the catalog's, with the function and the Safe.
-		for (const locale of ['en', 'zh'] as const) {
-			const m = resolveSigningMessages(locale);
-			expect(selfCallBlockedText(view.blocked!, m), locale).toBe(
-				fill(m.parentSafeBlocked, {
-					function: 'execTransaction',
-					safe: PARENT_SHORT
-				})
-			);
-			expect(m.parentSafeBlocked, locale).not.toContain('componentsUi.');
-		}
-
-		// Confirming anyway signs nothing.
-		await run.approve();
-		expect(submit.calls).toBe(0);
-
-		await run.close();
-		expect(submit.calls).toBe(0);
-		expect(run.answers).toEqual([
-			{
-				id: 'rid-31',
-				result: undefined,
-				error: expect.objectContaining({
-					code: -32603,
-					kind: 'parent_safe_blocked',
-					// The core's detail names the call and the Safe.
-					message: signErrorWords('parent_safe_blocked', `execTransaction on ${VECTOR.parent}`)
-				})
-			}
-		]);
-		expect(run.faults).toEqual([]);
-	});
-
-	it('the same request with nothing on the list is read on chain first', async () => {
-		const run = await arrive(CASE_A.input.params, [], async () => agreed({ result: TRUE }));
+describe('a Safe this account owns, asked by a site', () => {
+	it('is read on chain first, then refused `owner`', async () => {
+		const run = await arrive(CASE_A.input.params, async () => agreed({ result: TRUE }));
 		await vi.waitFor(() => expect(run.view().blocked).not.toBeNull());
 		expect(run.reads).toHaveLength(1);
 		expect(run.view().blocked).toMatchObject({ parent: VECTOR.parent, reason: 'owner' });
@@ -454,18 +405,15 @@ describe('a multisig on this device’s list (multisigs_changed)', () => {
 	});
 });
 
-describe('a Safe not on the list: read (isOwner) before it can be signed', () => {
+describe('a Safe the request acts for: read (isOwner) before it can be signed', () => {
 	const isOwnerData = VECTOR.isOwnerSelector + VECTOR.signer.slice(2).padStart(64, '0');
 
 	it('isOwner true: refused `owner`, after one eth_call through the executor', async () => {
 		submit.calls = 0;
-		const run = await arrive(
-			caseParams('unknown Safe, isOwner true: refused'),
-			[VECTOR.parent],
-			async () =>
-				agreed({
-					result: TRUE
-				})
+		const run = await arrive(caseParams('unknown Safe, isOwner true: refused'), async () =>
+			agreed({
+				result: TRUE
+			})
 		);
 		await vi.waitFor(() => expect(run.view().blocked).not.toBeNull());
 		expect(run.reads).toEqual([
@@ -492,7 +440,7 @@ describe('a Safe not on the list: read (isOwner) before it can be signed', () =>
 
 	it('unreachable: refused `unchecked`, in the unchecked words', async () => {
 		submit.calls = 0;
-		const run = await arrive(caseParams('unknown contract: read first'), [], async () => {
+		const run = await arrive(caseParams('unknown contract: read first'), async () => {
 			throw new PoolFailedError(`All RPC endpoints failed for chain ${VECTOR.chainId}`, {
 				maybeDelivered: false,
 				rateLimited: false
@@ -518,7 +466,6 @@ describe('a Safe not on the list: read (isOwner) before it can be signed', () =>
 		let answer: (value: Awaited<ReturnType<SafeOwnerCall>>) => void = () => {};
 		const run = await arrive(
 			caseParams('unknown contract: read first'),
-			[],
 			() => new Promise((resolve) => (answer = resolve))
 		);
 		await vi.waitFor(() => expect(run.reads).toHaveLength(1));
@@ -544,7 +491,6 @@ describe('a Safe not on the list: read (isOwner) before it can be signed', () =>
 		let answer: (value: Awaited<ReturnType<SafeOwnerCall>>) => void = () => {};
 		const run = await arrive(
 			caseParams('unknown Safe, SafeMessage, isOwner true: refused'),
-			[],
 			() => new Promise((resolve) => (answer = resolve)),
 			'eth_signTypedData_v4'
 		);

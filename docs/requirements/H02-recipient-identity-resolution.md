@@ -1,5 +1,7 @@
 # H02 · Recipient Identity Resolution (Name Services)
 
+> **Spec 111 (2026-12-06) (B6):** the "Vela Passkey Index" step goes with the index service; recipient naming keeps the on-chain name services and the wallet's own accounts. (At the time of this note the web shell's `app-web/vela-wallet/src/lib/services/recipient-identity.ts` still imports `public-key-index.ts`; the spec, not that leftover, is the intent.)
+
 | | |
 |---|---|
 | **Epic** | H — Send & Receive |
@@ -28,7 +30,7 @@ API." Priority ordering picks the most Vela-relevant name first.
 
 ## 4. Functional requirements
 
-- **FR-1** — Query name services **in parallel**; return the **first match by priority**: Vela Passkey Index → `.bnb` → `.arb` → `.g` → Basename → ENS.
+- **FR-1** — Query name services **in parallel**; return the **first match by priority**: ~~Vela Passkey Index~~ (removed, spec 111) → `.bnb` → `.arb` → `.g` → Basename → ENS.
 - **FR-2** — Resolve via **direct RPC** over the pool (F03); no third-party name API.
 - **FR-3** — Cache **only positive** results for **24h**; negatives are not cached (re-resolve later).
 - **FR-4** — Surface the resolved name in send (H01), activity (D08), and signing (I01) — never as proof of identity (risk checks H03 still run).

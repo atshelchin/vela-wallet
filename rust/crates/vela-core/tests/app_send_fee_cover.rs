@@ -86,7 +86,6 @@ fn token_of(row: &Value) -> SendToken {
         decimals: u32::try_from(row["decimals"].as_u64().expect("decimals")).expect("u32"),
         token_address: opt_text(&row["address"]),
         price_usd: Some(1.0),
-        logo_urls: vec![],
         spam: false,
     }
 }
@@ -143,7 +142,6 @@ fn picked(case: &Value) -> (Sut, SendToken) {
             id: "cred-1".to_owned(),
             address: ACCOUNT.to_owned(),
             name: None,
-            multisig: None,
         }),
         params: SendOpenParams::default(),
         display: SendDisplayContext {
@@ -184,6 +182,11 @@ fn settle(sut: &mut Sut, quote: Option<&FeeEstimateView>) {
         };
         let answer = match &op {
             Op::PrewarmFees { .. } => Res::FeesPrewarmed,
+            // Spec 111 (B8): the account is active on Ethereum.
+            Op::ReadActivation { .. } => Res::ActivationRead {
+                activation: vela_core::app::activation::Activation::Active,
+                basis: None,
+            },
             Op::LoadAccountCredential { .. } => Res::AccountCredential {
                 public_key_hex: Some("04deadbeef".to_owned()),
             },

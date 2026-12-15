@@ -22,7 +22,7 @@
  * byte count, because it is then never swept by "clear all caches". The
  * wallet itself (`vela.accounts`, `vela.activeAccountIndex`) and the
  * preferences are such keys — no storage row clears them; that is sign-out's
- * and erase's job.
+ * job (and the browser's own site-data setting clears everything).
  *
  * Every function here that reads the catalog runs after `loadCore()`; the
  * exported async ones await it themselves.
@@ -48,16 +48,12 @@ import { dropHoldingsMemory } from './holdings-cache';
 export type StorageGroupId = 'user' | 'cache' | 'sessions';
 
 /** The drawn rows, by the ids the fixture layer gives them — the catalog's own. */
-export type StorageItemId =
-	'transactions' | 'contacts' | 'custom' | 'browsing' | 'balances' | 'rates' | 'scan' | 'dapps';
+export type StorageItemId = 'transactions' | 'custom' | 'balances' | 'scan' | 'dapps';
 
 export const STORAGE_ITEM_IDS: readonly StorageItemId[] = [
 	'transactions',
-	'contacts',
 	'custom',
-	'browsing',
 	'balances',
-	'rates',
 	'scan',
 	'dapps'
 ];
@@ -98,8 +94,7 @@ export function isCacheKey(key: string): boolean {
 
 /**
  * Is this one of ours at all? The namespace and the one unprefixed cache the
- * catalog knows — including the key the erase keeps on purpose, which is
- * still Vela's on this device (`storage_catalog::is_ours`).
+ * catalog knows (`storage_catalog::is_ours`).
  */
 function isOurs(key: string): boolean {
 	return storageIsOurs(key);
@@ -173,7 +168,6 @@ function emptyReport(): DeviceStorageReport {
 function countFor(id: StorageItemId, entry: Entry): number {
 	switch (id) {
 		case 'transactions':
-		case 'contacts':
 		case 'custom':
 			return recordsIn(entry.value);
 		case 'dapps':

@@ -72,18 +72,9 @@ The following are critical details that Claude Code cannot infer on its own and 
 - Always rm -rf the user data directory before each run
 - If `__name is not defined` error in page.evaluate → use string form `page.evaluate('string')` instead
 
-**Safari Extension:**
-- Does not support MV3 service workers (use background page), use browser.* not chrome.*
-- First-time enable and authorization cannot be automated, requires XCUITest or manual user action
-
-**Mobile devices (app-android / app-ios):**
-- Android: Enable USB debugging + confirm with adb devices; "unauthorized" → check phone popup + use data cable not charging cable; install with `./gradlew :app:installDebug`
-- iOS: Developer mode + Xcode trust + code signing; the xcframework must be built first (`rust/scripts/build-ios-xcframework.sh`)
-- Screenshots: `adb exec-out screencap -p > /tmp/s.png` / `xcrun simctl io booted screenshot`
-
-**Swift / Xcode:**
-- Run tests from CLI: `xcodebuild test -scheme X -destination '...' | xcpretty`
-- Simulator: `xcrun simctl boot "iPhone 15"`
+**Phone browsers (the web wallet on a phone; Vela has no iOS or Android app since spec 111):**
+- Android Chrome: USB debugging + `adb devices`, then `chrome://inspect` from the desktop; screenshots `adb exec-out screencap -p > /tmp/s.png`
+- iOS Safari: Web Inspector on (Settings → Safari → Advanced), inspect from desktop Safari's Develop menu; the Simulator (`xcrun simctl boot "iPhone 15"`, `xcrun simctl io booted screenshot`) runs mobile Safari too
 
 **Rust:**
 - cargo test runs in parallel by default, add #[serial] for tests sharing resources

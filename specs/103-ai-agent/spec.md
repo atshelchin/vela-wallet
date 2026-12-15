@@ -1,5 +1,7 @@
 # 103 — The wallet's intents: one way in for the person and an AI agent
 
+> **Superseded** by spec 111 D17 (2026-12-15): the wallet has no ClientMCP / AI-agent channel any more; an agent uses Vela through the whitepaper's A.13. Kept as history.
+
 **Status:** draft · 2026-10-20 · web first
 **Protocol:** ClientMCP (`clientmcp.v1`): the wallet dials a bridge over one WebSocket; the bridge serves the wallet's tools to any MCP client at `…/mcp`. Risk and outcomes use the protocol's application conventions (ClientMCP SPEC §9).
 

@@ -1,10 +1,14 @@
-> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet`、`app-desktop/vela-wallet`、`app-ios`、`app-android` 各自的 README，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet` 的 README(`app-ios`、`app-android` 已在 spec 111 D8 删除,`app-desktop` 已在 D9 删除)，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+
+> **勘误(2026-12-06,spec 111)**:iOS / Android 应用、多签、通讯录(联系人)、内置 dApp 浏览器,以及 `ethereum-data`(链信息/代币列表)、`vela-currency`(汇率)、`p256-index`(公钥索引)三个服务均已移除。Vela 现只发 Web 钱包与由它构建、Vela 自行分发的浏览器扩展(不上任何商店;桌面应用也已在同日的 D9 移除);网络信息随构建内置,代币只内置 USDC / USDT(USDT0)/ DAI,价格只来自以太坊主网的 Chainlink;钱包在以太坊上的第一笔交易(激活,账户自付,Vela 不赞助)即是公钥的链上记录,新设备「先填地址」登录,Gnosis 注册表合约只为老钱包只读;语言只剩英文与简体中文。下文凡涉及上述已移除内容(含商店上架、付费下载、原生壳、索引服务恢复链路),均为历史,不是现状——现状见 01 / 02 / 05。
 
 # 08 — 未决事项 (Open Issues)
 
 > 每项含:负责条件(谁/什么权限才能做)、优先级、验收标准。状态日期 2026-07-02。
 
 ## A. 上线阻塞(Android 商店路径)
+
+> **整节作废(2026-12-06,spec 111 D8)**:iOS / Android 应用已移除,任何面都不上应用商店、不付费下载。A1–A3 及 B1、B2(iOS 专属)仅作历史;下文提到的 `docs/NATIVE-LAUNCH-CHECKLIST.md` 与 `docs/store-submission/` 已删除(数据流事实见 `docs/privacy-evidence.md`)。
 
 ### A1. Android 发布签名(P1,阻塞 Play 上架)——路径已定:EAS 托管(2026-07-03)
 - **现状**:项目已接 EAS Build(eas.json + projectId + 双平台生产工作流)。签名主路径=EAS 云端生成并托管 upload keystore,**本地 keystore 保管责任消失**(建议 `eas credentials` 下载一份冷备)。`plugins/with-release-signing.js` 保留作本地 gradlew 后备路径,与 EAS 构建互不干扰(EAS 注入 `eas-build.gradle` 覆盖项目签名配置,插件的 debug-回退 WARNING 在 EAS 日志中属预期噪音)。
@@ -39,7 +43,7 @@
 ### B3. getvela.app API 滥用防护(P2)✅ 已解决(2026-09-22,spec 081 FR-015)
 原文:bundler/wallet/nft/transactions 代理无速率限制(bug-report 有),建议用 Cloudflare WAF rate-limiting 兜住。
 **实际做法是直接删除**:全仓 + vela-relay + p256-index 复核确认 `api/{wallet,transactions,nft,bundler,proxy}` 五条**零调用方**(只有 specs/docs 里的散文提到),已随本 spec 删除,连带 `ALCHEMY_API_KEY` / `PIMLICO_API_KEY` / `BUNDLER_PROVIDER` 三个 env 一并作废。没有路由就不需要限流规则。
-剩下的 `og` / `downloads` / `bug-report` / `exchange-rate` 四条:`bug-report` 自带 per-IP 5 次/10 分钟;另外三条只读、无密钥、无上游成本。
+剩下的 `og` / `downloads` / bug report / `exchange-rate` 四条:bug report 自带 per-IP 5 次/10 分钟;另外三条只读、无密钥、无上游成本。(2026-12-15 更新:四条都已删除,bug report 随 spec 111 D18;官网已无 API。)
 **顺带纠正一条长期误解**:钱包从未走 `getvela.app/api/bundler`——bundler 的默认是自营中继 `https://vela-relay-cf.getvela.app`(核心 `rust/crates/vela-core/src/app/network_admin.rs:154` 的 `DEFAULT_BUNDLER_SERVICE_URL`),在另一个仓库。
 
 ### B4. `/api/proxy` SSRF 加固(P3)✅ 已解决(2026-09-22,spec 081 FR-015)
@@ -54,7 +58,7 @@
 本地 2.5 分钟全绿(62/63,1 skip)。需要 runner 上装 Chromium + 评估稳定性。
 **验收**:CI 连续 10 次无 flake 后设为必过。
 
-### C3. p256-index 灾备重建脚本(P2)
+### C3. p256-index 灾备重建脚本(P2)——**作废(spec 111)**:索引服务已移除,公钥记录就是以太坊上 Safe 的部署本身,无需重建
 索引 D1 若丢失,新设备恢复受阻。Safe 部署事件含公钥,可链上重建。脚本尚不存在(属 biubiu-projects 仓库范畴)。
 **验收**:演练:从链上事件重建一条索引记录并被 App 查询命中。
 
@@ -73,6 +77,6 @@
 
 ## D. 已知行为限制(非缺陷,记录在案)
 
-- passkey 不可导出:恢复 = 平台同步(iCloud/Google)+ p256-index;两者都丢则地址找不回(资金仍在链上,但无签名能力=永久锁定)。**面向用户的恢复说明文档尚未写**(建议列入上架前材料)
+- passkey 不可导出:恢复 = 平台同步(iCloud/Google)的 passkey + 钱包地址(spec 111 起不再有 p256-index;多钥匙钱包须先在以太坊上激活才能在新设备添加);passkey 全丢则(资金仍在链上,但无签名能力=永久锁定)。**面向用户的恢复说明文档尚未写**(建议列入上架前材料)
 - 无第三方审计且未排期(memory: 定位话术是"开源+社区+AI 审查",**永远不说 audit is planned**)
 - E2E 不做真实滑动确认发送(实链时序);链上真实发送靠 parallel space 手动+`parallel-onchain.spec` 的有限覆盖

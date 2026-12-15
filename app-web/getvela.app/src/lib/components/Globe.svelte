@@ -9,7 +9,7 @@
 	 * headline and one button.
 	 *
 	 * Deliberately NOT a WebGL globe library: this is one element on a marketing
-	 * page that is prerendered for fifteen locales, and none of them should pay
+	 * page that is prerendered for every locale, and none of them should pay
 	 * several hundred kilobytes for it. Which lattice points are land was decided
 	 * at build time (scripts/gen-globe-data.mjs), so the page ships a ~1.8 kB
 	 * bitmask instead of a world map and the runtime never parses any geography.

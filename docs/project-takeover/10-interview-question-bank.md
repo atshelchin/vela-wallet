@@ -1,6 +1,12 @@
-> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet`、`app-desktop/vela-wallet`、`app-ios`、`app-android` 各自的 README，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+> **勘误（2026-09-11，spec 039）**：本文写于 Expo / React Native 应用仍在仓库内的时期。该应用（`src/`、`e2e/`、`modules/`、`plugins/`、`targets/`）及其工具链已在 spec 039（`specs/039-retire-expo-tree/`）退役并删除；文中出现的 `src/**` 路径与 `npm run build:web`、`npx expo …`、`eas build`、`jest`、`playwright` 等根目录命令已不存在。现行实现与命令见 `app-web/vela-wallet` 的 README(`app-ios`、`app-android` 已在 spec 111 D8 删除,`app-desktop` 已在 D9 删除)，以及 `scripts/package.json` 里的工具脚本（根目录不放任何 npm 文件）。正文按原样保留，作为历史记录。
+
+> **勘误(2026-12-06,spec 111)**:iOS / Android 应用、多签、通讯录(联系人)、内置 dApp 浏览器,以及 `ethereum-data`(链信息/代币列表)、`vela-currency`(汇率)、`p256-index`(公钥索引)三个服务均已移除。Vela 现只发 Web 钱包与由它构建、Vela 自行分发的浏览器扩展(不上任何商店;桌面应用也已在同日的 D9 移除);网络信息随构建内置,代币只内置 USDC / USDT(USDT0)/ DAI,价格只来自以太坊主网的 Chainlink;钱包在以太坊上的第一笔交易(激活,账户自付,Vela 不赞助)即是公钥的链上记录,新设备「先填地址」登录,Gnosis 注册表合约只为老钱包只读;语言只剩英文与简体中文。下文凡涉及上述已移除内容(含商店上架、付费下载、原生壳、索引服务恢复链路),均为历史,不是现状——现状见 01 / 02 / 05。
+
+> **spec 111 对本题库的影响**:以下题目问的是已移除的东西,**不得用来考或教现行设计**:D3-identity-chain-Q1(iOS/Android 原生分派)、D3-identity-chain-Q3 与 Q4(经 p256-index 的新设备恢复、公钥上传重试队列)、D3-identity-chain-Q6 追问 1(索引服务的 metadata 字段)、综合-Q2(以联系人为白名单——通讯录已移除)。现行事实:钱包不上传公钥;以太坊上的第一笔交易(激活)部署 Safe 并把全部钥匙的公钥写上链;新设备「添加钱包」先填地址 → 读以太坊上 Safe 的 owners 与签名器 `getConfiguration()` → 校验推导地址 → 用一把本机 passkey 断言一次匹配(`rust/crates/vela-core/src/registry_chain.rs`、`app/activation.rs`,spec 111 D5/B11)。
 
 > **勘误（2026-09-22，spec 081 FR-015）**：官网 `app-web/getvela.app` 的五条路由 `api/{wallet,transactions,nft,bundler,proxy}` 已删除（复核后确认没有任何调用方），`ALCHEMY_API_KEY` / `PIMLICO_API_KEY` / `BUNDLER_PROVIDER` 三个环境变量随之作废。**D11-D12-ops-external-Q5 / Q6 的题干描述的是删除前的状态**，按历史场景作答即可；若你在现在的代码里找不到这些文件，那不是你找错了。（现存 API 只有 `og` / `downloads` / `bug-report` / `exchange-rate` 四条。）
+
+> **勘误(2026-12-15,spec 111 D18)**:官网的 bug report 接口(连同 `GITHUB_BUG_TOKEN`、R2 截图存储)与钱包里的「发送反馈」已删除;钱包不发送任何报告,联系维护者走 GitHub issues(普通链接,不预填、不带数据)。官网已无 API。凡以一键 bug report、它的限流或 503 降级为前提的题目(D11-D12-ops-external-Q3 / Q5 / Q6 等),描述的是删除前的状态,按历史场景作答。
 
 # 10 — 接管面试题库(受训者可读版)
 

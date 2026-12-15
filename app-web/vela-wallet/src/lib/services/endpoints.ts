@@ -18,19 +18,11 @@ import { allowedOrNull } from './url-policy';
  * own. Named as the stored record names them.
  */
 export const DEFAULT_SERVICE_ENDPOINTS = {
-	ethereumDataURL: SERVICE_DEFAULTS.ethereumDataUrl,
-	passkeyIndexURL: SERVICE_DEFAULTS.passkeyIndexUrl,
 	bundlerServiceURL: SERVICE_DEFAULTS.bundlerServiceUrl,
-	// Vela's self-hosted Frankfurter instance (github.com/mondaylabsltd/vela-currency):
-	// FOSS, no key, ~160 currencies incl. VND. base=USD is required (default base is EUR).
-	fiatRatesURL: SERVICE_DEFAULTS.fiatRatesUrl,
 	// Spec 038 #E4: the AAGUID directory is meant to be OUR node; until it
 	// exists the default is the one the core's catalog names, and the field
 	// is what moves the lookup the day it does — no build in between.
-	aaguidDirectoryURL: SERVICE_DEFAULTS.aaguidDirectoryUrl,
-	// The multisig service (Safe Genesis Registry): records multisigs and
-	// carries their proposals.
-	genesisServiceURL: SERVICE_DEFAULTS.genesisServiceUrl
+	aaguidDirectoryURL: SERVICE_DEFAULTS.aaguidDirectoryUrl
 } as const;
 
 /**
@@ -42,10 +34,6 @@ function stored(value: string | undefined, fallback: string): string {
 	return allowedOrNull(value) ?? fallback;
 }
 
-export function getEthereumDataURL(): string {
-	return stored(loadServiceEndpoints().ethereumDataURL, DEFAULT_SERVICE_ENDPOINTS.ethereumDataURL);
-}
-
 export function getBundlerServiceURL(): string {
 	return stored(
 		loadServiceEndpoints().bundlerServiceURL,
@@ -53,28 +41,9 @@ export function getBundlerServiceURL(): string {
 	);
 }
 
-export function getFiatRatesURL(): string {
-	return stored(loadServiceEndpoints().fiatRatesURL, DEFAULT_SERVICE_ENDPOINTS.fiatRatesURL);
-}
-
-export function getPasskeyIndexURL(): string {
-	return stored(loadServiceEndpoints().passkeyIndexURL, DEFAULT_SERVICE_ENDPOINTS.passkeyIndexURL);
-}
-
 export function getAaguidDirectoryURL(): string {
 	return stored(
 		loadServiceEndpoints().aaguidDirectoryURL,
 		DEFAULT_SERVICE_ENDPOINTS.aaguidDirectoryURL
 	);
-}
-
-/**
- * The multisig service in use, no trailing slash (its paths are appended);
- * the default when the record holds none, or one the rule refuses.
- */
-export function getGenesisServiceURL(): string {
-	return stored(
-		loadServiceEndpoints().genesisServiceURL,
-		DEFAULT_SERVICE_ENDPOINTS.genesisServiceURL
-	).replace(/\/+$/, '');
 }

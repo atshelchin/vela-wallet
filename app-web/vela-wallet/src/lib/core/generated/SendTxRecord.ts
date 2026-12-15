@@ -13,7 +13,7 @@ tx_hash: string, from: string, to: string, to_name: string | null,
 /**
  * Human decimal amount string.
  */
-value: string, symbol: string, decimals: number, logo_urls: Array<string>, chain_id: number, 
+value: string, symbol: string, decimals: number, chain_id: number, 
 /**
  * Epoch seconds (`Math.floor(Date.now() / 1000)` — derived from the
  * submit result's `now_ms`; the core holds no clock).

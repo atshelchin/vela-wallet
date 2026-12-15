@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- stand-ins for the resident machines */
 /**
- * The signing host in a browser (spec 082 T214; G37 part, G65).
+ * The signing host in a browser (spec 082 T214; G37 part).
  *
  * G37 (EX-W1): the relay's reply was lost, so the landing rose before the page
  * was answered; the chain check found the op and 已确认 closed itself after its
@@ -9,13 +9,8 @@
  * answer finally went out. After a landing for a request was raised and
  * closed, that request's sheet waits hidden for its answer.
  *
- * G65 (EX4): A signed with B's Connect already queued; the full-panel
- * 已签名！ tick covered B's card for ≥ 1.4 s. When another request is owed,
- * the tick is skipped; with none, it shows as before (L-PANEL).
- *
  * The resident machines are stood in for (their own suites drive the core);
- * what is real here is `SigningHost`, the sheet, the receipt and the panel's
- * surface.
+ * what is real here is `SigningHost`, the sheet and the receipt.
  */
 import { flushSync, tick } from 'svelte';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -234,7 +229,6 @@ vi.mock('#lib/signing/dapp-receipt.ts', async (importOriginal) => {
 });
 
 import SigningHost from './SigningHost.svelte';
-import { panelSurface } from '#lib/dapp/panel-surface.svelte.ts';
 import { INITIAL_SIGN_VIEW } from '#lib/signing/core/sign-resident.svelte.ts';
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -328,32 +322,7 @@ function mount() {
 	};
 }
 
-function fakeChrome() {
-	const toSurface: ((m: unknown) => void)[] = [];
-	return {
-		chrome: {
-			runtime: {
-				id: 'ext',
-				connect: () => ({
-					postMessage: () => {},
-					disconnect: () => {},
-					onMessage: { addListener: (fn: (m: unknown) => void) => toSurface.push(fn) },
-					onDisconnect: { addListener: () => {} }
-				}),
-				sendMessage: async () => ({ delivered: true })
-			},
-			windows: { getCurrent: async () => ({ id: 3 }) },
-			storage: { onChanged: { addListener: () => {}, removeListener: () => {} } }
-		},
-		push: (m: unknown) => {
-			for (const fn of [...toSurface]) fn(m);
-		}
-	};
-}
-
 afterEach(() => {
-	panelSurface.stop();
-	delete (globalThis as { chrome?: unknown }).chrome;
 	fake = new Fake();
 });
 
@@ -794,8 +763,9 @@ describe('after the landing closes, the sheet does not fall back to submitting (
 	});
 });
 
-describe('the signed tick and a queued request (G65)', () => {
-	async function signed(view: ReturnType<typeof mount>, over?: () => void) {
+describe('the signed tick', () => {
+	it('shows once a message is signed', async () => {
+		const view = mount();
 		fake.sign.view = {
 			...INITIAL_SIGN_VIEW,
 			surface: 'sheet',
@@ -808,53 +778,7 @@ describe('the signed tick and a queued request (G65)', () => {
 		fake.sign.answered = { id: 's:1', ok: true };
 		fake.sign.view = { ...INITIAL_SIGN_VIEW };
 		flushSync();
-		over?.();
-		flushSync();
 		await tick();
-	}
-
-	it('with nothing queued, the tick shows (L-PANEL unchanged)', async () => {
-		const view = mount();
-		await signed(view);
-		expect(view.text()).toContain('Signed!');
-		await view.screen.unmount();
-	});
-
-	it('with another request owed in the panel, the tick is skipped', async () => {
-		const env = fakeChrome();
-		(globalThis as { chrome?: unknown }).chrome = env.chrome as any;
-		await panelSurface.start({ kind: 'panel', windowId: 3 });
-		const owed = (rid: string, id: string, origin: string) => ({
-			type: 'owed',
-			request: { rid, id, method: 'personal_sign', params: [], origin, tabId: 7, at: 1 }
-		});
-		// The panel owes A (the one being signed)…
-		env.push(owed('7:s:1', 's:1', 'https://a.example'));
-		const view = mount();
-		// …and once A is answered, the worker hands B over.
-		await signed(view, () => env.push(owed('9:b:1', 'b:1', 'https://b.example')));
-		expect(view.landing()).toBeNull();
-		await view.screen.unmount();
-	});
-
-	it('the request just signed is not "another" one: its own tick still shows', async () => {
-		const env = fakeChrome();
-		(globalThis as { chrome?: unknown }).chrome = env.chrome as any;
-		await panelSurface.start({ kind: 'panel', windowId: 3 });
-		env.push({
-			type: 'owed',
-			request: {
-				rid: '7:s:1',
-				id: 's:1',
-				method: 'personal_sign',
-				params: [],
-				origin: 'https://a.example',
-				tabId: 7,
-				at: 1
-			}
-		});
-		const view = mount();
-		await signed(view);
 		expect(view.text()).toContain('Signed!');
 		await view.screen.unmount();
 	});

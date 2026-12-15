@@ -73,7 +73,7 @@ signthis.getvela.app 加载（除非你添加了自己部署的 SignThis），�
 ## 如果 Vela 关门了呢？
 
 你的资金留在链上你自己的 Safe 里。对于已有的钱包，SignThis 自己的扩展（包括你自己编译的扩展）在你自己运行的
-网页钱包副本请求时，不依赖 getvela.app 也能用你 getvela.app 的通行密钥签名；每一项服务都是开源的、别人也能运行。[自托管指南](/zh/docs/self-hosting#if-getvela-app-disappears)
+网页钱包副本请求时，不依赖 getvela.app 也能用你的 Vela 通行密钥（`signthis.getvela.app`，旧钱包是 `getvela.app`）签名；每一项服务都是开源的、别人也能运行。[自托管指南](/zh/docs/self-hosting#if-getvela-app-disappears)
 列出了每条路及其限制。
 
 ## 我的问题这里没有。

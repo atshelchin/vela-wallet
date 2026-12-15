@@ -96,8 +96,8 @@ EntryPoint — are audited. Vela's own code is not, and no audit is scheduled. S
 ## What if Vela shuts down?
 
 Your funds stay in your Safe on-chain. For an existing wallet, SignThis's own
-extension, including one you build yourself, signs with your getvela.app passkey
-without getvela.app, when a copy of the web wallet you run asks it; every service
+extension, including one you build yourself, signs with your Vela passkey
+(`signthis.getvela.app`, or `getvela.app` for an older wallet) without getvela.app, when a copy of the web wallet you run asks it; every service
 is open source for someone else to run. The
 [self-hosting guide](/docs/self-hosting#if-getvela-app-disappears) lists the
 paths and their limits.

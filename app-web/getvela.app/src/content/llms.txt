@@ -19,21 +19,28 @@ Everything below is served as the repository’s own file, byte for byte (github
 - [SignThis request schema](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/request.schema.json): JSON Schema 2020-12 of a SignThis request.
 - [SignThis answer schema](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/answer.schema.json): JSON Schema 2020-12 of a SignThis answer.
 - [SignThis normative text record](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/normative.json): The SHA-256 of each normative SignThis file as published (append-only).
+- [SIGNTHIS-PROTOCOL-002: SignThis protocol v1 with one rule changed](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/README.md): SIGNTHIS-PROTOCOL-001 with one rule changed: a web page signs only for its own host name. Messages are unchanged; a requester tells the two apart by signer.version.
+- [SIGNTHIS-PROTOCOL-002 request.schema.json](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/request.schema.json): JSON Schema 2020-12 of a SignThis request (as 001).
+- [SIGNTHIS-PROTOCOL-002 answer.schema.json](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/answer.schema.json): JSON Schema 2020-12 of a SignThis answer (as 001).
+- [SIGNTHIS-PROTOCOL-002 normative.json](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/normative.json): The SHA-256 of each normative SIGNTHIS-PROTOCOL-002 file as published (append-only).
 - [ELUME-API-001: Elume HTTP API](https://getvela.app/spec/ELUME-API-001/README.md): The optional explainer SignThis can hand a request to. A Vela account never depends on it.
 - [ELUME-API-001 OpenAPI document](https://getvela.app/spec/ELUME-API-001/openapi.json): Elume’s HTTP API as OpenAPI.
 
 ## SignThis protocol text
 
-- [SignThis SPEC.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/SPEC.md): Normative: the request, the recipe, what the page shows and refuses, the answer.
-- [SignThis SPEC.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/SPEC.zh.md): SPEC.md in Simplified Chinese (a translation; the English text governs).
-- [SignThis CHANNELS.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/CHANNELS.md): Normative: how a request reaches the page and the answer comes back (link, postMessage, camera, paste, native messaging).
-- [SignThis CHANNELS.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/CHANNELS.zh.md): CHANNELS.md in Simplified Chinese (a translation; the English text governs).
-- [SignThis DEPLOY.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/DEPLOY.md): Normative: versions and their hashes, integrity, identities, the rpId, threats.
-- [SignThis DEPLOY.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/DEPLOY.zh.md): DEPLOY.md in Simplified Chinese (a translation; the English text governs).
-- [SignThis TOKENS.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/TOKENS.md): Cited by SPEC.md: the networks and tokens the signing page knows, and how it names them.
-- [SignThis TOKENS.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/TOKENS.zh.md): TOKENS.md in Simplified Chinese (a translation; the English text governs).
-- [SignThis EXAMPLES.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/EXAMPLES.md): Cited by SPEC.md: recipes for real operations (informative).
-- [SignThis EXAMPLES.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/EXAMPLES.zh.md): EXAMPLES.md in Simplified Chinese (a translation; the English text governs).
+- [SignThis SPEC.md (SIGNTHIS-PROTOCOL-001)](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/SPEC.md): SIGNTHIS-PROTOCOL-001's SPEC.md at its last revision (normative for pages of protocol 001).
+- [SignThis CHANNELS.md (SIGNTHIS-PROTOCOL-001)](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/CHANNELS.md): SIGNTHIS-PROTOCOL-001's CHANNELS.md at its last revision (normative for pages of protocol 001).
+- [SignThis DEPLOY.md (SIGNTHIS-PROTOCOL-001)](https://getvela.app/spec/SIGNTHIS-PROTOCOL-001/DEPLOY.md): SIGNTHIS-PROTOCOL-001's DEPLOY.md at its last revision (normative for pages of protocol 001).
+- [SignThis SPEC.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/SPEC.md): Normative: the request, the recipe, what the page shows and refuses, the answer.
+- [SignThis SPEC.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/SPEC.zh.md): SPEC.md in Simplified Chinese (a translation; the English text governs).
+- [SignThis CHANNELS.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/CHANNELS.md): Normative: how a request reaches the page and the answer comes back (link, postMessage, camera, paste, native messaging).
+- [SignThis CHANNELS.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/CHANNELS.zh.md): CHANNELS.md in Simplified Chinese (a translation; the English text governs).
+- [SignThis DEPLOY.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/DEPLOY.md): Normative: versions and their hashes, integrity, identities, the rpId, threats.
+- [SignThis DEPLOY.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/DEPLOY.zh.md): DEPLOY.md in Simplified Chinese (a translation; the English text governs).
+- [SignThis TOKENS.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/TOKENS.md): Cited by SPEC.md: the networks and tokens the signing page knows, and how it names them.
+- [SignThis TOKENS.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/TOKENS.zh.md): TOKENS.md in Simplified Chinese (a translation; the English text governs).
+- [SignThis EXAMPLES.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/EXAMPLES.md): Cited by SPEC.md: recipes for real operations (informative).
+- [SignThis EXAMPLES.zh.md](https://getvela.app/spec/SIGNTHIS-PROTOCOL-002/EXAMPLES.zh.md): EXAMPLES.md in Simplified Chinese (a translation; the English text governs).
 
 ## Optional
 

@@ -19,8 +19,9 @@ changes:
 - **Fixed when you install it.** The page is in your browser; nothing is served to
   you each time. The wallet still checks it by its hash before every signature, and
   accepts only a version it pins.
-- **Your passkey without the domain.** The extension signs with your `getvela.app`
-  passkey without asking `getvela.app` for anything. If that domain ever stopped
+- **Your passkey without the domain.** The extension signs with your Vela passkey
+  (`signthis.getvela.app`, or `getvela.app` for a wallet created before 15
+  December 2026) without asking `getvela.app` for anything. If that domain ever stopped
   answering, the extension would still sign. This is principle 4.5 of the
   [whitepaper](/docs/whitepaper), and what was verified is in its appendix, A.11.
 
@@ -54,11 +55,12 @@ money. You install it by hand, once.
 `brave://extensions` in Brave), turn on **Developer mode**, choose **Load
 unpacked** and pick the folder.
 
-**3. Let it sign for getvela.app.** Click the extension's toolbar icon. Its page
-opens and shows the passkey domain it signs for: `getvela.app`. Choose **Allow
-getvela.app**. Chrome asks to let the extension "read and change your data" on
-`getvela.app`: that is how Chrome words the permission it requires before an
-extension may use a site's passkeys. The extension makes no network request, and
+**3. Let it sign for Vela's passkeys.** Click the extension's toolbar icon. Its
+page opens and lists the passkey domains it signs for: `getvela.app` (wallets
+created before 15 December 2026) and `signthis.getvela.app` (every newer one).
+Choose **Allow** for each. Chrome asks to let the extension "read and change your
+data" on that domain: that is how Chrome words the permission it requires before
+an extension may use a site's passkeys. The extension makes no network request, and
 has no script that could read a site.
 
 The extension's ID is `akjipodoldpmankbgdefhiljmfjeemhl` on every install, from
@@ -74,7 +76,9 @@ any extension not installed from its store; you can dismiss it.
 When the web wallet finds the extension in your browser at a version it accepts, it
 offers it once for your wallet. You can also turn it on, or off, in **Settings →
 Service endpoints → Signing → Use the SignThis extension for this wallet**. It
-applies to wallets whose passkeys belong to `getvela.app`.
+applies to Vela wallets. A wallet whose passkeys belong to `getvela.app` (created
+before 15 December 2026) signs only here: no web page is asked for those
+passkeys. Settings → Keys moves such a wallet to new passkeys.
 
 From then on, when you confirm, the extension's window opens instead of the web
 page. Everything else is the same: you check the request there, confirm with your

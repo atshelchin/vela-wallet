@@ -136,6 +136,32 @@ export const MACHINE_FILES: MachineFile[] = [
 		section: 'Specifications',
 		full: false
 	},
+	// Spec 114: SIGNTHIS-PROTOCOL-002 — one rule changed (a web page signs only for its own host
+	// name); its normative text is SignThis's own files, served below under its identifier.
+	{
+		path: '/spec/SIGNTHIS-PROTOCOL-002/README.md',
+		source: 'docs/spec/SIGNTHIS-PROTOCOL-002/README.md',
+		title: 'SIGNTHIS-PROTOCOL-002: SignThis protocol v1 with one rule changed',
+		description:
+			'SIGNTHIS-PROTOCOL-001 with one rule changed: a web page signs only for its own host name. Messages are unchanged; a requester tells the two apart by signer.version.',
+		section: 'Specifications',
+		full: true
+	},
+	...(['request.schema.json', 'answer.schema.json', 'normative.json'] as const).map(
+		(name): MachineFile => ({
+			path: `/spec/SIGNTHIS-PROTOCOL-002/${name}`,
+			source: `docs/spec/SIGNTHIS-PROTOCOL-002/${name}`,
+			title: `SIGNTHIS-PROTOCOL-002 ${name}`,
+			description: {
+				'request.schema.json': 'JSON Schema 2020-12 of a SignThis request (as 001).',
+				'answer.schema.json': 'JSON Schema 2020-12 of a SignThis answer (as 001).',
+				'normative.json':
+					'The SHA-256 of each normative SIGNTHIS-PROTOCOL-002 file as published (append-only).'
+			}[name],
+			section: 'Specifications',
+			full: false
+		})
+	),
 	{
 		path: '/spec/ELUME-API-001/README.md',
 		source: 'docs/spec/ELUME-API-001/README.md',
@@ -153,10 +179,20 @@ export const MACHINE_FILES: MachineFile[] = [
 		section: 'Specifications',
 		full: false
 	},
+	// SIGNTHIS-PROTOCOL-001's normative text at its last revision, kept byte for byte.
+	...(['SPEC', 'CHANNELS', 'DEPLOY'] as const).map((name): MachineFile => ({
+		path: `/spec/SIGNTHIS-PROTOCOL-001/${name}.md`,
+		source: `docs/spec/SIGNTHIS-PROTOCOL-001/text/${name}.md`,
+		title: `SignThis ${name}.md (SIGNTHIS-PROTOCOL-001)`,
+		description: `SIGNTHIS-PROTOCOL-001's ${name}.md at its last revision (normative for pages of protocol 001).`,
+		section: 'SignThis protocol text',
+		full: false
+	})),
+	// SignThis's own files: SIGNTHIS-PROTOCOL-002's normative text, and the two SPEC.md cites.
 	...(['SPEC', 'CHANNELS', 'DEPLOY', 'TOKENS', 'EXAMPLES'] as const).flatMap(
 		(name): MachineFile[] => [
 			{
-				path: `/spec/SIGNTHIS-PROTOCOL-001/${name}.md`,
+				path: `/spec/SIGNTHIS-PROTOCOL-002/${name}.md`,
 				source: `services/signthis/${name}.md`,
 				title: `SignThis ${name}.md`,
 				description: {
@@ -172,7 +208,7 @@ export const MACHINE_FILES: MachineFile[] = [
 				full: true
 			},
 			{
-				path: `/spec/SIGNTHIS-PROTOCOL-001/${name}.zh.md`,
+				path: `/spec/SIGNTHIS-PROTOCOL-002/${name}.zh.md`,
 				source: `services/signthis/${name}.zh.md`,
 				title: `SignThis ${name}.zh.md`,
 				description: `${name}.md in Simplified Chinese (a translation; the English text governs).`,

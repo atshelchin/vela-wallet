@@ -1,8 +1,10 @@
 # 114 — New passkeys under rpId `signthis.getvela.app` (option C)
 
-**Status:** verification (2026-12-15). Nothing in the wallet, core or SignThis is changed yet; this
-document records what was measured before the implementation, and what the implementation must do.
-Branch `feat/slim-vela`. Follows spec 113 (option B, built) and spec 112 (key changes).
+**Status:** implemented (2026-12-15) — core, wallet, VELA-ACCOUNT-001 and the whitepaper (§9); SignThis
+by SIGNTHIS-PROTOCOL-002 (release `0f236eeb…`, pinned). §1–§8 record what was measured before the
+implementation, and are kept as measured. **Not yet in production**: the wallet build, SignThis's 002
+page at `signthis.getvela.app`, and the zone rules (owner). Branch `feat/slim-vela`. Follows spec 113
+(option B, built) and spec 112 (key changes).
 
 ## Owner decisions (2026-12-15)
 
@@ -394,7 +396,44 @@ wallet.
 
 | # | Question | Recommendation |
 | --- | --- | --- |
-| O1 | **C4 at the page vs SIGNTHIS-PROTOCOL-001 §8.** DEPLOY §2 says the web page signs for the request's rpId when its host is under it; refusing `getvela.app` on the web refuses a request v1 accepts, which README §8 says is protocol v2 and a **new identifier**, not a revision. It cannot be a Vela-instance-only policy without a different build: every deployment serves the same bytes (DEPLOY §1.6), `H` included. | Two layers. Now, within v1: the requester profile (README §4.1) gains "a requester of Vela accounts never opens a web endpoint for a `getvela.app` key; legacy keys go to the extension" — an amendment that changes no message (and the wallet/core enforce it). Then, for the page itself: **SIGNTHIS-PROTOCOL-002**, whose one normative change is DEPLOY §2's web rule ("a web deployment signs for its host name only"), messages otherwise unchanged; v1 stays published and pinned releases stay valid. Not a v1 revision of `normative.json`. |
-| O2 | **SignThis's caution for the wallet.** `wallet.getvela.app` is not a site of rpId `signthis.getvela.app`, so every new-key signature from the wallet shows "⚠ … not a site of signthis.getvela.app" (measured). | CHANNELS §2.1: when the rpId is the page's own host name, a site of the rpId is any host under the rpId's parent domain (here `*.getvela.app`). A display rule, no message changes meaning: a v1 clarification (`normative.json` revision). Or accept the caution as accurate and say so in the wallet. |
-| O3 | **The old passkey after migration.** Keeping it keeps the residual of §4 on every network not updated; deleting it makes the address undeployable on any network not yet done. | Migrate every built-in network in the same session (§4); then keep the legacy passkey, never use it on the web (C4), and tell the person it is needed only to open the address on a network Vela has not yet updated. Revisit if a network is added. |
-| O4 | **Cost.** Updating undeployed built-in networks deploys the account on each (gas on up to six networks, relay fees). | Only networks where the account has funds or history are mandatory; the rest are offered, with the residual stated. |
+| O1 | **Decided and built (2026-12-15)**: both layers — the wallet/core never route a `getvela.app` request to a web page (`endpoints::compatible`, `signing_route`, answer rule 3: extension origin only), and SignThis's page enforces it from **SIGNTHIS-PROTOCOL-002** (`0f236eeb…`). Was: **C4 at the page vs SIGNTHIS-PROTOCOL-001 §8.** DEPLOY §2 says the web page signs for the request's rpId when its host is under it; refusing `getvela.app` on the web refuses a request v1 accepts, which README §8 says is protocol v2 and a **new identifier**, not a revision. It cannot be a Vela-instance-only policy without a different build: every deployment serves the same bytes (DEPLOY §1.6), `H` included. | Two layers. Now, within v1: the requester profile (README §4.1) gains "a requester of Vela accounts never opens a web endpoint for a `getvela.app` key; legacy keys go to the extension" — an amendment that changes no message (and the wallet/core enforce it). Then, for the page itself: **SIGNTHIS-PROTOCOL-002**, whose one normative change is DEPLOY §2's web rule ("a web deployment signs for its host name only"), messages otherwise unchanged; v1 stays published and pinned releases stay valid. Not a v1 revision of `normative.json`. |
+| O2 | **Decided and built (2026-12-15)**: SIGNTHIS-PROTOCOL-001 amendment 3 — a postMessage requester that is not a site of the rpId is stated as a plain line ("Request from https://wallet.getvela.app."), not a caution. Was: **SignThis's caution for the wallet.** `wallet.getvela.app` is not a site of rpId `signthis.getvela.app`, so every new-key signature from the wallet shows "⚠ … not a site of signthis.getvela.app" (measured). | CHANNELS §2.1: when the rpId is the page's own host name, a site of the rpId is any host under the rpId's parent domain (here `*.getvela.app`). A display rule, no message changes meaning: a v1 clarification (`normative.json` revision). Or accept the caution as accurate and say so in the wallet. |
+| O3 | **Decided (2026-12-15)**: migration updates every built-in network, and the wallet says to keep the legacy passkey and why (§9). Was: **The old passkey after migration.** Keeping it keeps the residual of §4 on every network not updated; deleting it makes the address undeployable on any network not yet done. | Migrate every built-in network in the same session (§4); then keep the legacy passkey, never use it on the web (C4), and tell the person it is needed only to open the address on a network Vela has not yet updated. Revisit if a network is added. |
+| O4 | **Decided (2026-12-15)**: the 6 built-in mainnets, plus testnets only where the wallet was used. Was: **Cost.** Updating undeployed built-in networks deploys the account on each (gas on up to six networks, relay fees). | Only networks where the account has funds or history are mandatory; the rest are offered, with the residual stated. |
+
+## 9. Implementation (2026-12-15)
+
+What was built against §1's table, and the decisions made while building it.
+
+- **Core.** `pins::RP_ID = "signthis.getvela.app"`, `LEGACY_RP_ID = "getvela.app"`; a `create` request
+  for `getvela.app` is refused at build. A stored account's `signing_domain` is the **current** set's
+  rpId; `StoredFounding.rp_id` the **founding** set's (absent: the same; every record from before C1 reads
+  as `getvela.app`). `AccountRecord.{rp_id, founding_rp_id}` are named by the shell from the stored
+  account (`Account::annotate_record`, which also supplies the stored founding set when Ethereum's
+  owners no longer derive it — verified by the address, never trusted). `build_key_change` refuses a key
+  of another rpId (`mixed_rp_ids`; none on both sides = not judged, as spec 112's vectors) and gains
+  `KeyChange::MigrateRpId { keys, threshold, rp_id }`: `createSigner` + one `swapOwner` for 1-of-1,
+  otherwise §3's sequence (adds, every old owner removed, `changeThreshold`), refused unless every owner
+  after is a new key. `plan_updates` names the rpId each network's signers answer to. Sign-in records
+  the rpId of the key that signed (its assertion's rpIdHash); a fresh device that signs in with a new
+  key whose founding keys are all gone reads the founding rpId as legacy (the one way Vela replaces
+  every key of another rpId; a wrong reading fails safe — the extension finds no such passkey).
+- **Routing (C4, SIGNTHIS-PROTOCOL-002 §4.1).** A web endpoint serves only the rpId that is its host
+  name; `getvela.app` has none. `signing_route` / `ceremony_route_for` send a legacy key to the
+  extension whatever the record says; an answer for `getvela.app` is accepted only from the extension's
+  origin, by hand too. `web_relying_party_id` and `domain_of_origin` no longer fold
+  `signthis.getvela.app`. Custom-domain wallets on a parent domain of their endpoint (`example.com` on
+  `sign.example.com`) are now refused with the reason (002 §4.1).
+- **Wallet.** Every SignThis request names its rpId. Legacy: the door checks the extension only
+  (`extension_needed`), the sign-in card has a second quiet line for an older passkey (extension,
+  `getvela.app`; the legacy registry path is the same machine). Settings → Keys: "Move to new passkeys"
+  (founding set stored, one Ethereum change by the legacy keys in the extension, then every network,
+  then "Keep your older passkey…"). The gas dummy carries the wallet's rpIdHash and SignThis's real
+  origin. Copy (en, zh) in `settingsModals.keys.change.*`, `componentsUi.signing.signthis.*`.
+- **VELA-ACCOUNT-001** (amended in place): `parameters.json` `webauthn.rpId` + `legacyRpIds`, the 002 H
+  in both version lists; vectors `walkthroughNewRpId` and `rpIdMigration`, every legacy section byte
+  for byte; the independent client checks both.
+- **Forks** (`fork_signthis_rp_id.rs` `migrate_rp_id_through_the_core`, 2026-12-15): legacy 1-of-1 and
+  2-of-3 migrated through the core's own `MigrateRpId`, signed by legacy keys from the extension's
+  origin; new keys sign from the web; chain 137 updated by its legacy keys, then in step.
+- **Not changed:** option B stays for legacy keys; N1b/N1c remain for them (§4, §5).

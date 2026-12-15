@@ -47,13 +47,10 @@ use vela_core::app::incoming_scan::{
     IncomingScanPlan, IncomingScanWindows, IncomingScanWindowsAsk, TrustScanFacts,
 };
 use vela_core::app::intent_rules::{
-    Baseline as IntentBaseline, Ceremony as IntentCeremony, Examined as IntentExamined,
-    Preferences as IntentPreferences, Progress as IntentProgress, Verdict as IntentVerdict,
+    Baseline as IntentBaseline, Examined as IntentExamined, Preferences as IntentPreferences,
+    Verdict as IntentVerdict,
 };
-use vela_core::app::intents::{
-    Action as IntentAction, Actor as IntentActor, CatalogEntry as IntentCatalogEntry,
-    Check as IntentCheck, Grants as IntentGrants, Operation as IntentOperation,
-};
+use vela_core::app::intents::{Action as IntentAction, Reason as IntentReason};
 use vela_core::app::manage_tokens::{Event as MtokEvent, MtokOperation, MtokShellResult, MtokView};
 use vela_core::app::network_admin::{Event as NetEvent, NetOperation, NetShellResult, NetView};
 use vela_core::app::payment_request::{
@@ -119,17 +116,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     FeeTierPrefShellResult::export_all(&config)?;
     FeeTierPrefView::export_all(&config)?;
     IntentAction::export_all(&config)?;
-    IntentActor::export_all(&config)?;
-    IntentCatalogEntry::export_all(&config)?;
-    IntentCheck::export_all(&config)?;
-    IntentGrants::export_all(&config)?;
-    IntentOperation::export_all(&config)?;
+    IntentReason::export_all(&config)?;
     IntentExamined::export_all(&config)?;
     IntentBaseline::export_all(&config)?;
     IntentVerdict::export_all(&config)?;
     IntentPreferences::export_all(&config)?;
-    IntentCeremony::export_all(&config)?;
-    IntentProgress::export_all(&config)?;
     // The JSON the signing doors answer in (`signingPlan`, `signingRoute`).
     vela_core::signing_venue::SigningPlan::export_all(&config)?;
     vela_core::signing_venue::KeyLabel::export_all(&config)?;

@@ -816,7 +816,7 @@ for (let i = 1; i < PATHS.length; i++) {
 //   1778 + 2 = 1780 leaves, 101 branches.
 // 1899 (AI agent bridge, spec 103, 2026-10-20): + the `settings.agent` branch
 //   — the Settings page where a person lets an AI agent use the wallet through
-//   a ClientMCP bridge: the switch, the bridge address and token fields, the
+//   a bridge (spec 103): the switch, the bridge address and token fields, the
 //   endpoint to give the agent, the connection status and the last action.
 //   1780 + 17 = 1797 leaves, 101 + 1 = 102 branches.
 // 1919 (AI agent intents, spec 103, 2026-10-20): + the agent's request the
@@ -842,7 +842,7 @@ for (let i = 1; i < PATHS.length; i++) {
 //   branch — the header label, the testnet bar, the switch, the wizard's
 //   question and the network list's headings. 1832 + 16 = 1848 leaves, 103 + 1
 //   = 104 branches.
-// 1968 (connecting with clientmcp.dev, spec 106, 2026-10-27): + 16
+// 1968 (connecting the agent's bridge with one sign-in, spec 106, 2026-10-27): + 16
 //   `settings.agent` words — the connect button, its waiting and connected
 //   states, reconnect and disconnect, "use your own bridge", and why a
 //   sign-in failed. 1848 + 16 = 1864 leaves, 104 branches.
@@ -1694,10 +1694,19 @@ for (let i = 1; i < PATHS.length; i++) {
 //   refusal off Ethereum while the wallet's own Save is still confirming (in
 //   place of "Ethereum didn't answer", which it did): 1441 paths, 1347
 //   leaves, 94 branches.
-if (PATHS.length !== 1441) fail(`expected 1441 paths (1347 leaf + 94 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1347) fail(`expected 1347 leaf paths, got ${leafSet.size}`);
+// Spec 111 D17 (2026-12-15, the wallet has no AI-agent channel of its own —
+//   no bridge, no sign-in for one): − the `settings.agent`
+//   branch with its `action` and `detail` branches (the agent's settings,
+//   its bar and its approvals), − `settings.services.{agentConnectedOne,
+//   agentConnected, notConnected}` (the last one's other user, Elume, went
+//   with D11), − the `componentsUi.signing.agentAdvice` branch (the agent's
+//   opinion on the signing sheet) and `send.draftedByAgent`;
+//   `settings.advanced.endpointsSubtitle` names relay and signing only
+//   (value only): 1329 paths, 1239 leaves, 90 branches.
+if (PATHS.length !== 1329) fail(`expected 1329 paths (1239 leaf + 90 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1239) fail(`expected 1239 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 94) fail(`expected 94 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 90) fail(`expected 90 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

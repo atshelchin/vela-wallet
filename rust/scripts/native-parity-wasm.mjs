@@ -39,11 +39,6 @@ export function nativeParityDispatch(wasm) {
     sign_error_words: (i) => opt(wasm.signErrorWords(i.kind, opt(i.detail))),
     sign_answered: (i) => opt(wasm.signAnswered(i.payload_json)),
 
-    // --- the agent ---
-    intent_agent_reads: (i) => json(wasm.intentAgentReads(i.world_json, opt(i.operation))),
-    intent_advice: (i) => json(wasm.intentAdvice(i.input_json)),
-    intent_advice_standing: (i) => json(wasm.intentAdviceStanding(i.input_json)),
-
     // --- the read path ---
     rpc_own_only_pool: (i) => json(wasm.rpcOwnOnlyPool(i.seeds_json, i.own_only)),
     rpc_hedge_after_ms: () => wasm.rpcHedgeAfterMs(),

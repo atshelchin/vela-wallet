@@ -115,11 +115,16 @@ pub const ITEMS: [StorageItem; 5] = [
 /// the Elume address a person had typed go, a credential first of all; and
 /// D15's — what only Vela's retired Chrome extension wrote: its update
 /// check, the surface it answered requests in, its read endpoints, its
-/// service worker's counters and its request ledger (`vela.req.`).
+/// service worker's counters and its request ledger (`vela.req.`); and
+/// D17's — the wallet has no AI-agent channel of its own any more (no
+/// ClientMCP bridge, no clientmcp.dev sign-in): the agent's settings
+/// (`vela.agent`: on/off, the bridge address, its client token, the wallets
+/// it could use), and under `vela.agent.` the installation id made for
+/// clientmcp.dev and the pending sign-in a tab kept in `sessionStorage`.
 /// Nothing reads or writes them now, and no row draws them; a shell deletes
 /// one when it finds it ([`is_retired_key`]), so a device that had them does
 /// not keep counting data nobody can open.
-pub const RETIRED_KEYS: [&str; 23] = [
+pub const RETIRED_KEYS: [&str; 24] = [
     "vela.contacts",
     "vela.contactGroups",
     "vela.contacts.dismissed",
@@ -143,19 +148,22 @@ pub const RETIRED_KEYS: [&str; 23] = [
     "vela.surface.claimed",
     "vela.surface.panel",
     "vela.sw.counts",
+    "vela.agent",
 ];
 
 /// Prefixes of retired stores that wrote one key per subject or version — a
 /// key under one is retired too (`vela.fiatRates.v2`, `vela.fxRates`), and
 /// so is anything an older build kept for Elume (D11, `vela.elume.`), and
-/// the retired extension's request ledger and space notes (D15).
-pub const RETIRED_PREFIXES: [&str; 6] = [
+/// the retired extension's request ledger and space notes (D15), and the
+/// AI agent's installation id and pending sign-in (D17, `vela.agent.`).
+pub const RETIRED_PREFIXES: [&str; 7] = [
     "vela.fiatRates",
     "vela.fxRates",
     "vela.fiatFeedAddrs",
     "vela.elume.",
     "vela.req.",
     "vela.ext.spaceMoved.",
+    "vela.agent.",
 ];
 
 /// Is this a key of a retired feature ([`RETIRED_KEYS`], [`RETIRED_PREFIXES`]),
@@ -276,6 +284,11 @@ mod tests {
             "vela.surface.panel",
             "vela.sw.counts",
             "vela.req.7:1",
+            // Spec 111 D17: the AI agent's settings, its clientmcp.dev
+            // installation id and a tab's pending sign-in.
+            "vela.agent",
+            "vela.agent.installation",
+            "vela.agent.link",
         ] {
             assert_eq!(row(key), None, "{key}");
             assert!(is_retired_key(key), "{key}");

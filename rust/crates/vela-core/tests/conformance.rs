@@ -71,9 +71,9 @@ const REQUIRED_SUITES: [&str; 15] = [
     "i18n-plural-legacy",
     "identicon",
     "identicon-bulk",
-    // What every shell's intents answer (`app::intent_json`): the check, the
-    // judgements over the wallet's state, a transfer's progress, what an
-    // agent reads — hand-written from specs 103/104.
+    // What every shell's intents answer (`app::intent_json`): the check and
+    // the judgements over the wallet's state — hand-written from specs
+    // 103/104 (the agent's parts went with spec 111 D17).
     "intents",
     // Which logo a token or a network wears (`app::remote_mark`), hand-written
     // from the four shells' rule rather than dumped from a TypeScript oracle.
@@ -703,24 +703,11 @@ fn intent_case(intent: &str, input: &Value) -> Result<String, String> {
             .ok_or_else(|| format!("missing input `{key}`"))
     };
     Ok(match intent {
-        "intent_check" => ij::check(&in_str(input, "actor")?, &json("action")?, &json("grants")?),
+        "intent_check" => ij::check(&json("action")?),
         "intent_examine" => ij::examine(&json("action")?, &json("world")?),
         "intent_baseline" => ij::baseline(&json("action")?, &json("world")?),
         "intent_verdict" => ij::verdict(&json("action")?, &json("world")?, &json("baseline")?),
         "intent_world_needs" => ij::world_needs(&json("action")?),
-        "intent_operation_progress" => ij::operation_progress(
-            &json("progress")?,
-            &json("send")?,
-            &json("ceremony")?,
-            &json("tracker")?,
-        ),
-        "intent_agent_state" => ij::agent_state(
-            &json("world")?,
-            &in_str(input, "page")?,
-            &json("approvals")?,
-            &json("activity")?,
-        ),
-        "intent_review" => ij::review(&json("input")?),
         other => return Err(format!("no dispatch arm for fn `{other}`")),
     })
 }

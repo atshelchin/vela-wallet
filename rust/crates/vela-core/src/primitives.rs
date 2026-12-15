@@ -123,7 +123,7 @@ pub fn short_address(address: &str) -> String {
     format!("{head}…{tail}")
 }
 
-/// What an address a person or an agent ENTERED reads as — typed, pasted,
+/// What an address a person ENTERED reads as — typed, pasted,
 /// scanned, imported or handed over. The one rule every place that takes a
 /// recipient refuses by (send-2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

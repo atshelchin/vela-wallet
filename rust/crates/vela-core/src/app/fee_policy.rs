@@ -1746,7 +1746,7 @@ pub fn to_base_units(amount: &str, decimals: u32) -> Option<u128> {
 /// Why an amount someone ENTERED for a token cannot be sent as it stands.
 ///
 /// [`to_base_units`] is lenient on purpose — it reads balances and figures
-/// the wallet wrote itself — and cut a person's or an agent's figure to fit:
+/// the wallet wrote itself — and cut a person's figure to fit:
 /// a 19th decimal of an 18-decimal coin vanished (so "0.0000000000000000001"
 /// moved 0 wei and was shown as sent, fee charged), "1.2.3" read as 1.2, and
 /// a figure past `u128` read as nothing at all while Continue stayed lit.

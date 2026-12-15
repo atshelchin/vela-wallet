@@ -211,8 +211,7 @@ const DISPATCH = {
   chain_logo_asset: (i) => wasm.chainLogoAsset(i.chain_id) ?? null,
   // --- intents (app::intent_json): JSON in as the text a shell sends, the
   // answer parsed back; every field of the expectation is compared.
-  intent_check: (i) =>
-    JSON.parse(wasm.intentCheck(i.actor, JSON.stringify(i.action), JSON.stringify(i.grants))),
+  intent_check: (i) => JSON.parse(wasm.intentCheck(JSON.stringify(i.action))),
   intent_examine: (i) =>
     JSON.parse(wasm.intentExamine(JSON.stringify(i.action), JSON.stringify(i.world))),
   intent_baseline: (i) =>
@@ -222,25 +221,6 @@ const DISPATCH = {
       wasm.intentVerdict(JSON.stringify(i.action), JSON.stringify(i.world), JSON.stringify(i.baseline))
     ),
   intent_world_needs: (i) => JSON.parse(wasm.intentWorldNeeds(JSON.stringify(i.action))),
-  intent_operation_progress: (i) =>
-    JSON.parse(
-      wasm.intentOperationProgress(
-        JSON.stringify(i.progress),
-        JSON.stringify(i.send),
-        JSON.stringify(i.ceremony),
-        JSON.stringify(i.tracker)
-      )
-    ),
-  intent_agent_state: (i) =>
-    JSON.parse(
-      wasm.intentAgentState(
-        JSON.stringify(i.world),
-        i.page,
-        JSON.stringify(i.approvals),
-        JSON.stringify(i.activity)
-      )
-    ),
-  intent_review: (i) => JSON.parse(wasm.intentReview(JSON.stringify(i.input))),
   // --- relative time: the web's own route. The words are resolved by the
   // engine the way the prerender resolves them (no `{{n}}` filled), and the
   // client export spells the core's rule with them.

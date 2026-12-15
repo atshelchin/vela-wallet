@@ -38,7 +38,6 @@ use crate::webauthn;
 
 pub mod activation;
 pub mod activity_feed;
-pub mod agent_review;
 pub mod approval_guard;
 pub mod balance_dashboard;
 pub mod batch_import;

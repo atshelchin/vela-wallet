@@ -29,7 +29,7 @@
 # What ships, and nothing else: a dependency that exists only for, say,
 # Redox or wasm32-wasi is not in any artifact and would be noise here. The
 # one shipped target is the browser's wasm (rust/scripts/build-web.mjs,
-# build-web-site.mjs). (vela-agent and its vendored ClientMCP client, whose
+# build-web-site.mjs). (vela-agent and its vendored bridge client, whose
 # native-only tokio/rustls stack sat outside this graph, left the workspace
 # with the phone and desktop apps, spec 111.)
 targets = [

@@ -419,7 +419,7 @@ pub fn display_native_symbol(chain_id: u32, token_address: Option<&str>, symbol:
 
 /// Every network Vela ships, IN THE ORDER every list of networks shows them
 /// (owner decision 2026-10-29) — Settings, the pickers, receive, the dApps'
-/// chains, the agent's facts. A list sorted by something else (assets by
+/// chains. A list sorted by something else (assets by
 /// value) breaks its ties by this order ([`builtin_rank`]). The six
 /// mainnets first, then their public testnets — the testnet space (spec
 /// 111 D14). Every other network is one a person adds by describing it; the

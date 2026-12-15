@@ -83,32 +83,6 @@ for (const [label, payload] of [
 ]) add(`sign_answered/${label}`, 'sign_answered', { payload_json: S(payload) });
 add('sign_answered/unreadable', 'sign_answered', { payload_json: '{' });
 
-// --- the agent ------------------------------------------------------------------
-const ME = '0x1111111111111111111111111111111111111111';
-const world = (allowed) => ({ session: { address: ME, accounts: [{ account: { address: ME } }] }, agent_wallets: allowed ? [ME] : [] });
-add('intent_agent_reads/review_allowed', 'intent_agent_reads', { world_json: S(world(true)), operation: null });
-add('intent_agent_reads/review_not_allowed', 'intent_agent_reads', { world_json: S(world(false)), operation: null });
-add('intent_agent_reads/wait_unknown_operation', 'intent_agent_reads', { world_json: S(world(true)), operation: 'op-1' });
-add('intent_agent_reads/unreadable_world', 'intent_agent_reads', { world_json: 'nope', operation: null });
-const fee = (raw) => ({ state: 'quoted', amount: '0.001', amount_raw: raw, decimals: 18, symbol: 'xDAI', token: null });
-const advice = (current, args, allowed = true, currentFee = null) => S({ world: world(allowed), current_digest: current, current_fee: currentFee, args });
-add('intent_advice/sanitized', 'intent_advice', { input_json: advice('0xabc', {
-  review_digest: '0xabc', verdict: 'danger', summary: '‮Drains​ your\n\nUSDC',
-  points: ['one', '', 'two\u0007', 'three', 'four', 'five', 'six'],
-  sources: ['https://user:pw@Etherscan.io:443/address/0x1?a=b', 'javascript:alert(1)', 'not a url'],
-}) });
-add('intent_advice/earlier_version', 'intent_advice', { input_json: advice('0xdef', { review_digest: '0xabc', verdict: 'looks_fine', summary: 'ok' }) });
-add('intent_advice/with_fee', 'intent_advice', { input_json: advice('0xabc', { review_digest: '0xabc', verdict: 'caution', summary: 'Check it' }, true, fee('1000000000000000')) });
-add('intent_advice/not_allowed', 'intent_advice', { input_json: advice('0xabc', { review_digest: '0xabc', verdict: 'caution', summary: 'Check it' }, false) });
-add('intent_advice/no_review', 'intent_advice', { input_json: advice(null, { review_digest: '0xabc', verdict: 'caution', summary: 'Check it' }) });
-add('intent_advice/bad_verdict', 'intent_advice', { input_json: advice('0xabc', { review_digest: '0xabc', verdict: 'approve_now', summary: 'x' }) });
-add('intent_advice/gate_only', 'intent_advice', { input_json: S({ world: world(true) }) });
-const given = D.intent_advice({ input_json: advice('0xabc', { review_digest: '0xabc', verdict: 'looks_fine', summary: 'ok' }, true, fee('1000000000000000')) }).advice;
-for (const [label, digest, raw] of [['current', '0xabc', '1200000000000000'], ['fee_changed', '0xabc', '2000000000000000'], ['earlier_version', '0xdef', '1000000000000000']]) {
-  add(`intent_advice_standing/${label}`, 'intent_advice_standing', { input_json: S({ advice: given, current_digest: digest, current_fee: fee(raw) }) });
-}
-add('intent_advice_standing/unreadable', 'intent_advice_standing', { input_json: '[]' });
-
 // --- the read path ----------------------------------------------------------------
 const seeds = [
   { url: 'https://rpc.mine.example', source: 'user' },
@@ -156,6 +130,7 @@ for (const [label, chain, deployed, sub, settlement, inner] of [
 }
 
 // --- dApp RPC -----------------------------------------------------------------------
+const ME = '0x1111111111111111111111111111111111111111';
 for (const method of ['eth_call', 'eth_chainId', 'eth_accounts', 'eth_requestAccounts', 'eth_sendTransaction', 'personal_sign',
   'eth_signTypedData_v4', 'wallet_sendCalls', 'wallet_getCallsStatus', 'wallet_getCapabilities', 'wallet_switchEthereumChain',
   'wallet_addEthereumChain', 'eth_getUserOperationReceipt', 'eth_sign', 'eth_subscribe', 'made_up_method']) {

@@ -35,7 +35,7 @@
 //! **The person's pick at confirm comes here** (spec 111 B17, owner
 //! 2026-12-07). There is no Settings row any more: the speed picked on a send
 //! or a dApp's transaction is remembered, so the next one starts from it. The
-//! shell dispatches [`Event::UserChose`] on that pick (and for an agent's
+//! shell dispatches [`Event::UserChose`] on that pick (and for the intents'
 //! `set_preference fee_speed`); a free upgrade the speed machine takes is not
 //! a pick and never comes here.
 //!

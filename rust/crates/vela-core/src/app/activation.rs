@@ -656,7 +656,7 @@ pub fn needs_activation(chain_id: u32) -> bool {
 
 /// THE gate (B8): may a user operation be submitted on `chain_id` for a wallet
 /// whose activation is `activation`? Every submit path — Send, a dApp's
-/// `eth_sendTransaction` / `wallet_sendCalls` over any transport, the agent —
+/// `eth_sendTransaction` / `wallet_sendCalls` over any transport —
 /// asks this before anything is quoted or signed. Message signatures never do.
 /// `basis` is what the read stood on ([`ActivationReading::basis`]), when the
 /// shell said: it never changes whether the submit is allowed, only why it is

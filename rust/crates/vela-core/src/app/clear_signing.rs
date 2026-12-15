@@ -2886,7 +2886,7 @@ fn absorb_cache_facts(model: &mut Model, result: &ClearShellResult) {
                     .as_deref()
                     .filter(|_| !*rpc_error)
                     .and_then(decode_abi_string)
-                    .map(|name| super::agent_review::plain_text(&name, COLLECTION_NAME_MAX))
+                    .map(|name| super::invisible_chars::plain_text(&name, COLLECTION_NAME_MAX))
                     .filter(|name| !name.is_empty());
                 model.name_cache.insert(std_key(*chain_id, to), name);
             }

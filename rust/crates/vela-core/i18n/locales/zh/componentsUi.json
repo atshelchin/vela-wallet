@@ -265,18 +265,6 @@
       },
       "hiddenChars": "此请求含有隐藏或会改变文字方向的字符 — 已显示为 ⟨U+…⟩。",
       "blankLines": "⋯ 空行：{{lines}} ⋯",
-      "agentAdvice": {
-        "title": "你的 AI 智能体的看法",
-        "looksFine": "看起来没问题",
-        "caution": "需谨慎",
-        "danger": "危险",
-        "unsure": "不确定",
-        "sources": "来源",
-        "footer": "这是你的 AI 智能体给出的看法，可能有误，不会改变所签署的内容。",
-        "stale": "这是针对此请求较早版本给出的看法",
-        "feeWhenGiven": "给出时的手续费：{{fee}}",
-        "feeChanged": "此看法给出后手续费已变化"
-      },
       "passkeyClosed": "通行密钥窗口已关闭，所以没有签署任何内容。如果这台设备上没有这个账户的通行密钥，请换用有密钥的设备。",
       "passkeyTimedOut": "通行密钥窗口已超时，所以没有签署任何内容。准备好后再试一次。",
       "labelName": "名称",

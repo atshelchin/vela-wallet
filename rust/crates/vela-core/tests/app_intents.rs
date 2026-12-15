@@ -1,39 +1,22 @@
 //! Rules of the wallet's intents (spec 103), one test per rule.
 //!
-//! What every shell must agree on before it does anything an agent — or the
-//! person — asks:
+//! What every shell must agree on before it does anything the person asks
+//! through the intents:
 //!
-//! - who may ask for what: an agent never touches its own connection, does
-//!   nothing while switched off, and waits for the person on manage-level;
-//! - that malformed input is refused with a code an agent can act on;
-//! - that the catalog names every action once, under its wire name.
+//! - that malformed input is refused with a code, naming what is wrong;
+//! - that an action reads and writes its wire form;
+//! - that only what the wallet's own UI asks for is an action (spec 111 D17:
+//!   the AI-agent channel and the actions only it asked for are gone).
 
 #![cfg(feature = "crux")]
 
 use vela_core::app::fee_policy::FeeTier;
-use vela_core::app::intents::{
-    authorize, catalog, check, check_json, shows, validate, Action, Actor, Approver, Decision,
-    Grants, Preference, ReasonCode, Recipient, Risk, Screen, MAX_RECIPIENTS,
-};
-use vela_core::app::network_admin::{NetEndpointField, NetOverrideField};
+use vela_core::app::intents::{check_json, validate, Action, Preference, ReasonCode};
 
-const ALICE: &str = "0x00000000219ab540356cbb839cbe05303d7705fa";
 const MINE: &str = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-
-/// The agent on, with the test wallets allowed (spec 107 E8).
-fn on() -> Grants {
-    Grants {
-        agent_enabled: true,
-        wallets: vec![MINE.to_owned(), ALICE.to_owned()],
-        wallet: MINE.to_owned(),
-    }
-}
 
 fn one_of_each() -> Vec<Action> {
     vec![
-        Action::Show {
-            screen: Screen::Home,
-        },
         Action::SwitchAccount {
             address: MINE.to_owned(),
         },
@@ -48,43 +31,6 @@ fn one_of_each() -> Vec<Action> {
             item: "transactions".to_owned(),
         },
         Action::ClearCaches,
-        Action::ConfigureAgent {
-            enabled: Some(true),
-            bridge_url: None,
-            client_token: None,
-            wallets: None,
-        },
-        Action::PrepareTransfer {
-            chain_id: 1,
-            token: None,
-            to: ALICE.to_owned(),
-            amount: "0.5".to_owned(),
-        },
-        Action::SubmitTransfer {
-            operation: "transfer-1".to_owned(),
-            review: None,
-        },
-        Action::CancelTransfer {
-            operation: "transfer-1".to_owned(),
-        },
-        Action::PrepareBatchTransfer {
-            chain_id: 1,
-            token: Some(MINE.to_owned()),
-            recipients: vec![
-                Recipient {
-                    to: ALICE.to_owned(),
-                    amount: "1".to_owned(),
-                },
-                Recipient {
-                    to: MINE.to_owned(),
-                    amount: "2.5".to_owned(),
-                },
-            ],
-        },
-        Action::AddToken {
-            chain_id: 1,
-            address: MINE.to_owned(),
-        },
         Action::DeleteActivity {
             id: "1-0xabc-0".to_owned(),
         },
@@ -95,206 +41,67 @@ fn one_of_each() -> Vec<Action> {
         },
         Action::AddNetwork {
             chain_id: 7777,
-            name: "Mine".to_owned(),
-            native_symbol: "MINE".to_owned(),
-            rpc_url: "https://rpc.mine.example".to_owned(),
-            explorer_url: Some("https://scan.mine.example".to_owned()),
+            name: "Example".to_owned(),
+            native_symbol: "EX".to_owned(),
+            rpc_url: "https://rpc.example".to_owned(),
+            explorer_url: Some("https://scan.example".to_owned()),
         },
-        Action::SetNetworkEndpoint {
-            chain_id: 1,
-            field: NetOverrideField::Rpc,
-            url: "https://rpc.example".to_owned(),
-        },
-        Action::SetOnlyMyNode {
-            chain_id: 1,
-            on: true,
-        },
-        Action::RemoveNetwork { chain_id: 8453 },
-        Action::SetServiceEndpoint {
-            field: NetEndpointField::BundlerService,
-            url: "https://relay.example".to_owned(),
-        },
+        Action::RemoveNetwork { chain_id: 7777 },
         Action::ResetServiceEndpoints,
     ]
 }
 
-fn is_transfer(action: &Action) -> bool {
-    matches!(
-        action,
-        Action::PrepareTransfer { .. }
-            | Action::PrepareBatchTransfer { .. }
-            | Action::SubmitTransfer { .. }
-            | Action::CancelTransfer { .. }
-    )
-}
-
-fn denied(decision: &Decision) -> Option<ReasonCode> {
-    match decision {
-        Decision::Deny { reason } => Some(reason.code),
-        _ => None,
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Who may ask
-// ---------------------------------------------------------------------------
-
-/// The agent's own connection and grants are the person's alone: an agent
-/// that re-pointed its bridge would hand the wallet to whoever runs the other
-/// one. Refused whether or not the agent is switched on.
 #[test]
-fn an_agent_may_not_touch_its_own_connection() {
-    for action in [Action::ConfigureAgent {
-        enabled: None,
-        bridge_url: Some("wss://elsewhere.example/connect".to_owned()),
-        client_token: None,
-        wallets: None,
-    }] {
-        for grants in [on(), Grants::default()] {
-            let decision = authorize(Actor::Agent, &action, &grants);
-            assert_eq!(
-                denied(&decision),
-                Some(ReasonCode::PersonOnly),
-                "{action:?}"
-            );
-        }
-    }
-}
-
-/// The person may ask for anything — their UI has already asked them what is
-/// worth asking — and needs no second approval.
-#[test]
-fn the_person_may_ask_for_everything() {
+fn every_example_is_well_formed_and_round_trips_its_wire_form() {
+    let mut kinds = Vec::new();
     for action in one_of_each() {
-        assert_eq!(
-            authorize(Actor::Person, &action, &Grants::default()),
-            Decision::Allow,
-            "{action:?}"
-        );
-    }
-}
-
-#[test]
-fn a_switched_off_agent_may_ask_for_nothing() {
-    for action in one_of_each() {
-        let decision = authorize(Actor::Agent, &action, &Grants::default());
+        assert_eq!(validate(&action), Ok(()), "{action:?}");
+        let json = serde_json::to_string(&action).expect("json");
         assert!(
-            matches!(
-                denied(&decision),
-                Some(ReasonCode::AgentOff | ReasonCode::PersonOnly)
-            ),
-            "{action:?}: {decision:?}"
+            json.contains(&format!("\"type\":\"{}\"", action.kind())),
+            "{json}"
         );
+        assert_eq!(check_json(&json), Ok(action.clone()), "{json}");
+        kinds.push(action.kind());
     }
+    let mut unique = kinds.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), kinds.len(), "one wire name per action");
 }
 
-/// Operate-level actions go ahead; manage-level ones wait for the person —
-/// in the wallet's own approval, or, for signing out, on the session's sheet
-/// (which carries the unsent-data warning a generic approval would not).
+/// Spec 111 D17: the agent's own actions — its connection, the screens it
+/// opened, the transfers it drafted and the settings only it changed — are no
+/// action at all now.
 #[test]
-fn an_agents_manage_level_request_waits_for_the_person() {
-    for action in one_of_each() {
-        if action.person_only() || is_transfer(&action) {
-            continue;
-        }
-        let decision = authorize(Actor::Agent, &action, &on());
-        match action.risk() {
-            Risk::Observe | Risk::Operate => assert_eq!(decision, Decision::Allow, "{action:?}"),
-            Risk::Manage | Risk::Transact => {
-                let by = if matches!(action, Action::SignOut) {
-                    Approver::Owner
-                } else {
-                    Approver::Wallet
-                };
-                assert_eq!(decision, Decision::Approve { by }, "{action:?}");
-            }
-        }
+fn the_agents_own_actions_are_gone() {
+    for json in [
+        r#"{"type":"configure_agent","enabled":true,"bridge_url":null,"client_token":null}"#,
+        r#"{"type":"show","screen":{"type":"home"}}"#,
+        r#"{"type":"prepare_transfer","chain_id":1,"token":null,"to":"0x00000000219ab540356cbb839cbe05303d7705fa","amount":"1"}"#,
+        r#"{"type":"submit_transfer","operation":"t1"}"#,
+        r#"{"type":"cancel_transfer","operation":"t1"}"#,
+        r#"{"type":"add_token","chain_id":1,"address":"0x00000000219ab540356cbb839cbe05303d7705fa"}"#,
+        r#"{"type":"set_network_endpoint","chain_id":1,"field":"rpc","url":"https://rpc.example"}"#,
+        r#"{"type":"set_only_my_node","chain_id":1,"on":true}"#,
+        r#"{"type":"set_service_endpoint","field":"bundler_service","url":"https://relay.example"}"#,
+    ] {
+        let refusal = check_json(json).expect_err(json);
+        assert_eq!(refusal.code, ReasonCode::InvalidInput, "{json}");
     }
 }
 
-/// Vela collects no usage statistics (spec 111 D10): there is no such
-/// preference for anyone to set, and a display preference stays the agent's.
+/// Spec 111 D10: Vela collects no usage statistics, so there is no such
+/// preference for anyone to set.
 #[test]
 fn there_is_no_usage_statistics_preference() {
     let analytics: Result<Preference, _> =
         serde_json::from_value(serde_json::json!({ "kind": "analytics", "value": true }));
     assert!(analytics.is_err());
-    let theme = Action::SetPreference {
-        preference: Preference::Theme("dark".to_owned()),
-    };
-    assert_eq!(authorize(Actor::Agent, &theme, &on()), Decision::Allow);
-}
-
-/// The space decides which networks the whole wallet shows (spec 105): an
-/// agent asks, the person allows.
-#[test]
-fn switching_spaces_is_the_persons_to_allow() {
-    use vela_core::app::network_space::NetworkSpace;
-    let switch = Action::SetNetworkSpace {
-        space: NetworkSpace::Testnet,
-    };
-    assert_eq!(switch.risk(), Risk::Manage);
-    assert_eq!(
-        authorize(Actor::Agent, &switch, &on()),
-        Decision::Approve {
-            by: Approver::Wallet
-        }
-    );
-    assert_eq!(authorize(Actor::Person, &switch, &on()), Decision::Allow);
-    let parsed: Action = serde_json::from_value(
-        serde_json::json!({ "type": "set_network_space", "space": "testnet" }),
-    )
-    .expect("an action");
-    assert_eq!(parsed, switch);
-}
-
-/// The active wallet is what an agent reads and drafts from: switching it is
-/// the person's to allow. Their own switch is theirs at once.
-#[test]
-fn switching_wallets_is_the_persons_to_allow() {
-    let switch = Action::SwitchAccount {
-        address: MINE.to_owned(),
-    };
-    assert_eq!(switch.risk(), Risk::Manage);
-    assert_eq!(
-        authorize(Actor::Agent, &switch, &on()),
-        Decision::Approve {
-            by: Approver::Wallet
-        }
-    );
-    assert_eq!(authorize(Actor::Person, &switch, &on()), Decision::Allow);
-}
-
-/// Hiding the balances is the person's privacy: an agent may add to it, and
-/// asks before taking it away.
-#[test]
-fn showing_hidden_balances_is_the_persons_to_allow() {
-    let show = Action::SetBalancePrivacy { hidden: false };
-    assert_eq!(show.risk(), Risk::Manage);
-    assert_eq!(
-        authorize(Actor::Agent, &show, &on()),
-        Decision::Approve {
-            by: Approver::Wallet
-        }
-    );
-    let hide = Action::SetBalancePrivacy { hidden: true };
-    assert_eq!(authorize(Actor::Agent, &hide, &on()), Decision::Allow);
-    assert_eq!(authorize(Actor::Person, &show, &on()), Decision::Allow);
-}
-
-// ---------------------------------------------------------------------------
-// What is well formed
-// ---------------------------------------------------------------------------
-
-#[test]
-fn every_catalogued_example_is_well_formed() {
-    for action in one_of_each() {
-        assert_eq!(validate(&action), Ok(()), "{action:?}");
-    }
 }
 
 #[test]
-fn addresses_names_and_ids_must_be_real() {
+fn addresses_names_ids_and_urls_must_be_real() {
     let bad = [
         Action::RemoveWallet {
             address: "0x123".to_owned(),
@@ -308,10 +115,27 @@ fn addresses_names_and_ids_must_be_real() {
         Action::ClearStorageItem {
             item: "everything".to_owned(),
         },
-        Action::Show {
-            screen: Screen::Settings {
-                page: Some("secrets".to_owned()),
-            },
+        Action::RemoveNetwork { chain_id: 0 },
+        Action::AddNetwork {
+            chain_id: 7777,
+            name: " ".to_owned(),
+            native_symbol: "EX".to_owned(),
+            rpc_url: "https://rpc.example".to_owned(),
+            explorer_url: None,
+        },
+        Action::AddNetwork {
+            chain_id: 7777,
+            name: "Example".to_owned(),
+            native_symbol: "EX".to_owned(),
+            rpc_url: "ftp://rpc.example".to_owned(),
+            explorer_url: None,
+        },
+        Action::AddNetwork {
+            chain_id: 7777,
+            name: "Example".to_owned(),
+            native_symbol: "EX".to_owned(),
+            rpc_url: "https://rpc.example".to_owned(),
+            explorer_url: Some("https:// scan".to_owned()),
         },
     ];
     for action in bad {
@@ -360,458 +184,39 @@ fn a_preference_must_be_one_the_wallet_offers() {
     }
 }
 
-/// Who comes before what: an agent asking for the person's own setting is
-/// told so, however malformed its request.
-#[test]
-fn the_check_refuses_who_before_what() {
-    let malformed_and_forbidden = Action::ConfigureAgent {
-        enabled: None,
-        bridge_url: Some("not a url".to_owned()),
-        client_token: None,
-        wallets: None,
-    };
-    let checked = check(Actor::Agent, &malformed_and_forbidden, &on());
-    assert_eq!(denied(&checked.decision), Some(ReasonCode::PersonOnly));
-    assert_eq!(checked.kind.as_deref(), Some("configure_agent"));
-
-    let malformed = Action::DeleteActivity { id: " ".to_owned() };
-    let checked = check(Actor::Agent, &malformed, &on());
-    assert_eq!(denied(&checked.decision), Some(ReasonCode::InvalidInput));
-    assert_eq!(checked.risk, Some(Risk::Manage));
-}
-
 #[test]
 fn json_that_is_no_action_is_refused_saying_why() {
     for json in [
         "",
         "{}",
         r#"{"type":"launch_rockets"}"#,
-        r#"{"type":"prepare_transfer"}"#,
+        r#"{"type":"remove_wallet"}"#,
     ] {
-        let checked = check_json(Actor::Agent, json, &on());
-        assert_eq!(checked.kind, None, "{json}");
-        assert_eq!(
-            denied(&checked.decision),
-            Some(ReasonCode::InvalidInput),
-            "{json}"
-        );
-    }
-    let checked = check_json(
-        Actor::Agent,
-        r#"{"type":"set_preference","preference":{"kind":"fee_speed","value":"fast"}}"#,
-        &on(),
-    );
-    assert_eq!(checked.decision, Decision::Allow);
-    assert_eq!(checked.kind.as_deref(), Some("set_preference"));
-}
-
-/// RPC provider keys are no longer a setting (owner decision 2026-10-29). An
-/// agent that learned the old catalog is told so by name — and what to use
-/// instead — not handed a parse error; and the catalog no longer offers it.
-#[test]
-fn a_retired_action_is_refused_by_name() {
-    let checked = check_json(
-        Actor::Agent,
-        r#"{"type":"set_provider_key","provider":"alchemy","key":"fake-key"}"#,
-        &on(),
-    );
-    assert_eq!(checked.kind, None);
-    let Decision::Deny { reason } = &checked.decision else {
-        panic!("not refused: {:?}", checked.decision);
-    };
-    assert_eq!(reason.code, ReasonCode::NotFound);
-    assert!(
-        reason.detail.contains("set_network_endpoint"),
-        "{}",
-        reason.detail
-    );
-    assert!(!reason.detail.contains("fake-key"));
-    assert!(vela_core::app::intents::retired("set_provider_key").is_some());
-    // Spec 111: the address book's and the in-app browser's actions are
-    // refused by name too, saying what to do instead.
-    for (name, instead) in [
-        ("save_contact", "address book"),
-        ("delete_group", "address book"),
-        ("open_site", "Vela Connect"),
-        ("disconnect_site", "Vela Connect"),
-        ("ask_person_dapp_request", "wallet's own sheet"),
-    ] {
-        let checked = check_json(Actor::Agent, &format!(r#"{{"type":"{name}"}}"#), &on());
-        let Decision::Deny { reason } = &checked.decision else {
-            panic!("{name} not refused: {:?}", checked.decision);
-        };
-        assert_eq!(reason.code, ReasonCode::NotFound, "{name}");
-        assert!(reason.detail.contains(instead), "{name}: {}", reason.detail);
-    }
-    assert!(vela_core::app::intents::retired("set_network_endpoint").is_none());
-    for (name, _) in vela_core::app::intents::RETIRED_ACTIONS {
+        let refusal = check_json(json).expect_err(json);
+        assert_eq!(refusal.code, ReasonCode::InvalidInput, "{json}");
         assert!(
-            catalog().iter().all(|entry| entry.action != name),
-            "{name} is retired and still in the catalog"
+            refusal.detail.starts_with("not an action"),
+            "{}",
+            refusal.detail
         );
     }
-}
-
-// ---------------------------------------------------------------------------
-// The catalog and the wire
-// ---------------------------------------------------------------------------
-
-/// Every action is in the catalog once, under the name it has on the wire.
-#[test]
-fn every_action_is_catalogued_under_its_wire_name() {
-    let catalog = catalog();
-    let actions = one_of_each();
-    assert_eq!(catalog.len(), actions.len(), "one entry per action");
-    for action in actions {
-        let wire = serde_json::to_value(&action).expect("serializes");
-        assert_eq!(wire["type"], action.kind(), "{action:?}");
-        let entries = catalog
-            .iter()
-            .filter(|entry| entry.action == action.kind())
-            .count();
-        assert_eq!(entries, 1, "{} catalogued once", action.kind());
-    }
-    let person_only: Vec<&str> = catalog
-        .iter()
-        .filter(|entry| entry.person_only)
-        .map(|entry| entry.action.as_str())
-        .collect();
-    assert_eq!(person_only, ["configure_agent"]);
-}
-
-#[test]
-fn actions_read_and_write_their_wire_form() {
-    let show: Action =
-        serde_json::from_str(r#"{"type":"show","screen":{"type":"settings","page":"agent"}}"#)
-            .expect("parses");
     assert_eq!(
-        show,
-        Action::Show {
-            screen: Screen::Settings {
-                page: Some("agent".to_owned())
-            }
-        }
-    );
-    let check = serde_json::to_value(check(Actor::Agent, &Action::SignOut, &on())).expect("json");
-    assert_eq!(
-        check,
-        serde_json::json!({
-            "kind": "sign_out",
-            "risk": "manage",
-            "decision": { "decision": "approve", "by": "owner" }
+        check_json(r#"{"type":"set_preference","preference":{"kind":"fee_speed","value":"fast"}}"#),
+        Ok(Action::SetPreference {
+            preference: Preference::FeeSpeed(FeeTier::Fast)
         })
     );
-}
-
-// ---------------------------------------------------------------------------
-// The tools' input schemas
-// ---------------------------------------------------------------------------
-
-/// Each catalogued example's fields are what its schema describes: nothing
-/// the schema leaves out, nothing it requires missing.
-#[test]
-fn every_schema_describes_its_actions_fields() {
-    let catalog = catalog();
-    for action in one_of_each() {
-        let entry = catalog
-            .iter()
-            .find(|entry| entry.action == action.kind())
-            .expect("catalogued");
-        let schema = &entry.input_schema;
-        assert_eq!(schema["type"], "object", "{}", action.kind());
-        let properties = schema["properties"].as_object().expect("properties");
-        let wire = serde_json::to_value(&action).expect("serializes");
-        for field in wire.as_object().expect("object").keys() {
-            if field != "type" {
-                assert!(properties.contains_key(field), "{}.{field}", action.kind());
-            }
-        }
-        for required in schema["required"].as_array().expect("required") {
-            let field = required.as_str().expect("name");
-            assert!(
-                wire.get(field).is_some(),
-                "{} requires {field}",
-                action.kind()
-            );
-        }
-    }
-}
-
-/// A tool never offers a value the check then refuses.
-#[test]
-fn every_value_a_schema_offers_is_one_the_check_accepts() {
-    let catalog = catalog();
-    let schema = |kind: &str| {
-        catalog
-            .iter()
-            .find(|entry| entry.action == kind)
-            .expect("catalogued")
-            .input_schema
-            .clone()
-    };
-    let preference = schema("set_preference");
-    let branches = preference["properties"]["preference"]["oneOf"]
-        .as_array()
-        .expect("branches");
-    assert_eq!(branches.len(), 8, "one branch per preference");
-    for branch in branches {
-        let kind = branch["properties"]["kind"]["const"]
-            .as_str()
-            .expect("kind");
-        let Some(values) = branch["properties"]["value"]["enum"].as_array() else {
-            continue;
-        };
-        for value in values {
-            let action: Action = serde_json::from_value(serde_json::json!({
-                "type": "set_preference",
-                "preference": { "kind": kind, "value": value }
-            }))
-            .expect("parses");
-            assert_eq!(validate(&action), Ok(()), "{kind} = {value}");
-        }
-    }
-    for item in schema("clear_storage_item")["properties"]["item"]["enum"]
-        .as_array()
-        .expect("items")
-    {
-        let action = Action::ClearStorageItem {
-            item: item.as_str().expect("id").to_owned(),
-        };
-        assert_eq!(validate(&action), Ok(()), "{item}");
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Transfers
-// ---------------------------------------------------------------------------
-
-/// A draft moves nothing: the review it lands on is where the person decides.
-#[test]
-fn an_agent_may_prepare_a_transfer_without_a_grant() {
-    let prepare = Action::PrepareTransfer {
-        chain_id: 5_042_002,
-        token: Some(MINE.to_owned()),
-        to: ALICE.to_owned(),
-        amount: "max".to_owned(),
-    };
-    assert_eq!(prepare.risk(), Risk::Transact);
-    assert_eq!(authorize(Actor::Agent, &prepare, &on()), Decision::Allow);
-}
-
-/// An agent's confirm only asks the person (owner, 2026-10-21): it signs
-/// nothing, so it needs no grant — and none exists to give.
-#[test]
-fn an_agents_confirm_only_asks_the_person() {
-    let submit = Action::SubmitTransfer {
-        operation: "transfer-1".to_owned(),
-        review: None,
-    };
-    assert_eq!(authorize(Actor::Agent, &submit, &on()), Decision::Allow);
-    assert_eq!(authorize(Actor::Person, &submit, &on()), Decision::Allow);
+    // Well formed as JSON, refused by its shape.
+    let refusal = check_json(r#"{"type":"switch_account","address":"0x123"}"#).expect_err("0x123");
+    assert_eq!(refusal.code, ReasonCode::InvalidInput);
     assert_eq!(
-        denied(&authorize(Actor::Agent, &submit, &Grants::default())),
-        Some(ReasonCode::AgentOff)
-    );
-    let catalog = catalog();
-    let entry = catalog
-        .iter()
-        .find(|entry| entry.action == "submit_transfer")
-        .map(|entry| entry.description.as_str());
-    assert!(entry.is_some_and(|text| text.contains("Nothing is signed by this call")));
-}
-
-#[test]
-fn a_transfer_amount_is_a_positive_decimal_or_max() {
-    let with = |amount: &str| Action::PrepareTransfer {
-        chain_id: 1,
-        token: None,
-        to: ALICE.to_owned(),
-        amount: amount.to_owned(),
-    };
-    for good in ["1", "0.5", ".5", "1000000.000001", "max"] {
-        assert_eq!(validate(&with(good)), Ok(()), "{good}");
-    }
-    for bad in [
-        "", "0", "0.000", "-1", "1,5", "1.", "1e18", "MAX", "all", "1.2.3",
-    ] {
-        assert!(validate(&with(bad)).is_err(), "{bad}");
-    }
-    let no_chain = Action::PrepareTransfer {
-        chain_id: 0,
-        token: None,
-        to: ALICE.to_owned(),
-        amount: "1".to_owned(),
-    };
-    assert!(validate(&no_chain).is_err());
-}
-
-#[test]
-fn a_batch_needs_real_recipients_each_with_an_amount() {
-    let with = |recipients: Vec<Recipient>| Action::PrepareBatchTransfer {
-        chain_id: 1,
-        token: None,
-        recipients,
-    };
-    let to = |amount: &str| Recipient {
-        to: ALICE.to_owned(),
-        amount: amount.to_owned(),
-    };
-    assert_eq!(validate(&with(vec![to("1"), to("0.5")])), Ok(()));
-    assert!(validate(&with(Vec::new())).is_err(), "nobody to send to");
-    assert!(
-        validate(&with(vec![to("max")])).is_err(),
-        "max is for one recipient"
-    );
-    assert!(validate(&with(vec![to("0")])).is_err());
-    assert!(validate(&with(vec![to("1"); MAX_RECIPIENTS + 1])).is_err());
-    let stranger = Recipient {
-        to: "bob.eth".to_owned(),
-        amount: "1".to_owned(),
-    };
-    assert!(validate(&with(vec![stranger])).is_err());
-    assert_eq!(
-        authorize(Actor::Agent, &with(vec![to("1")]), &on()),
-        Decision::Allow,
-        "a draft, like one recipient's"
+        refusal.detail,
+        "not an address: 0x123 (0x followed by 40 hex digits)"
     );
 }
 
-#[test]
-fn every_new_screen_is_well_formed_or_refused() {
-    for screen in [
-        Screen::Receive { chain_id: None },
-        Screen::Receive {
-            chain_id: Some(5_042_002),
-        },
-        Screen::Asset {
-            chain_id: 1,
-            token: None,
-        },
-        Screen::Activity {
-            id: "1-0xabc-0".to_owned(),
-        },
-    ] {
-        assert_eq!(
-            validate(&Action::Show {
-                screen: screen.clone()
-            }),
-            Ok(()),
-            "{screen:?}"
-        );
-    }
-    for screen in [
-        Screen::Receive { chain_id: Some(0) },
-        Screen::Asset {
-            chain_id: 1,
-            token: Some("nope".to_owned()),
-        },
-        Screen::Activity { id: " ".to_owned() },
-    ] {
-        assert!(
-            validate(&Action::Show {
-                screen: screen.clone()
-            })
-            .is_err(),
-            "{screen:?}"
-        );
-    }
-}
-
-#[test]
-fn network_changes_are_manage_level_and_need_real_urls() {
-    let set = |url: &str| Action::SetNetworkEndpoint {
-        chain_id: 1,
-        field: NetOverrideField::Rpc,
-        url: url.to_owned(),
-    };
-    assert_eq!(validate(&set("")), Ok(()), "empty restores the default");
-    assert_eq!(validate(&set("http://127.0.0.1:8545")), Ok(()));
-    for bad in ["rpc.example", "https://", "ftp://x", "https://a b"] {
-        assert!(validate(&set(bad)).is_err(), "{bad}");
-    }
-    let service = |url: &str| Action::SetServiceEndpoint {
-        field: NetEndpointField::BundlerService,
-        url: url.to_owned(),
-    };
-    assert_eq!(
-        validate(&service("")),
-        Ok(()),
-        "a cleared field is the default"
-    );
-    assert!(validate(&service("relay.example")).is_err());
-    for action in one_of_each().into_iter().filter(|action| {
-        matches!(
-            action,
-            Action::AddNetwork { .. }
-                | Action::SetNetworkEndpoint { .. }
-                | Action::SetOnlyMyNode { .. }
-                | Action::RemoveNetwork { .. }
-                | Action::SetServiceEndpoint { .. }
-                | Action::ResetServiceEndpoints
-        )
-    }) {
-        assert_eq!(
-            authorize(Actor::Agent, &action, &on()),
-            Decision::Approve {
-                by: Approver::Wallet
-            },
-            "{action:?}"
-        );
-    }
-}
-
-/// Every change an agent makes opens where it is seen — or shows itself.
-#[test]
-fn every_action_shows_where_its_change_is_seen() {
-    use vela_core::app::intents::SETTINGS_PAGES;
-    for action in one_of_each() {
-        match shows(&action) {
-            Some(Screen::Settings { page: Some(page) }) => {
-                assert!(SETTINGS_PAGES.contains(&page.as_str()), "{page}");
-            }
-            Some(_) => {}
-            None => assert!(
-                is_transfer(&action)
-                    || matches!(action, Action::SignOut | Action::ConfigureAgent { .. }),
-                "{} shows nothing",
-                action.kind()
-            ),
-        }
-    }
-    // Spec 111 B17: the remembered speed has no Settings page; it shows at the
-    // next send's confirm.
-    let speed = Action::SetPreference {
-        preference: Preference::FeeSpeed(FeeTier::Slow),
-    };
-    assert_eq!(shows(&speed), None);
-    assert!(!SETTINGS_PAGES.contains(&"fee-speed"));
-}
-
-/// Owner, 2026-10-28: a wallet the agent may not use is not its to remove,
-/// whatever the person would approve.
-#[test]
-fn a_wallet_not_on_the_list_is_not_the_agents_to_remove() {
-    const OTHER: &str = "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
-    let remove = |address: &str| Action::RemoveWallet {
-        address: address.to_owned(),
-    };
-    assert_eq!(
-        denied(&authorize(Actor::Agent, &remove(OTHER), &on())),
-        Some(ReasonCode::WalletNotAllowed)
-    );
-    assert!(matches!(
-        authorize(Actor::Agent, &remove(ALICE), &on()),
-        Decision::Approve { .. }
-    ));
-    // The person's own remove is theirs.
-    assert_eq!(
-        authorize(Actor::Person, &remove(OTHER), &on()),
-        Decision::Allow
-    );
-}
-
-/// A display currency is one the wallet can price — one there is a
-/// Chainlink feed for (spec 111 B5): three capitals are not enough.
+/// Only a currency the wallet has a Chainlink feed for (spec 111 B5): three
+/// capitals are not enough.
 #[test]
 fn only_a_currency_the_wallet_offers_is_accepted() {
     let currency = |code: &str| Action::SetPreference {
@@ -823,33 +228,20 @@ fn only_a_currency_the_wallet_offers_is_accepted() {
     for code in ["USD", "EUR", "CNY", "PHP", "ARS"] {
         assert_eq!(validate(&currency(code)), Ok(()), "{code}");
     }
-    let schema = catalog()
-        .into_iter()
-        .find(|entry| entry.action == "set_preference")
-        .expect("set_preference")
-        .input_schema
-        .to_string();
-    assert!(
-        schema.contains("\"ARS\"") && !schema.contains("\"TWD\""),
-        "the schema lists the codes: {schema}"
-    );
 }
 
-/// send-2 for an agent: a mixed-case address whose case is not its EIP-55
-/// checksum is refused, saying so — never lowercased into "valid".
+/// send-2: a mixed-case address whose case is not its EIP-55 checksum is
+/// refused, saying so — never lowercased into "valid".
 #[test]
 fn an_address_that_fails_its_checksum_is_refused() {
-    let to = |address: &str| Action::PrepareTransfer {
-        chain_id: 1,
-        token: None,
-        to: address.to_owned(),
-        amount: "0.5".to_owned(),
+    let switch = |address: &str| Action::SwitchAccount {
+        address: address.to_owned(),
     };
     let good = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed";
     let typo = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAeD";
-    assert_eq!(validate(&to(good)), Ok(()));
-    assert_eq!(validate(&to(&good.to_lowercase())), Ok(()));
-    let refused = validate(&to(typo)).expect_err("a bad checksum");
+    assert_eq!(validate(&switch(good)), Ok(()));
+    assert_eq!(validate(&switch(&good.to_lowercase())), Ok(()));
+    let refused = validate(&switch(typo)).expect_err("a bad checksum");
     assert_eq!(refused.code, ReasonCode::InvalidInput);
     assert!(refused.detail.contains("EIP-55"), "{}", refused.detail);
 }

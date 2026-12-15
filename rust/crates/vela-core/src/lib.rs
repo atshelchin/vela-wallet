@@ -18,7 +18,6 @@ pub mod abi;
 /// not link the framework. See `specs/011-crux-onboarding-state/`.
 #[cfg(feature = "crux")]
 pub mod app;
-pub mod clientmcp_link;
 /// The fixed test keyset (throwaway P-256 keys and the Safes they derive),
 /// for the tests. Feature-gated (`--features dev-fixtures`), DEFAULT OFF,
 /// never enabled by the wasm crate.

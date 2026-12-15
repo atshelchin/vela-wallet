@@ -187,7 +187,7 @@ pub enum SignatureUse {
     },
     /// An EIP-1271 message: the parts alone; the challenge is the SafeMessage
     /// hash. (An undeployed account's is then wrapped by ERC-6492.)
-    Message,
+    SafeMessage,
 }
 
 /// One passkey's answer, as SignThis returned it (SIGNTHIS-PROTOCOL-001
@@ -364,7 +364,7 @@ pub fn signature_progress(request: &SignatureRequest) -> Result<SignatureProgres
                 out.extend(body);
                 out
             }
-            SignatureUse::Message => body,
+            SignatureUse::SafeMessage => body,
         };
         Some(primitives::to_hex(&bytes, true))
     } else {

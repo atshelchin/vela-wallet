@@ -1400,7 +1400,7 @@ fn m_of_n_vectors(keys: &[(SigningKey, P256PublicKey)]) -> Value {
         &[0, 1],
         &message_hash,
         &signers,
-        vela_core::safe_keys::SignatureUse::Message,
+        vela_core::safe_keys::SignatureUse::SafeMessage,
     );
     let wallet_keys: Vec<user_op::WalletKey> = ordered
         .iter()

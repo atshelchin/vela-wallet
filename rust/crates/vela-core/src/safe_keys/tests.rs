@@ -716,7 +716,7 @@ fn k_of_m_signatures_are_collected_and_checked() {
     both.sort();
     assert_eq!(vec![first, second], both);
     // A message signature is the same parts without the window.
-    request.use_ = SignatureUse::Message;
+    request.use_ = SignatureUse::SafeMessage;
     let m = ok(signature_progress(&request));
     assert_eq!(
         ok(primitives::from_hex(

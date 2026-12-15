@@ -555,7 +555,7 @@ pub fn m_of_n_account(keys_json: &str, threshold: u32) -> JsResult<String> {
 
 /// Spec 112 (K8, K9): k of m collected — `request_json` a `SignatureRequest`
 /// (`{use: {type: "user_operation", valid_after, valid_until} | {type:
-/// "message"}, challenge, signers: OwnerSet, assertions:
+/// "safe_message"}, challenge, signers: OwnerSet, assertions:
 /// CollectedAssertion[]}`); `{type: "progress", progress:
 /// SignatureProgress}` (`collected`, `threshold`, `signed_keys`,
 /// `missing_keys` — what the next SignThis request's `credentials` lists —,

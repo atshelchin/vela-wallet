@@ -3,4 +3,4 @@
 /**
  * What the signature is for, and so what goes around the m parts.
  */
-export type SignatureUse = { "type": "user_operation", valid_after: number, valid_until: number, } | { "type": "message" };
+export type SignatureUse = { "type": "user_operation", valid_after: number, valid_until: number, } | { "type": "safe_message" };

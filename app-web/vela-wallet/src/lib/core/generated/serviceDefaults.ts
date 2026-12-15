@@ -4,7 +4,6 @@
 /** Every production service default: the core's, the one spelling (§28). */
 export const SERVICE_DEFAULTS = {
 	aaguidDirectoryUrl: "https://aaguid-explorer.awesometools.dev",
-	bugReportUrl: "https://getvela.app/api/bug-report",
 	bundlerServiceUrl: "https://vela-relay-cf.getvela.app",
 } as const;
 

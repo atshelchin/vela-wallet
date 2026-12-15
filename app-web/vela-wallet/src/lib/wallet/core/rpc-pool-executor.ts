@@ -558,7 +558,6 @@ export function createRpcPoolExecutor(
 				return { type: 'jitter', call_id: operation.call_id, value: Math.random() };
 
 			case 'start_backoff': {
-				registry.noteBackoff?.(operation.call_id);
 				await new Promise<void>((resolve) => setTimeout(resolve, operation.delay_ms));
 				return { type: 'backoff_elapsed', call_id: operation.call_id, now_ms: Date.now() };
 			}

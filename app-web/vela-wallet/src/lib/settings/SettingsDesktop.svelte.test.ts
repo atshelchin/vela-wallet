@@ -136,6 +136,8 @@ describe('rows that go somewhere, go there', () => {
 		expect(hrefs).toEqual([
 			// Spec 095 (App Review 5.1.1(i)), then the code (owner, 2026-10-29).
 			'https://getvela.app/support',
+			// Spec 111 D18: GitHub issues, a plain link.
+			'https://github.com/atshelchin/vela-wallet/issues',
 			'https://getvela.app/privacy',
 			'https://getvela.app/terms',
 			'https://github.com/atshelchin/vela-wallet'
@@ -165,15 +167,17 @@ describe('No Privacy panel, and the Safe line, on the desktop', () => {
 	});
 });
 
-// The last group is About, then Send feedback; the official accounts are in
-// About (owner, 2026-12-07: no Community entry of their own).
-describe('About’s official accounts and the report, on the desktop', () => {
-	it('the nav ends About → Send feedback, with no Community entry', async () => {
+// The last group is About; the official accounts are in it (owner,
+// 2026-12-07: no Community entry of their own), and there is no Send
+// feedback (spec 111 D18: the wallet files no reports).
+describe('About’s official accounts, on the desktop', () => {
+	it('the nav ends with About, with no Community or Send feedback entry', async () => {
 		const view = await drawn();
 		const labels = [...view.root.querySelectorAll('nav.settings-nav button')].map((b) =>
 			b.textContent?.trim()
 		);
-		expect(labels.slice(-2)).toEqual([String(m.about.title), String(m.feedback.title)]);
+		expect(labels.at(-1)).toEqual(String(m.about.title));
+		expect(labels).not.toContain('Send feedback');
 		expect(labels).not.toContain(String(m.sections.community));
 		expect(view.screen.component.open('community')).toBe(false);
 	});
@@ -194,28 +198,6 @@ describe('About’s official accounts and the report, on the desktop', () => {
 			expect(link.getAttribute('rel')).toBe('noopener noreferrer');
 		}
 		expect(links[0].textContent).toContain('@realvelawallet');
-	});
-
-	it('tells the route when the report panel is on screen, and when it is not', async () => {
-		const seen: boolean[] = [];
-		const screen = render(SettingsDesktop, {
-			props: {
-				model: buildDesktopState('dst1', m, IDENTICON),
-				onfeedbackopen: (open: boolean) => seen.push(open)
-			}
-		});
-		await tick();
-		const nav = (label: string) =>
-			[...screen.container.querySelectorAll('nav.settings-nav button')].find(
-				(b) => b.textContent?.trim() === label
-			) as HTMLButtonElement;
-		nav(String(m.feedback.title)).click();
-		await tick();
-		nav(String(m.about.title)).click();
-		await tick();
-		expect(seen.filter((v, i) => i === 0 || v !== seen[i - 1])).toEqual([false, true, false]);
-		screen.unmount();
-		expect(seen.at(-1)).toBe(false);
 	});
 });
 

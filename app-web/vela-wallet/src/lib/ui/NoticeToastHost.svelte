@@ -1,27 +1,26 @@
 <script lang="ts">
 	/**
-	 * Where the report's toast appears (078): mounted once, in the root layout,
-	 * so a report whose sheet was closed mid-send says how it ended on whatever
-	 * page the person went on to — Settings, the wallet, the address book.
+	 * Where the app's notice appears: mounted once, in the root layout, so a
+	 * notice raised on one page (a node of the person's that stopped
+	 * answering) is still said on whatever page the person goes on to.
 	 *
 	 * The live region is always in the page, and the toast is put INTO it: a
 	 * region inserted together with its words is not reliably read out.
 	 *
-	 * A filed report's toast leaves after {@link LINGER_MS} — held while the
-	 * pointer or focus is in it — and a fallback's stays until it is used or
-	 * closed: "Open GitHub form" is the one road that report still has.
+	 * A toast leaves after {@link LINGER_MS} — held while the pointer or focus
+	 * is in it.
 	 */
 	import { onDestroy } from 'svelte';
 	import Toast from '#lib/ui/Toast.svelte';
-	import { reportToast } from '../report-toast.svelte';
+	import { noticeToast } from './notice-toast.svelte';
 
-	/** How long a filed report's toast stays, untouched. */
+	/** How long a toast stays, untouched. */
 	const LINGER_MS = 8000;
 	/** After the pointer or focus leaves it, a little longer to finish reading. */
 	const AFTER_HOLD_MS = 4000;
 
-	const current = $derived(reportToast.current);
-	const anchor = $derived(reportToast.anchor);
+	const current = $derived(noticeToast.current);
+	const anchor = $derived(noticeToast.anchor);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	/** The anchor column's left edge and width, kept current as it moves. */
@@ -60,10 +59,10 @@
 
 	function schedule(ms: number): void {
 		clearTimeout(timer);
-		const shown = reportToast.current;
-		if (shown === null || shown.persistent) return;
+		const shown = noticeToast.current;
+		if (shown === null) return;
 		timer = setTimeout(() => {
-			if (reportToast.current?.id === shown.id) reportToast.dismiss();
+			if (noticeToast.current?.id === shown.id) noticeToast.dismiss();
 		}, ms);
 	}
 
@@ -92,7 +91,7 @@
 				title={current.title}
 				action={current.action}
 				closeLabel={current.closeLabel}
-				onclose={() => reportToast.dismiss()}
+				onclose={() => noticeToast.dismiss()}
 				onhold={(held) => (held ? clearTimeout(timer) : schedule(AFTER_HOLD_MS))}
 			/>
 		{/key}

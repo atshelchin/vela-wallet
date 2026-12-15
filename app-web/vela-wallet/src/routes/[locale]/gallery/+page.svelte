@@ -290,7 +290,7 @@
 			<Callout callout={{ tone: 'danger', text: st.networkDetail.callout?.text ?? '' }} />
 		</div>
 		<div class="cell" id="gallery-settings-callout-info">
-			<Callout callout={{ tone: 'info', text: st.feedback.subtitle }} />
+			<Callout callout={{ tone: 'info', text: st.relayer.lead }} />
 		</div>
 	</section>
 

@@ -43,7 +43,6 @@ export type MobileSettingsStateId =
 	| 'st13'
 	| 'st13b'
 	| 'st14'
-	| 'st15'
 	| 'sr1'
 	| 'sr2'
 	| 'sr2b'
@@ -80,7 +79,6 @@ export const MOBILE_SETTINGS_STATES: MobileSettingsStateId[] = [
 	'st13',
 	'st13b',
 	'st14',
-	'st15',
 	'sr1',
 	'sr2',
 	'sr2b',
@@ -123,12 +121,6 @@ export type SettingsPageId =
 	 */
 	| ServicePageId
 	| 'storage'
-	/**
-	 * Spec 081 FR-016 — the report, as a desktop panel. The phone opens the
-	 * same body in a sheet; a wide layout has no sheets (founder, 2026-09-05),
-	 * so the nav gains a destination rather than the panel gaining a modal.
-	 */
-	| 'feedback'
 	| 'about';
 
 /**
@@ -154,7 +146,6 @@ export type SettingsOverlayId =
 	| 'reset-endpoints'
 	/** set-5: leaving the add-network wizard with something entered, asked first. */
 	| 'discard-add-network'
-	| 'feedback'
 	| 'add-network'
 	| 'rpc-fix'
 	| 'balance-detail'
@@ -607,95 +598,6 @@ export interface AboutModel {
 	footer: string;
 }
 
-export interface FeedbackModel {
-	title: string;
-	subtitle: string;
-	placeholder: string;
-	/** The box's accessible name: the placeholder goes as soon as typing starts. */
-	label: string;
-	/**
-	 * The diagnostics, folded into one quiet line (round 3, owner): "Version
-	 * and device info are included · View". `view` opens the rows below;
-	 * `hide` folds them again.
-	 */
-	details: { included: string; view: string; hide: string };
-	/**
-	 * What the folded rows show — and, since spec 081, literally the payload's
-	 * `environment` field: what is shown is what is sent.
-	 */
-	previewLines: string[];
-	send: string;
-	/** The button's own busy label — busy is never disabled (founder's rule). */
-	sending: string;
-	/**
-	 * Filed: a thank-you (`title`, `body`), the issue it became as a quiet
-	 * link (`followUp`), `dropped` when some screenshots could not be stored,
-	 * and `done`, which closes.
-	 */
-	success: {
-		title: string;
-		body: string;
-		followUp: string;
-		dropped: string;
-		done: string;
-	};
-	/**
-	 * The endpoint could not file it: `title` and `body` are separate lines
-	 * (never glued with a dash), `screenshots` a paragraph of its own — the
-	 * form cannot carry them — and `retry` (common.tryAgain) is what the send
-	 * button reads in this state.
-	 */
-	fallback: { title: string; body: string; open: string; screenshots: string; retry: string };
-	/**
-	 * Screenshots (078 round 3). Copy only; which images are attached is the
-	 * sheet's own state until Send. `limit` (a sixth refused) and `full` (five
-	 * attached) are filled with the cap; `remove` keeps `{{index}}` (1-based)
-	 * for each tile.
-	 */
-	screenshots: {
-		/** The tiles' list, for assistive tech. */
-		label: string;
-		add: string;
-		public: string;
-		remove: string;
-		limit: string;
-		full: string;
-		unsupported: string;
-		dropHint: string;
-		max: number;
-		/**
-		 * The viewer a tile opens (078 §C): `view` is each tile's a11y label
-		 * and keeps `{{index}}` (1-based); `close` is the ✕; `removeFromViewer`
-		 * the visible button under the picture.
-		 */
-		view: string;
-		close: string;
-		removeFromViewer: string;
-	};
-}
-
-/**
- * How the last send ended (spec 081 FR-016).
- *
- * `filed: false` is not an error state — it carries `fallbackUrl`, the
- * prefilled issue form, which is the road that still works when the endpoint
- * is unprovisioned (503), rate-limited (429) or unreachable. A sheet that
- * showed only an apology would be dropping the person's report.
- */
-export interface FeedbackResult {
-	filed: boolean;
-	/** Filed: the issue number and its page. */
-	number?: number;
-	url?: string;
-	deduped?: boolean;
-	/** Filed, but this many screenshots could not be stored. */
-	screenshotsDropped?: number;
-	/** Not filed: the prefilled form, with the person's own words in it. */
-	fallbackUrl?: string;
-	/** The send carried screenshots — the fallback says they cannot follow. */
-	withScreenshots?: boolean;
-}
-
 /** SR1: the amber "these networks are down" banner and its per-chain fixes. */
 export interface RpcBannerModel {
 	text: string;
@@ -715,7 +617,6 @@ export interface RpcFixModel {
 	/** Where to get a working endpoint — absent once the fix succeeds. */
 	providersLabel?: string;
 	providers?: { label: string; href: string }[];
-	report?: string;
 }
 
 /**
@@ -783,8 +684,6 @@ export interface RelayUnreachableModel {
 	name: string;
 	/** Where to change it — the network's RPC, or the relay endpoint. */
 	hint?: string;
-	/** Present on a network Vela ships: the operator's to fix, so report it. */
-	report?: { label: string };
 	primary: string;
 }
 
@@ -812,17 +711,13 @@ export interface RelayerModel {
 	code?: QrCode;
 	/**
 	 * Present when this is a network Vela ships, i.e. one whose relayer the
-	 * OPERATOR is expected to keep funded. Then telling them is the fix, and
-	 * the funding path below is a secondary, folded-away option — nobody
-	 * should be nudged into paying for something that is not theirs to pay
-	 * for. Absent on a network the person added, where the operator may have
-	 * no way to hold gas at all and funding it is the only path there is.
+	 * OPERATOR is expected to keep funded: the funding path is then a
+	 * folded-away option behind this disclosure — nobody should be nudged
+	 * into paying for something that is not theirs to pay for. Absent on a
+	 * network the person added, where the operator may have no way to hold
+	 * gas at all and funding it is the only path there is.
 	 */
-	report?: {
-		label: string;
-		/** The disclosure that opens the funding half. */
-		selfFundLabel: string;
-	};
+	selfFundLabel?: string;
 }
 
 /** Everything one phone settings state needs. */
@@ -867,7 +762,6 @@ export interface SettingsHomeModel {
 	dateSheet: SelectSheetModel;
 	timeSheet: SelectSheetModel;
 	clearCachesSheet: ConfirmSheetModel;
-	feedback: FeedbackModel;
 	/** Rescue states. */
 	rpcBanner?: RpcBannerModel;
 	rpcFix: RpcFixModel;
@@ -1035,8 +929,6 @@ export interface SettingsDesktopModel {
 	storage: StorageModel;
 	/** The desktop's clear-all-caches confirm, as a dialog (spec 028 Phase 8). */
 	clearCachesSheet: ConfirmSheetModel;
-	/** The report panel (spec 081 FR-016) — the phone's sheet, as a page. */
-	feedback: FeedbackModel;
 	about: AboutModel;
 	addNetwork: AddNetworkModel;
 	rpcFix: RpcFixModel;

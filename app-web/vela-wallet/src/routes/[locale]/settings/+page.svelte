@@ -83,10 +83,7 @@
 	} from '#lib/services/device-storage.ts';
 	import {
 		addNetworkEntered,
-		feedbackLabels,
 		themeFromSegment,
-		withFeedback,
-		withFeedbackDesktop,
 		walletKeysModel,
 		withLivePreferences,
 		withLivePreferencesDesktop
@@ -97,15 +94,6 @@
 	import type { IntentPreference } from '#lib/core/generated/IntentPreference.ts';
 	import { loadCurrencyCodes } from '#lib/settings/core/currency-catalog.ts';
 	import type { Locale } from '#lib/i18n/locales.ts';
-	import {
-		AREA_OTHER,
-		buildBugReport,
-		panelFailureLines,
-		type DeviceFacts
-	} from '#lib/services/bug-report.ts';
-	import { reportSend } from '#lib/settings/report-send.svelte.ts';
-	import { deviceFacts as currentDeviceFacts } from '#lib/settings/device-facts.ts';
-	import { fileReport } from '#lib/settings/file-report.ts';
 	import type { SettingsPrefEvent } from '#lib/settings/pref-events.ts';
 	import { LOCALE_ENDONYMS } from '#lib/settings/fixtures.ts';
 	import type { SettingsNetEvent } from '#lib/settings/net-events.ts';
@@ -203,65 +191,6 @@
 	//
 	// No core rules on any of these, so there is no session to open — only the
 	// stored value, the control that shows it, and the one place that writes it.
-
-	// --- The report (spec 081 FR-016; 078) ------------------------------------
-	//
-	// The sheet's 发送 was inert until 081: `FeedbackBody` has always taken an
-	// `onsend` and this page never passed one. What is in flight, how the last
-	// one ended, and what was typed and attached all live in `reportSend` —
-	// app-resident, because the person may close the sheet (or leave this
-	// page) while the report is sending, and the send, its outcome and the
-	// words must all outlive the sheet (078: the outcome is then a toast).
-
-	/**
-	 * What this device is allowed to say about itself, and nothing more.
-	 *
-	 * Five named fields. No address, no balance, no endpoint or RPC URL — the
-	 * last because a self-hosted endpoint carries an API key in its path often
-	 * enough that a public issue tracker is the wrong place for one — and no
-	 * raw `vela.*` value. The failure lines are the net counters' CLASSES
-	 * (`rpc:final_failure ×3`), which say what broke without saying where.
-	 */
-	/** The page's own failure counters (spec 082 G61), read once per visit. */
-	let pageFailures = $state<string[]>([]);
-	onMount(() => {
-		pageFailures = panelFailureLines();
-	});
-	const deviceFacts = $derived.by<DeviceFacts>(() =>
-		currentDeviceFacts(data.locale, pageFailures, m.bugReport.chainFallback)
-	);
-
-	/**
-	 * Send it, and say what happened.
-	 *
-	 * Both endings are outcomes, not one success and one error: a report the
-	 * endpoint could not file (503 while the token is unprovisioned, 429, any
-	 * 5xx, no network) still has the prefilled GitHub form, and the sheet
-	 * offers it rather than apologising. The person's typing is already in that
-	 * URL — by the form's FIELD IDS, because `template=bug.yml` makes GitHub
-	 * ignore `&body=` entirely.
-	 */
-	async function sendFeedback(report: { what: string; screenshots: string[] }): Promise<void> {
-		// Read now: the words of the page that sent, for a toast that may be
-		// shown on another page.
-		const copy = {
-			filed: m.bugReport.thanksTitle,
-			view: m.bugReport.viewIssue,
-			fellBack: m.bugReport.fallbackTitle,
-			open: m.bugReport.openGithub,
-			close: m.common.close
-		};
-		const payload = buildBugReport({
-			// One box since round 3: the steps, if any, are in the words —
-			// the payload's `steps` goes as the empty string it always could be.
-			what: report.what,
-			area: AREA_OTHER,
-			labels: feedbackLabels(m),
-			facts: deviceFacts,
-			screenshots: report.screenshots
-		});
-		await reportSend.send(() => fileReport(payload), copy);
-	}
 
 	// Which passkeys control the active wallet — read from the registry contract
 	// each time this page meets an account. The device's own record stands in
@@ -636,14 +565,10 @@
 		// After the storage numbers: the connections row is the grants', not a key count.
 		model = withLiveConnections(model, grants, m);
 		model = withLivePreferences(model, m, languageValue, data.locale, systemLocale);
-		model = withFeedback(model, m, deviceFacts);
 		model = {
 			...model,
 			keys: walletKeysModel(walletKeys, m, customDomain)
 		};
-		// The report (spec 081 FR-016) is in the LAST block, after 关于 — "what is
-		// this" and "something is wrong" are one errand; the fixture already
-		// orders them so (2026-09-27).
 		return {
 			...model,
 			sections: model.sections.filter(
@@ -679,9 +604,6 @@
 				keys: walletKeysModel(walletKeys, m, customDomain)
 			}
 		};
-		// Spec 081: the wide layout's own two dead controls — the danger card
-		// with no handler, and a report panel that did not exist.
-		model = withFeedbackDesktop(model, m, deviceFacts);
 		return withLivePreferencesDesktop(model, m, languageValue, data.locale, systemLocale);
 	});
 
@@ -880,12 +802,6 @@
 				onaccountsopen={accountsOpen}
 				onstorageclear={clearRow}
 				onclearcaches={clearCaches}
-				onfeedbacksend={(report) => void sendFeedback(report)}
-				feedbackSending={reportSend.sending}
-				feedbackResult={reportSend.result}
-				feedbackDraft={reportSend.draft}
-				onfeedbackopen={(open) => reportSend.surface(open)}
-				onfeedbackdone={() => reportSend.done()}
 				{services}
 				signingDetail={signingPage}
 			/>
@@ -908,12 +824,6 @@
 				onaccountremove={removeAccount}
 				onaccountsopen={accountsOpen}
 				onclearcaches={clearCaches}
-				onfeedbacksend={(report) => void sendFeedback(report)}
-				feedbackSending={reportSend.sending}
-				feedbackResult={reportSend.result}
-				feedbackDraft={reportSend.draft}
-				onfeedbackopen={(open) => reportSend.surface(open)}
-				onfeedbackdone={() => reportSend.done()}
 				{services}
 				signingDetail={signingPage}
 			/>

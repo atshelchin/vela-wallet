@@ -89,6 +89,15 @@ describe('retired storage', () => {
 		expect([...session.keys()]).toEqual(['vela.other']);
 	});
 
+	it('deletes the failure counts a tab kept for the bug report (D18)', async () => {
+		session.set('vela.panel.counts', '{"submit.not_sent":1}');
+		session.set('vela.other', '1');
+
+		const deleted = await purgeRetiredStorage();
+		expect([...deleted]).toEqual(['vela.panel.counts']);
+		expect([...session.keys()]).toEqual(['vela.other']);
+	});
+
 	it('deletes them, and the retired rate caches, from both stores — and nothing else', async () => {
 		kv.set('vela.contacts', '[]');
 		kv.set('vela.fxRates.v1', '{}');

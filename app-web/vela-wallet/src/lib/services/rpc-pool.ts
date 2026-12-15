@@ -20,7 +20,6 @@ import {
 	rpcShouldFail,
 	rpcShouldRateLimit
 } from './fault-injection';
-import { recordNet } from './metrics';
 import { noteOwnNodes } from './own-node.svelte';
 import {
 	collectBundlerUrls,
@@ -288,11 +287,7 @@ function settle(callId: string, verdict: RpcCallVerdict): void {
 	forget(callId);
 	if (!call) return;
 
-	const service = call.kind === 'bundler' ? 'bundler' : 'rpc';
 	if (verdict.type === 'failed') {
-		recordNet(service, 'final_failure', {
-			note: `all endpoints failed: ${call.method} chain ${call.chainId}`
-		});
 		call.reject(
 			new PoolFailedError(
 				call.kind === 'bundler'
@@ -311,14 +306,10 @@ function settle(callId: string, verdict: RpcCallVerdict): void {
 
 	if (!held) {
 		// Unreachable by construction; fail rather than hang if it ever isn't.
-		recordNet(service, 'final_failure', {
-			note: `verdict without body: ${call.method} chain ${call.chainId}`
-		});
 		call.reject(new Error(`No response body for chain ${call.chainId}`));
 		return;
 	}
 
-	recordNet(service, 'success');
 	if (verdict.type === 'respond') deliveredMaybe.set(held, verdict.maybe_delivered);
 	if (call.corroborated) {
 		// R22: the witness's body is kept beside the first (`keepBody`, every
@@ -350,7 +341,6 @@ function answerEarly(callId: string, url: string): void {
 	// R22: a corroborated read is settled by the core alone, with its witness.
 	if (call.corroborated || payloads.get(callId)?.corroborate === true) return;
 	pendingCalls.delete(callId);
-	recordNet('rpc', 'success');
 	// A hedged read changes nothing on any node (the core's `HEDGED_READS`).
 	deliveredMaybe.set(held, false);
 	call.resolve(held);
@@ -372,10 +362,6 @@ const registry: RpcPoolCallRegistry = {
 	},
 	noteEndpoints: (chainId, rpc, bundler) => {
 		seeds.set(chainId, { rpc, bundler });
-	},
-	noteBackoff: (callId) => {
-		const call = pendingCalls.get(callId);
-		if (call) recordNet(call.kind === 'bundler' ? 'bundler' : 'rpc', 'retry');
 	}
 };
 

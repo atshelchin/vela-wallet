@@ -19,7 +19,9 @@
  * its own, so the agent's settings (`vela.agent`: its switch, bridge address
  * and client token), its installation id and the pending bridge
  * sign-in (`vela.agent.*`, that one in `sessionStorage`) go as well — which
- * is why `sessionStorage` is swept beside `localStorage`.
+ * is why `sessionStorage` is swept beside `localStorage`. And D18's: the
+ * wallet files no reports, so the failure counts a tab kept for one
+ * (`vela.panel.counts`, `sessionStorage`) go too.
  */
 import { storageIsRetiredKey } from '#lib/core/kernels.ts';
 import { getAllKeys, removeItem } from './storage';

@@ -87,13 +87,15 @@ describe('About', () => {
 		await screen.unmount();
 	});
 
-	it('lists help, the policy, the terms and the code — no website, no Safe, no technical rows', () => {
+	it('lists help, GitHub issues, the policy, the terms and the code — no website, no Safe, no technical rows', () => {
 		for (const about of [
 			buildMobileState('st14', m, IDENTICON).about,
 			buildDesktopState('dst8', m, IDENTICON).about
 		]) {
 			expect(about.links.map((link) => link.href)).toEqual([
 				'https://getvela.app/support',
+				// Spec 111 D18: GitHub issues, a plain link.
+				'https://github.com/atshelchin/vela-wallet/issues',
 				'https://getvela.app/privacy',
 				'https://getvela.app/terms',
 				'https://github.com/atshelchin/vela-wallet'

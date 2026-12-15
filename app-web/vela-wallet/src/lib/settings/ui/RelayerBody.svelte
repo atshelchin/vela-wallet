@@ -5,14 +5,13 @@
 	 * Two different situations wear the same symptom, and the sheet has to tell
 	 * them apart (spec 060):
 	 *
-	 * - **A network Vela ships.** The operator runs that relayer and can refill
-	 *   it; the useful act is telling them, and it stays fixed for everyone
-	 *   after that. Funding it yourself would work too, but it is somebody
-	 *   else's bill — so it lives behind a disclosure rather than as the first
-	 *   thing a person sees.
+	 * - **A network Vela ships.** The operator runs that relayer and refills
+	 *   it, and it stays fixed for everyone after that. Funding it yourself
+	 *   would work too, but it is somebody else's bill — so it lives behind a
+	 *   disclosure rather than as the first thing a person sees.
 	 * - **A network the person added** — a local devnet, a company chain. The
-	 *   operator may have no way to hold gas there at all, so there is nobody
-	 *   to report it to and funding it is simply what has to happen.
+	 *   operator may have no way to hold gas there at all, so funding it is
+	 *   simply what has to happen.
 	 *
 	 * In both cases the QR and the copyable address are the payload, and the
 	 * amber note is the part that must not be missed: this gas is
@@ -33,18 +32,9 @@
 		panel: RelayerModel;
 		onprimary?: () => void;
 		oncopy?: () => void;
-		/**
-		 * "Report this" (issue 466): the route opens the in-app report in this
-		 * same sheet, seeded with the core's account of the stop — which
-		 * network, the treasury, what it has against what it needs — and files
-		 * it under the core's marker, so every report of one outage is one
-		 * issue. It used to be a bare link to an empty GitHub form. Absent in
-		 * the gallery.
-		 */
-		onreport?: () => void;
 	}
 
-	let { panel, onprimary, oncopy, onreport }: Props = $props();
+	let { panel, onprimary, oncopy }: Props = $props();
 
 	/**
 	 * Open by default exactly when funding is the only path there is. On a
@@ -53,7 +43,7 @@
 	 */
 	let opened = $state(false);
 	/** Open when the person asked, or when funding is the only path there is. */
-	const selfFundOpen = $derived(opened || panel.report === undefined);
+	const selfFundOpen = $derived(opened || panel.selfFundLabel === undefined);
 </script>
 
 <div class="relayer">
@@ -73,19 +63,14 @@
 		</span>
 	</div>
 
-	{#if panel.report}
-		<!-- The hook the phones use too (Android RELAY_REPORT_TAG, iOS
-		     RelayReportButton.testId): one name for both relay stops. -->
-		<button type="button" class="report" data-testid="relay-report" onclick={onreport}
-			>{panel.report.label}</button
-		>
+	{#if panel.selfFundLabel !== undefined}
 		<button
 			type="button"
 			class="disclosure"
 			aria-expanded={selfFundOpen}
 			onclick={() => (opened = !opened)}
 		>
-			{panel.report.selfFundLabel}
+			{panel.selfFundLabel}
 		</button>
 	{/if}
 
@@ -163,21 +148,6 @@
 		font-size: calc(var(--text-sm) * var(--text-scale, 1));
 		line-height: var(--leading-normal);
 		color: var(--color-fg-subtle);
-	}
-
-	.report {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		min-height: var(--size-control-md);
-		border: none;
-		border-radius: var(--radius-lg);
-		background: var(--color-bg-sunken);
-		font-family: var(--font-ui);
-		font-size: calc(var(--text-base) * var(--text-scale, 1));
-		font-weight: var(--weight-bold);
-		color: var(--color-fg-base);
-		cursor: pointer;
 	}
 
 	.disclosure {

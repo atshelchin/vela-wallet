@@ -1,17 +1,14 @@
 <script lang="ts">
 	/**
-	 * A toast: one outcome in a line, over whatever page is up, with at most one
-	 * thing to do about it and a way to put it away (078 — the bug report's
-	 * ending when its sheet was closed mid-send).
+	 * A toast: one notice in a line, over whatever page is up, with at most one
+	 * thing to do about it and a way to put it away.
 	 *
-	 * The app had no toast that could carry an action — the contacts page's
-	 * "Copied" is a line of text with nothing to press — so this is the first,
-	 * drawn in the language the rest of the app speaks: the raised surface and
+	 * Drawn in the language the rest of the app speaks: the raised surface and
 	 * hairline of a dialog, the shadow a card over the page wears, the tone's
 	 * glyph in the tone's colour and the words in the body colour (amber or
 	 * green text on a surface fails contrast long before a glyph does). The
-	 * action is a text link in the link colour — never the accent, which is for
-	 * the one action that moves value.
+	 * action is a text button in the link colour — never the accent, which is
+	 * for the one action that moves value.
 	 *
 	 * It never takes focus: it is said (the host's live region), not
 	 * interrupting. The pointer or focus inside it holds the host's timer, and
@@ -23,12 +20,8 @@
 	interface Props {
 		tone: 'success' | 'warning';
 		title: string;
-		/**
-		 * A page outside the app (a new tab, no opener) — or, with `onpress`, a
-		 * place in the app this page opens itself. Pressing it also puts the
-		 * toast away.
-		 */
-		action?: { label: string; href: string } | { label: string; onpress: () => void };
+		/** A place in the app the page opens itself. Pressing it also puts the toast away. */
+		action?: { label: string; onpress: () => void };
 		closeLabel: string;
 		onclose: () => void;
 		/** The pointer or keyboard focus is in the toast — the host holds its timer. */
@@ -80,7 +73,7 @@
 	</span>
 	<div class="body">
 		<p class="title">{title}</p>
-		{#if action !== undefined && 'onpress' in action}
+		{#if action !== undefined}
 			<button
 				type="button"
 				class="action"
@@ -89,16 +82,6 @@
 					onclose();
 				}}>{action.label}</button
 			>
-		{:else if action !== undefined}
-			<!-- eslint-disable svelte/no-navigation-without-resolve -- an external page, never an app route -->
-			<a
-				class="action"
-				href={action.href}
-				target="_blank"
-				rel="noopener noreferrer"
-				onclick={onclose}>{action.label}</a
-			>
-			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		{/if}
 	</div>
 	<button type="button" class="close" aria-label={closeLabel} onclick={onclose}>

@@ -55,8 +55,6 @@ export interface RpcPoolCallRegistry {
 	settle(callId: string, verdict: RpcCallVerdict): void;
 	/** The chain's candidate lists, as just collected (observational). */
 	noteEndpoints?(chainId: number, rpc: CollectedEndpoint[], bundler: CollectedEndpoint[]): void;
-	/** The core is about to sleep before another full-pool pass. */
-	noteBackoff?(callId: string): void;
 }
 
 export type RpcPoolSessionOptions = SessionOptions<RpcPoolView> & {

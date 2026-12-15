@@ -10,7 +10,6 @@ import * as wasm from '../../../../../rust/pkg-web/vela_core.js';
 import { WASM_URL } from '../../../../../rust/pkg-web/vela_core_wasm_url.js';
 import { SERVICE_DEFAULTS } from '#lib/core/generated/serviceDefaults.ts';
 import { DEFAULT_SERVICE_ENDPOINTS } from './endpoints';
-import { BUG_REPORT_ENDPOINT } from './bug-report';
 import {
 	ProductionWriteRefused,
 	guardFetch,
@@ -59,14 +58,14 @@ function loopback() {
 
 const TEST: GuardPolicy = { testBuild: true, allowProductionWrites: false };
 const RELEASE: GuardPolicy = { testBuild: false, allowProductionWrites: false };
-/** A write to a production service that still exists (spec 111 retired the key index). */
-const REPORT = 'https://getvela.app/api/bug-report';
+/** A write to the production domain (no service of its own: any host under it counts). */
+const WRITE = 'https://getvela.app/api/anything';
 
 describe('a test build (§28)', () => {
 	it('refuses a write to production before it leaves, honestly', async () => {
 		const { seen, inner } = loopback();
 		const guarded = guardFetch(inner, () => TEST, core);
-		const refused = await guarded(REPORT, { method: 'POST', body: '{"title":"x"}' }).catch(
+		const refused = await guarded(WRITE, { method: 'POST', body: '{"title":"x"}' }).catch(
 			(e: unknown) => e
 		);
 		expect(refused).toBeInstanceOf(ProductionWriteRefused);
@@ -84,7 +83,7 @@ describe('a test build (§28)', () => {
 		const read = '{"jsonrpc":"2.0","id":1,"method":"eth_estimateUserOperationGas","params":[]}';
 		await guarded('https://vela-relay-cf.getvela.app/100', { method: 'POST', body: read });
 		await guarded(
-			new Request('http://127.0.0.1:9566/api/bug-report', { method: 'POST', body: '{}' })
+			new Request('http://127.0.0.1:9566/api/anything', { method: 'POST', body: '{}' })
 		);
 		const send = '{"jsonrpc":"2.0","id":2,"method":"eth_sendUserOperation","params":[]}';
 		await expect(
@@ -92,12 +91,12 @@ describe('a test build (§28)', () => {
 		).rejects.toBeInstanceOf(ProductionWriteRefused);
 		// A Request object's body is read too.
 		await expect(
-			guarded(new Request('https://getvela.app/api/bug-report', { method: 'POST', body: '{}' }))
+			guarded(new Request('https://getvela.app/api/anything', { method: 'POST', body: '{}' }))
 		).rejects.toBeInstanceOf(ProductionWriteRefused);
 		expect(seen).toEqual([
 			'GET vela-relay-cf.getvela.app/v1/health',
 			'POST vela-relay-cf.getvela.app/100',
-			'POST 127.0.0.1:9566/api/bug-report'
+			'POST 127.0.0.1:9566/api/anything'
 		]);
 	});
 
@@ -107,8 +106,8 @@ describe('a test build (§28)', () => {
 			inner,
 			() => ({ testBuild: true, allowProductionWrites: true }),
 			core
-		)(REPORT, { method: 'POST', body: '{}' });
-		expect(seen).toEqual(['POST getvela.app/api/bug-report']);
+		)(WRITE, { method: 'POST', body: '{}' });
+		expect(seen).toEqual(['POST getvela.app/api/anything']);
 	});
 });
 
@@ -124,11 +123,11 @@ describe('a release build', () => {
 			inner,
 			() => RELEASE,
 			counting
-		)(REPORT, {
+		)(WRITE, {
 			method: 'POST',
 			body: '{"title":"x"}'
 		});
-		expect(seen).toEqual(['POST getvela.app/api/bug-report']);
+		expect(seen).toEqual(['POST getvela.app/api/anything']);
 		expect(asked).toBe(0);
 	});
 });
@@ -156,8 +155,11 @@ describe('the core’s rule, through the wasm', () => {
 		expect(SERVICE_DEFAULTS).toEqual(VECTOR.defaults);
 		expect(JSON.parse(wasm.serviceDefaults())).toEqual(VECTOR.defaults);
 		expect(DEFAULT_SERVICE_ENDPOINTS.bundlerServiceURL).toBe(SERVICE_DEFAULTS.bundlerServiceUrl);
-		// Spec 111: no passkey index — nothing names one.
-		expect(Object.keys(SERVICE_DEFAULTS)).not.toContain('passkeyIndexUrl');
-		expect(BUG_REPORT_ENDPOINT).toBe(SERVICE_DEFAULTS.bugReportUrl);
+		// Spec 111: no passkey index; D18: no report endpoint — the relay and
+		// the passkey model directory are all there is.
+		expect(Object.keys(SERVICE_DEFAULTS).sort()).toEqual([
+			'aaguidDirectoryUrl',
+			'bundlerServiceUrl'
+		]);
 	});
 });

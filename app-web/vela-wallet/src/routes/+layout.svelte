@@ -13,7 +13,7 @@
 	import { ensureCustomNetworks } from '#lib/services/networks.ts';
 	import { invalidateAllPools } from '#lib/services/rpc-pool.ts';
 	import ParallelSpaceBadge from '#lib/dev/ParallelSpaceBadge.svelte';
-	import ReportToastHost from '#lib/settings/ui/ReportToastHost.svelte';
+	import NoticeToastHost from '#lib/ui/NoticeToastHost.svelte';
 	import { parallelFlagSet } from '#lib/dev/parallel-flag.svelte.ts';
 	import NetworkSpaceLayer from '#lib/network-space/NetworkSpaceLayer.svelte';
 	import type { NetworkSpaceMessages } from '#lib/network-space/messages.ts';
@@ -225,9 +225,9 @@
 
 	<ParallelSpaceBadge onopen={() => goto(parallelHref)} />
 
-	<!-- A bug report whose sheet was closed mid-send says how it ended here,
-	     on whatever page the person went on to (078). -->
-	<ReportToastHost />
+	<!-- The app's notice (a node of the person's that stopped answering) is
+	     said here, on whatever page the person went on to. -->
+	<NoticeToastHost />
 
 	{#if launching}
 		<LaunchAnimation

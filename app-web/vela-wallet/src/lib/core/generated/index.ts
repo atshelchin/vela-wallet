@@ -326,7 +326,6 @@ export * from './SendRecipientDraft';
 export * from './SendRecipientIdentity';
 export * from './SendRecipientRisk';
 export * from './SendRecipientWarning';
-export * from './SendRelayReport';
 export * from './SendRelayUnreachable';
 export * from './SendRowFieldState';
 export * from './SendScan';

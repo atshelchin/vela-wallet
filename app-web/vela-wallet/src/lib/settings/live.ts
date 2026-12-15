@@ -56,7 +56,7 @@ import {
 	type ThemeChoice
 } from '#lib/services/preferences.svelte.ts';
 import { chainLogoURL } from '#lib/flows/marks.ts';
-import { chainMeta, feedbackPanel, languageRows, markFor } from './fixtures';
+import { chainMeta, languageRows, markFor } from './fixtures';
 import type { SettingsMessages } from './messages';
 import type { NetworkSpaceMessages } from '#lib/network-space/messages.ts';
 import type { NetworkSpace } from '#lib/network-space/network-space.svelte.ts';
@@ -70,7 +70,6 @@ import type {
 	SettingsDesktopModel,
 	CheckItemModel,
 	EndpointsModel,
-	FeedbackModel,
 	NetworkDetailModel,
 	NetworkRowModel,
 	NetworkSpaceHeadingModel,
@@ -82,11 +81,6 @@ import type {
 	UnreachableModel,
 	AccountsSheetModel
 } from './model';
-import {
-	environmentLines,
-	type DeviceFacts,
-	type EnvironmentLabels
-} from '#lib/services/bug-report.ts';
 import {
 	netRefusal,
 	netRpcField,
@@ -1119,48 +1113,6 @@ export function withLivePreferencesDesktop(
 	};
 }
 
-/**
- * The report's preview lines, which are the report (spec 081 FR-016).
- *
- * The fixture drew five invented lines — `iOS 26.0`, `zh`, two dashes — where
- * the preview must be what leaves the device. This builder makes that true by calling the SAME function the payload is built
- * from (`services/bug-report.ts`), so the two cannot drift apart again.
- */
-export function withFeedback(
-	model: SettingsHomeModel,
-	m: SettingsMessages,
-	facts: DeviceFacts
-): SettingsHomeModel {
-	return {
-		...model,
-		feedback: { ...model.feedback, previewLines: environmentLines(feedbackLabels(m), facts) }
-	};
-}
-
-/** The desktop panel shows the same five lines, from the same call. */
-export function withFeedbackDesktop(
-	model: SettingsDesktopModel,
-	m: SettingsMessages,
-	facts: DeviceFacts
-): SettingsDesktopModel {
-	return {
-		...model,
-		feedback: { ...model.feedback, previewLines: environmentLines(feedbackLabels(m), facts) }
-	};
-}
-
-/** The corpus labels the five lines wear, in one place for both layouts. */
-export function feedbackLabels(m: Pick<SettingsMessages, 'bugReport'>): EnvironmentLabels {
-	return {
-		version: m.bugReport.previewVersion,
-		platform: m.bugReport.previewPlatform,
-		language: m.bugReport.previewLanguage,
-		rpc: m.bugReport.previewRpc,
-		failures: m.bugReport.previewFailures,
-		none: m.bugReport.previewNone
-	};
-}
-
 // ---------------------------------------------------------------------------
 // The account switcher (spec 028 Phase 8) — the session's rows, the balance
 // core's totals.
@@ -1462,11 +1414,6 @@ export interface RescueMessages {
 		'chainId' | 'online' | 'slow' | 'offline' | 'mismatch' | 'relayNotice'
 	>;
 	addNetwork: Pick<SettingsMessages['addNetwork'], 'checkingCompatibility'>;
-	/**
-	 * The report sheet a relay stop's "Report this" swaps in (issue 466) — the
-	 * same sheet, and the same words, as Settings → Send feedback.
-	 */
-	bugReport: SettingsMessages['bugReport'];
 	common: Pick<SettingsMessages['common'], 'done' | 'close' | 'tryAgain'>;
 }
 
@@ -1486,7 +1433,6 @@ export function pickRescueMessages(m: SettingsMessages): RescueMessages {
 			relayNotice: m.networks.relayNotice
 		},
 		addNetwork: { checkingCompatibility: m.addNetwork.checkingCompatibility },
-		bugReport: m.bugReport,
 		common: { done: m.common.done, close: m.common.close, tryAgain: m.common.tryAgain }
 	};
 }
@@ -1569,8 +1515,7 @@ export function liveRpcFix(input: LiveRpcFixInput, m: RescueMessages): RpcFixMod
 		},
 		primary: restored ? m.common.done : m.rescue.rpcFixSaveBtn,
 		providersLabel: restored ? undefined : m.rescue.rpcProvidersTitle,
-		providers: restored ? undefined : RPC_PROVIDER_LINKS,
-		report: restored ? undefined : m.rescue.rpcReport
+		providers: restored ? undefined : RPC_PROVIDER_LINKS
 	};
 }
 
@@ -1739,16 +1684,12 @@ export function liveRelayer(status: SendTreasuryStatus, m: RescueMessages): Rela
 	const symbol = coin?.symbol ?? '';
 	// WHO can fix this is the core's verdict (`operator_served`), not a guess
 	// from the chain id here. On a network Vela ships the operator owns that
-	// relayer; on one the person added — a devnet, an internal chain — there
-	// may be nobody else who could hold gas on it (spec 060).
-	// Whether to offer it is the decision here; the route files it through the
-	// in-app report, with the core's own words, area and marker (issue 466).
-	const report = status.operator_served
-		? { label: m.relayer.reportBtn, selfFundLabel: m.relayer.selfFundToggle }
-		: undefined;
+	// relayer, and funding it is folded away; on one the person added — a
+	// devnet, an internal chain — there may be nobody else who could hold gas
+	// on it (spec 060).
 	return {
 		title: m.relayer.title,
-		report,
+		selfFundLabel: status.operator_served ? m.relayer.selfFundToggle : undefined,
 		lead: status.operator_served ? m.relayer.operatorLead : m.relayer.customLead,
 		mark: rescueMark(status.chain_id),
 		name: chainName(status.chain_id),
@@ -1780,7 +1721,7 @@ export function liveRelayer(status: SendTreasuryStatus, m: RescueMessages): Rela
 /**
  * Spec 098 §2: the relay cannot serve this chain. Whose it is to fix is the
  * core's verdict (`operator_served`), as on the treasury sheet: a network Vela
- * ships is the operator's — report it; one the person added is theirs — its
+ * ships is the operator's to fix; one the person added is theirs — its
  * RPC must be public `https`, or a relay must run beside their node.
  */
 export function liveRelayUnreachable(
@@ -1793,20 +1734,8 @@ export function liveRelayUnreachable(
 		mark: rescueMark(sheet.chain_id),
 		name: chainName(sheet.chain_id),
 		hint: sheet.operator_served ? undefined : m.relayUnreachable.settingsHint,
-		report: sheet.operator_served ? { label: m.relayUnreachable.reportBtn } : undefined,
 		primary: m.relayUnreachable.retryBtn
 	};
-}
-
-/**
- * Issue 466: the report a relay stop's "Report this" opens — the in-app
- * report sheet, with this device's five preview lines from the same call the
- * payload's `environment` is built from, so the preview stays true. Its
- * words are the core's (`SendView.relay_report`), seeded into the draft when
- * the button is pressed.
- */
-export function liveRelayReport(m: RescueMessages, facts: DeviceFacts): FeedbackModel {
-	return { ...feedbackPanel(m), previewLines: environmentLines(feedbackLabels(m), facts) };
 }
 
 /**

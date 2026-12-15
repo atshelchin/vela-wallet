@@ -335,7 +335,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 		account: {
 			switch: k('settings.account.switch')
 		},
-		feedback: { title: k('settings.feedback.title'), subtitle: k('settings.feedback.subtitle') },
 		appearance: {
 			themeTitle: k('settings.appearance.themeTitle'),
 			themeLight: k('settings.appearance.themeLight'),
@@ -522,6 +521,7 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			linkPrivacy: k('about.linkPrivacy'),
 			linkTerms: k('about.linkTerms'),
 			linkSupport: k('about.linkSupport'),
+			linkIssues: k('about.linkIssues'),
 			sectionLinks: k('about.sectionLinks'),
 			footer: k('about.footer')
 		},
@@ -548,45 +548,7 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			anyway: k('settings.signOut.anyway'),
 			cancel: k('settings.signOut.cancel')
 		},
-		bugReport: {
-			helpTitle: k('componentsUi.bugReport.helpTitle'),
-			helpSubtitle: k('componentsUi.bugReport.helpSubtitle'),
-			helpPlaceholder: k('componentsUi.bugReport.helpPlaceholder'),
-			whatLabel: k('componentsUi.bugReport.whatLabel'),
-			previewVersion: k('componentsUi.bugReport.previewVersion'),
-			previewPlatform: k('componentsUi.bugReport.previewPlatform'),
-			previewLanguage: k('componentsUi.bugReport.previewLanguage'),
-			previewRpc: k('componentsUi.bugReport.previewRpc'),
-			chainFallback: k('assets.chainFallback'),
-			previewFailures: k('componentsUi.bugReport.previewFailures'),
-			previewNone: k('componentsUi.bugReport.previewNone'),
-			detailsIncluded: k('componentsUi.bugReport.detailsIncluded'),
-			detailsView: k('componentsUi.bugReport.detailsView'),
-			detailsHide: k('componentsUi.bugReport.detailsHide'),
-			sendHelp: k('componentsUi.bugReport.sendHelp'),
-			sending: k('componentsUi.bugReport.sending'),
-			thanksTitle: k('componentsUi.bugReport.thanksTitle'),
-			thanksBody: k('componentsUi.bugReport.thanksBody'),
-			followUpGithub: k('componentsUi.bugReport.followUpGithub'),
-			viewIssue: k('componentsUi.bugReport.viewIssue'),
-			fallbackTitle: k('componentsUi.bugReport.fallbackTitle'),
-			fallbackBody: k('componentsUi.bugReport.fallbackBody'),
-			openGithub: k('componentsUi.bugReport.openGithub'),
-			screenshotsLabel: k('componentsUi.bugReport.screenshotsLabel'),
-			attachScreenshot: k('componentsUi.bugReport.attachScreenshot'),
-			screenshotsPublic: k('componentsUi.bugReport.screenshotsPublic'),
-			removeScreenshot: k('componentsUi.bugReport.removeScreenshot'),
-			screenshotsLimit: k('componentsUi.bugReport.screenshotsLimit'),
-			screenshotsFull: k('componentsUi.bugReport.screenshotsFull'),
-			screenshotUnsupported: k('componentsUi.bugReport.screenshotUnsupported'),
-			dropHint: k('componentsUi.bugReport.dropHint'),
-			screenshotsDropped: k('componentsUi.bugReport.screenshotsDropped'),
-			fallbackScreenshots: k('componentsUi.bugReport.fallbackScreenshots'),
-			done: k('componentsUi.bugReport.done'),
-			viewScreenshot: k('componentsUi.bugReport.viewScreenshot'),
-			closeViewer: k('componentsUi.bugReport.closeViewer'),
-			removeFromViewer: k('componentsUi.bugReport.removeFromViewer')
-		},
+
 		rescue: {
 			unreachableOne: k('assets.unreachableOne'),
 			unreachableMany: k('assets.unreachableMany'),
@@ -602,8 +564,7 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			rpcFixLabel: k('assets.rpcFixLabel'),
 			rpcFixSaveBtn: k('assets.rpcFixSaveBtn'),
 			rpcFixRestored: k('assets.rpcFixRestored'),
-			rpcProvidersTitle: k('assets.rpcProvidersTitle'),
-			rpcReport: k('assets.rpcReport')
+			rpcProvidersTitle: k('assets.rpcProvidersTitle')
 		},
 		balanceDetail: {
 			title: k('home.balanceDetailTitle'),
@@ -646,7 +607,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			retryBtn: k('componentsUi.treasuryBootstrap.retryBtn'),
 			copyBtn: k('componentsUi.treasuryBootstrap.copyBtn'),
 			operatorLead: k('componentsUi.treasuryBootstrap.operatorLead'),
-			reportBtn: k('componentsUi.treasuryBootstrap.reportBtn'),
 			selfFundToggle: k('componentsUi.treasuryBootstrap.selfFundToggle'),
 			customLead: k('componentsUi.treasuryBootstrap.customLead'),
 			balanceLine: k('componentsUi.treasuryBootstrap.balanceLine'),
@@ -658,7 +618,6 @@ export function resolveSettingsMessages(locale: Locale): SettingsMessages {
 			operatorLead: k('componentsUi.relayUnreachable.operatorLead'),
 			customLead: k('componentsUi.relayUnreachable.customLead'),
 			settingsHint: k('componentsUi.relayUnreachable.settingsHint'),
-			reportBtn: k('componentsUi.relayUnreachable.reportBtn'),
 			retryBtn: k('componentsUi.relayUnreachable.retryBtn'),
 			closeBtn: k('componentsUi.relayUnreachable.closeBtn')
 		},

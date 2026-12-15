@@ -12,15 +12,13 @@
 	 * not wired: the callbacks are how a route hooks the two behaviours that
 	 * already exist (signing out, and leaving for another tab).
 	 */
-	import { onDestroy, untrack } from 'svelte';
+	import { untrack } from 'svelte';
 	import { OPENED_EVENT, type OnNetEvent } from './net-events';
-	import type { ReportDraft } from './report-draft.svelte';
-	import { toastAnchor } from './report-toast.svelte';
+	import { toastAnchor } from '#lib/ui/notice-toast.svelte.ts';
 	import { removeNetworkQuestion, storageClearQuestion } from './questions';
 
 	import type {
 		ConfirmSheetModel,
-		FeedbackResult,
 		SettingsHomeModel,
 		SettingsOverlayId,
 		SettingsPageId,
@@ -39,7 +37,6 @@
 	import BalanceDetailBody from './ui/BalanceDetailBody.svelte';
 	import ConfirmSheet from './ui/ConfirmSheet.svelte';
 	import ServicePages from './ui/ServicePages.svelte';
-	import FeedbackBody from './ui/FeedbackBody.svelte';
 	import NavHeader from './ui/NavHeader.svelte';
 	import NetworkDetailPanel from './ui/NetworkDetailPanel.svelte';
 	import NetworksPanel from './ui/NetworksPanel.svelte';
@@ -97,29 +94,6 @@
 		onaccountsopen?: (open: boolean) => void;
 		/** The storage page's "clear all caches" was confirmed. Absent in the gallery. */
 		onclearcaches?: () => void;
-		/**
-		 * 发送 in the report sheet (spec 081 FR-016). Absent in the gallery —
-		 * and, until 081, absent everywhere: `FeedbackBody` has always taken an
-		 * `onsend`, and nothing ever passed one, so the button was inert on the
-		 * real screen while the sheet promised a report was being filed.
-		 */
-		onfeedbacksend?: (report: { what: string; screenshots: string[] }) => void;
-		/** 完成 on the filed report: the route forgets the outcome, so the next report starts fresh. */
-		onfeedbackdone?: () => void;
-		/** The route is waiting on the bug-report endpoint. */
-		feedbackSending?: boolean;
-		/** How the last send ended: filed (with its issue) or fell back. */
-		feedbackResult?: FeedbackResult;
-		/**
-		 * The report being written, owned by the route so closing the sheet —
-		 * even mid-send — never loses it. Absent: the sheet keeps its own.
-		 */
-		feedbackDraft?: ReportDraft;
-		/**
-		 * The report sheet came on screen or went (078): an outcome that
-		 * arrives while it is open is said in it, otherwise by a toast.
-		 */
-		onfeedbackopen?: (open: boolean) => void;
 	}
 
 	let {
@@ -138,13 +112,7 @@
 		onaccountsignin,
 		onaccountremove,
 		onaccountsopen,
-		onclearcaches,
-		onfeedbacksend,
-		onfeedbackdone,
-		feedbackSending = false,
-		feedbackResult,
-		feedbackDraft,
-		onfeedbackopen
+		onclearcaches
 	}: Props = $props();
 
 	// Seeds, not bindings: a gallery state pins where this opens, and a person
@@ -180,8 +148,7 @@
 		currency: 'currency',
 		'number-format': 'number-format',
 		'date-format': 'date-format',
-		'time-format': 'time-format',
-		feedback: 'feedback'
+		'time-format': 'time-format'
 	};
 
 	function selectRow(id: string) {
@@ -270,14 +237,6 @@
 		onaccountsopen?.(true);
 	}
 
-	// Whether the report sheet is up, told to the route on every change (and
-	// "gone" when this screen goes, e.g. the window widens to the desktop).
-	$effect(() => {
-		const open = overlay === 'feedback';
-		untrack(() => onfeedbackopen?.(open));
-	});
-	onDestroy(() => onfeedbackopen?.(false));
-
 	/** The sub-page's own header copy. `home` has no back affordance. */
 	const header = $derived.by(() => {
 		switch (page) {
@@ -332,8 +291,6 @@
 			case 'reset-endpoints':
 			case 'discard-add-network':
 				return pending?.sheet.title ?? '';
-			case 'feedback':
-				return model.feedback.title;
 			case 'rpc-fix':
 				return model.rpcFix.title;
 			case 'balance-detail':
@@ -355,10 +312,6 @@
 				return model.dateSheet.subtitle;
 			case 'time-format':
 				return model.timeSheet.subtitle;
-			case 'feedback':
-				// Once filed, the sheet is a thank-you: "tell us what happened"
-				// above it would ask for what was just given.
-				return feedbackResult?.filed === true ? undefined : model.feedback.subtitle;
 			default:
 				return undefined;
 		}
@@ -632,21 +585,6 @@
 					}}
 					oncancel={close}
 				/>
-			{:else if overlay === 'feedback'}
-				<!-- The sheet stays open across the send: the outcome — the issue
-					     number, or the fallback form — is what the person came for,
-					     and a sheet that closed on tap would take it away. -->
-				<FeedbackBody
-					panel={model.feedback}
-					onsend={onfeedbacksend}
-					sending={feedbackSending}
-					result={feedbackResult}
-					draft={feedbackDraft}
-					ondone={() => {
-						onfeedbackdone?.();
-						close();
-					}}
-				/>
 			{:else if overlay === 'rpc-fix'}
 				<RpcFixBody panel={model.rpcFix} onprimary={close} />
 			{:else if overlay === 'balance-detail'}
@@ -682,7 +620,7 @@
 		min-height: 0;
 		overflow-y: auto;
 		padding-inline: var(--layout-screenPaddingX);
-		/* Plus room for a report toast over the list's end, while one shows. */
+		/* Plus room for a toast over the list's end, while one shows. */
 		padding-bottom: calc(var(--space-4xl) + var(--toast-room, 0%));
 	}
 

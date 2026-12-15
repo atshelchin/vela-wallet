@@ -80,8 +80,7 @@ export const load: PageServerLoad = ({ params }) => {
 			rpcFixRestored: sr2b.rpcFix,
 			balanceDetail: st1b.balanceDetail,
 			relayer: st1b.relayer,
-			endpoints: st1b.endpoints,
-			feedback: st1b.feedback
+			endpoints: st1b.endpoints
 		},
 		models,
 		mobileStates: MOBILE_STATES,

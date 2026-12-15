@@ -6,8 +6,8 @@
  *
  * Most of this copy was already in the corpus before this feature: the
  * `settings.*` namespace has shipped since the React Native app, and
- * `settingsModals.*`, `about.*`, `assets.*`, `home.balanceDetail*`,
- * `componentsUi.bugReport.*` and `componentsUi.treasuryBootstrap.*` all
+ * `settingsModals.*`, `about.*`, `assets.*`, `home.balanceDetail*` and
+ * `componentsUi.treasuryBootstrap.*` all
  * describe screens these mocks redraw. Spec 023 minted 45 new keys and reused
  * roughly two hundred.
  */
@@ -42,7 +42,6 @@ export interface SettingsMessages {
 	account: {
 		switch: string;
 	};
-	feedback: { title: string; subtitle: string };
 	appearance: {
 		themeTitle: string;
 		themeLight: string;
@@ -274,6 +273,8 @@ export interface SettingsMessages {
 		linkPrivacy: string;
 		linkTerms: string;
 		linkSupport: string;
+		/** About's plain link to GitHub issues (spec 111 D18). */
+		linkIssues: string;
 		sectionLinks: string;
 		/** The one slogan, at the foot of the page. */
 		footer: string;
@@ -318,73 +319,6 @@ export interface SettingsMessages {
 		anyway: string;
 		cancel: string;
 	};
-	bugReport: {
-		/**
-		 * The sheet asks for help rather than for a ticket (round 3, owner):
-		 * "Need help?", one box, and everything else said only when it is
-		 * needed. The old words (`title`, `addSteps`, `screenshotsHint`, …)
-		 * stay in the corpus for iOS, Android and desktop, which still read
-		 * them; the web reads these.
-		 */
-		helpTitle: string;
-		helpSubtitle: string;
-		helpPlaceholder: string;
-		/** "What happened?" — the box's accessible name. */
-		whatLabel: string;
-		previewVersion: string;
-		previewPlatform: string;
-		previewLanguage: string;
-		/** "Unreachable networks" — what follows is a list of networks, by name. */
-		previewRpc: string;
-		/**
-		 * `assets.chainFallback` ("Chain {{chainId}}"): how that list writes a
-		 * network that has no name. Never a bare id — "1625" after the label
-		 * read as a count (device walk of 2026-10-11, item 9).
-		 */
-		chainFallback: string;
-		previewFailures: string;
-		previewNone: string;
-		/** The one quiet line the diagnostics fold into, and its toggle. */
-		detailsIncluded: string;
-		detailsView: string;
-		detailsHide: string;
-		sendHelp: string;
-		/** Spec 081: the button while the endpoint is being asked. */
-		sending: string;
-		/** Filed: the thank-you, and the issue it became, as a quiet link. */
-		thanksTitle: string;
-		thanksBody: string;
-		followUpGithub: string;
-		/** The toast's action when the sheet was closed before the outcome. */
-		viewIssue: string;
-		/** The endpoint could not file it; the prefilled form still can. */
-		fallbackTitle: string;
-		fallbackBody: string;
-		openGithub: string;
-		/** Screenshots (078 round 3). `{{max}}` = 5, `{{index}}` 1-based. */
-		screenshotsLabel: string;
-		attachScreenshot: string;
-		screenshotsPublic: string;
-		removeScreenshot: string;
-		/** A sixth image refused; `screenshotsFull` is said at five, before one is. */
-		screenshotsLimit: string;
-		screenshotsFull: string;
-		screenshotUnsupported: string;
-		/** Web only: the page is a drop target and paste adds images. */
-		dropHint: string;
-		/** Filed, but some images could not be stored. */
-		screenshotsDropped: string;
-		/** Fell back: the GitHub form cannot carry the images. */
-		fallbackScreenshots: string;
-		done: string;
-		/**
-		 * The screenshot viewer (078 §C): a tile's a11y label (`{{index}}`,
-		 * 1-based), the viewer's ✕, and its visible remove button.
-		 */
-		viewScreenshot: string;
-		closeViewer: string;
-		removeFromViewer: string;
-	};
 	rescue: {
 		/**
 		 * Spec 092: the line over the networks the wallet cannot reach — the
@@ -421,7 +355,6 @@ export interface SettingsMessages {
 		rpcFixSaveBtn: string;
 		rpcFixRestored: string;
 		rpcProvidersTitle: string;
-		rpcReport: string;
 	};
 	balanceDetail: {
 		title: string;
@@ -484,7 +417,6 @@ export interface SettingsMessages {
 		copyBtn: string;
 		/** Shown when the OPERATOR runs this network's relayer (spec 060). */
 		operatorLead: string;
-		reportBtn: string;
 		selfFundToggle: string;
 		/** Shown when the person added the network themselves. */
 		customLead: string;
@@ -501,7 +433,6 @@ export interface SettingsMessages {
 		operatorLead: string;
 		customLead: string;
 		settingsHint: string;
-		reportBtn: string;
 		retryBtn: string;
 		closeBtn: string;
 	};
@@ -696,8 +627,6 @@ export const SETTINGS_KEYS = [
 	'settings.sections.advanced',
 	'settings.sections.community',
 	'settings.account.switch',
-	'settings.feedback.title',
-	'settings.feedback.subtitle',
 	'settings.appearance.themeTitle',
 	'settings.appearance.themeLight',
 	'settings.appearance.themeDark',
@@ -844,6 +773,7 @@ export const SETTINGS_KEYS = [
 	'about.linkPrivacy',
 	'about.linkTerms',
 	'about.linkSupport',
+	'about.linkIssues',
 	'about.sectionLinks',
 	'about.footer',
 	'settingsModals.account.modalTitle',
@@ -858,43 +788,6 @@ export const SETTINGS_KEYS = [
 	'settings.signOut.notActiveNamed',
 	'settings.signOut.anyway',
 	'settings.signOut.cancel',
-	'componentsUi.bugReport.helpTitle',
-	'componentsUi.bugReport.helpSubtitle',
-	'componentsUi.bugReport.helpPlaceholder',
-	'componentsUi.bugReport.whatLabel',
-	'componentsUi.bugReport.previewVersion',
-	'componentsUi.bugReport.previewPlatform',
-	'componentsUi.bugReport.previewLanguage',
-	'componentsUi.bugReport.previewRpc',
-	'assets.chainFallback',
-	'componentsUi.bugReport.previewFailures',
-	'componentsUi.bugReport.previewNone',
-	'componentsUi.bugReport.detailsIncluded',
-	'componentsUi.bugReport.detailsView',
-	'componentsUi.bugReport.detailsHide',
-	'componentsUi.bugReport.sendHelp',
-	'componentsUi.bugReport.sending',
-	'componentsUi.bugReport.thanksTitle',
-	'componentsUi.bugReport.thanksBody',
-	'componentsUi.bugReport.followUpGithub',
-	'componentsUi.bugReport.viewIssue',
-	'componentsUi.bugReport.fallbackTitle',
-	'componentsUi.bugReport.fallbackBody',
-	'componentsUi.bugReport.openGithub',
-	'componentsUi.bugReport.screenshotsLabel',
-	'componentsUi.bugReport.attachScreenshot',
-	'componentsUi.bugReport.screenshotsPublic',
-	'componentsUi.bugReport.removeScreenshot',
-	'componentsUi.bugReport.screenshotsLimit',
-	'componentsUi.bugReport.screenshotsFull',
-	'componentsUi.bugReport.screenshotUnsupported',
-	'componentsUi.bugReport.dropHint',
-	'componentsUi.bugReport.screenshotsDropped',
-	'componentsUi.bugReport.fallbackScreenshots',
-	'componentsUi.bugReport.done',
-	'componentsUi.bugReport.viewScreenshot',
-	'componentsUi.bugReport.closeViewer',
-	'componentsUi.bugReport.removeFromViewer',
 	'assets.unreachableOne',
 	'assets.unreachableMany',
 	'assets.tokenListUnreachable',
@@ -913,7 +806,6 @@ export const SETTINGS_KEYS = [
 	'assets.rpcFixSaveBtn',
 	'assets.rpcFixRestored',
 	'assets.rpcProvidersTitle',
-	'assets.rpcReport',
 	'home.balanceDetailTitle',
 	'assets.switcherTotal',
 	'home.balanceDetailNetworksLabel',
@@ -932,7 +824,6 @@ export const SETTINGS_KEYS = [
 	'componentsUi.treasuryBootstrap.disclaimer',
 	'componentsUi.treasuryBootstrap.retryBtn',
 	'componentsUi.treasuryBootstrap.operatorLead',
-	'componentsUi.treasuryBootstrap.reportBtn',
 	'componentsUi.treasuryBootstrap.selfFundToggle',
 	'componentsUi.treasuryBootstrap.customLead',
 	'componentsUi.treasuryBootstrap.copyBtn',
@@ -943,7 +834,6 @@ export const SETTINGS_KEYS = [
 	'componentsUi.relayUnreachable.operatorLead',
 	'componentsUi.relayUnreachable.customLead',
 	'componentsUi.relayUnreachable.settingsHint',
-	'componentsUi.relayUnreachable.reportBtn',
 	'componentsUi.relayUnreachable.retryBtn',
 	'componentsUi.relayUnreachable.closeBtn',
 	'common.cancel',

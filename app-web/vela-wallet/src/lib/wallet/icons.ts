@@ -138,12 +138,9 @@ export type UtilityIconId =
 	| 'hard-drive'
 	| 'info'
 	| 'log-out'
-	| 'message-square-text'
 	| 'circle-alert'
 	// issue 460: a failure's mark — the ✕ is the sheet's close, never a status
 	| 'exclamation'
-	// 078 round 3: the bug report's screenshots
-	| 'image-plus'
 	// 078: the official accounts (About) — the three brands' marks
 	| 'brand-x'
 	| 'brand-telegram'
@@ -432,17 +429,6 @@ export const UTILITY_ICONS: Record<UtilityIconId, IconDef> = {
 			{ tag: 'path', d: 'M12 17h.01' }
 		]
 	},
-	// lucide `image-plus`: the frame opened at its top-right for the plus.
-	'image-plus': {
-		style: 'stroke',
-		elements: [
-			{ tag: 'path', d: 'M16 5h6' },
-			{ tag: 'path', d: 'M19 2v6' },
-			{ tag: 'path', d: 'M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5' },
-			{ tag: 'path', d: 'm21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21' },
-			{ tag: 'circle', cx: '9', cy: '9', r: '2' }
-		]
-	},
 	// The three brands' own marks, MONOCHROME (they take currentColor like
 	// every glyph here, never a brand colour) — simple-icons paths, CC0 1.0.
 	// Filled marks: a row draws them a step smaller than a stroked glyph so
@@ -699,18 +685,6 @@ export const UTILITY_ICONS: Record<UtilityIconId, IconDef> = {
 			{ tag: 'path', d: 'm16 17 5-5-5-5' },
 			{ tag: 'path', d: 'M21 12H9' },
 			{ tag: 'path', d: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4' }
-		]
-	},
-	'message-square-text': {
-		style: 'stroke',
-		elements: [
-			{
-				tag: 'path',
-				d: 'M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z'
-			},
-			{ tag: 'path', d: 'M7 11h10' },
-			{ tag: 'path', d: 'M7 15h6' },
-			{ tag: 'path', d: 'M7 7h8' }
 		]
 	},
 	'circle-alert': {

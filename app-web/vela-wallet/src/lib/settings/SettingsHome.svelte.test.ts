@@ -5,7 +5,7 @@
  * layout shares them.
  */
 import { tick } from 'svelte';
-import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import '#lib/tokens/tokens.css';
 import { loadCore } from '#lib/core/client.ts';
@@ -170,9 +170,9 @@ describe('what the phone already did', () => {
 	});
 });
 
-// Advanced → About, Send feedback; the official accounts are in About (owner,
-// 2026-12-07: Community moved into it).
-describe('About’s official accounts and the report, on the phone', () => {
+// Advanced → About; the official accounts are in About (owner, 2026-12-07:
+// Community moved into it). No Send feedback (spec 111 D18).
+describe('About’s official accounts, on the phone', () => {
 	it('About lists the three official accounts as links that leave in a new tab', async () => {
 		const view = await drawn('st14');
 		expect(view.root.textContent).toContain(String(m.sections.community));
@@ -190,71 +190,23 @@ describe('About’s official accounts and the report, on the phone', () => {
 		]);
 	});
 
-	it('ends → About → Send feedback, with the report the last row and no Community', async () => {
+	it('ends → About, the last row, with no Send feedback and no Community', async () => {
 		const view = await drawn('st1');
 		// Sign Out is a row too (issue #322), on its own after the list.
 		const rows = [...view.root.querySelectorAll<HTMLElement>('.scroll .row')]
 			.filter((r) => !r.closest('.sign-out'))
 			.map((r) => r.querySelector('.title')?.textContent?.trim());
-		expect(rows.slice(-2)).toEqual([String(m.about.title), String(m.feedback.title)]);
+		expect(rows.at(-1)).toEqual(String(m.about.title));
+		expect(rows).not.toContain('Send feedback');
 		expect(rows).not.toContain('X (Twitter)');
-	});
-});
-
-describe('the report sheet and its viewer', () => {
-	async function image(): Promise<File> {
-		const canvas = new OffscreenCanvas(320, 640);
-		const context = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D;
-		context.fillStyle = '#3a6ea5';
-		context.fillRect(0, 0, 320, 640);
-		return new File([await canvas.convertToBlob({ type: 'image/png' })], 'a.png', {
-			type: 'image/png'
-		});
-	}
-
-	it('Escape closes the viewer alone — the sheet under it stays, with focus back on the tile', async () => {
-		const seen: boolean[] = [];
-		const screen = render(SettingsHome, {
-			props: {
-				model: buildMobileState('st15', m, IDENTICON),
-				onfeedbacksend: () => {},
-				onfeedbackopen: (open: boolean) => seen.push(open)
-			}
-		});
-		await tick();
-		const root = screen.container;
-		const sheet = () => root.querySelector<HTMLElement>('.sheet[role="dialog"]');
-		expect(sheet()).not.toBeNull();
-		expect(seen.at(-1)).toBe(true);
-		const input = root.querySelector('input[type="file"]') as HTMLInputElement;
-		const transfer = new DataTransfer();
-		transfer.items.add(await image());
-		input.files = transfer.files;
-		input.dispatchEvent(new Event('change', { bubbles: true }));
-		await vi.waitFor(() => expect(root.querySelector('li.tile .view')).not.toBeNull());
-		const tile = root.querySelector('li.tile .view') as HTMLButtonElement;
-		tile.click();
-		await tick();
-		expect(document.querySelector('.viewer')).not.toBeNull();
-		document.activeElement?.dispatchEvent(
-			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
-		);
-		await vi.waitFor(() => expect(document.querySelector('.viewer')).toBeNull());
-		expect(sheet()).not.toBeNull();
-		await vi.waitFor(() => expect(document.activeElement).toBe(tile));
-		// A second Escape is the sheet's: it closes, and the route hears it.
-		document.activeElement?.dispatchEvent(
-			new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
-		);
-		await vi.waitFor(() => expect(sheet()).toBeNull());
-		expect(seen.at(-1)).toBe(false);
 	});
 });
 
 // 078 design review: rows read the same on every shell.
 describe('the settings row', () => {
+	// ST1b: Advanced open, so its two-line rows (Storage) are drawn.
 	it('writes its subtitle in fg-muted (fg-subtle failed AA on the light page)', async () => {
-		const view = await drawn('st1');
+		const view = await drawn('st1b');
 		const subtitle = view.root.querySelector('.scroll .row .subtitle') as HTMLElement;
 		const probe = document.createElement('span');
 		probe.style.color = 'var(--color-fg-muted)';
@@ -266,7 +218,7 @@ describe('the settings row', () => {
 	it('on a two-line row, the glyph sits beside the TITLE, not the middle of the block', async () => {
 		// The page's own box model (app.css: border-box), as the real screen has it.
 		await import('../../app.css');
-		const view = await drawn('st1');
+		const view = await drawn('st1b');
 		const row = [...view.root.querySelectorAll<HTMLElement>('.scroll .row')].find(
 			(r) => r.querySelector('.subtitle') !== null && r.querySelector('.glyph') !== null
 		) as HTMLElement;

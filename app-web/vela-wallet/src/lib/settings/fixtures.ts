@@ -25,7 +25,6 @@ import type {
 	ConfirmSheetModel,
 	DesktopSettingsStateId,
 	EndpointsModel,
-	FeedbackModel,
 	MobileSettingsStateId,
 	NetworkDetailModel,
 	NetworkRowModel,
@@ -51,7 +50,6 @@ export {
 	MOBILE_SETTINGS_STATES as MOBILE_STATES
 } from './model';
 import { BUILD_COMMIT, BUILD_VERSION } from '#lib/build/info.ts';
-import { MAX_SCREENSHOTS } from '#lib/services/bug-report.ts';
 
 /** The signed-in account the mocks draw. Shared with the wallet fixtures. */
 export const ACCOUNT_NAME = '大表哥';
@@ -275,10 +273,8 @@ function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionMo
 				}
 			]
 		},
-		// The last group, the same on all four shells (2026-09-27): About, then
-		// Send feedback — "what is this" and "something is wrong" are one
-		// errand, and the report opens a sheet here, so its trailing mark is
-		// the chevron of a row that goes somewhere in the app.
+		// The last group: About (spec 111 D18 — Send feedback went; About
+		// links to GitHub issues).
 		{
 			rows: [
 				{
@@ -286,13 +282,6 @@ function sections(m: SettingsMessages, advancedOpen: boolean): SettingsSectionMo
 					icon: 'info',
 					title: m.about.title,
 					value: fill(m.about.subtitleTemplate, { version: APP_VERSION }),
-					trailing: 'chevron'
-				},
-				{
-					id: 'feedback',
-					icon: 'message-square-text',
-					title: m.feedback.title,
-					subtitle: m.feedback.subtitle,
 					trailing: 'chevron'
 				}
 			]
@@ -609,7 +598,8 @@ function about(m: SettingsMessages, withLinksHeading: boolean): AboutModel {
 		copiedLabel: m.about.copied,
 		sectionLinks: withLinksHeading ? m.about.sectionLinks : undefined,
 		// Spec 095 (App Review 5.1.1(i)): a way to reach us, the policy and the
-		// terms, reachable after onboarding too — the same three on every shell.
+		// terms, reachable after onboarding too. Spec 111 D18: GitHub issues
+		// is a plain link — nothing prefilled, nothing sent.
 		links: [
 			{
 				label: m.about.linkSupport,
@@ -617,6 +607,13 @@ function about(m: SettingsMessages, withLinksHeading: boolean): AboutModel {
 				mono: true,
 				external: true,
 				href: 'https://getvela.app/support'
+			},
+			{
+				label: m.about.linkIssues,
+				value: 'github.com/atshelchin/vela-wallet/issues',
+				mono: true,
+				external: true,
+				href: 'https://github.com/atshelchin/vela-wallet/issues'
 			},
 			{
 				label: m.about.linkPrivacy,
@@ -772,76 +769,6 @@ function removeNetworkSheet(m: SettingsMessages): ConfirmSheetModel {
 	};
 }
 
-/** What the report sheet reads: the corpus's report words, and "Try again". */
-export type FeedbackMessages = Pick<SettingsMessages, 'bugReport'> & {
-	common: Pick<SettingsMessages['common'], 'tryAgain'>;
-};
-
-/**
- * ST15, the report sheet. One builder for every door into it: Settings →
- * Send feedback, and a relay stop's "Report this" on the wallet (issue 466),
- * whose route carries only the report's slice of the corpus.
- */
-export function feedbackPanel(m: FeedbackMessages): FeedbackModel {
-	return {
-		title: m.bugReport.helpTitle,
-		subtitle: m.bugReport.helpSubtitle,
-		placeholder: m.bugReport.helpPlaceholder,
-		label: m.bugReport.whatLabel,
-		details: {
-			included: m.bugReport.detailsIncluded,
-			view: m.bugReport.detailsView,
-			hide: m.bugReport.detailsHide
-		},
-		// Label AND value on every line: the point of this block is that the
-		// person can read what is about to leave their device, and a bare list
-		// of values is not readable.
-		//
-		// These five are the BOARD's — a picture of a phone in Chinese on iOS,
-		// which is what a gallery state is for. The live screen replaces every
-		// one of them through `live.withFeedback`, and it must: the preview
-		// is what gets sent, and until spec 081 the only thing this list
-		// described was itself.
-		previewLines: [
-			`${m.bugReport.previewVersion}: v${APP_VERSION} (${APP_COMMIT})`,
-			`${m.bugReport.previewPlatform}: iOS 26.0`,
-			`${m.bugReport.previewLanguage}: zh`,
-			`${m.bugReport.previewRpc}: ${m.bugReport.previewNone}`,
-			`${m.bugReport.previewFailures}: ${m.bugReport.previewNone}`
-		],
-		send: m.bugReport.sendHelp,
-		sending: m.bugReport.sending,
-		success: {
-			title: m.bugReport.thanksTitle,
-			body: m.bugReport.thanksBody,
-			followUp: m.bugReport.followUpGithub,
-			dropped: m.bugReport.screenshotsDropped,
-			done: m.bugReport.done
-		},
-		fallback: {
-			title: m.bugReport.fallbackTitle,
-			body: m.bugReport.fallbackBody,
-			open: m.bugReport.openGithub,
-			screenshots: m.bugReport.fallbackScreenshots,
-			retry: m.common.tryAgain
-		},
-		screenshots: {
-			label: m.bugReport.screenshotsLabel,
-			add: m.bugReport.attachScreenshot,
-			public: m.bugReport.screenshotsPublic,
-			remove: m.bugReport.removeScreenshot,
-			limit: fill(m.bugReport.screenshotsLimit, { max: MAX_SCREENSHOTS }),
-			full: fill(m.bugReport.screenshotsFull, { max: MAX_SCREENSHOTS }),
-			unsupported: m.bugReport.screenshotUnsupported,
-			dropHint: m.bugReport.dropHint,
-			max: MAX_SCREENSHOTS,
-			view: m.bugReport.viewScreenshot,
-			close: m.bugReport.closeViewer,
-			removeFromViewer: m.bugReport.removeFromViewer
-		}
-	};
-}
-
 // ---------------------------------------------------------------------------
 // Rescue (SR / DSR)
 // ---------------------------------------------------------------------------
@@ -942,8 +869,7 @@ function rpcFix(m: SettingsMessages, restored: boolean): RpcFixModel {
 					{ label: 'QuickNode', href: 'https://quicknode.com' },
 					{ label: 'dRPC', href: 'https://drpc.org' },
 					{ label: 'Chainlist', href: 'https://chainlist.org' }
-				],
-		report: restored ? undefined : m.rescue.rpcReport
+				]
 	};
 }
 
@@ -1004,11 +930,8 @@ function relayer(m: SettingsMessages): RelayerModel {
 		callout: { tone: 'warning', text: m.relayer.disclaimer },
 		primary: m.relayer.retryBtn,
 		// Arbitrum is a network Vela ships, so the gallery shows the case that
-		// leads with telling the operator (spec 060).
-		report: {
-			label: m.relayer.reportBtn,
-			selfFundLabel: m.relayer.selfFundToggle
-		}
+		// folds funding away (spec 060).
+		selfFundLabel: m.relayer.selfFundToggle
 	};
 }
 
@@ -1047,7 +970,6 @@ const MOBILE_SHAPE: Record<
 	st13: { page: 'storage', overlay: 'none' },
 	st13b: { page: 'storage', overlay: 'clear-caches', backdrop: 'storage' },
 	st14: { page: 'about', overlay: 'none' },
-	st15: { page: 'home', overlay: 'feedback' },
 	sr1: { page: 'home', overlay: 'none', tab: 'wallet' },
 	sr2: { page: 'home', overlay: 'rpc-fix', tab: 'wallet', backdrop: 'wallet' },
 	sr2b: { page: 'home', overlay: 'rpc-fix', tab: 'wallet', backdrop: 'wallet' },
@@ -1146,7 +1068,6 @@ export function buildMobileState(
 			m.formatNote.h12
 		]),
 		clearCachesSheet: clearCachesSheet(m),
-		feedback: feedbackPanel(m),
 		rpcBanner: state === 'sr1' ? rpcBanner(m) : undefined,
 		rpcFix: rpcFix(m, state === 'sr2b'),
 		balanceDetail: balanceDetail(m),
@@ -1181,14 +1102,9 @@ export function buildDesktopState(
 
 		{ id: 'endpoints', icon: 'zap', label: m.advanced.endpointsTitle },
 		{ id: 'storage', icon: 'hard-drive', label: m.storage.title },
-		// Spec 081 FR-016. The wide layout had no way in at all — the report was
-		// reachable only from `/gallery`, which no person who owns this wallet
-		// will ever open. It sits beside 关于 for the same reason the phone puts
-		// it there: "something is wrong" and "what is this" are the same errand.
-		// About, then Send feedback (the same on every shell, 2026-09-27);
-		// the official accounts are in About (owner, 2026-12-07).
-		{ id: 'about', icon: 'info', label: m.about.title },
-		{ id: 'feedback', icon: 'message-square-text', label: m.feedback.title }
+		// About last; the official accounts and GitHub issues are in it
+		// (owner, 2026-12-07; spec 111 D18).
+		{ id: 'about', icon: 'info', label: m.about.title }
 	];
 	const accounts = accountsSheet(m, identicon);
 
@@ -1279,7 +1195,6 @@ export function buildDesktopState(
 		endpoints: endpoints(m, true),
 		storage: storage(m),
 		clearCachesSheet: clearCachesSheet(m),
-		feedback: feedbackPanel(m),
 		about: about(m, true),
 		addNetwork: addNetwork(m, 'compatible'),
 		rpcFix: rpcFix(m, false),

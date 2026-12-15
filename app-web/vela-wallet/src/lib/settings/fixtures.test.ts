@@ -42,15 +42,18 @@ describe('settings messages', () => {
 
 // Spec 095 (App Review 5.1.1(i)): About links the support page, the privacy
 // policy and the terms, on every shell, in every language — then the code
-// (owner, 2026-10-29: no website row, no Safe Wallet row).
+// (owner, 2026-10-29: no website row, no Safe Wallet row). Spec 111 D18:
+// GitHub issues, right after support, as a plain link (the wallet files no
+// reports itself).
 describe('Settings → About', () => {
 	it.each(SUPPORTED_LOCALES)(
-		'links support, the policy, the terms and the code in %s',
+		'links support, GitHub issues, the policy, the terms and the code in %s',
 		(locale) => {
 			const m = resolveSettingsMessages(locale);
 			const about = buildMobileState('st14', m, IDENTICON_STUB).about;
 			expect(about.links.map((link) => link.href)).toEqual([
 				'https://getvela.app/support',
+				'https://github.com/atshelchin/vela-wallet/issues',
 				'https://getvela.app/privacy',
 				'https://getvela.app/terms',
 				'https://github.com/atshelchin/vela-wallet'
@@ -72,6 +75,8 @@ describe('Settings → About', () => {
 		expect(zh.footer).toBe('真正属于你的以太坊钱包');
 		expect(en.links.at(-1)?.label).toBe('Open source code');
 		expect(zh.links.at(-1)?.label).toBe('开源代码');
+		expect(en.links[1].label).toBe('Report a problem');
+		expect(zh.links[1].label).toBe('报告问题');
 	});
 });
 
@@ -126,7 +131,7 @@ describe('About → Community', () => {
 		expect(advanced?.rows.map((row) => row.id)).not.toContain('rpc-providers');
 	});
 
-	it('ends the phone list Advanced → About, Send feedback — no Community section', () => {
+	it('ends the phone list Advanced → About — no Community section, no Send feedback', () => {
 		const m = resolveSettingsMessages('en');
 		const sections = buildMobileState('st1', m, IDENTICON_STUB).sections;
 		const labels = sections.map((section) => section.label);
@@ -135,9 +140,8 @@ describe('About → Community', () => {
 		expect(sections.flatMap((section) => section.rows).map((row) => row.id)).not.toContain(
 			'community-x'
 		);
-		expect(sections.at(-1)?.rows.map((row) => row.id)).toEqual(['about', 'feedback']);
-		// The report opens a sheet here — a chevron.
-		expect(sections.at(-1)?.rows[1].trailing).toBe('chevron');
+		// Spec 111 D18: the wallet files no reports.
+		expect(sections.at(-1)?.rows.map((row) => row.id)).toEqual(['about']);
 		// No address book row (spec 111).
 		expect(sections.flatMap((section) => section.rows).map((row) => row.id)).not.toContain(
 			'contacts'
@@ -152,7 +156,7 @@ describe('About → Community', () => {
 });
 
 describe('state-id inventory (one id per mock in design/settings/)', () => {
-	it('mobile states cover ST1–ST15 and SR1–SR4', () => {
+	it('mobile states cover ST1–ST14 and SR1–SR4', () => {
 		expect(MOBILE_STATES).toEqual(MOBILE_SETTINGS_STATES);
 		// 16 ST mocks — ST1b, ST3b, ST9b, ST10b, ST10c and ST13b are their own
 		// states, so the ST count is 22 — plus spec 102's ST17/ST17b (where you
@@ -160,10 +164,11 @@ describe('state-id inventory (one id per mock in design/settings/)', () => {
 		// second refusal (no P-256 verifier; ST10c is missing contracts): 27 —
 		// less ST11, RPC Providers, retired 2026-10-29: 26 — less ST17/ST17b
 		// and ST18/ST18b, gone with the trusted signing page (spec 111 B18): 22 —
-		// less ST16, "Erase this device", gone (owner, 2026-12-07): 21.
+		// less ST16, "Erase this device", gone (owner, 2026-12-07): 21 — less
+		// ST15, Send feedback, gone (spec 111 D18): 20.
 		// Then SR1, SR2, SR2b, SR3, SR4 (SR5, the passkey index down, went with
 		// the index — spec 111).
-		expect(MOBILE_STATES.filter((s) => s.startsWith('st'))).toHaveLength(21);
+		expect(MOBILE_STATES.filter((s) => s.startsWith('st'))).toHaveLength(20);
 		expect(MOBILE_STATES.filter((s) => s.startsWith('sr'))).toHaveLength(5);
 	});
 
@@ -224,8 +229,7 @@ describe('page / overlay shape (what each mock actually shows)', () => {
 			['st6', 'number-format'],
 			['st7', 'date-format'],
 			['st8', 'time-format'],
-			['st13b', 'clear-caches'],
-			['st15', 'feedback']
+			['st13b', 'clear-caches']
 		] as const;
 		for (const [state, overlay] of pairs) {
 			expect(buildMobileState(state, zh, IDENTICON_STUB).overlay, state).toBe(overlay);
@@ -335,7 +339,8 @@ describe('canon numbers (pinned against the PNGs)', () => {
 		expect(restored.callout.tone).toBe('success');
 		// Nothing left to go and get once it works.
 		expect(restored.providers).toBeUndefined();
-		expect(restored.report).toBeUndefined();
+		// Spec 111 D18: no "Report it" link on either.
+		expect(failing).not.toHaveProperty('report');
 	});
 
 	it('SR3 tells rate-limiting (quiet, no button) from a dead RPC (loud, retry)', () => {
@@ -375,11 +380,8 @@ describe('desktop canon', () => {
 			'networks',
 			'endpoints',
 			'storage',
-			// The last group, the same on all four shells (2026-09-27): About,
-			// then the report (spec 081 FR-016 gave the report its desktop
-			// entrance — before it, only `/gallery` reached it).
-			'about',
-			'feedback'
+			// About last (spec 111 D18: no Send feedback).
+			'about'
 		]);
 	});
 

@@ -101,8 +101,8 @@ default, such as the relay.
 ## Point the wallet at your relay
 
 The web wallet keeps every service address under **Settings →
-Service endpoints**, one row per service: the relay, signing (SignThis) and
-the AI agent. Open **Relay** and press **Change** to enter your
+Service endpoints**, one row per service: the relay and signing (SignThis).
+Open **Relay** and press **Change** to enter your
 relay's address. **Reset** appears while the address is your own and brings back
 Vela's; **Reset all**, under the list, returns the relay and the SignThis list to
 Vela's own. The wallet calls

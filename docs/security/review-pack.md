@@ -27,7 +27,7 @@ above. "Core" is where every rule lives; the shells render it and perform I/O.
 | **Core** (`vela-core`): signing, clear signing, guards, fees, RPC pool, WebAuthn, CTAP (multisig rules then; removed) | Rust | `rust/crates/vela-core/src` (includes inline unit tests) | 180,223 |
 | Core integration tests | Rust | `rust/crates/vela-core/tests` | 130,704 |
 | Bindings: wasm (web) (then also UniFFI for the phones, removed in spec 111) | Rust | `rust/crates/vela-core-wasm` | 15,833 (with UniFFI) |
-| AI agent runner (spec 103) | Rust | removed in spec 111 (no surface ran it; the in-wallet agent layer is part of the web wallet) | — |
+| AI agent runner (spec 103) | Rust | removed in spec 111 (no surface ran it); the web wallet's in-wallet agent layer went with D17 | — |
 | Web wallet | TypeScript, Svelte | `app-web/vela-wallet/src`, excluding tests and generated code | 167,718 (before D15 removed the extension's part) |
 | Web wallet tests | TypeScript | `*.test.ts` / `*.spec.ts` under `app-web/vela-wallet/src` | 104,235 |
 | Web generated wire types | TypeScript | `app-web/vela-wallet/src/lib/*/generated` | 13,746 |

@@ -171,7 +171,7 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | **Passkey-sync account takeover** (Apple / Google account) | obtain the synced passkey | — | — | **nothing in Vela stops this.** A synced key is as strong as the account behind it; a security key does not sync |
 | **Domain, registrar or DNS takeover** | serve pages and association files that use every `getvela.app` passkey | — | — | **not stopped.** Domain controls (registry lock, DNSSEC, CAA, HSTS preload) are not documented here ([§13](#13-known-gaps-and-accepted-risks)) |
 | **Supply chain** (dependencies, vendored code, CI, the committed wasm) | ship code into a build | change the committed web core without CI noticing | cargo-deny, JS audits, Dependabot, the byte-for-byte web-core rebuild ([§12](#12-build-and-release-verifiability)) | a malicious dependency that passes audit; desktop builds are attested, not reproducible |
-| **AI agent / prompt injection** (spec 103; off unless the person turns it on) | read reviews, draft transfers, give an opinion in its own card | confirm a transfer; change what is signed, a button or a risk | `rust/crates/vela-core/src/app/intents.rs` (an agent's transfer only asks; the person confirms); `rust/crates/vela-core/src/app/agent_review.rs` (requester words reach the agent as untrusted data) | a person persuaded by the agent's opinion |
+| **AI agent / prompt injection** (moot in the wallet since spec 111 D17: it has no agent channel) | an agent following the whitepaper's A.13 builds an operation and hands the person a SignThis link | sign, or change what SignThis shows | SignThis shows the request itself and the person's passkey signs only there ([§6.7](#67-where-a-signature-is-confirmed-signthis)) | a person who confirms what they did not mean to |
 
 ---
 
@@ -805,7 +805,7 @@ Each item is open at the commit above. "Accepted" means decided and recorded; th
 | G17 | `eth_sendRawTransaction` from a dApp is forwarded to the node, not refused (it carries a transaction someone else signed; Vela signs nothing). | open, P2 | `rust/crates/vela-core/src/app/dapp_rpc.rs` |
 | G18 | No CodeQL, secret scanning or SBOM. SignThis's extension ships as a hand-loaded zip, so fixes do not auto-update. | open | [§12](#12-build-and-release-verifiability) |
 | G19 | No EIP-7702 stance, no migration to newer EntryPoint or Safe versions for existing accounts; the audits page names EntryPoint v0.7's interception issue. | open | [Audits & known issues](https://getvela.app/docs/security-audits) |
-| G20 | An AI agent may ask to switch statistics on (a `Manage` intent the person approves). | open | [hardening §3](security/hardening.md#3-usage-statistics-are-opt-in-review-1-8) |
+| G20 | **Moot since spec 111 D10 and D17.** There are no usage statistics, and the wallet has no AI-agent channel. | moot | [hardening §3](security/hardening.md#3-usage-statistics-are-opt-in-review-1-8) |
 | G21 | Hold-to-confirm and the assistive path have not been walked on real hardware. (The phones' page path went with spec 111.) | open | [hardening R22-3](security/hardening.md#r22-3-the-signing-page-check-then-open-review-0-5) |
 | G22 | Moot since spec 111: it concerned who can act for a multisig on a one-provider network. | moot | — |
 | G23 | **The fee headroom is paid, not refunded**: a fee at the relay's published price is shown and signed 12.5 % above the quote (`fee_policy::FEE_HEADROOM_BPS`), and the relay keeps it. | accepted, documented | [hardening §18](security/hardening.md#18-round-22-follow-ups-one-provider-a-fee-that-moves-39) |

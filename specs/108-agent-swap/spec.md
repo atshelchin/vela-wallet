@@ -1,5 +1,7 @@
 # 108 — Swaps the agent can prepare, without reading a page
 
+> **Superseded** by spec 111 D17 (2026-12-15): the wallet has no ClientMCP / AI-agent channel any more; an agent uses Vela through the whitepaper's A.13. Kept as history.
+
 **Status:** deferred by the owner (2026-10-27, "swap 108 先不做"). A draft kept for later; nothing is built.
 
 ## The problem

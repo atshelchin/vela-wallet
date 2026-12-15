@@ -1,5 +1,7 @@
 # 106 — Connect the AI agent with clientmcp.dev
 
+> **Superseded** by spec 111 D17 (2026-12-15): the wallet has no ClientMCP / AI-agent channel any more; an agent uses Vela through the whitepaper's A.13. Kept as history.
+
 **Status:** approved by the owner (2026-10-27). Phases 1–6 built (2026-10-27): clientmcp.dev on staging; the core, the web, the desktop, iOS and Android, automated suites green. Phase 7 (devices) waits on the phones.
 
 ## The problem

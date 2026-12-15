@@ -91,15 +91,14 @@ secret to paste, and no fake site that can trick you into handing it over. Your
 browser offers it only to pages on the real domain.
 
 And the choice isn't binary. A wallet can be created with **up to seven
-signers**, any one of which can sign on its own — passkeys on different devices,
+signers**, any one of which can sign on its own by default — passkeys on different devices,
 a nearby phone you scan, or a USB/NFC security key. If you'd rather your wallet
 didn't depend on a platform account at all, you can use hardware security keys
 only — two of them, since a wallet can't rest on a single key that syncs nowhere.
-The one condition is timing: your address is derived from the full set of keys,
-so they're chosen when you create the wallet.
+Keys can be added, removed or replaced later, from the wallet itself.
 
 <Callout type="warning" title="What this does not buy you">
-Extra signers are a way back in, not a second lock. Because any single key can
+Extra signers are a way back in, not a second lock. When any single key can
 sign, adding a hardware key protects you against <em>losing</em> access — it does
 not stop somebody who has already taken over one of your keys. That's the honest
 shape of 1-of-n.

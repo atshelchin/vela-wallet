@@ -16,7 +16,7 @@
 
 <main class="container">
 	<h1>Terms of Service</h1>
-	<p class="updated">Last updated: 14 December 2026</p>
+	<p class="updated">Last updated: 15 December 2026</p>
 
 	<section>
 		<h2>1. Who we are, and acceptance</h2>
@@ -31,23 +31,26 @@
 		<h2>2. Self-custody and your keys</h2>
 		<p>
 			Vela is a self-custodial wallet. Your wallet is a smart-contract account controlled only by
-			the keys you create it with — passkeys held by your devices or password manager, other phones,
-			or hardware security keys. We never hold those keys and cannot move, freeze, recover or reset
-			your wallet or its funds.
+			its keys — passkeys held by your devices or password manager, other phones, or hardware
+			security keys. We never hold those keys and cannot move, freeze, recover or reset your wallet
+			or its funds.
 		</p>
 		<ul>
 			<li>
-				A wallet has one to seven keys, chosen when you create it. They cannot be added, removed or
-				replaced afterwards.
+				A wallet has one to seven keys, chosen when you create it. Keys can be added, removed or
+				replaced afterwards, on Ethereum first and then on each other network. Until a network is
+				updated, its old keys still control the wallet there — where the wallet is not yet deployed,
+				the keys you created it with.
 			</li>
 			<li>
-				<strong>Any one of your keys can move all of your funds on its own.</strong> Whoever obtains one
-				of your keys — or control of the account a synced passkey is stored in (for example your Apple
-				or Google account) — may be able to take your funds. Protect every key and every such account.
+				<strong>By default, any one of your keys can move all of your funds on its own.</strong> Whoever
+				obtains one of your keys — or control of the account a synced passkey is stored in (for example
+				your Apple or Google account) — may be able to take your funds. Protect every key and every such
+				account.
 			</li>
 			<li>
-				If you lose every key you created the wallet with, the wallet cannot be recovered by anyone,
-				including us.
+				If you lose so many keys that fewer remain than the signatures your wallet requires, the
+				wallet cannot be recovered by anyone, including us.
 			</li>
 			<li>Blockchain transactions cannot be reversed, cancelled or modified once submitted.</li>
 		</ul>

@@ -125,7 +125,7 @@ What crosses each boundary, and what checks it:
 
 | Asset | Where it lives | Lost if… |
 | --- | --- | --- |
-| Funds in a Vela account | a Safe v1.4.1 on each chain, counterfactual until its first transaction there | any one founding key signs a transfer (1-of-N) |
+| Funds in a Vela account | a Safe v1.4.1 on each chain, counterfactual until its first transaction there | m of the account's current keys on that chain sign a transfer (m = 1 by default); on a chain where it is not deployed yet, m of its founding keys |
 | The passkeys (P-256 private keys) | the person's authenticators; synced passkeys also in the Apple / Google / password-manager account | never leave the authenticator; a signature is obtained by asking the authenticator |
 | The RP ID `getvela.app` and its domain | DNS, the registrar, TLS, `/.well-known/` files | whoever controls it can serve pages and app associations that ask any `getvela.app` passkey for a signature |
 | Account configuration | the Safe on Ethereum once activated (its owners and each passkey's public key); for wallets created before spec 111, the Gnosis registry contract (public keys, credential ids, names, the address) | it is public by design; integrity matters, secrecy does not ([§6.12](#612-sign-in-verification)) |
@@ -142,7 +142,7 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | --- | --- | --- |
 | **Contracts, per chain**: Safe v1.4.1 (`safe::SAFE_SINGLETON`, `safe::SAFE_PROXY_FACTORY`), Safe4337Module v0.3.0 (`safe::SAFE_4337_MODULE`), Safe passkey module v0.2.1 (`safe::WEBAUTHN_SIGNER`, `safe::WEBAUTHN_SIGNER_FACTORY`), EntryPoint v0.7 (`safe::ENTRY_POINT`), MultiSend, Multicall3 | executing exactly what was signed, verifying the passkey signature | — (they are unmodified and audited upstream; Vela holds no role on them) |
 | **The P-256 precompile at `0x100`** (EIP-7951 / RIP-7212) | verifying every passkey signature; there is no fallback verifier | presence: a network is only added after a real signature check against it (`network_admin::P256_PRECOMPILE`) |
-| **Ethereum mainnet as the wallet's record** (`safe_config::CONFIG_CHAIN_ID`, `activation::ACTIVATION_CHAIN_ID`) | the Safe deployed by the wallet's first transaction there holds its owners and passkey configurations, which every other network and every new device read | which keys make the address: a key set read from it must derive the wallet's address (`safe_config::keys_make_address`), or it is refused (`KeySetRefusal::KeysChanged`) |
+| **Ethereum mainnet as the wallet's record** (`safe_config::CONFIG_CHAIN_ID`, `activation::ACTIVATION_CHAIN_ID`) | the Safe deployed by the wallet's first transaction there holds its owners and passkey configurations, which every other network and every new device read | which keys founded the address: the record is read by `safe_config::record_step` — the current set is `getOwners()` + `getThreshold()` on chain 1, the founding set is accepted only if it derives the wallet's address; otherwise it is refused (`KeySetRefusal::{NotASafe, NotVelaSetup, FoundingMismatch}`) |
 | **The Gnosis registry contract** (`registry_chain::REGISTRY`), read only, for wallets created before spec 111 | a durable public record of which keys founded which address | it holds no funds, and nothing new is written to it; a unit counts only if one of its members is the signing key and its members derive the address (`registry_chain::legacy_step`) |
 | **Authenticators and sync providers** (iCloud Keychain, Google Password Manager, password managers, security keys) | keeping the private key secret; performing user verification on every signature | the content of the signature: the OS prompt names the RP ID only, never the transaction |
 | **The domain `getvela.app`** (registrar, DNS, TLS) | deciding which pages and apps can use `getvela.app` passkeys | — (it is a single point of control; [§5](#5-adversaries-and-outcomes), [§8](#8-keys-and-accounts)) |
@@ -165,7 +165,7 @@ hostile. "Not trusted for" is what the wallet checks itself.
 | **Phishing website** (not on `getvela.app`) | imitate Vela | use `getvela.app` passkeys: browsers offer them only to `getvela.app` and its subdomains | WebAuthn's RP ID rule; the website's own pages deny themselves passkeys (`app-web/getvela.app/src/lib/security-headers.ts`); only `wallet.getvela.app` and `sign.getvela.app` keep them | a person who types a seed-like secret or approves something on a site that uses its own keys |
 | **Compromised wallet frontend or CDN** (the served web wallet) | show anything; ask the `getvela.app` passkey for any signature, directly | — | for a page-only or custom-domain account, the page is the authority ([§6.7](#67-the-signing-page)); otherwise only build verification after the fact ([§12](#12-build-and-release-verifiability)) | **this is not stopped for `getvela.app` accounts.** The signing page gives display assurance, not authority (`signing_venue.rs`, "What this does NOT claim") |
 | **Compromised Vela service** — relay | delay, refuse, reorder or time an operation inside its 30-minute window; set the per-gas price, up to 3× the wallet's own reading | change what was signed; bill gas above the cap; land an operation after `validUntil` | the signature; `user_op::SAFE_OP_LIFETIME_SECS`; `fee_policy::settlement_gas_cap` | censorship (switch relays or run your own; there is no self-submit button); a swap landed at the worst moment within its slippage and window |
-| **Malicious RPC** (one provider) | lie about balances, history, simulation, code, owners, prices; at sign-in, about a Safe's owners and keys; about whether the wallet is active on Ethereum | give a plain (non-"anyway") verdict alone; make a new device save a key set that does not make the address entered; make any network deploy the wallet from keys that do not make its address; let a send through the activation gate on an error, an unanswered read, or its own claim of code alone | two independent providers per verdict read (`app::corroborate`); chain-id probe; `safe_config::keys_make_address` and the assertion check ([§6.12](#612-sign-in-verification)); `user_op::init_code_for_account`; `activation::activation_from_answers`, two providers for "active" ([§6.16](#616-the-activation-gate)) | balances, history and prices (one node's word); refusing sign-in or reporting "not active" (an honest refusal, retried); two colluding providers, or one backend behind two brands (provider independence is a domain heuristic) |
+| **Malicious RPC** (one provider) | lie about balances, history, simulation, code, owners, prices; at sign-in, about a Safe's owners and keys; about whether the wallet is active on Ethereum | give a plain (non-"anyway") verdict alone; make a new device save a founding set that does not make the address entered; make any network deploy the wallet from keys that do not make its address; let a send through the activation gate on an error, an unanswered read, or its own claim of code alone | two independent providers per verdict read (`app::corroborate`); chain-id probe; `safe_config::record_step` and the assertion check ([§6.12](#612-sign-in-verification)); `user_op::init_code_for_account`; `activation::activation_from_answers`, two providers for "active" ([§6.16](#616-the-activation-gate)) | balances, history and prices (one node's word); refusing sign-in or reporting "not active" (an honest refusal, retried); two colluding providers, or one backend behind two brands (provider independence is a domain heuristic) |
 | **Malware or a rogue native app** on the device | ask an authenticator for a `getvela.app` signature over CTAP (a native client writes its own `clientDataJSON` origin); a browser extension with `getvela.app` permission can use the passkeys | — | nothing in Vela (it ships no native client since spec 111, and none of its code speaks CTAP). App associations limit which apps the OS lets use platform passkeys, and Vela lists none; they do not gate CTAP | **not in scope to stop**: software you run is trusted (SECURITY.md "Out of scope") |
 | **Device theft** | hold the device | sign without user verification | the authenticator's user verification on every signature | a thief who passes it (knows the PIN): then move funds ([§8](#8-keys-and-accounts)) |
 | **Passkey-sync account takeover** (Apple / Google account) | obtain the synced passkey | — | — | **nothing in Vela stops this.** A synced key is as strong as the account behind it; a security key does not sync |
@@ -450,10 +450,12 @@ build can change any of them.
   Try again or "Enter the address instead", never a silent fall to the address question.
   Otherwise the person enters the wallet's address (spec 111, D5/B13), and the core
   reads Ethereum (`rust/crates/vela-core/src/app/login.rs`, `rust/crates/vela-core/src/safe_config.rs`):
-  if the address holds a Safe, its owners (`getOwners`) and each passkey signer's configuration
-  give the key set, which must derive the address entered (`safe_config::keys_make_address`;
-  otherwise `KeySetRefusal::KeysChanged`, or `NotASafe` / `ForeignOwner` for an owner that is no
-  passkey signer), and the one assertion asked must verify under a key in that set. If the address
+  if the address holds a Safe, `safe_config::record_step` reads its record: the current set is
+  `getOwners()` + `getThreshold()`, each owner resolved to its passkey through the signer's
+  configuration, and the founding set must derive the address entered (otherwise
+  `KeySetRefusal::NotASafe`, `NotVelaSetup` or `FoundingMismatch`); an owner of another kind is
+  `OwnerKind::Other`, counted and never signed with. The one assertion asked must verify under a
+  current key (spec 112 K13), so a removed key does not sign in. If the address
   holds no code, the keys the assertion recovers (`webauthn::recover_candidates`) are tried: a
   one-key wallet not yet activated is one whose own address is the address entered; a wallet
   created before spec 111 is found in the Gnosis registry contract, read only, and counts only if
@@ -581,8 +583,8 @@ Removed with multisig (spec 111): the multisig proposal mailbox is gone.
   lets through only what the client's own gate already refused to build.
 - **What guards the keys (not this gate).** The activation answer is a gate, not a key source:
   nothing is built from it. An undeployed Safe's `initCode`, on every network, is built from the
-  account's own key set — minted on this device, or read from Ethereum and checked at sign-in
-  (`safe_config::keys_make_address`, §6.12) — through `user_op::init_code_for_account`, which
+  account's founding set — minted on this device, or read from Ethereum and checked at sign-in
+  (`safe_config::record_step`, §6.12) — through `user_op::init_code_for_account`, which
   refuses keys that do not derive the account's address (`initCodeForAccount`, used by every
   initCode the web builds, `app-web/vela-wallet/src/lib/services/safe-transaction.ts`).
 - **Guarantees.** No network deploys a wallet from keys that do not make its address. An error, a
@@ -639,7 +641,7 @@ blind signing" unless marked otherwise.
 Where Vela fails **closed** with no override: the self-call and parent-Safe shapes (§6.2); a
 sign-in that does not bind (§6.13); an operation with no expiry (§6.10); a fee or calldata that
 drifted from the review (§6.9); an unknown page hash on the official host (§6.7); a key set read
-from Ethereum that does not make the address, and a refuted account's receive address (§6.12); a
+from Ethereum whose founding set does not make the address, and a refuted account's receive address (§6.12); a
 send on another network before the wallet is known to be active on Ethereum (§6.16).
 
 ---
@@ -647,23 +649,28 @@ send on another network before the wallet is known to be active on Ethereum (§6
 ## 8. Keys and accounts
 
 - **The account.** A Safe v1.4.1 proxy with Safe4337Module v0.3.0 as module and fallback handler,
-  owned by 1–7 passkey signers (`safe::MAX_MULTI_KEYS`), threshold 1. Its address is CREATE2 over
-  the setup data, which includes every founding key, so it is the same on every chain and exists
-  before anything is deployed (`safe.rs` `compute_safe_address_multi`).
-- **1-of-N, fixed keys.** Any founding key signs alone. Keys cannot be added, removed or replaced:
-  a change on one chain would make the account differ from the address that still stands for the
-  founding set on every chain where it is not yet deployed.
-- **Compromise means migrating.** A key that may be in someone else's hands cannot be removed. The
-  only remedy is to move funds to a new account, on every chain where they are.
-- **Recovery.** Enter the wallet's address and sign with any one founding key (a synced passkey,
+  owned by 1–7 passkey signers (`safe::MAX_MULTI_KEYS`), threshold m (1 ≤ m ≤ n, chosen at
+  creation, default 1). Its address is CREATE2 over the setup data, which includes every founding
+  key and m, so it is the same on every chain and exists before anything is deployed (`safe.rs`
+  `compute_safe_address_multi`).
+- **m-of-N, changeable keys (spec 112).** Keys can be added, removed or replaced and m changed, by
+  the account itself signed by m of its current keys, only from the wallet's Keys screen (a dApp's
+  self-call stays refused, §6.2). Ethereum first, then each other network is brought in step; an
+  undeployed network is deployed from the founding set and updated in the same operation. An owner
+  Vela can't sign with is counted, never signed with. Modules, guard, fallback handler and
+  singleton are never changed.
+- **Compromise means removing the key, on every network.** Until a network is updated, its old
+  keys still control the account there — on a network where it is not deployed yet, the founding
+  keys, a removed one included.
+- **Recovery.** Enter the wallet's address and sign with any one current key (a synced passkey,
   a phone over hybrid, a security key). The wallet reads the key set from the Safe on Ethereum (or,
   for a wallet created before spec 111, from the Gnosis registry contract) and checks it against
   the address (§6.12). A one-key wallet not yet activated is found from the assertion alone. A
   multi-key wallet not yet activated can be added on another device only with every one of its
   passkeys (spec 111 B14) — until its first transaction on Ethereum mainnet, its address setup is
   stored only in the browser that made it, and the wallet says so wherever it shows the address
-  (Receive offers Ethereum only; `activation::pre_activation`). There is no seed, no guardian and no social recovery: if every founding key is lost,
-  the account is lost.
+  (Receive offers Ethereum only; `activation::pre_activation`). There is no seed, no guardian and no social recovery: with fewer than m
+  keys left, the account is lost.
 - **No Vela service in sign-in.** There is no key index (spec 111): the only reads are Ethereum and,
   for older wallets, the Gnosis registry contract, through the RPC pool. With no node answering,
   sign-in on a new device waits and says why.
@@ -850,3 +857,4 @@ Internal incidents that put no user at risk: [`docs/security/incidents.md`](secu
 | 2026-12-14 | — (spec 111, `feat/slim-vela`, not re-stamped) | §6.16 (and §2, §4): the client's rule now matches whitepaper A.13.9 — the relay's receipt is never proof of activation. The wallet's own deploying operation counts only as read through its own RPC pool: `UserOperationEvent` (success = 1) and `AccountDeployed` for its userOpHash and address, in one transaction, and the SafeProxy's code at the address (`activation::deployment_proves_active`); the events without the code are unknown. The "relay receipt" exception is removed. |
 | 2026-12-14 | — (spec 111, `feat/slim-vela`, not re-stamped) | §6.16: the wallet's own Save on its way is unknown (`deployment_pending`), never not active — submitted less than ten minutes ago by the wallet's clock, its transaction not yet on the pool; the window is the wallet's own, so a relay that lies holds Save back ten minutes at most and never makes the wallet active. |
 | 2026-12-14 | — (spec 111, `feat/slim-vela`, not re-stamped) | D15: Vela's Chrome extension removed. §1, §2, §4, §5: one shell, the web wallet; SignThis's own extension is a trust row of its own. §6.7: no shell confirms on its own; `in_vela` reads as SignThis and can no longer be chosen; the extension's own-confirm and own-domain paths are gone from the core. §6.15: no development package. §8: domain loss is answered by SignThis's extension, verified on every PR with the domain blocked. §12: the release attaches SignThis's extension, its `H` pinned. |
+| 2026-12-15 | — (spec 112, `feat/slim-vela`, not re-stamped) | Keys and threshold: an account is m-of-n (default 1) and its keys can be changed by the account itself, Ethereum first, then each network brought in step. §3, §4, §5, §6.12, §6.16, §7, §8: the record is read by `safe_config::record_step` (current set on chain 1, founding set verified by the address; refusals `NotASafe`, `NotVelaSetup`, `FoundingMismatch`; `OwnerKind::Other` counted, never signed with); `KeysChanged` and `ForeignOwner` are gone; a compromised key is removed, on every network. |

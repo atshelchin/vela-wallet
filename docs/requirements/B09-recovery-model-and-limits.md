@@ -2,7 +2,9 @@
 
 > **Spec 111 (2026-12-06):** there is no key index. A new device adds a wallet **address first**: the wallet reads the Safe's passkey public keys from Ethereum, the person asserts once with a local passkey, and the derived address must equal the one entered (D5, B11, B13). A wallet created before spec 111 and not yet on Ethereum is found through the Gnosis registry **contract**, read-only (D6). A multi-key wallet not yet activated on Ethereum can be added on another device only with every one of its passkeys (B14: the core assembles the key set from them and checks it derives the address). What is true: `rust/crates/vela-core/src/app/login.rs`, `rust/crates/vela-core/src/registry_chain.rs`; `specs/111-slim-vela/spec.md`.
 
-> **Superseded (R23): the code contradicts the recovery model in part. The limits are right (1–7 founding keys, any one signs, keys fixed, no social recovery). What is too narrow or missing: any founding key recovers the account, not only a synced passkey (a phone over hybrid, a security key that never syncs); the index's answer is checked against the registry contract on Gnosis, then the Ethereum backup copy; a multi-key group only the index vouches for is saved unconfirmed and shows no address to receive at until the chain confirms it; a single-key wallet can be rebuilt on the device from two signatures.**
+> **Spec 112 (2026-12-15):** keys are no longer fixed. An account needs m of its 1–7 keys (chosen at creation, default 1), and keys can be added, removed or replaced and m changed afterwards — Ethereum first, then each other network. On a network not yet updated, the old keys still control it (where the account is not deployed yet, the founding keys). Sign-in needs one of the current keys. What is true: `specs/112-keys-and-threshold/spec.md`, `rust/crates/vela-core/src/safe_config.rs`.
+
+> **Superseded (R23): the code contradicts the recovery model in part. The limits are right (1–7 keys, no social recovery; the keys are no longer fixed, see spec 112 above). What is too narrow or missing: any founding key recovers the account, not only a synced passkey (a phone over hybrid, a security key that never syncs); the index's answer is checked against the registry contract on Gnosis, then the Ethereum backup copy; a multi-key group only the index vouches for is saved unconfirmed and shows no address to receive at until the chain confirms it; a single-key wallet can be rebuilt on the device from two signatures.**
 >
 > **What is true:** `rust/crates/vela-core/src/registry_resolve.rs` (`identity_of`, `confirm_step`), `rust/crates/vela-core/src/app/login.rs`; `docs/security/hardening.md` §7; `docs/SECURITY-MODEL.md` §8 (keys and accounts). Checked against the code at commit `fa6083c87` (R23, 2026-11-09). This document is kept as history; it does not describe the product.
 
@@ -19,9 +21,8 @@
 Recovery is the **passkey synced by iCloud Keychain (Apple) or Google Password Manager (Android)** —
 **no seed phrase, no social recovery, no guardians**. The honest, repeated caveat: lose **both** your
 device **and** every key you created the wallet with and the account is **unrecoverable by design**.
-Redundancy comes from two places: the OS passkey sync, and **up to seven founding keys**, any one of
-which can sign alone (1-of-N). Keys are chosen at creation and cannot be added, removed or replaced
-afterwards, because the address is derived from the whole set.
+Redundancy comes from two places: the OS passkey sync, and **up to seven keys**, by default any one
+of which can sign alone (1-of-N). Keys can be added, removed or replaced afterwards (spec 112).
 
 ## 2. Background & context
 
@@ -40,7 +41,7 @@ stated plainly, not hidden.
 - **FR-1** — On a new device, the OS-synced passkey (same rpId, B03) reproduces the same wallet (address derivation is deterministic, B07) — see restore flow C04.
 - **FR-2** — No seed phrase, social recovery, or guardian mechanism exists or is implied anywhere.
 - **FR-3** — Recovery copy states the honest limit: losing device **and** cloud passkey = unrecoverable by design.
-- **FR-4** — A wallet has **1 to 7 keys**, fixed at creation, any one of which signs on its own (`MAX_MULTI_KEYS = 7`, `rust/crates/vela-core/src/safe.rs`); document both the OS sync and the extra keys as the backup, and the fixed-at-creation rule as the limit.
+- **FR-4** — A wallet has **1 to 7 keys**, by default any one of which signs on its own (`MAX_MULTI_KEYS = 7`, `rust/crates/vela-core/src/safe.rs`); keys can be changed later (spec 112). Document both the OS sync and the extra keys as the backup.
 - **FR-5** — The proxy extension (B04) is the escape hatch if the rpId domain itself is lost.
 
 ## 5. Non-functional requirements

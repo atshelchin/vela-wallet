@@ -208,7 +208,7 @@ export const en = {
 			 *      contract underneath is not.
 			 *   2. The real answer to "what if I lose my phone" — not "it syncs",
 			 *      which is a property of the OS and can be switched off, but up
-			 *      to seven signers fixed at creation, hardware keys included.
+			 *      to seven signers, hardware keys included.
 			 *   3. Bybit, because it is the case that proves the point: the Safe
 			 *      contracts held, the INTERFACE lied, and the hardware wallets
 			 *      signed anyway.
@@ -243,7 +243,7 @@ export const en = {
 				},
 				{
 					term: 'Your wallet can have more than one signing key.',
-					link: 'Up to seven keys, set at creation — hardware keys included'
+					link: 'Up to seven keys, hardware keys included'
 				},
 				{
 					term: 'What you see is what you sign: Vela decodes the exact transaction before you approve it.',
@@ -314,7 +314,7 @@ export const en = {
 				},
 				{
 					title: 'Every key is a way into your wallet',
-					body: 'You choose up to seven keys when you create the wallet, and they can’t be changed afterwards.\n\nVela is 1-of-n: any one of those keys can spend from the wallet on its own. Each extra key is another way back in if you lose one — and another key you have to protect.'
+					body: 'A wallet has up to seven keys. By default it is 1-of-n: any one of them can spend from the wallet on its own. You can require more signatures, when you create the wallet or later.\n\nEach extra key is another way back in if you lose one — and another key you have to protect.'
 				},
 				{
 					title: 'The contracts are audited; Vela’s own code is not',
@@ -376,7 +376,7 @@ export const en = {
 				},
 				{
 					feature: 'Adding a key later',
-					vela: 'Not possible — keys are fixed at creation',
+					vela: 'Supported — on Ethereum first, then on each network you use',
 					metamask: 'Not possible — one key per account',
 					base: 'Supported'
 				},
@@ -466,7 +466,9 @@ export const en = {
 			 * need", "lost phone", "deleted passkey" and "account compromised"
 			 * answers are folded into 4 and 5 with every rule they carried: keys
 			 * fixed at creation, a single unsynced key needs a second, a synced
-			 * passkey comes back, keys can't be removed.
+			 * passkey comes back, keys can't be removed. (Spec 112, 2026-12-15:
+			 * keys can now be added, removed or replaced, and more than one
+			 * signature required.)
 			 *
 			 * Two paragraphs per answer, blank-line separated as in `tradeoffs`, and
 			 * no links: each is a complete answer; the hero and facts link to the
@@ -488,11 +490,11 @@ export const en = {
 				},
 				{
 					q: 'Which keys can I use?',
-					a: 'Passkeys — synced by iCloud Keychain, Google Password Manager or another password manager — another phone by QR code, and FIDO2 hardware security keys: one to seven, chosen when you create the wallet and fixed after that. Any one of them can sign (1-of-n). A single key that isn’t synced, such as one security key, needs a second.\n\nNo seed phrase, email or starting balance.'
+					a: 'Passkeys — synced by iCloud Keychain, Google Password Manager or another password manager — another phone by QR code, and FIDO2 hardware security keys: one to seven, which you can add, remove or replace later. By default any one of them can sign (1-of-n); you can require more. A single key that isn’t synced, such as one security key, needs a second.\n\nNo seed phrase, email or starting balance.'
 				},
 				{
 					q: 'What if I lose a key, or my Apple or Google account is compromised?',
-					a: 'A synced passkey comes back on your new device. An unsynced key that is lost is gone, so you sign with another key you added; if it was your only key, the wallet is lost.\n\nIf an account that syncs one of your passkeys is compromised, whoever controls it may be able to spend from your wallet — and keys can’t be removed. Move your funds to a new wallet made with keys that don’t depend on that account. Hardware security keys avoid that dependency from the start.'
+					a: 'A synced passkey comes back on your new device. An unsynced key that is lost is gone, so you sign with another key you added; if it was your only key, the wallet is lost.\n\nIf an account that syncs one of your passkeys is compromised, whoever controls it may be able to spend from your wallet. Remove that key in the wallet, then update every network you use: until a network is updated, the key may still sign there. Hardware security keys avoid that dependency from the start.'
 				},
 				{
 					q: 'Can I use Vela with dApps?',

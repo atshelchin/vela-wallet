@@ -1,13 +1,14 @@
 ---
 title: Signers & security keys
-description: 'A Vela wallet can have up to seven signers — passkeys, a nearby phone, or a YubiKey-class security key — and any one of them signs. They are chosen when the wallet is created; this page explains why, and what to do if a key is compromised.'
+description: 'A Vela wallet can have up to seven signers — passkeys, a nearby phone, or a YubiKey-class security key — and by default any one of them signs. This page explains how keys are chosen and changed, and what to do if a key is compromised.'
 ---
 
 # Signers & security keys
 
 A Vela wallet is a Safe, and a Safe has owners. Yours can have **up to seven**,
-with a threshold of **one**: any single signer can authorize a transaction on
-its own. That is written `1-of-n`.
+with a threshold of **one** by default: any single signer can authorize a
+transaction on its own. That is written `1-of-n`. You can require more — two of
+three, say — when you create the wallet or later.
 
 ## What can be a signer
 
@@ -23,7 +24,7 @@ All three are WebAuthn credentials on the **P-256** curve. To the Safe they are
 indistinguishable: each is an owner whose signature Safe's passkey module
 checks on-chain the same way. (The first key is verified by Safe's shared
 signer; each additional key by its own small signer contract, created by Safe's
-factory the first time the wallet is deployed on a chain.)
+factory when the wallet is deployed on a chain, or when the key is added.)
 
 Which kinds the wallet can use:
 
@@ -40,30 +41,22 @@ with **two** security keys and keep one somewhere safe. (A wallet whose only key
 isn't synced anywhere can't be created: the wallet asks for a second key, because
 losing that one device would lose the wallet.)
 
-## Why they are chosen at creation
+## Changing keys later
 
-This is the part that surprises people, so here is the mechanism rather than an
-apology.
-
-Your wallet address is **derived** from its owner set. Vela computes it with
-`CREATE2` from the Safe setup data — which includes every signer's public key —
-before anything is deployed on-chain. That is what lets you receive funds at an
+Your wallet address is **derived** from the keys it is created with and the
+number of signatures it requires. Vela computes it with `CREATE2` from the Safe
+setup data — which includes every signer's public key — before anything is
+deployed on-chain. That is what lets you receive funds at an
 address that does not exist yet.
 
-For the address, the consequence is arithmetic: **a different set of keys is a
-different address**. Adding another signer later would not extend your wallet; it
-would compute a new wallet, at a new address, with none of your money in it.
+Afterwards you can add, remove or replace a key, or change how many signatures
+are required, from the wallet's Keys screen; the address stays the same. A dApp
+can't change your keys. Each network holds its own copy of your Safe, so a change
+is made on Ethereum first — the wallet's record — and then each other network you
+use is updated to match. The wallet shows which networks need updating.
 
-So the question "can I add a key later?" has two honest answers:
-
-- **Before you fund it**: yes — the address has not been committed to anything,
-  so create the wallet again with the keys you want.
-- **After you fund it**: the address is where your money is. Safe itself can
-  change owners on a chain where your wallet is already deployed — but on every
-  chain where it isn't deployed yet, the same address still stands for the
-  original keys, so the owner sets would drift apart from chain to chain. Keeping
-  them in step across chains is possible — some smart wallets do it — but Vela
-  hasn't built it, so it doesn't offer owner changes. Plan the key set at creation.
+Until a network is updated, it still has the old keys. On a network where your
+wallet isn't deployed yet, that means the keys it was created with.
 
 ## What this actually protects you from
 
@@ -79,17 +72,19 @@ potentially use it. A security key is held by you and syncs nowhere.
 
 And what it does **not** protect you from, because `1-of-n` cuts both ways:
 adding a second key adds a second way _in_, not a second lock. Anyone who
-obtains any one of your signers can sign alone. More keys means more resilience
+obtains any one of your signers can sign alone, a change of keys included.
+Requiring two or more signatures closes that, at a cost: with fewer keys left
+than the wallet requires, it can't sign. More keys means more resilience
 against loss and more surface against theft; that is the trade, and it is yours
 to make.
 
 ## If a key may be compromised
 
-A key can't be removed. If one of your keys may be in someone else's hands — an
-unlocked phone that went missing, a passcode someone saw, an Apple or Google
-account you no longer control — **move everything to a new wallet** created with
-keys you trust. The old address stays spendable by that key on every network,
-including funds anyone sends to it later.
+If one of your keys may be in someone else's hands — an unlocked phone that
+went missing, a passcode someone saw, an Apple or Google account you no longer
+control — **remove it**, then **update every network you use**. Until a network
+is updated, that key may still sign there — on a network where the wallet isn't
+deployed yet, the keys it was created with control it, a removed one included.
 
 ## Recovering, versus adding
 
@@ -97,4 +92,4 @@ These are different things and the docs keep them apart:
 
 - [Recovery & sign-in](/docs/recovery) — getting back to an existing wallet on
   a new device with a key you already have.
-- This page — deciding, up front, which keys exist at all.
+- This page — deciding which keys exist at all.

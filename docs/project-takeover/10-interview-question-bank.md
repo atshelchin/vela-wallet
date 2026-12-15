@@ -6,6 +6,8 @@
 
 > **勘误（2026-09-22，spec 081 FR-015）**：官网 `app-web/getvela.app` 的五条路由 `api/{wallet,transactions,nft,bundler,proxy}` 已删除（复核后确认没有任何调用方），`ALCHEMY_API_KEY` / `PIMLICO_API_KEY` / `BUNDLER_PROVIDER` 三个环境变量随之作废。**D11-D12-ops-external-Q5 / Q6 的题干描述的是删除前的状态**，按历史场景作答即可；若你在现在的代码里找不到这些文件，那不是你找错了。（现存 API 只有 `og` / `downloads` / `bug-report` / `exchange-rate` 四条。）
 
+> **勘误(2026-12-15,spec 111 D18)**:官网的 bug report 接口(连同 `GITHUB_BUG_TOKEN`、R2 截图存储)与钱包里的「发送反馈」已删除;钱包不发送任何报告,联系维护者走 GitHub issues(普通链接,不预填、不带数据)。官网已无 API。凡以一键 bug report、它的限流或 503 降级为前提的题目(D11-D12-ops-external-Q3 / Q5 / Q6 等),描述的是删除前的状态,按历史场景作答。
+
 # 10 — 接管面试题库(受训者可读版)
 
 - **基线 commit**:`73d7aac`(2026-07-02)。所有题目与追问以该版本代码为准。

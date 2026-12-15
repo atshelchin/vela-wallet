@@ -57,10 +57,10 @@ cd app-web/getvela.app && bun run check                           # 0 errors
 ## 官网/API 发布(getvela.app)
 
 1. `cd app-web/getvela.app && bun run deploy`
-2. 生产密钥(只需一次/轮换时):`wrangler secret put GITHUB_BUG_TOKEN`
+2. 生产密钥:无(bug report 随 spec 111 D18 删除,官网不读任何 secret)
 3. Smoke:`curl -sI https://getvela.app/`、`curl -sI https://getvela.app/download`;隐私页与下载页内容与当前产品一致
 4. 回滚:`wrangler rollback` 或重发上一个 commit 的构建
-5. **注意**:官网发布**不影响钱包发交易**。钱包只用官网的 `bug-report`;其余 API(`downloads` 等)是官网自用。
+5. **注意**:官网发布**不影响钱包发交易**。钱包不调用官网的任何 API(spec 111 D18 删除了最后一个(bug report 接口))。
 
 > **勘误(2026-09-22,spec 081 FR-015)**:本节原写「生产密钥 `ALCHEMY_API_KEY` / `PIMLICO_API_KEY`」与「发布后立刻在钱包里做一次小额估算确认 `/api/bundler` 正常」——两条都作废。`api/{wallet,transactions,nft,bundler,proxy}` 五条路由零调用方,已删除,那两枚 key 也不再被任何代码读取。钱包的 bundler 一直是自营中继 `https://vela-relay-cf.getvela.app`(核心 `service_defaults::BUNDLER_SERVICE_URL`),它在**另一个仓库**(vela-relay),与官网发布无关。
 

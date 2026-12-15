@@ -4,6 +4,8 @@
 
  
 
+> **勘误（2026-12-15，spec 111 D18）**：应用内「发送反馈」/Bug 上报与官网的 bug report 接口 已删除，钱包不发送任何报告。第 72、95、96 条已失效，不再测试。
+
 # Vela Wallet — 100 条人工测试线索（手动测试用例指南）
 
 > **用途.** 这是一份给"回头人工逐条过一遍"用的手动测试指南：每条线索说清**测什么、怎么测、预期结果**，并按**重要程度从高到低**排序（第 1 条最重要）。
@@ -807,7 +809,7 @@
 - **边界/异常**：输入不是有效 0x 地址时，按钮应禁用。输入有效地址但不存在代币时，弹出提示「Token not found on any network」。
 - **源码参考**：`src/screens/wallet/AddTokenScreen.tsx; src/components/ui/AddTokenPanel.tsx:159-185`
 
-### 72. Bug 上报后台成功提交
+### 72. Bug 上报后台成功提交（已失效：spec 111 D18 删除）
 
 **`P1`** ｜ **分类** 韧性 / 故障注入 / 错误态 / Bug 上报 ｜ **平台** All
 
@@ -1101,7 +1103,7 @@
 - **边界/异常**：尝试切换到其他链（Ethereum）并验证它们仍能正常工作；然后再次 failRpc(137) 后尝试 failRpc('all') 验证全局失败。
 - **源码参考**：`src/services/dev/fault-injection.ts:60-65,134, src/services/rpc-pool.ts:18`
 
-### 95. Bug 上报后台不可用降级
+### 95. Bug 上报后台不可用降级（已失效：spec 111 D18 删除）
 
 **`P2`** ｜ **分类** 韧性 / 故障注入 / 错误态 / Bug 上报 ｜ **平台** Web
 
@@ -1111,7 +1113,7 @@
 - **边界/异常**：测试网络不通（navigator.onLine=false）的行为；设置 RPC failRpc('all') 后提交 bug 上报，验证 environment 块包含所有失败链信息。
 - **源码参考**：`src/services/bug-report.ts:110-152, src/components/ui/BugReportModal.tsx:70-82`
 
-### 96. 一键 Bug 上报 - 预览内容脱敏
+### 96. 一键 Bug 上报 - 预览内容脱敏（已失效：spec 111 D18 删除）
 
 **`P2`** ｜ **分类** 韧性 / 故障注入 / 错误态 / Bug 上报 ｜ **平台** All
 

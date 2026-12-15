@@ -13,9 +13,9 @@ noted where it shares infrastructure.
 **History.** Moved here on 2026-12-06 from `docs/store-submission/privacy-evidence.md` (spec 111),
 stripped of the iOS/Android store forms, of the three services spec 111 removed and (D9) of the
 desktop app. The server-side
-facts about the relay (§2) and the bug report (§3) were audited on 2026-09-23/27 against
-`vela-relay` @ `a2f255f` and the site's bug-report route; re-read the line numbers before citing
-them in anything legal.
+facts about the relay (§2) were audited on 2026-09-23/27 against `vela-relay` @ `a2f255f`; re-read
+the line numbers before citing them in anything legal. The bug reporter (§3) was removed by spec 111
+D18.
 
 **Operator / data controller** for every first-party service below: **Shelchin**, an individual developer.
 
@@ -33,7 +33,7 @@ read from Chainlink feeds on Ethereum mainnet through the person's RPC nodes; ne
 built-in stablecoins ship in the build.
 
 What is *not* collected: no private key, no seed phrase, no name, email, phone or government ID, no
-advertising identifier, no crash reporter, no location, no cross-app tracking, and no usage
+advertising identifier, no crash or bug reporter (§3), no location, no cross-app tracking, and no usage
 statistics: the web wallet sends nothing about how it is used (spec 111 D10, §4).
 
 ---
@@ -47,7 +47,6 @@ Defaults: `rust/crates/vela-core/src/service_defaults.rs` (one source, read by e
 | Host | Request carries | Persisted? |
 |------|-----------------|------------|
 | `vela-relay-cf.getvela.app` (relay: ERC-4337 bundler, gas quotes) | **wallet address, full UserOperation (calldata + signature), fee-quote requests naming the address**, and an `X-Rpc-Url` header naming the RPC endpoint the wallet uses for that network (including any provider API key in it) | **Yes — 1 h to 14 days; address logged on every submit** (§2) |
-| `getvela.app/api/bug-report` | only when the person sends a report: typed text, the device lines the sheet shows, up to five re-encoded screenshots | Becomes a **public** GitHub issue; screenshots in R2 until deleted (§3) |
 | `signthis.getvela.app`, or the SignThis endpoint the person added | the fetch of the pinned `sign.html` to check it, and the page itself; the signing request travels by `postMessage`, never to the host | No |
 | `aaguid-explorer.awesometools.dev` (founder-operated, **not** on `getvela.app`) | an AAGUID — the **model** of the passkey provider or security key, shared by thousands of users — and only when the compiled catalog cannot name it | Claimed "stores nothing" (`passkey.rs`); **not verified from source** (§6) |
 
@@ -155,24 +154,13 @@ is set, tried before the public fallbacks; the chain's public RPCs; any URL the 
 
 ---
 
-## 3. The bug reporter
+## 3. Bug reports — none
 
-**What a report carries** (one payload shape):
-
-- `what` / `steps` — what the person typed. Not scrubbed: they wrote it and see it.
-- `environment` — the preview lines the sheet shows before Send, built by the same function that
-  fills the payload: app version + commit, platform, language, names of unreachable networks, recent
-  failure summaries. Addresses → `[address]`, anything with a scheme → `[url]`, on the client **and
-  again on the server** (`app-web/getvela.app/src/lib/server/bug-report.ts`, `redact`).
-- `area` (a fixed label), `fingerprint` (a hash of the words + build; identifies nobody).
-- `screenshots` — up to 5 JPEGs, each decoded, redrawn, scaled to ≤ 1920 px and **re-encoded on the
-  device**, which drops EXIF/GPS (`app-web/vela-wallet/src/lib/services/screenshot-prep.ts`).
-
-**Where it goes.** The site's Worker files a **public** issue in `atshelchin/vela-wallet` (or a +1
-comment on an open issue with the same fingerprint). Screenshots are stored in Cloudflare R2 and
-embedded in the issue; **no automatic deletion**. The client IP is used only by an isolate-local
-in-memory rate limiter (5 per 10 minutes), never stored, logged or forwarded. If the POST fails, the
-wallet opens a prefilled GitHub form and nothing is sent until the person submits it there.
+The wallet has no bug reporter. The in-app report sheet, its screenshot upload and the site's
+report endpoint (with its GitHub token and R2 storage) were removed by spec 111 D18
+(2026-12-15). To reach the maintainers a person opens an issue at
+<https://github.com/atshelchin/vela-wallet/issues> themselves: the wallet links there with nothing
+prefilled and sends nothing. What they write is public, under GitHub's terms.
 
 ---
 
@@ -183,7 +171,7 @@ wallet opens a prefilled GitHub form and nothing is sent until the person submit
 | Web wallet | `app-web/vela-wallet/package.json`, `src/` | No analytics SDK, no third-party script and no usage statistics of its own: the opt-in Rybbit sender was removed with its Settings switch (spec 111 D10). A choice stored by an older build (`vela.analytics`) is deleted on start (`rust/crates/vela-core/src/storage_catalog.rs` `RETIRED_KEYS`). |
 | Rust core | `rust/Cargo.lock` | No telemetry crate. The core has no clock and no network; shells own all transport. |
 
-In-app "metrics" are counters in memory that feed only the bug report's preview lines.
+Nothing the wallet counts or logs in memory is sent anywhere: there is no bug reporter (§3).
 
 The **website** `getvela.app` loads Rybbit from `tj.appsdata.org` and Google Fonts; both are
 disclosed in the published policy. That is the site, not the wallet.

@@ -33,7 +33,7 @@ rust/                共享核心:crates/vela-core(状态机、原语、i18n 语
                      vela-core-wasm;scripts/(wasm 构建、类型生成);
                      pkg-web/(提交的 wasm 产物)
 app-web/vela-wallet/ Web 壳(SvelteKit,生产 Web 钱包)
-app-web/getvela.app/ 官网 + API(bug-report、downloads 等)
+app-web/getvela.app/ 官网(无 API;bug report 随 spec 111 D18 删除)
 assets/i18n/         gen-i18n 生成的语言目录(英文 + 简体中文两种,spec 111 D7),Web 与闸门从此路径读
 assets/wasm/vela_core_bg.<hash>.wasm  build:wasm 产物,app-web 的 sync-wasm 从此复制
 scripts/             工具包(package.json 在此,根目录无 npm 文件):gen-i18n、gen-identicon-features、
@@ -53,7 +53,7 @@ specs/               按落地顺序编号的功能规格(spec/plan/tasks/result
 | vela-relay(**独立仓库**) | 自营 4337 bundler,gas 报价权威 | `app-web/vela-wallet/src/lib/services/dapp-submit.ts`、`safe-transaction.ts` |
 | 以太坊主网(经 RPC 池) | 账户的事实来源:`eth_getCode` 判断是否已激活;新设备「先填地址」登录时读 Safe 的 `getOwners()` 与各 WebAuthn 签名器的 `getConfiguration()` 取回公钥;Chainlink 价格 | 核心 + Web 壳的 RPC 执行器 |
 | Gnosis 注册表**合约**(只读) | 仅用于 spec 111 之前创建、以太坊上还没有 Safe 的老钱包登录(D6);不再写入,也没有索引服务 | 核心 `registry_chain` 的合约读取 |
-| getvela.app/api/* | bug-report GitHub 代理、下载镜像(`/api/downloads`)。钱包不再读汇率(spec 111:价格只来自以太坊主网的 Chainlink)。OG 图不再走 API:构建时由 `rust/vela-og`(wasm)渲染成静态 `/og/<页面路径>.png`(`vite.config.ts` 的 `ogImages`) | `app-web/getvela.app/src/routes/api/` |
+| getvela.app/api/* | 已无路由:下载镜像随 spec 111 D15 退役,bug report 随 D18 删除(钱包不再发送任何报告,联系维护者走 GitHub issues)。钱包不再读汇率(spec 111:价格只来自以太坊主网的 Chainlink)。OG 图不走 API:构建时由 `rust/vela-og`(wasm)渲染成静态 `/og/<页面路径>.png`(`vite.config.ts` 的 `ogImages`) | — |
 | 公共 RPC 池 | 每链多端点评分/封禁/故障转移(规则在核心 `rpc_pool.rs`) | `src/lib/services/rpc-pool-endpoints.ts` |
 | Chainlink(以太坊主网 `AggregatorV3`) | 价格:唯一来源,一张表在核心 `price_feeds.rs`;过期/为零/为负 = 「价格不可用」 | 经核心 | 经核心 |
 
@@ -73,7 +73,7 @@ WalletPair 中继与 remote-inject 桥已随 Expo 应用退役(创始人在 spec
 ## 配置体系
 
 - **没有 .env / EXPO_PUBLIC_* 体系**:壳内全部配置为代码内常量 + 用户在设置里的覆盖(RPC/bundler/服务端点,键 `vela.serviceEndpoints`)。
-- getvela.app 子项目:本地密钥在 `.dev.vars`(已 gitignore),生产密钥走 `wrangler secret put`。spec 081 删掉五条代理路由后,**唯一还被读的 secret 是 `GITHUB_BUG_TOKEN`**(可选 `GITHUB_BUG_REPO`);`ALCHEMY_API_KEY` / `PIMLICO_API_KEY` / `BUNDLER_PROVIDER` 已无代码引用,可在 Cloudflare 面板删除。
+- getvela.app 子项目:本地密钥在 `.dev.vars`(已 gitignore),生产密钥走 `wrangler secret put`。spec 111 D18 删掉 bug report 后,**官网不再读任何 secret**;`GITHUB_BUG_TOKEN` / `GITHUB_BUG_REPO`(以及更早的 `ALCHEMY_API_KEY` / `PIMLICO_API_KEY` / `BUNDLER_PROVIDER`)已无代码引用,可在 Cloudflare 面板删除。
 - 设计 token 唯一来源 `docs/design-tokens.json`(Penpot 导出),各壳生成自己的 token 文件并有漂移闸门。
 
 ## 环境差异

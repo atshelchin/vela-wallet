@@ -35,6 +35,7 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 | D15 | (2026-12-14) **No Vela browser extension.** Vela is the web wallet. Signing is SignThis's: its web page, or SignThis's own Chrome extension (self-distributed), which signs for `getvela.app` without the domain (principle 4.5). The Vela extension, its build, packaging, update feed, "Connected sites" and every extension-only path go; B18's extension parts (Confirm in Vela, custom-domain RP ID in the extension) go with it. dApps connect through Vela Connect. |
 | D16 | (2026-12-14, part 1) **Fixed interface specifications, tested on both sides, and recoverability defined.** (a) Vela Relay's JSON-RPC, SignThis's protocol and Elume's HTTP API get identifiers of their own, versioned and append-only like the account specification, under `docs/spec/`: **VELA-RELAY-API-001** (OpenRPC), **SIGNTHIS-PROTOCOL-001** (JSON Schemas of the request and the answer), **ELUME-API-001** (OpenAPI) — each a plain summary, the normative rules, the schema, worked examples with real values, security notes; the whitepaper's A.8 names them. (b) Conformance in CI on both sides: each service's implementation against its schema, and the wallet's and the independent client's requests against them. (c) **Recoverable** (whitepaper 5.7, normative): a wallet's configuration counts as recoverable only after it has sent a transaction on Ethereum mainnet. Appendix A A.6: every client MUST NOT submit a UserOperation carrying initCode on a chain other than 1 while the sender has no code on Ethereum. Vela Relay enforces it again as defence in depth (`-32040`; `-32041`, retryable, when chain 1 cannot be read — never an admission on a guess); the relay is a guard, not a trust premise (SECURITY-MODEL §6.16). See *Design — D16*. |
 | D17 | (2026-12-15) **The wallet drops ClientMCP: no AI-agent channel of its own.** An AI agent uses Vela through the whitepaper's A.13 walkthrough (it builds the operation, the person signs on SignThis, the relay sends; D16), so the wallet's own channel goes: the outbound WebSocket to a ClientMCP bridge (clientmcp.dev or the person's own) and the MCP tools it exposed, the clientmcp.dev sign-in and the `/clientmcp` route, the AI agent group on Service endpoints, the agent's bar and approvals over every page, its opinion card on the signing sheet, and the core's agent-only code (the agent actor, its grants and allowed wallets, `configure_agent`, the actions only an agent asked for, the agent's reads and review, `agent_review`, `clientmcp_link`). The intents stay: they are how the wallet's own UI asks. The agent's stored settings are deleted on start. See *Design — D17*. |
+| D18 | (2026-12-15) **The wallet files no reports: Send feedback goes, and so does getvela.app's `/api/bug-report`.** The report depended on a backend issue service (a Worker holding a GitHub token, screenshots in R2), and the wallet depends on no such service. Gone: Settings' Send feedback (phone row and sheet, desktop nav entry and panel), the relay stops' "Report this", the RPC fix's "Still not working? Report it" link, the report's device details and failure counters, the report endpoint in the core's service defaults, and on getvela.app the endpoint, its screenshot route, its token and its R2 binding. Each screen keeps its own explanation of what happened. The way to reach the maintainers is GitHub issues (D13): About links it plainly, with nothing prefilled and nothing sent. See *Design — D18*. |
 
 ## Decisions taken by best practice (and why)
 
@@ -77,8 +78,9 @@ Scope: all five surfaces (core, web + extension, desktop, iOS, Android).
 
 | `sign.getvela.app` (the trusted signing page, spec 102) | where an account reviewed and signed | retired from the repository (B18); SignThis (`signthis.getvela.app`, or the person's own deployment) |
 | `clientmcp.dev` (a third party's ClientMCP bridge and its sign-in) | the in-wallet AI agent (specs 103, 106–108) | gone (D17); an agent follows the whitepaper's A.13 |
+| `getvela.app/api/bug-report` (and `/api/bug-report/attachments/*`, screenshots in R2 `vela-downloads`) | Send feedback and the relay stops' "Report this": a GitHub issue filed with a server-held token | gone (D18); GitHub issues, linked plainly from About |
 
-Kept: the Vela relay (bundler, gas quotes), SignThis (`signthis.getvela.app`, an independent project the wallet pins by hash), the bug report, PeerConnect where B2 keeps it.
+Kept: the Vela relay (bundler, gas quotes), SignThis (`signthis.getvela.app`, an independent project the wallet pins by hash), PeerConnect where B2 keeps it. (The bug report was kept here until D18.)
 
 ## Order of work
 
@@ -340,7 +342,8 @@ Keep `sign.getvela.app` deployed through the transition (older builds still open
 
 D15 (2026-12-14): deploy getvela.app so `/download/extension` and `/extension/latest.json` answer with the retired
 extension's page (308 and 410); drop the `Web extension package` checks from branch protection if listed; the R2
-bucket `vela-downloads` now holds only bug-report screenshots (the download mirror is gone).
+bucket `vela-downloads` now holds only bug-report screenshots (the download mirror is gone). (D18: those were deleted
+2026-12-15, and nothing binds the bucket any more.)
 
 ## Design — D16, part 1 (2026-12-14)
 
@@ -417,3 +420,37 @@ path and stay.
 `sessionStorage` alike.
 
 Specs 103, 106, 107 and 108 are superseded by this decision and kept as history.
+
+## Design — D18, no in-app reports (2026-12-15)
+
+**Why.** Send feedback filed a GitHub issue through getvela.app's `/api/bug-report`: a Worker holding a GitHub token,
+storing screenshots in R2, rate-limiting by IP. The wallet worked only as well as that service did, and its fallback
+was a prefilled form carrying device details. The wallet depends on no backend issue service, so the feature goes and
+the service with it. The way to reach the maintainers is the repository's issues (D13).
+
+**What went.**
+- Web wallet: Settings' Send feedback (the phone row and its sheet, the desktop nav entry and its panel), the report
+  sheet itself (`FeedbackBody`, its draft, send and screenshot preparation), the outcome toast's report half, the
+  relay stops' "Report this" (both stops on a network Vela ships), the RPC fix's "Still not working? Report it" link,
+  the report's device details and the failure counters that fed them (`services/metrics.ts`, the panel's
+  `submit.*` / `fee.quote_failed.*` counts). The relay stops and the RPC fix keep their own explanation; the signing
+  sheet's fee diagnosis stays a console line. The notice toast stays for the app's own notices (a node of the
+  person's that stopped answering), now `ui/notice-toast`.
+- Core: `bug_report_url` in `service_defaults` (the generated `serviceDefaults.ts` and the production-writes vector
+  follow), `SendView.relay_report` (`SendRelayReport`, the text the stops filed); the i18n keys
+  (`componentsUi.bugReport`, `settings.feedback`, `componentsUi.{treasuryBootstrap, relayUnreachable}.reportBtn`,
+  `assets.rpcReport`, `assets.chainFallback`); the stops' `operatorLead`s no longer say "telling them".
+- getvela.app: `/api/bug-report` and `/api/bug-report/attachments/*`, `lib/server/bug-report.ts`, the
+  `GITHUB_BUG_TOKEN` / `GITHUB_BUG_REPO` variables, the `DOWNLOADS` R2 binding (nothing else used it), the CORS
+  handling that only `/api/*` needed, and the privacy, delete and support pages' report sections: the wallet sends no
+  reports.
+
+**What was added.** About's "Report a problem" / 「报告问题」 row, a plain link to
+`https://github.com/atshelchin/vela-wallet/issues` — nothing prefilled, nothing sent.
+
+**Stored data.** `vela.panel.counts` (a tab's failure counts for the report, in `sessionStorage`) is retired
+(`storage_catalog::RETIRED_KEYS`); the web deletes it on start. The report's draft was never stored.
+
+**Owner, after deploy.** Delete the getvela Worker's GitHub-token secret: `bunx wrangler secret delete
+GITHUB_BUG_TOKEN` (in `app-web/getvela.app`), and revoke that token on GitHub. The R2 screenshots in `vela-downloads`
+(`bug-attachments/`) were already deleted on 2026-12-15.

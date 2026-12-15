@@ -60,9 +60,7 @@ cd app-web/vela-wallet && bun install && bun run dev        # http://localhost:5
 ```bash
 cd app-web/getvela.app
 bun install
-# spec 081 删掉五条 Alchemy/Pimlico 代理路由后,本地开发官网不再需要任何 key。
-# 只有想真实提交 bug-report 才建 .dev.vars 并填 GITHUB_BUG_TOKEN;
-# 不填时该路由返回 503 not_configured,客户端会回退到预填 GitHub URL——这正是要测的分支。
+# 官网不读任何 key 或 secret(bug report 随 spec 111 D18 删除)。
 bun run dev                      # SvelteKit dev
 bunx wrangler deploy             # 部署(需 Cloudflare 账号;生产密钥用 wrangler secret put)
 ```

@@ -1,5 +1,9 @@
 # A03 · Privacy, No-Token & No-Tracking Principles
 
+> **Spec 111 D18 (2026-12-15):** the bug report (N04) is gone too: the wallet sends no reports, so
+> every "unless the user files a bug report" below no longer has an exception. People reach the
+> maintainers through GitHub issues, a plain link with nothing sent.
+
 > **Spec 111 D10 (2026-12-07):** the web wallet's and extension's opt-in usage statistics are gone too — the Settings switch, the sender and its call sites. Vela collects no usage statistics; every analytics passage below (and the `analytics/` files it cites) is history. Evidence: `docs/privacy-evidence.md` §4, `docs/security/hardening.md` §3.
 
 > **Spec 111 (2026-12-06):** the multisig genesis service and its mailbox, the public-key index, the chain-data service and the exchange-rate service are gone, and there are no native (iOS/Android) apps. What Vela's servers keep today is the relay's operation records (one hour to 14 days) and public bug reports; a new wallet's public keys become public on Ethereum through its own activation, not through a Vela service. Evidence: `docs/privacy-evidence.md`.

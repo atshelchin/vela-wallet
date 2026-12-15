@@ -76,7 +76,7 @@ security adds. Same rules as every other note: one point, a source, the cost sta
 | 29 | Your keys, as the wallet sees them | Read-only; which key signs on this device | W/settings/live.ts 1525–1600 | ✅ |
 | 30 | Backing up your public keys to Ethereum | One transaction, one signature; status read from the chain | core/registry_backup.rs | ⏸ Ethereum fee |
 | 31 | No usage statistics | The web wallet and the extension collect none (spec 111 D10, 2026-12-07; the opt-in switch and its sender were removed) | privacy page; docs/privacy-evidence.md §4 | ✅ |
-| 32 | Send feedback: exactly what is sent | Never addresses, balances or RPC URLs; always goes to getvela.app, even for self-hosters | W/services/bug-report.ts 1–63 | 🗣 not in self-hosting's list |
+| 32 | Why the wallet sends no bug reports | Send feedback and the site's report endpoint removed 2026-12-15 (spec 111 D18); GitHub issues instead, a plain link with nothing sent | specs/111-slim-vela/spec.md | 📜 |
 | 33 | Debug mode: http dApps on your own network | Developer builds only; 7 taps on the version; never public http | core/prefs.rs 187–330; S/091 | ✅ |
 | 34 | Contacts: import and export | JSON or CSV; existing contacts win; lists don't sync, so this is how you move them | core/app/contacts_io.rs 1–40 | ✅ |
 | 35 | Explore: favourites and groups | A group is only a view; deleting it keeps the sites | core/app/explore_sites.rs | ✅ |
@@ -202,9 +202,9 @@ The ladder (each level: what you add → what it newly covers → what it still 
 | 1 | No email, no KYC, and exactly what goes on-chain instead | Each key's public key, credential ID, model, flags, wallet name, labels, address; "choose a name you're happy to make public" | ledger C-reg-1; privacy page | ✅ |
 | 2 | The wallet counts nothing | No usage statistics at all (spec 111 D10); only the website counts its own page views | privacy page (7 Dec 2026) | ✅ |
 | 3 | Why the apps have no crash reporter | No crash-report or analytics SDK in the desktop app, the web wallet or the core; the web wallet and extension collect no usage statistics (spec 111 D10) | docs/privacy-evidence.md §4 | 🗣 confirm what apps keep today |
-| 4 | Why a bug report becomes a public GitHub issue | Public by design; IP held in memory for rate limiting only | privacy page "Bug reports" | ✅ |
-| 5 | What a bug report can never contain | Built from an allowlist; RPC URLs excluded because they often carry an API key | W/services/bug-report.ts header | ✅ |
-| 6 | The feedback button that used to send nothing | Five made-up preview lines over a button wired to nothing; now the preview is the payload | bug-report.ts; S/081 FR-016; W/settings/ui/FeedbackBody.svelte | 📜 |
+| 4 | ~~Why a bug report becomes a public GitHub issue~~ | Dead lead: the in-app report was removed (spec 111 D18); see settings #32 | — | — |
+| 5 | ~~What a bug report can never contain~~ | Dead lead: the in-app report was removed (spec 111 D18) | — | — |
+| 6 | The feedback button that used to send nothing | Five made-up preview lines over a button wired to nothing; then the preview was the payload; the button itself went in spec 111 D18 | S/081 FR-016; specs/111-slim-vela/spec.md (D18) | 📜 |
 | 7 | Why the relay is told your RPC address, API key included | Spec 081 said never; spec 098 reversed it on 2026-10-03: "send, and say so" | S/098 §0; S/081 US3; relay docs/rpc.md | 📜 |
 | 8 | Why the wallet icon dApps see is built into the page | A remote icon URL "would leak every dApp visit to our host" | core/provider/inpage.js 102–108 | ✅ |
 | 9 | Why getvela.app forbids its own pages from using passkeys | Any page on the domain could ask your keys to sign; Permissions-Policy, analytics off the key page | site whitepaper threat model | ✅ |

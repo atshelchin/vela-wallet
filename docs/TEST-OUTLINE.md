@@ -2,6 +2,8 @@
 
 > **勘误（2026-12-06，spec 111）**：Vela 现在只有网页钱包和由它构建的浏览器扩展（自行分发，不上任何商店）两个形态；iOS / Android 应用、桌面应用（D9）、多签、通讯录、内置 dApp 浏览器、`ethereum-data`、`vela-currency`、`p256-index` 均已删除，语言只剩英文和简体中文。文中涉及这些的模块、依赖与用例是历史记录。
 
+> **勘误（2026-12-15，spec 111 D18）**：应用内「发送反馈」/一键 bug 报告与官网的 bug report 接口 已删除，钱包不发送任何报告；联系维护者走 GitHub issues（普通链接，不预填）。下文 D3、M10、1.3、6.5 中关于 bug report 的内容是历史记录。
+
 # Vela Wallet — 测试大纲（以用户故事为中心）
 
 > **本文档定位.** 这是 Vela Wallet 的**测试总纲**：先把系统拆成「**核心** vs **依赖**」，核心再拆成模块；然后从**真实用户流程**出发、以**用户故事（User Story）**为主轴，把每个故事映射到「命中哪些核心模块、依赖哪些外部系统、该在哪一层测、现有覆盖到没到」。
@@ -256,7 +258,7 @@
 | 6.2 | 作为用户，我查看/切换/加自定义网络并看端点健康 | 12 默认+自定义；WS 用 eth_chainId、HTTPS 用 JSON-RPC POST 探健康+延迟 | 端点不可达红点；URL 非法校验；在用网络不可删 | M5(network-checker,add-network,rpc-pool) | D1 | SI + M | ✅ checker |
 | 6.3 | 作为用户，我改 Vela 服务端点(passkey index/data API/bundler) | 端点可配 + 健康指示 + 重置默认 | 健康检查超时(10s)→离线 | M1,M4,M2 | D2,D3 | SI + M | ⚠️ |
 | 6.4 | 作为用户，我切换账户 / 登出 / 清数据 | 账户切换器(带余额)；登出清本地账户重置状态；清数据(不可逆) | 清数据不可逆二次确认 | M9(wallet-state,storage) | D6 | U + M | **reducer 建补** |
-| 6.5 | 作为用户，我一键反馈 bug（不吓人的"Feedback"入口） | 安静的 Settings "Feedback" 行→代理 `getvela.app/api/bug-report`(PAT 服务端)→失败回退预填 GitHub bug.yml | 503 not_configured→静默回退 URL；诊断已脱敏 | M10(bug-report,feedback,metrics) | D3 | U + M | ✅ |
+| 6.5 | 作为用户，我一键反馈 bug（不吓人的"Feedback"入口） | 安静的 Settings "Feedback" 行→代理官网 bug report 接口(PAT 服务端)→失败回退预填 GitHub bug.yml | 503 not_configured→静默回退 URL；诊断已脱敏 | M10(bug report,feedback,metrics) | D3 | U + M | 已移除（D18） |
 
 **Epic 6 失败态：** 端点不可达、健康检查超时、自定义网络 URL 非法、在用网络删除、清数据不可逆、bug-report 后端未配置回退。
 

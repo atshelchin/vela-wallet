@@ -59,7 +59,7 @@
 | 安全 | ✅ 私钥不出平台认证器;无秘密入库(git 历史验证);approval never-unlimited 双保险;SIWE 钓鱼检测;SSRF 代理有基本防护(P2 缺口见上);依赖 `npm audit`:见 05 验证记录 |
 | 数据可靠性 | ✅ 客户端为主(AsyncStorage,无服务端用户数据库);pending-at-submit 持久化;幂等键覆盖创建/赞助;⚠️ 跨设备恢复依赖索引服务(P2-6) |
 | 稳定性 | ✅ RPC 池评分/封禁/转移;bundler 3 重试+existingHash 恢复;回执自适应退避;字体加载 3s 兜底;merge-by-chain 防清零 |
-| 可观测性 | ⚠️ 薄弱项:无远程错误上报/指标(客户端 App 可接受,但 getvela.app Worker 建议开 CF analytics/logpush);一键 bug-report 通道已建 |
+| 可观测性 | ⚠️ 薄弱项:无远程错误上报/指标(客户端 App 可接受,但 getvela.app Worker 建议开 CF analytics/logpush);一键 bug report 通道已随 spec 111 D18 删除,钱包不发送任何报告 |
 | 工程质量 | ✅ 1022 单测+63 E2E+类型/风格门禁(本次修通)+新增 CI;⚠️ E2E 未进 CI;文档大体优秀但个别过期 |
 
 ## 实测验证记录(最终轮,2026-07-02)

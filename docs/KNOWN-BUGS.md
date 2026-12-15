@@ -83,9 +83,9 @@ fork harness (`multisig_fork.rs` `parent::…`).
 
 **Platform:** Android, desktop, web. **Symptom:** A press stop reads "That didn't go through: Network fee ≈ …", naming the fee line as the reason. Nothing is signed. **Severity:** S4 (S2 with the loop it hid, r22-3). **Fix:** a quote at or under the figure shown now signs the figure shown, so a stop happens only when the fee went up; and the stop says why — `home.multisig.proposal.feeRose`, "The network fee went up to ≈ {{fee}} since you pressed; nothing was signed. Press again to pay {{fee}}." (`docs/multisig-machines.md` §39, `docs/security/hardening.md` §18).
 
-## R20-T1 (open, test only, 2026-11-08, web) — `FeedbackBody` "keeps Tab inside itself" fails under full-suite load
+## R20-T1 (closed by removal, 2026-12-15; found 2026-11-08, web) — the report sheet's "keeps Tab inside itself" fails under full-suite load
 
-**Platform:** web client vitest. **Symptom:** fails once under a fully loaded host, passes 3/3 alone. **Severity:** test flake, no product effect.
+**Platform:** web client vitest. **Symptom:** fails once under a fully loaded host, passes 3/3 alone. **Severity:** test flake, no product effect. **Closed:** the feedback sheet and its test were removed with the in-app bug report (spec 111 D18).
 
 ## R18-20 (open, S4, 2026-11-07, web; first seen also on iOS, since removed) — "Couldn't check whether it would run" lingers after the network recovers
 

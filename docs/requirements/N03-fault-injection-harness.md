@@ -40,7 +40,7 @@ calm rate-limit UX (F08), and error states behave correctly.
 
 ## 6. UX / flow notes
 
-Driven from the web console; effects appear in the live app (home F08, prices E01). Complements the metrics buffer (N05) attached to bug reports (N04).
+Driven from the web console; effects appear in the live app (home F08, prices E01). Complements the metrics buffer (N05), which nothing sends (the bug report, N04, was removed in spec 111 D18).
 
 ## 7. Acceptance criteria
 

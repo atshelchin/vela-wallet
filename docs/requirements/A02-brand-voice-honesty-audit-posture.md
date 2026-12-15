@@ -42,7 +42,7 @@ scheduled. The brand is a solo founder building fully in the open, which is itse
 
 ## 6. UX / flow notes
 
-Feedback is a quiet Settings row → prefilled GitHub bug report (N04), not a nag. About screen carries the founder/entity facts (O04). No modal fear banners anywhere.
+Reaching the maintainers is a plain link to GitHub issues, nothing prefilled (spec 111 D18; N04 removed), not a nag. About screen carries the founder/entity facts (O04). No modal fear banners anywhere.
 
 ## 7. Acceptance criteria
 

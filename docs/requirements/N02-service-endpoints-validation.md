@@ -1,6 +1,6 @@
 # N02 · Service Endpoints Configuration & On-Entry Validation
 
-> **Spec 111 (2026-12-06):** three of the four configurable services are gone — the chain-data index (`ethereum-data`), the passkey index (`p256-index`, former B08) and the FX endpoint. The relay (bundler, F07) is the Vela service left to point elsewhere, beside the bug report and the signing page (`rust/crates/vela-core/src/service_defaults.rs`); RPC endpoints stay configurable per network.
+> **Spec 111 (2026-12-06):** three of the four configurable services are gone — the chain-data index (`ethereum-data`), the passkey index (`p256-index`, former B08) and the FX endpoint. The relay (bundler, F07) is the Vela service left to point elsewhere, beside the signing page (`rust/crates/vela-core/src/service_defaults.rs`; the bug report went in spec 111 D18); RPC endpoints stay configurable per network.
 
 | | |
 |---|---|

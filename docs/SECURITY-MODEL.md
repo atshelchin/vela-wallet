@@ -52,8 +52,8 @@ stamp above unless a row says otherwise.
 (`rust/crates/vela-core`), the shell that renders it (the web wallet in
 `app-web/vela-wallet`), the signing page
 (retired in spec 111 B18; SignThis has its own repository), and the website's security-relevant parts (`app-web/getvela.app`:
-the app-association files, headers, analytics). It describes the services Vela runs (the relay,
-and the bug-report endpoint) only as the wallet sees them. Their code is in other repositories (see [SECURITY.md](../SECURITY.md#scope)), and this
+the app-association files, headers, analytics). It describes the service Vela runs (the relay)
+only as the wallet sees it. Their code is in other repositories (see [SECURITY.md](../SECURITY.md#scope)), and this
 document makes no claim about their internals.
 
 **Release status.**
@@ -720,7 +720,7 @@ are not multisig and stay (§8). The model as it was is in git history.
 | RPC providers | every read, your IP | theirs | "Only use my node" |
 | Passkey directory | a model id, your IP | theirs | — |
 | Selector databases (sourcify, openchain, 4byte) | a function selector, as a last resort | theirs | — |
-| Bug report service | what you type and attach; filed as a **public** GitHub issue | until deleted | do not send one |
+| GitHub issues | only what a person writes in an issue they open themselves; the wallet sends no reports (spec 111 D18) | public, under GitHub's terms | do not open one |
 | Rybbit analytics (`tj.appsdata.org`) | the website only: page views and some clicks, on every page but `/chain-setup`. The web wallet sends it nothing: Vela collects no usage statistics (spec 111 D10) | Rybbit's | — (the wallet has nothing to turn off) |
 | Apple / Google / your password manager | your synced passkeys; Apple's and Google's tunnel servers carry a hybrid (QR) ceremony | theirs | use a security key |
 | Elume | nothing from the wallet: the wallet never calls it (spec 111 D11). SignThis may link out to it; following that link is the person's own visit | — | — |

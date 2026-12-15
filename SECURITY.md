@@ -6,8 +6,7 @@ what to expect when you do. It is maintained by Shelchin, the individual develop
 
 ## Reporting a vulnerability
 
-Please do **not** open a public issue, discussion or pull request for a security problem, and do
-not use the in-app bug report. In-app bug reports can become public issues.
+Please do **not** open a public issue, discussion or pull request for a security problem.
 
 1. **Preferred: GitHub private vulnerability reporting.** Open
    <https://github.com/atshelchin/vela-wallet/security/advisories/new>. Only you and the
@@ -90,7 +89,7 @@ In scope: code in these repositories, as released, and these services as Vela ru
 | --- | --- |
 | Shared Rust core (`vela-core`): signing, clear signing, guards, fees, the Ethereum activation gate, address-first sign-in | [`rust/`](rust/) |
 | Web wallet (`wallet.getvela.app`) | [`app-web/vela-wallet/`](app-web/vela-wallet/) |
-| Website and its API (`getvela.app`), including the bug-report endpoint | [`app-web/getvela.app/`](app-web/getvela.app/) |
+| Website (`getvela.app`) | [`app-web/getvela.app/`](app-web/getvela.app/) |
 | Relay: bundler and gas quotes (it sponsors nothing) | [`services/vela-relay/`](services/vela-relay/) |
 | SignThis: the page where a signature is confirmed, and its Chrome extension | [`services/signthis/`](services/signthis/) |
 | The Gnosis registry contract that wallets created before December 2026 (spec 111) are recorded in — read only now — and how the wallet reads it at sign-in | [mondaylabsltd/p256-index](https://github.com/mondaylabsltd/p256-index) |

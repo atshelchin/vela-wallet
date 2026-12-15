@@ -63,7 +63,7 @@ body:
     id: environment
     attributes:
       label: 5. Environment
-      description: Pre-filled automatically if you came from the app's **Feedback** button. Please leave it as-is.
+      description: The app version (Settings → About), your browser and system, and the app's language.
       placeholder: |
         - App version: 1.0.0
         - Platform: web (Chrome 131, macOS 15)

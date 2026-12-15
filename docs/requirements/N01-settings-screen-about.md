@@ -1,5 +1,9 @@
 # N01 · Settings Screen & About
 
+> **Spec 111 D18 (2026-12-15):** there is no Feedback row and no bug report (N04 removed). FR-3 and
+> AC-3 are history; the way to reach the maintainers is GitHub issues, a plain link with nothing
+> prefilled or sent.
+
 | | |
 |---|---|
 | **Epic** | N — Settings, Self-Host & Diagnostics |

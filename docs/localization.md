@@ -418,8 +418,8 @@ Other gates:
   grep -rnE '<Text[^>]*>[A-Z][a-z]|(title|subtitle|label|placeholder)="[A-Z]' \
     src/screens src/components --include='*.tsx' | grep -vE "t\('|styles\."
   ```
-- **Translation feedback** — in-app entry + `.github/ISSUE_TEMPLATE/translation.yml`
-  let native speakers report wording that reads wrong.
+- **Translation feedback** — `.github/ISSUE_TEMPLATE/translation.yml` lets native
+  speakers report wording that reads wrong (there is no in-app entry: spec 111 D18).
 
 ---
 

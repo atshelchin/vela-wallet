@@ -1,9 +1,14 @@
 # N04 · One-Click Bug Report with Sanitized Diagnostics
 
+> **Removed by spec 111 D18 (2026-12-15).** The in-app report (Settings → Send feedback), its screenshot upload and the
+> site's report endpoint are gone; the wallet sends no reports. People reach the maintainers
+> through GitHub issues (https://github.com/atshelchin/vela-wallet/issues), a plain link with nothing
+> prefilled and no data sent. This document is history.
+
 | | |
 |---|---|
 | **Epic** | N — Settings, Self-Host & Diagnostics |
-| **Status** | ✅ Shipped |
+| **Status** | Removed (spec 111 D18) |
 | **Owner** | Shelchin |
 | **Depends on** | N05 |
 | **Related** | N01, A03, N03 |

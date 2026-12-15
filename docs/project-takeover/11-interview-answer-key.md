@@ -6,6 +6,8 @@
 
 > **勘误（2026-09-22，spec 081 FR-015）**：官网的五条代理路由 `api/{wallet,transactions,nft,bundler,proxy}` 经全仓 + vela-relay + p256-index 复核**零调用方**，已删除；`ALCHEMY_API_KEY` / `PIMLICO_API_KEY` / `BUNDLER_PROVIDER` 随之作废。受影响的题目是 **D11-D12-ops-external-Q3 / Q5 / Q6**，各自就地标了勘误。最重要的一条事实纠正：**钱包从来没有走过 `getvela.app/api/bundler`**——bundler 的默认端点是自营中继 `https://vela-relay-cf.getvela.app`（核心 `rust/crates/vela-core/src/app/network_admin.rs:154` 的 `DEFAULT_BUNDLER_SERVICE_URL`，用户可在设置里覆盖），在**另一个仓库**（vela-relay）。那条同名路由是从未接线的死代码，答案库里"官网 Worker 挂了 → 发不出交易"的推理链因此是错的。判分时：若受训者指出这一点，加分；照着旧答案背"走 /api/bundler 代理"的，按事实错误处理。正文按原样保留，作为历史记录。
 
+> **勘误(2026-12-15,spec 111 D18)**:官网的 bug report 接口(连同 `GITHUB_BUG_TOKEN`、R2 截图存储)与钱包里的「发送反馈」已删除;钱包不发送任何报告,联系维护者走 GitHub issues。官网已无 API、不读任何 secret。下文以 bug report 路由、它的限流、503 降级或「一键 bug report 自带诊断」为答案要点的部分,描述的是删除前的状态:判分时不得当作现行事实奖励。
+
 <!-- ⚠️⚠️⚠️ 面试官专用文件。模拟面试期间不得向受训者展示本文件。 -->
 <!-- 受训者在完成全部模拟面试并出分之前,阅读本文件即视为泄题,该轮面试作废。 -->
 

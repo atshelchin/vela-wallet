@@ -43,7 +43,7 @@
 ### B3. getvela.app API 滥用防护(P2)✅ 已解决(2026-09-22,spec 081 FR-015)
 原文:bundler/wallet/nft/transactions 代理无速率限制(bug-report 有),建议用 Cloudflare WAF rate-limiting 兜住。
 **实际做法是直接删除**:全仓 + vela-relay + p256-index 复核确认 `api/{wallet,transactions,nft,bundler,proxy}` 五条**零调用方**(只有 specs/docs 里的散文提到),已随本 spec 删除,连带 `ALCHEMY_API_KEY` / `PIMLICO_API_KEY` / `BUNDLER_PROVIDER` 三个 env 一并作废。没有路由就不需要限流规则。
-剩下的 `og` / `downloads` / `bug-report` / `exchange-rate` 四条:`bug-report` 自带 per-IP 5 次/10 分钟;另外三条只读、无密钥、无上游成本。
+剩下的 `og` / `downloads` / bug report / `exchange-rate` 四条:bug report 自带 per-IP 5 次/10 分钟;另外三条只读、无密钥、无上游成本。(2026-12-15 更新:四条都已删除,bug report 随 spec 111 D18;官网已无 API。)
 **顺带纠正一条长期误解**:钱包从未走 `getvela.app/api/bundler`——bundler 的默认是自营中继 `https://vela-relay-cf.getvela.app`(核心 `rust/crates/vela-core/src/app/network_admin.rs:154` 的 `DEFAULT_BUNDLER_SERVICE_URL`),在另一个仓库。
 
 ### B4. `/api/proxy` SSRF 加固(P3)✅ 已解决(2026-09-22,spec 081 FR-015)

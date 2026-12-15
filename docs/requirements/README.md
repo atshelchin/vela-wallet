@@ -243,7 +243,7 @@ roughly one requirement per meaningful behavior, and leave room for the roadmap 
 | N01 | Settings Screen & About | ✅ | A01 |
 | N02 | Service Endpoints Configuration & On-Entry Validation | ✅ | A06 |
 | N03 | Fault-Injection Harness (`vela.*` Console) | ✅ | A04 |
-| N04 | One-Click Bug Report with Sanitized Diagnostics | ✅ | N05 |
+| N04 | One-Click Bug Report with Sanitized Diagnostics | 🗑 removed 2026-12-15 (spec 111 D18) | N05 |
 | N05 | In-Memory Metrics & Failure Ring Buffer (No Telemetry Backend) | ✅ | A03 |
 
 ### Epic O — Ops, Testing & Meta (3)

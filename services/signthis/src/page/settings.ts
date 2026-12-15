@@ -1,18 +1,25 @@
-// The rpId of the Chrome extension deployment (DEPLOY.md §1.3, §2), as pure rules: what the
-// person may type, which host permission it needs, and where a request stands before signing.
+// The rpIds of the Chrome extension deployment (DEPLOY.md §1.3, §2), as pure rules: what the
+// person may type, which host permission each needs, and which rpId a request is signed for.
 //
 // On the web the rpId is the page's host name and none of this applies. In the extension the
-// rpId is a setting: `getvela.app` until the person chooses another. Chrome lets an extension
-// page use a web rpId only while the extension holds host permission for https://<rpId>
-// (Chrome 122 and later); the page asks for it on a click and never takes an rpId from a request.
+// rpIds are a setting, an ordered list: `getvela.app` and `signthis.getvela.app` until the person
+// changes it. Chrome lets an extension page use a web rpId only while the extension holds a host
+// permission that covers https://<rpId> (Chrome 122 and later); the page asks for the exact one of
+// each rpId on a click. A request is signed for an rpId of the list only, never one it brings.
 //
 // No DOM and no chrome.* here: extension.ts reads and writes the setting, settings-view.ts draws it.
 
-/** The rpId the extension uses until the person sets another: Vela Wallet's domain. */
-export const DEFAULT_RP_ID = "getvela.app";
+/** The rpIds the extension uses until the person changes them: Vela Wallet's two passkey domains. */
+export const DEFAULT_RP_IDS: readonly string[] = ["getvela.app", "signthis.getvela.app"];
 
-/** The chrome.storage.local key that holds an rpId the person chose. Absent: DEFAULT_RP_ID. */
+/** The chrome.storage.local key that holds the list the person chose. Absent: RP_ID_KEY, else the default. */
+export const RP_IDS_KEY = "rpIds";
+
+/** The key an earlier release kept one chosen rpId under: read as a list of that one. */
 export const RP_ID_KEY = "rpId";
+
+/** At most this many rpIds in the list (each is one host permission). */
+export const MAX_RP_IDS = 16;
 
 /** Why a typed rpId is not accepted. */
 export type RpIdProblem =
@@ -69,23 +76,48 @@ export function isRpId(value: unknown): value is string {
 }
 
 /**
- * The host permission an rpId needs, as a match pattern. Chrome checks the extension's permission
- * for exactly `https://<rpId>` (a permission for a subdomain or a parent does not count), and
- * the manifest declares `https://*\/*` as optional so that any such pattern can be asked for.
+ * The host permission the page asks for an rpId, as a match pattern: exactly `https://<rpId>/*`.
+ * Chrome lets the page use the rpId while any held pattern covers `https://<rpId>/`: this one, or a
+ * wildcard such as `https://*.<parent>/*`, which also covers every other host under the parent. The
+ * page asks only for exact patterns. A pattern for a parent alone (`https://<parent>/*`) or for a
+ * name under the rpId does not cover it. The manifest declares `https://*\/*` as optional so that
+ * any such pattern can be asked for.
  */
 export function permissionPattern(rpId: string): string {
   return `https://${rpId}/*`;
 }
 
+/** The setting as read: the rpIds in use, in order, and whether the person chose them. */
+export interface RpIds {
+  rpIds: string[];
+  chosen: boolean;
+}
+
 /**
- * The stored value as the rpId in use: nothing stored is the default; a valid rpId is the person's
- * choice. Anything else (only a damaged store holds it) is no rpId at all, "", which the core
- * answers `wrong_rp` / `no_rp_id`: the page never falls back to the default on its own, because
- * another rpId is another set of keys.
+ * The stored values as the rpIds in use. `list` is what RP_IDS_KEY holds, `single` what RP_ID_KEY
+ * holds (an earlier release's one rpId). Nothing stored is the default; a valid list, or one valid
+ * rpId, is the person's choice. Anything else (only a damaged store holds it) is no rpId at all,
+ * [], which the core answers `wrong_rp` / `no_rp_id`: the page never falls back to the default on
+ * its own, because another rpId is another set of keys.
  */
-export function rpIdFromStorage(stored: unknown): { rpId: string; chosen: boolean } {
-  if (stored === undefined) {
-    return { rpId: DEFAULT_RP_ID, chosen: false };
+export function rpIdsFromStorage(list: unknown, single?: unknown): RpIds {
+  if (list !== undefined) {
+    const valid =
+      Array.isArray(list) && list.length > 0 && list.length <= MAX_RP_IDS && list.every(isRpId) && new Set(list).size === list.length;
+    return { rpIds: valid ? [...(list as string[])] : [], chosen: true };
   }
-  return { rpId: isRpId(stored) ? stored : "", chosen: true };
+  if (single !== undefined) {
+    return { rpIds: isRpId(single) ? [single] : [], chosen: true };
+  }
+  return { rpIds: [...DEFAULT_RP_IDS], chosen: false };
+}
+
+/**
+ * The rpId a request is signed for in the extension (core PageRpId), or null: the one it names
+ * when that is in the list; the first of the list when it names none. Any other: wrong_rp /
+ * rp_id_differs. An empty list is no rpId at all (the caller passes "", wrong_rp / no_rp_id).
+ */
+export function extensionRpId(named: string | undefined, rpIds: readonly string[]): string | null {
+  if (named === undefined) return rpIds[0] ?? null;
+  return rpIds.includes(named) ? named : null;
 }

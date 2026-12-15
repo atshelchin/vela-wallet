@@ -59,7 +59,7 @@ export const strings: Strings = {
   ownDeploy: "Votre propre domaine",
   ownDeployNote: " : placez-y ces mêmes fichiers. Le hash ne change pas.",
   ownExtension: "L’extension Chrome",
-  ownExtensionNote: " (à construire depuis ce dépôt) : les autres extensions ne peuvent pas modifier sa page. Par défaut, elle prend `getvela.app`, celui de Vela Wallet, et accepte tout domaine que vous contrôlez.",
+  ownExtensionNote: " (à construire depuis ce dépôt) : les autres extensions ne peuvent pas modifier sa page. Par défaut, elle prend `getvela.app` et `signthis.getvela.app`, ceux de Vela Wallet, et accepte tout domaine que vous contrôlez.",
   cardSpec: "Demande, recette, réponse",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Hébergement, intégrité, menaces",
@@ -211,7 +211,7 @@ export const strings: Strings = {
   devLead:
     "Votre portefeuille calcule déjà le défi que son contrat vérifiera. Envoyez à la page de signature la recette de ce défi et la valeur que vous attendez.",
   devOwn:
-    "signthis.dev est une démonstration. Pour de vrais comptes, [déployez la page sur votre propre domaine](doc:deploy), ou construisez l’extension Chrome depuis ce dépôt et chargez-la. Les autres extensions ne peuvent pas modifier sa page. Par défaut elle prend `getvela.app`, celui de Vela Wallet, et accepte comme `rpId` tout domaine que vous contrôlez. Une clé d’accès ne peut être utilisée que par les pages du domaine auquel elle appartient.",
+    "signthis.dev est une démonstration. Pour de vrais comptes, [déployez la page sur votre propre domaine](doc:deploy), ou construisez l’extension Chrome depuis ce dépôt et chargez-la. Les autres extensions ne peuvent pas modifier sa page. Par défaut elle prend `getvela.app` et `signthis.getvela.app`, ceux de Vela Wallet, et accepte comme `rpId` tout domaine que vous contrôlez. Une clé d’accès ne peut être utilisée que par les pages du domaine auquel elle appartient.",
   ruleLabel: "La règle",
   rule: "La demande dit de quoi le défi est fait. La page en affiche chaque élément, construit elle-même le défi et ne signe que lui.",
   devForTitle: "Pour",
@@ -241,7 +241,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1 est publié sous le nom SIGNTHIS-PROTOCOL-001.",
+  footerStatus: "SignThis suit SIGNTHIS-PROTOCOL-002.",
   docContents: "Sommaire",
 };
 

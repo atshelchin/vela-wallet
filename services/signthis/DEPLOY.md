@@ -1,6 +1,6 @@
-# SignThis deployment v1
+# SignThis deployment v2
 
-Part of SIGNTHIS-PROTOCOL-001 ([SPEC.md](SPEC.md), status).
+Part of SIGNTHIS-PROTOCOL-002 ([SPEC.md](SPEC.md), status). It differs from v1 in one rule: a web page signs only for its own host name (§2).
 
 How the signing page's bytes are published so that they can be checked, which rpId a deployment uses, and what the whole design does and does not protect. The protocol itself is in [SPEC.md](SPEC.md).
 
@@ -36,7 +36,7 @@ The same three files run on the web and in the extension. The page finds out whe
 - Each version is published at `<base>/b/<H>/` and never changes. Its script and stylesheet are served `Cache-Control: immutable`. `sign.html` is served `no-cache`: a browser asks for it again each time and gets a short "not modified" answer, so a copy that something changed on the way does not stay in that browser.
 - Every response carries `Cache-Control: no-transform`: a network in front of the host must not change a byte. Some add a script to every page for their own statistics (Cloudflare's Web Analytics does when it is switched on for the domain). The page's CSP keeps such a script from running, but the bytes a browser receives would no longer be the bytes that were hashed. Switch such features off for the host as well.
 - No address means "the latest version that can sign". `<base>/` is only an index.
-- `<base>/releases.json` lists every version: `H`, the three file names, the source commit, the date, and whether it is revoked.
+- `<base>/releases.json` lists every version: `H`, the three file names, the source commit, the date, whether it is revoked, and `protocol`, the identifier of the rules it implements (`SIGNTHIS-PROTOCOL-002`; a version listed without one implements `SIGNTHIS-PROTOCOL-001`). The messages of both are the same; a requester tells which rules a page follows by its `H`, which it checks before it opens the page (§1.5) and which an answer reports as `signer.version`.
 - Every path MUST be served with `Content-Security-Policy: frame-ancestors 'none'` and `X-Frame-Options: DENY`. They cannot be set from inside the page.
 - `<base>/b/` and `releases.json` MUST be served with `Access-Control-Allow-Origin: *`, so that a web requester can fetch a version and check its hash.
 - The page MUST NOT be served with a `Permissions-Policy` that blocks the camera: it films the AirKeys reply and a request from another device ([CHANNELS.md](CHANNELS.md) §3).
@@ -50,7 +50,7 @@ The same three files run on the web and in the extension. The page finds out whe
 2. Upload `b/<H>/` (the three files) and `releases.json`. The rest of the output (`index.html`, `docs/`, `s/`) is this repository's site and is not needed; `--no-site` leaves it out. A deployment MAY serve it too: its files are the same on every host as well. On any host but `signthis.dev` the site's script says, under the bar of the pages it draws and in the homepage's section about domains, that this is a deployment on that host and not the official site. Its demo opens the deployment's own page and asks for the host name as rpId: a passkey created there is a real passkey of that host.
 3. Serve every file at its exact path, `sign.html` included, with no redirect to a path without `.html`: a requester fetches `…/b/<H>/sign.html` from another origin, and a redirect breaks that check. Cloudflare Pages always redirects `.html` away, so it does not fit; a Cloudflare Worker that serves the files with `html_handling: "none"` does (this repository's `wrangler.jsonc`).
 4. Serve the headers above. The build writes them to `_headers` (the format of Cloudflare's static assets and of Netlify); on another host, set the same ones.
-5. The rpId is the host name, or a domain the host is under when a request names it (§2). So the host decides which passkeys the page can reach: put it under the domain whose passkeys it should use, and choose that once. Another rpId is another set of keys.
+5. The rpId is the host name (§2). So the host decides which passkeys the page can reach: put the page on the host whose passkeys it should use, and choose that once. Another host is another set of keys.
 6. Give the wallets that use it the `H` they should accept (§1.5).
 
 ### 1.3 Chrome extension deployment
@@ -139,7 +139,7 @@ base64 -d -i extension.pub | openssl dgst -sha256 -binary | head -c 16 | xxd -p 
 
 There is one build, and every deployment serves it. A deployment is a copy of a release's files, `b/<H>/` and `releases.json`, served under the rules of §1.2; it is not a build of its own. `H` is therefore the same on every host that serves that release, and in the extension (§1.3).
 
-Nothing in the files depends on where they are put. The rpId comes from the host and the request (§2). Who asks is stated from what the channel tells the page, not looked up in a list ([CHANNELS.md](CHANNELS.md) §2.1).
+Nothing in the files depends on where they are put. On the web the rpId comes from the host (§2). Who asks is stated from what the channel tells the page, not looked up in a list ([CHANNELS.md](CHANNELS.md) §2.1).
 
 Anyone can compare one deployment with another, or with a release they built themselves (§1.4): fetch `<base>/b/<H>/sign.html` from each and compute its SHA-256. The same hash is the same page, because `sign.html` pins its script and stylesheet (§1.1).
 
@@ -152,21 +152,21 @@ bun run build.ts --outdir out
 wrangler deploy --config deployments/getvela.wrangler.jsonc
 ```
 
-Wrangler resolves the paths of a configuration from the folder it is in, so `deployments/getvela.wrangler.jsonc` names `../out`, the same directory `wrangler.jsonc` deploys to `signthis.dev`. The page is served at `https://signthis.getvela.app/b/<H>/sign.html`, with the same `H` as on `signthis.dev`. A request from Vela names `"rpId": "getvela.app"`; the host is under that domain, so the page signs with the passkeys of `getvela.app` (§2).
+Wrangler resolves the paths of a configuration from the folder it is in, so `deployments/getvela.wrangler.jsonc` names `../out`, the same directory `wrangler.jsonc` deploys to `signthis.dev`. The page is served at `https://signthis.getvela.app/b/<H>/sign.html`, with the same `H` as on `signthis.dev`. Vela's new passkeys belong to `signthis.getvela.app`, the host itself, so the page signs with them. A request for `getvela.app`, the rpId of Vela's earlier passkeys, is refused there before anything is asked: those sign in the extension (§2).
 
 ## 2. rpId
 
 | Deployment | rpId | `clientDataJSON.origin` |
 | --- | --- | --- |
-| Web | The request's `rpId` when the host is that domain or a name under it; without one, the host name | `https://<host>` |
+| Web | The host name. A request that names another rpId is refused | `https://<host>` |
 | Chrome extension | One of the extension's rpIds, a list the person sets: `getvela.app` and `signthis.getvela.app` until they change it. The request's `rpId` when it is in the list; without one, the first of the list | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl` (§1.3) |
 
-- **On the web, the request names the rpId.** WebAuthn lets a page use its own host name or a registrable suffix of it: `https://signthis.getvela.app` may sign with the passkeys of `getvela.app`. The page signs for the request's `rpId` when its host is that domain or a name under it, label by label: `signthis.getvela.app` and `getvela.app` are under `getvela.app`; `evilgetvela.app` and `getvela.app.evil` are not. A request without `rpId` is signed for the host name.
-- An rpId other than the host name must be a domain: written exactly, in lowercase, two labels or more of letters a–z, digits and inner hyphens (an internationalised name in its `xn--` form), not an IP address, and not a special-use name (`localhost`, `.local`, `.test`, `.example`, `.invalid`, `.onion`, `.internal`, `.arpa`). An rpId that is not a domain, or that the host is not under, is answered `wrong_rp` / `rp_id_differs` before anything is shown. Whether it is a public suffix (`co.uk`) cannot be told without the Public Suffix List, which the page does not carry: the browser refuses the ceremony.
-- **Why this adds nothing to what the host could already do.** WebAuthn lets any page on that host use that rpId, whether a request names it or not: any page on `signthis.getvela.app` can ask the passkeys of `getvela.app` to sign. So the set of keys a deployment can reach is fixed by where its files are put, not by the request; the request only says which of those rpIds it expects. The requester checks `signer.rpId` and the rpId hash at the start of `authenticatorData` (SPEC §6).
-- Whenever the rpId is not the page's host name, the first screen says whose passkeys sign (SPEC §4).
-- `clientDataJSON.origin` stays the page's own origin, `https://signthis.getvela.app`, not the rpId. A requester accepts that origin (SPEC §6).
-- What it implies: every page on that domain, and on every name under it, can ask the same keys to sign (below); and moving the page to another rpId moves it to another set of keys.
+- **On the web, the page signs for its own host name only.** A request without `rpId`, or that names the host name exactly, is signed for the host name. A request that names any other rpId is answered `wrong_rp` / `rp_id_differs` before anything is shown or asked, and so is one that names a domain the host is under, although WebAuthn would let the page use it: `https://signthis.getvela.app` does not sign for `getvela.app`. For such a domain the page says that its passkeys sign in the Chrome extension.
+- **Why the page refuses what the browser allows.** WebAuthn lets a page use its host name or a registrable suffix of it. A page that signed for a parent domain would be a way to two sets of keys, its host's and the parent's, and the parent's passkeys are those every other host under the parent can also ask. Under this protocol a web page reaches one set of keys, its host's. A parent domain's passkeys are reached through the extension, whose rpIds the person chose (below). (Under v1, SIGNTHIS-PROTOCOL-001, a web page also signed for a domain its host is under.)
+- **This is the page's rule, not the browser's.** Any other page served from the host, and a changed page, can still ask the parent's passkeys to sign: the browser allows it. The rule binds the pinned release, which a requester checks by its `H` before it opens it (§1.5), and the requester checks `signer.rpId` and the rpId hash at the start of `authenticatorData` (SPEC §6).
+- In the extension the rpId is never the page's host name, so its first screen says whose passkeys sign (SPEC §4).
+- `clientDataJSON.origin` is the page's own origin: `https://<host>` on the web, the extension's origin in the extension. A requester accepts that origin (SPEC §6).
+- What it implies: every page on that host, and on every name under it, can ask the same keys to sign (below); and moving the page to another host moves it to another set of keys.
 - `getvela.app` and `signthis.getvela.app` are Vela Wallet's domains, where its passkeys live. With this default a Vela user signs with the passkeys they already have, of either domain.
 - Chrome lets an extension page use a web rpId only while the extension holds a host permission whose match pattern covers `https://<rpId>/` (Chrome 122 and later). The exact pattern `https://<rpId>/*` does; so does a wildcard pattern that covers the host, such as `https://*.getvela.app/*`, which covers `getvela.app` itself and every name under it. A pattern for a parent domain alone (`https://getvela.app/*` for `signthis.getvela.app`) or for a name under the rpId alone does not. An IP address or a public suffix is never accepted. Measured in Chromium 159 (Vela spec 114). The page asks only for exact patterns, one per rpId: a wildcard would also cover every other host under that domain, now and later.
 - The page asks for the permissions on a click: when the person allows the rpIds in use (those not yet allowed, in one Chrome prompt), when they add one, or when a request arrives and its rpId's permission is missing. Declining that request answers `wrong_rp` / `no_host_permission`.
@@ -188,7 +188,7 @@ Wrangler resolves the paths of a configuration from the folder it is in, so `dep
 | Shown ≠ signed | The page builds the challenge from the values it shows (SPEC §4) | — |
 | Shown but not understood | Opaque marks and recognised shapes (SPEC §4) | A shape the page does not recognise is shown in full but not explained. An opaque value is marked, not decoded. The person may ask an explainer (SPEC §4.1) |
 | A phishing site uses the real page | The page shows the signed content and the verified origin, states where the request comes from when that origin is not a site of the rpId, and cautions when the request came by a link, which anyone can make ([CHANNELS.md](CHANNELS.md) §2.1) | A person can still approve a clearly shown malicious transaction |
-| The page copied to another host | It signs only for that host and the domains it is under (§2): a copy cannot reach the keys of a domain it is not on | — |
+| The page copied to another host | It signs only for that host's name (§2): a copy cannot reach the keys of another domain, its parent's included | — |
 | Another app registers the same `signthis-<app>` scheme | The requester verifies every answer | It can intercept an answer (the requester waits forever). It cannot forge one |
 | Data exfiltration from an injected page | The CSP is inside the hashed bytes | — |
 | A browser extension that can change the page | On a web deployment, none: no web page can defend against this. The page says when it sees that something changed it (SPEC §4.4), but sees only some changes. The extension's page cannot be changed by other extensions (§1.3) | On a web deployment, an extension the person gave access to the site can change what the page shows and replace the function the page calls to ask the passkey, so that the passkey signs something else. It runs before the page, in the same world, so nothing the page checks afterwards can be trusted against an extension that means harm. The same is true of every web wallet. Places without this exposure: the Chrome extension; a phone's system browser session, which runs no desktop extensions; a browser profile or private window where extensions do not run; an account that also needs a key outside the browser, such as a second owner on AirKeys |

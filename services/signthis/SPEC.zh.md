@@ -1,4 +1,4 @@
-# SignThis 协议 v1
+# SignThis 协议 v2
 
 > 本文是 [SPEC.md](SPEC.md) 的中文译本。两者不一致时以英文版为准。
 
@@ -17,7 +17,7 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 
 其他文档：[CHANNELS.zh.md](CHANNELS.zh.md)（请求怎样传递：URL、postMessage、摄像头、粘贴或本地消息）、[DEPLOY.zh.md](DEPLOY.zh.md)（发布、完整性、rpId、威胁）、[EXAMPLES.zh.md](EXAMPLES.zh.md)、[TOKENS.zh.md](TOKENS.zh.md)（签名页认识的网络和代币）。AirKeys 把冷签名器当作安全密钥使用：页面这一侧见 [CHANNELS.zh.md](CHANNELS.zh.md) 第 3.2 节，手机那一侧见 [AirKeys PROTOCOL 第 9 节](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone)。
 
-状态：v1，2026 年 12 月 14 日以 **SIGNTHIS-PROTOCOL-001** 发布。本文、[CHANNELS.zh.md](CHANNELS.zh.md) 和 [DEPLOY.zh.md](DEPLOY.zh.md) 是它的规范文本（以英文版为准）；它的标识页（[SIGNTHIS-PROTOCOL-001](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md)）收录请求与应答的 JSON Schema、各版本，以及请求方打开签名页之前、接受应答之前必须做的检查。改变 v1 请求或应答含义的改动是 v2，用新的标识；v1 保持原样。「必须」「应当」「可以」按 RFC 2119 理解。
+状态：v2，2026 年 12 月 15 日以 **SIGNTHIS-PROTOCOL-002** 发布。它就是 v1（[SIGNTHIS-PROTOCOL-001](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md)，2026 年 12 月 14 日），只改了一条规则：**网页只为自己的主机名签名**（见 [DEPLOY.zh.md](DEPLOY.zh.md) 第 2 节）。消息仍是 v1 的，原样不变：每个请求和应答仍写 `v: 1`，每条通道也都相同。本文、[CHANNELS.zh.md](CHANNELS.zh.md) 和 [DEPLOY.zh.md](DEPLOY.zh.md) 是它的规范文本（以英文版为准）；它的标识页（[SIGNTHIS-PROTOCOL-002](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-002/README.md)）收录请求与应答的 JSON Schema、各版本及每个版本实现的协议，并指向请求方打开签名页之前、接受应答之前必须做的检查。v1 的文本原样保存在它自己的标识页上，对实现它的版本仍然有效。改变请求或应答含义的改动用新的标识；已发布的内容保持原样。「必须」「应当」「可以」按 RFC 2119 理解。
 
 ## 1. 请求
 
@@ -30,7 +30,7 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 | `v` | 是 | `1` |
 | `id` | 是 | 16 个随机字节，每个请求重新生成 |
 | `method` | 是 | `create` 或 `get` |
-| `rpId` | 否 | 要为之签名的 rpId。在网页上：页面的主机名，或主机所在的一个域名；不写则是主机名（见 [DEPLOY.zh.md](DEPLOY.zh.md) 第 2 节）。在 Chrome 扩展里：使用者设置的 rpId 之一；不写则是其中第一个。其他的一律答复 `wrong_rp` |
+| `rpId` | 否 | 要为之签名的 rpId。在网页上：页面的主机名，不写也是主机名；写别的，包括主机所在的域名，一律拒绝（见 [DEPLOY.zh.md](DEPLOY.zh.md) 第 2 节）。在 Chrome 扩展里：使用者设置的 rpId 之一；不写则是其中第一个。其他的一律答复 `wrong_rp` |
 | `params` | 是 | 第 2、3 节 |
 | `claims` | 否 | 请求方的自由陈述，最多 32 个键，例如 `{"requester": "Example Wallet"}`。作为声明显示；不是字符串的值显示为紧凑 JSON |
 
@@ -321,7 +321,7 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 | `refused` | 第 5 节的某条规则。`reason` 指明是哪条 |
 | `malformed` | 请求无法求值：解析失败、有未知字段、值放不进其类型，或超出限制 |
 | `unsupported` | 不认识的 `method`、`op` 或版本；没有 WebAuthn；给出的算法都不可用；这个部署没有的通道（`no_native_messaging`，[CHANNELS.zh.md](CHANNELS.zh.md) 第 5 节） |
-| `wrong_rp` | 请求的 `rpId` 不是页面可以为之签名的（`rp_id_differs`）：在网页上，既不是主机名，也不是主机所在的域名；在扩展里，不是它的 rpId 之一。或者没有配置 rpId（`no_rp_id`），或扩展无权使用它（`no_host_permission`）（见 [DEPLOY.zh.md](DEPLOY.zh.md) 第 2 节） |
+| `wrong_rp` | 请求的 `rpId` 不是页面可以为之签名的（`rp_id_differs`）：在网页上，不是主机名（包括主机所在的域名）；在扩展里，不是它的 rpId 之一。或者没有配置 rpId（`no_rp_id`），或扩展无权使用它（`no_host_permission`）（见 [DEPLOY.zh.md](DEPLOY.zh.md) 第 2 节） |
 | `not_discoverable` | `create` 得到的凭据不可发现 |
 | `failed` | 其他 WebAuthn 错误；`reason` 是平台的原文 |
 
@@ -333,13 +333,13 @@ SignThis 是一个签名页，面向以 passkey 为签名人的以太坊智能�
 - `clientDataJSON.origin` 是自己接受的签名页。
 - 对 `get`，`assertion.credentialId` 是该账户的某个凭据，且签名在该凭据的钥匙下验证通过。
 
-这些检查只有一套编号，只在一处列出：[SIGNTHIS-PROTOCOL-001 §4.3](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md) 第 1 至 8 条，它把每条落实到确切的值（哪些版本、哪个 origin、哪个凭据）。Vela 账户的请求方按那份清单检查。某条不通过时，丢弃答复，并用那里的编号告诉用户哪条未通过（“§4.3 第 5 条”）。
+这些检查只有一套编号，只在一处列出：[SIGNTHIS-PROTOCOL-001 §4.3](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md) 第 1 至 8 条（SIGNTHIS-PROTOCOL-002 原样沿用），它把每条落实到确切的值（哪些版本、哪个 origin、哪个凭据）。Vela 账户的请求方按那份清单检查。某条不通过时，丢弃答复，并用那里的编号告诉用户哪条未通过（“§4.3 第 5 条”）。
 
 ## 7. 一致性
 
 实现必须通过 `vectors/` 下的每一个向量：每种步骤单独和嵌套的结果、每一种拒绝及其 `reason`、每个名字的事实/声明标记、严格解析。
 
-## 8. v1 不包含
+## 8. 本协议不包含
 
 - **EOA。** passkey 产生不了 secp256k1 签名。SignThis 面向智能合约账户。
 - **Safari 扩展作为请求方。** 见 [CHANNELS.zh.md](CHANNELS.zh.md)。

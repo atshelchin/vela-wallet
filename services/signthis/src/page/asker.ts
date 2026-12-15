@@ -3,14 +3,15 @@
 // The page keeps no list of requesters. It says what the channel tells it:
 //   - postMessage from an https site whose host is the rpId or a name under it: nothing is added,
 //     because such a site could ask those keys to sign without the page;
-//   - postMessage from any other origin: that it is not a site of the rpId (for chrome-extension://,
-//     that it is a browser extension);
+//   - postMessage from any other origin: where it comes from, as a plain fact (for
+//     chrome-extension://, that it is a browser extension), not a caution: the browser verified it;
 //   - a link: that anyone can make one, and which app the answer goes to, if it names one;
 //   - a code the camera filmed, or a text pasted: that anyone can make one, and that the answer is
 //     shown on the screen (CHANNELS.md §3.3, §4);
 //   - native messaging: that any program on this computer can register under the host's name,
 //     and that the answer goes back to it (CHANNELS.md §5).
-// Each is a statement, drawn as a caution. None is an item of the acknowledgement.
+// The postMessage lines are drawn as plain lines, the others as cautions (askerCaution): a link, a
+// code, a text or a native host could come from anyone. None is an item of the acknowledgement.
 //
 // On localhost, during development, the same rule is applied to the host name: an origin whose
 // host is localhost is a site of the rpId localhost over http too.
@@ -33,6 +34,14 @@ export type AskerNote =
   | { kind: "paste" }
   /** Native messaging: any program can register as `host`; the answer goes back to it. */
   | { kind: "native"; host: string };
+
+/**
+ * True when the line is drawn as a caution: who asks could be anyone (a link, a code, a text, a
+ * program). A postMessage origin is a fact the browser verified, drawn as a plain line.
+ */
+export function askerCaution(note: AskerNote): boolean {
+  return note.kind !== "other-origin" && note.kind !== "extension";
+}
 
 /** True when `origin` (as the browser reports it) is an https site whose host is `rpId` or under it. */
 export function isSiteOf(origin: string, rpId: string): boolean {
@@ -66,13 +75,13 @@ export function askerNote(requester: Requester, rpId: string): AskerNote | null 
   }
 }
 
-/** The words of the line, in the person's language. `rpId` is the one the request is signed for. */
-export function askerText(s: Strings, note: AskerNote, rpId: string): string {
+/** The words of the line, in the person's language. */
+export function askerText(s: Strings, note: AskerNote): string {
   switch (note.kind) {
     case "other-origin":
-      return s.text(s.t.askerOrigin, { origin: note.origin, rpId });
+      return s.text(s.t.askerOrigin, { origin: note.origin });
     case "extension":
-      return s.text(s.t.askerExtension, { origin: note.origin, rpId });
+      return s.text(s.t.askerExtension, { origin: note.origin });
     case "link":
       return note.app === null ? s.t.askerLinkNoApp : s.text(s.t.askerLink, { app: note.app });
     case "camera":

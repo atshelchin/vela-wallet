@@ -59,7 +59,7 @@ export const strings: Strings = {
   ownDeploy: "Tên miền của riêng bạn",
   ownDeployNote: ": đặt đúng những tệp này ở đó. Mã băm không đổi.",
   ownExtension: "Tiện ích Chrome",
-  ownExtensionNote: " (dựng từ kho mã này): các tiện ích khác không thể thay đổi trang của nó. Mặc định nó dùng `getvela.app` của Vela Wallet, và nhận bất kỳ tên miền nào bạn kiểm soát.",
+  ownExtensionNote: " (dựng từ kho mã này): các tiện ích khác không thể thay đổi trang của nó. Mặc định nó dùng `getvela.app` và `signthis.getvela.app` của Vela Wallet, và nhận bất kỳ tên miền nào bạn kiểm soát.",
   cardSpec: "Yêu cầu, công thức, câu trả lời",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Công bố, toàn vẹn, mối đe dọa",
@@ -207,7 +207,7 @@ export const strings: Strings = {
   devTitle: "Tích hợp",
   devLead: "Ví của bạn vốn đã tính challenge mà hợp đồng sẽ kiểm tra. Hãy gửi cho trang ký công thức của challenge đó và giá trị bạn mong đợi.",
   devOwn:
-    "signthis.dev chỉ là bản trình diễn. Với tài khoản thật, hãy [triển khai trang trên tên miền của riêng bạn](doc:deploy), hoặc dựng tiện ích Chrome từ kho mã này rồi tải vào. Các tiện ích khác không thể thay đổi trang của nó. Mặc định nó dùng `getvela.app` của Vela Wallet, và nhận làm `rpId` bất kỳ tên miền nào bạn kiểm soát. Khóa truy cập chỉ dùng được với các trang trên tên miền mà nó thuộc về.",
+    "signthis.dev chỉ là bản trình diễn. Với tài khoản thật, hãy [triển khai trang trên tên miền của riêng bạn](doc:deploy), hoặc dựng tiện ích Chrome từ kho mã này rồi tải vào. Các tiện ích khác không thể thay đổi trang của nó. Mặc định nó dùng `getvela.app` và `signthis.getvela.app` của Vela Wallet, và nhận làm `rpId` bất kỳ tên miền nào bạn kiểm soát. Khóa truy cập chỉ dùng được với các trang trên tên miền mà nó thuộc về.",
   ruleLabel: "Quy tắc",
   rule: "Yêu cầu cho biết challenge được tạo từ những gì. Trang hiển thị mọi thành phần, tự dựng challenge và chỉ ký đúng challenge đó.",
   devForTitle: "Dành cho",
@@ -237,7 +237,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1 đã được công bố với mã SIGNTHIS-PROTOCOL-001.",
+  footerStatus: "SignThis tuân theo SIGNTHIS-PROTOCOL-002.",
   docContents: "Mục lục",
 };
 

@@ -59,7 +59,7 @@ export const strings: Strings = {
   ownDeploy: "Tu propio dominio",
   ownDeployNote: ": pon ahí estos mismos archivos. El hash no cambia.",
   ownExtension: "La extensión de Chrome",
-  ownExtensionNote: " (se compila desde este repositorio): otras extensiones no pueden cambiar su página. Usa por omisión `getvela.app`, de Vela Wallet, y acepta cualquier dominio que controles.",
+  ownExtensionNote: " (se compila desde este repositorio): otras extensiones no pueden cambiar su página. Usa por omisión `getvela.app` y `signthis.getvela.app`, de Vela Wallet, y acepta cualquier dominio que controles.",
   cardSpec: "Solicitud, receta, respuesta",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Publicación, integridad, amenazas",
@@ -211,7 +211,7 @@ export const strings: Strings = {
   devLead:
     "Tu billetera ya calcula el desafío que su contrato va a comprobar. Envíale a la página de firma la receta de ese desafío y el valor que esperas.",
   devOwn:
-    "signthis.dev es una demostración. Para cuentas reales, [publica la página en tu propio dominio](doc:deploy) o compila la extensión de Chrome desde este repositorio y cárgala. Otras extensiones no pueden cambiar su página. Usa por omisión `getvela.app`, de Vela Wallet, y acepta como `rpId` cualquier dominio que controles. Una llave de acceso solo la pueden usar las páginas del dominio al que pertenece.",
+    "signthis.dev es una demostración. Para cuentas reales, [publica la página en tu propio dominio](doc:deploy) o compila la extensión de Chrome desde este repositorio y cárgala. Otras extensiones no pueden cambiar su página. Usa por omisión `getvela.app` y `signthis.getvela.app`, de Vela Wallet, y acepta como `rpId` cualquier dominio que controles. Una llave de acceso solo la pueden usar las páginas del dominio al que pertenece.",
   ruleLabel: "La regla",
   rule: "La solicitud dice de qué está hecho el desafío. La página muestra cada parte, construye el desafío por sí misma y firma solo eso.",
   devForTitle: "Para",
@@ -241,7 +241,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1 está publicado como SIGNTHIS-PROTOCOL-001.",
+  footerStatus: "SignThis sigue SIGNTHIS-PROTOCOL-002.",
   docContents: "Contenido",
 };
 

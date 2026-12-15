@@ -55,7 +55,7 @@ export const strings: Strings = {
   ownDeploy: "내 도메인",
   ownDeployNote: ": 같은 파일을 그곳에 올려요. 해시는 바뀌지 않아요.",
   ownExtension: "Chrome 확장 프로그램",
-  ownExtensionNote: "(이 저장소에서 빌드해 불러올 수 있어요): 다른 확장 프로그램은 이 확장 프로그램의 페이지를 바꿀 수 없어요. 기본값은 Vela Wallet의 `getvela.app`이고, 내가 관리하는 어떤 도메인으로도 바꿀 수 있어요.",
+  ownExtensionNote: "(이 저장소에서 빌드해 불러올 수 있어요): 다른 확장 프로그램은 이 확장 프로그램의 페이지를 바꿀 수 없어요. 기본값은 Vela Wallet의 `getvela.app`과 `signthis.getvela.app`이고, 내가 관리하는 어떤 도메인으로도 바꿀 수 있어요.",
   cardSpec: "요청, 레시피, 응답",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "배포, 무결성, 위협",
@@ -197,7 +197,7 @@ export const strings: Strings = {
   devTitle: "연동",
   devLead: "지갑은 이미 컨트랙트가 확인할 챌린지를 계산하고 있어요. 서명 페이지에는 그 챌린지의 레시피와 기대하는 값을 보내세요.",
   devOwn:
-    "signthis.dev는 데모예요. 실제 계정에는 [서명 페이지를 내 도메인에 배포](doc:deploy)하거나 이 저장소에서 Chrome 확장 프로그램을 빌드해 불러오세요. 다른 확장 프로그램은 이 확장 프로그램의 페이지를 바꿀 수 없어요. 기본값은 Vela Wallet의 `getvela.app`이고, 내가 관리하는 어떤 도메인도 `rpId`로 쓸 수 있어요. 패스키는 자기가 속한 도메인의 페이지에서만 쓸 수 있어요.",
+    "signthis.dev는 데모예요. 실제 계정에는 [서명 페이지를 내 도메인에 배포](doc:deploy)하거나 이 저장소에서 Chrome 확장 프로그램을 빌드해 불러오세요. 다른 확장 프로그램은 이 확장 프로그램의 페이지를 바꿀 수 없어요. 기본값은 Vela Wallet의 `getvela.app`과 `signthis.getvela.app`이고, 내가 관리하는 어떤 도메인도 `rpId`로 쓸 수 있어요. 패스키는 자기가 속한 도메인의 페이지에서만 쓸 수 있어요.",
   ruleLabel: "규칙",
   rule: "요청은 챌린지가 무엇으로 이루어지는지 알려 줘요. 페이지는 그 구성 요소를 모두 보여 주고, 챌린지를 직접 만들고, 그 챌린지에만 서명해요.",
   devForTitle: "대상",
@@ -225,7 +225,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1은 SIGNTHIS-PROTOCOL-001로 공개되었어요.",
+  footerStatus: "SignThis는 SIGNTHIS-PROTOCOL-002를 따라요.",
   docContents: "목차",
 };
 

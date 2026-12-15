@@ -1,4 +1,4 @@
-# SignThis Protocol v1
+# SignThis Protocol v2
 
 SignThis is a signing page for Ethereum smart-contract accounts whose signer is a passkey.
 
@@ -15,7 +15,7 @@ The page knows no account and no signature algorithm. They arrive in the request
 
 Other documents: [CHANNELS.md](CHANNELS.md) (how a request travels: by URL, postMessage, camera, paste or native messaging), [DEPLOY.md](DEPLOY.md) (publishing, integrity, rpId, threats), [EXAMPLES.md](EXAMPLES.md), [TOKENS.md](TOKENS.md) (the networks and tokens the page knows). AirKeys, a cold signer used as a security key: the page's side in [CHANNELS.md](CHANNELS.md) §3.2, the phone's in [AirKeys PROTOCOL §9](https://github.com/atshelchin/airkeys/blob/main/docs/PROTOCOL.md#9--passkeys--signthis-page--phone).
 
-Status: v1, published on 14 December 2026 as **SIGNTHIS-PROTOCOL-001**. This document, [CHANNELS.md](CHANNELS.md) and [DEPLOY.md](DEPLOY.md) are its normative text; its identifier page ([SIGNTHIS-PROTOCOL-001](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md)) holds the JSON Schemas of the request and the answer, the releases, and the checks a requester applies before it opens a page and before it accepts an answer. A change to what a v1 request or answer means is v2, under a new identifier; v1 stays as it is. "MUST", "SHOULD" and "MAY" are used as in RFC 2119.
+Status: v2, published on 15 December 2026 as **SIGNTHIS-PROTOCOL-002**. It is v1 ([SIGNTHIS-PROTOCOL-001](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md), 14 December 2026) with one rule changed: **a web page signs only for its own host name** ([DEPLOY.md](DEPLOY.md) §2). The messages are v1's, unchanged: every request and answer still carries `v: 1`, and every channel is the same. This document, [CHANNELS.md](CHANNELS.md) and [DEPLOY.md](DEPLOY.md) are its normative text; its identifier page ([SIGNTHIS-PROTOCOL-002](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-002/README.md)) holds the JSON Schemas of the request and the answer, the releases and which protocol each implements, and points to the checks a requester applies before it opens a page and before it accepts an answer. v1's text is kept, unchanged, on its own identifier page, and stays valid for the releases that implement it. A change to what a request or answer means is a new identifier; what was published stays as it is. "MUST", "SHOULD" and "MAY" are used as in RFC 2119.
 
 ## 1. Request
 
@@ -28,7 +28,7 @@ Status: v1, published on 14 December 2026 as **SIGNTHIS-PROTOCOL-001**. This doc
 | `v` | yes | `1` |
 | `id` | yes | 16 random bytes, new for every request |
 | `method` | yes | `create` or `get` |
-| `rpId` | no | The rpId to sign for. On the web: the page's host name, or a domain the host is under; absent, the host name ([DEPLOY.md](DEPLOY.md) §2). In the Chrome extension: one of the rpIds the person set; absent, the first of them. Any other is answered `wrong_rp` |
+| `rpId` | no | The rpId to sign for. On the web: the page's host name, which is also what an absent `rpId` means; another, a domain the host is under included, is refused ([DEPLOY.md](DEPLOY.md) §2). In the Chrome extension: one of the rpIds the person set; absent, the first of them. Any other is answered `wrong_rp` |
 | `params` | yes | §2, §3 |
 | `claims` | no | Free-form statements by the requester, at most 32 keys, e.g. `{"requester": "Example Wallet"}`. Shown as claims; values that are not strings are shown as compact JSON |
 
@@ -319,7 +319,7 @@ The page returns the authenticator's output unchanged and never verifies it. `pu
 | `refused` | A rule of §5. `reason` names it |
 | `malformed` | The request cannot be evaluated: it does not parse, has an unknown field, a value does not fit its type, or a limit is exceeded |
 | `unsupported` | Unknown `method`, `op` or version; no WebAuthn; no offered algorithm available; a channel this deployment does not have (`no_native_messaging`, [CHANNELS.md](CHANNELS.md) §5) |
-| `wrong_rp` | The request's `rpId` is not one the page may sign for (`rp_id_differs`): on the web, neither the host name nor a domain the host is under; in the extension, not one of its rpIds. Or none is configured (`no_rp_id`), or the extension may not use it (`no_host_permission`) ([DEPLOY.md](DEPLOY.md) §2) |
+| `wrong_rp` | The request's `rpId` is not one the page may sign for (`rp_id_differs`): on the web, not the host name (a domain the host is under included); in the extension, not one of its rpIds. Or none is configured (`no_rp_id`), or the extension may not use it (`no_host_permission`) ([DEPLOY.md](DEPLOY.md) §2) |
 | `not_discoverable` | `create` produced a credential that is not discoverable |
 | `failed` | Any other WebAuthn error; `reason` is the platform's text |
 
@@ -331,13 +331,13 @@ The page returns the authenticator's output unchanged and never verifies it. `pu
 - `clientDataJSON.origin` is a signing page it accepts.
 - For `get`, `assertion.credentialId` is one of the account's credentials, and the signature verifies under that credential's key.
 
-These checks have one numbering, kept in one place: [SIGNTHIS-PROTOCOL-001 §4.3](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md), rules 1 to 8, which makes each exact (which versions, which origin, which credential). A requester of Vela accounts applies that list. When a check fails, it discards the answer and tells the person which rule failed by that number ("§4.3 rule 5").
+These checks have one numbering, kept in one place: [SIGNTHIS-PROTOCOL-001 §4.3](https://github.com/atshelchin/vela-wallet/blob/main/docs/spec/SIGNTHIS-PROTOCOL-001/README.md), rules 1 to 8, which SIGNTHIS-PROTOCOL-002 keeps unchanged, which makes each exact (which versions, which origin, which credential). A requester of Vela accounts applies that list. When a check fails, it discards the answer and tells the person which rule failed by that number ("§4.3 rule 5").
 
 ## 7. Conformance
 
 An implementation MUST pass every vector in `vectors/`: the result of each step alone and nested, every refusal with its `reason`, the fact-or-claim mark of every name, and strict parsing.
 
-## 8. Not in v1
+## 8. Not in this protocol
 
 - **EOAs.** A passkey cannot make a secp256k1 signature. SignThis is for smart-contract accounts.
 - **Safari extension requesters.** See [CHANNELS.md](CHANNELS.md).

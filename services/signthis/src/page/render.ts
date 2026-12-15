@@ -43,7 +43,7 @@ import { type CodeView, codeView } from "./lumen-code.ts";
 import { ANSWER_FILE } from "./channel-camera.ts";
 import { plainTime, readingOf, shownLines, signedTokens, unreadCalls } from "./reading.ts";
 import { answerElsewhere, COSE_NAMES, countValues, foldHex, needsAcknowledgement } from "./view-model.ts";
-import { type AskerNote, askerNote, askerText } from "./asker.ts";
+import { type AskerNote, askerCaution, askerNote, askerText } from "./asker.ts";
 import { passkeysLine } from "./rp-id.ts";
 import { changeWords, type PageChange } from "./changed.ts";
 
@@ -569,15 +569,20 @@ function changesNode(s: Strings, changes: readonly PageChange[]): HTMLElement | 
 
 /**
  * Warnings, directly above the card: they are never folded away. First, who asks when the page has
- * something to say about it: drawn as a caution (the opaque value's), not as a danger, because it
- * is a statement about where the request comes from, not a finding about what is signed. The line
+ * something to say about it: a postMessage origin as a plain line (a fact the browser verified),
+ * anything else as a caution (the opaque value's), not as a danger, because it is a statement about
+ * where the request comes from, not a finding about what is signed. The line
  * about changes to the page comes before them; requestScreen draws it (it can change on a press).
  */
 function bannersNode(s: Strings, p: Prepared, unread: number, asker: AskerNote | null): HTMLElement[] {
   const view = p.view;
   const dangerous = view.findings.filter((f) => f.kind === "dangerous").length;
   return [
-    asker !== null ? h("p", { class: "alert alert-opaque alert-asker", role: "note" }, `⚠ ${askerText(s, asker, p.rpId)}`) : null,
+    asker === null
+      ? null
+      : askerCaution(asker)
+        ? h("p", { class: "alert alert-opaque alert-asker", role: "note" }, `⚠ ${askerText(s, asker)}`)
+        : h("p", { class: "asker-line", role: "note" }, askerText(s, asker)),
     dangerous > 0 ? h("p", { class: "alert alert-danger", role: "alert" }, `⚠ ${s.count(s.t.dangerBanner, dangerous)}`) : null,
     view.findings.some((f) => f.kind === "creation") ? h("p", { class: "alert alert-creation", role: "alert" }, `⚠ ${s.t.creationBanner}`) : null,
     view.opaque > 0 ? h("p", { class: "alert alert-opaque", role: "note" }, `⚠ ${s.count(s.t.opaqueBanner, view.opaque)}`) : null,

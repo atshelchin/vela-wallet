@@ -1,6 +1,6 @@
-# SignThis 部署 v1
+# SignThis 部署 v2
 
-SIGNTHIS-PROTOCOL-001 的一部分（见 [SPEC.zh.md](SPEC.zh.md) 的状态说明）。
+SIGNTHIS-PROTOCOL-002 的一部分（见 [SPEC.zh.md](SPEC.zh.md) 的状态说明）。它与 v1 只差一条规则：网页只为自己的主机名签名（第 2 节）。
 
 > 本文是 [DEPLOY.md](DEPLOY.md) 的中文译本。两者不一致时以英文版为准。
 
@@ -38,7 +38,7 @@ sign.<sha256>.css
 - 每个版本发布在 `<base>/b/<H>/`，永不改变。它的脚本和样式表以 `Cache-Control: immutable` 提供。`sign.html` 以 `no-cache` 提供：浏览器每次都向服务器再确认一次，得到一个简短的“未修改”答复，这样途中被改动过的副本不会一直留在那个浏览器里。
 - 每个响应都带 `Cache-Control: no-transform`：主机前面的网络不得改动任何一个字节。有的网络会为自己的统计往每个页面里加一段脚本（Cloudflare 的 Web Analytics 在域名上开启时就是这样）。页面的 CSP 不会让这样的脚本运行，但浏览器收到的字节就不再是被哈希的那些字节了。这类功能在该主机上也应当关闭。
 - 没有任何地址表示「可以签名的最新版」。`<base>/` 只是索引。
-- `<base>/releases.json` 列出每个版本：`H`、三个文件名、源码 commit、日期、是否已撤销。
+- `<base>/releases.json` 列出每个版本：`H`、三个文件名、源码 commit、日期、是否已撤销，以及 `protocol`，即它实现的规则的标识（`SIGNTHIS-PROTOCOL-002`；没写的版本实现 `SIGNTHIS-PROTOCOL-001`）。两者的消息相同；请求方凭 `H` 分辨页面遵循哪套规则：打开页面之前它核对 `H`（第 1.5 节），应答里的 `signer.version` 也报出它。
 - 每个路径必须带 `Content-Security-Policy: frame-ancestors 'none'` 和 `X-Frame-Options: DENY`。这两项无法在页面内部设置。
 - `<base>/b/` 和 `releases.json` 必须带 `Access-Control-Allow-Origin: *`，这样网页请求方才能取到某个版本并核对它的哈希。
 - 页面不得带会禁用摄像头的 `Permissions-Policy`：页面要用摄像头拍 AirKeys 的答复和来自另一台设备的请求（[CHANNELS.zh.md](CHANNELS.zh.md) 第 3 节）。
@@ -52,7 +52,7 @@ sign.<sha256>.css
 2. 上传 `b/<H>/`（那三个文件）和 `releases.json`。产物里的其余部分（`index.html`、`docs/`、`s/`）是本仓库的站点，用不到；`--no-site` 会把它略去。部署也可以把它一起提供：它的文件同样在每个主机上都相同。只要主机不是 `signthis.dev`，站点的脚本就会在它绘制的页面的顶栏下方、以及首页讲域名的那一节里说明：这是部署在该主机上的一份，不是官网。它的演示打开的是这份部署自己的签名页，并以主机名作为 rpId：在那里创建的 passkey，是该主机名下真实的 passkey。
 3. 每个文件都按它的原路径提供，包括 `sign.html`，不能重定向到去掉 `.html` 的路径：请求方会从别的来源读取 `…/b/<H>/sign.html`，重定向会让这项核对失败。Cloudflare Pages 总是把 `.html` 重定向掉，所以不合适；用 Cloudflare Worker 以 `html_handling: "none"` 提供这些文件则可以（本仓库的 `wrangler.jsonc`）。
 4. 按上面的要求设置响应头。构建会把它们写进 `_headers`（Cloudflare 静态资源和 Netlify 的格式）；换别的主机，就设置同样的几项。
-5. rpId 是主机名；请求指明一个主机所在的域名时，则是那个域名（第 2 节）。所以页面能用到哪些 passkey，由主机决定：把它放在应当使用其 passkey 的那个域名之下，一次选定。换一个 rpId 就是另一套钥匙。
+5. rpId 是主机名（第 2 节）。所以页面能用到哪些 passkey，由主机决定：把页面放在应当使用其 passkey 的那台主机上，一次选定。换一台主机就是另一套钥匙。
 6. 把应当接受的 `H` 告诉使用它的钱包（第 1.5 节）。
 
 ### 1.3 Chrome 扩展部署
@@ -141,7 +141,7 @@ base64 -d -i extension.pub | openssl dgst -sha256 -binary | head -c 16 | xxd -p 
 
 构建只有一种，每个部署提供的都是它。部署是某个发布的文件的副本，即 `b/<H>/` 和 `releases.json`，按第 1.2 节的规则提供；它不是一份自己的构建。所以提供同一个发布的每台主机上，`H` 都相同，扩展里也相同（第 1.3 节）。
 
-文件里没有任何东西取决于它们放在哪里。rpId 来自主机和请求（第 2 节）。谁在请求，按通道告诉页面的来说明，不去查名单（见 [CHANNELS.zh.md](CHANNELS.zh.md) 第 2.1 节）。
+文件里没有任何东西取决于它们放在哪里。在网页上，rpId 来自主机（第 2 节）。谁在请求，按通道告诉页面的来说明，不去查名单（见 [CHANNELS.zh.md](CHANNELS.zh.md) 第 2.1 节）。
 
 任何人都可以把一个部署和另一个部署比对，或和自己构建出的发布比对（第 1.4 节）：从每一处取回 `<base>/b/<H>/sign.html`，计算它的 SHA-256。哈希相同就是同一个页面，因为 `sign.html` 钉住了它的脚本和样式表（第 1.1 节）。
 
@@ -154,21 +154,21 @@ bun run build.ts --outdir out
 wrangler deploy --config deployments/getvela.wrangler.jsonc
 ```
 
-Wrangler 从配置文件所在的文件夹解析其中的路径，所以 `deployments/getvela.wrangler.jsonc` 写的是 `../out`，也就是 `wrangler.jsonc` 部署到 `signthis.dev` 的同一个目录。页面在 `https://signthis.getvela.app/b/<H>/sign.html` 提供，`H` 与 `signthis.dev` 上的相同。Vela 的请求写明 `"rpId": "getvela.app"`；主机在这个域名之下，所以页面用 `getvela.app` 的 passkey 签名（第 2 节）。
+Wrangler 从配置文件所在的文件夹解析其中的路径，所以 `deployments/getvela.wrangler.jsonc` 写的是 `../out`，也就是 `wrangler.jsonc` 部署到 `signthis.dev` 的同一个目录。页面在 `https://signthis.getvela.app/b/<H>/sign.html` 提供，`H` 与 `signthis.dev` 上的相同。Vela 的新 passkey 属于 `signthis.getvela.app`，也就是这台主机本身，所以页面用它们签名。针对 `getvela.app`（Vela 早先 passkey 的 rpId）的请求，在那里问任何东西之前就被拒绝：那些 passkey 在扩展里签名（第 2 节）。
 
 ## 2. rpId
 
 | 部署 | rpId | `clientDataJSON.origin` |
 | --- | --- | --- |
-| 网页 | 主机就是请求的 `rpId` 或在它之下时，用请求的 `rpId`；请求没有写，则是主机名 | `https://<主机名>` |
+| 网页 | 主机名。写了别的 rpId 的请求一律拒绝 | `https://<主机名>` |
 | Chrome 扩展 | 扩展的 rpId 之一，这是使用者设置的一个列表：在使用者更改之前是 `getvela.app` 和 `signthis.getvela.app`。请求的 `rpId` 在列表里时用它；请求没有写，则是列表中的第一个 | `chrome-extension://akjipodoldpmankbgdefhiljmfjeemhl`（第 1.3 节） |
 
-- **在网页上，由请求指明 rpId。** WebAuthn 允许页面使用自己的主机名，或它的一个可注册后缀：`https://signthis.getvela.app` 可以用 `getvela.app` 的 passkey 签名。主机是请求的 `rpId` 本身或它之下的名字时，页面就为这个 `rpId` 签名，按标签逐段比较：`signthis.getvela.app` 和 `getvela.app` 在 `getvela.app` 之下；`evilgetvela.app` 和 `getvela.app.evil` 不在。没有 `rpId` 的请求，为主机名签名。
-- 不是主机名的 rpId 必须是一个域名：写得完全准确、全小写，两段或更多段，由字母 a–z、数字和中间的连字符组成（国际化域名用 `xn--` 形式），不是 IP 地址，也不是特殊用途的名字（`localhost`、`.local`、`.test`、`.example`、`.invalid`、`.onion`、`.internal`、`.arpa`）。不是域名的 rpId，或主机不在其下的 rpId，在显示任何东西之前就答复 `wrong_rp` / `rp_id_differs`。它是不是公共后缀（如 `co.uk`），不查公共后缀列表就无法判断，而页面不带这份列表：那种情况下浏览器会拒绝仪式。
-- **为什么这没有给主机增加任何它本来做不到的事。** WebAuthn 允许这台主机上的任何页面使用这个 rpId，不管请求有没有写：`signthis.getvela.app` 上的任何页面都能让 `getvela.app` 的 passkey 签名。所以一个部署能用到哪些钥匙，由它的文件放在哪里决定，而不由请求决定；请求只是说出它期望的是其中哪一个 rpId。请求方核对 `signer.rpId`，以及 `authenticatorData` 开头的 rpId 哈希（SPEC 第 6 节）。
-- 只要 rpId 不是页面的主机名，第一屏就会说明是谁的 passkey 在签名（SPEC 第 4 节）。
-- `clientDataJSON.origin` 仍是页面自己的来源 `https://signthis.getvela.app`，而不是 rpId。请求方接受的是这个来源（SPEC 第 6 节）。
-- 这意味着：这个域名及其下任何名字上的每个页面，都能让同一批钥匙签名（见下文）；把页面换到另一个 rpId，就是换到另一套钥匙。
+- **在网页上，页面只为自己的主机名签名。** 没有 `rpId`、或 `rpId` 正好是主机名的请求，为主机名签名。写了任何别的 rpId 的请求，在显示或询问任何东西之前就答复 `wrong_rp` / `rp_id_differs`；写主机所在域名的请求也一样，尽管 WebAuthn 允许页面使用它：`https://signthis.getvela.app` 不为 `getvela.app` 签名。对这样的域名，页面会说明它的 passkey 在 Chrome 扩展里签名。
+- **为什么页面拒绝浏览器允许的事。** WebAuthn 允许页面使用自己的主机名，或它的一个可注册后缀。为上级域名签名的页面，会成为通往两套钥匙的路：它主机的，和上级域名的；而上级域名的 passkey，上级域名下的每台其他主机也都能请求。按本协议，网页只用得到一套钥匙，即它主机的。上级域名的 passkey 通过扩展使用，扩展的 rpId 由使用者自己选定（见下文）。（按 v1，即 SIGNTHIS-PROTOCOL-001，网页也为它主机所在的域名签名。）
+- **这是页面的规则，不是浏览器的。** 这台主机上的任何其他页面，以及被改动过的页面，仍能请求上级域名的 passkey 签名：浏览器允许。这条规则约束的是固定下来的版本，请求方打开它之前会核对它的 `H`（第 1.5 节），并核对 `signer.rpId`，以及 `authenticatorData` 开头的 rpId 哈希（SPEC 第 6 节）。
+- 在扩展里，rpId 从来不是页面的主机名，所以第一屏会说明是谁的 passkey 在签名（SPEC 第 4 节）。
+- `clientDataJSON.origin` 是页面自己的来源：网页上是 `https://<主机名>`，扩展里是扩展的来源。请求方接受的是这个来源（SPEC 第 6 节）。
+- 这意味着：这台主机及其下任何名字上的每个页面，都能让同一批钥匙签名（见下文）；把页面换到另一台主机，就是换到另一套钥匙。
 - `getvela.app` 和 `signthis.getvela.app` 是 Vela Wallet 的域名，它的 passkey 都在这两个域名下。有了这个默认值，Vela 用户可以直接用已有的 passkey 签名，无论属于哪个域名。
 - 只有扩展持有的某个主机权限的匹配模式覆盖 `https://<rpId>/` 时，Chrome 才让扩展页面使用网页 rpId（Chrome 122 起）。正好的 `https://<rpId>/*` 覆盖它；覆盖该主机的通配模式也覆盖它，例如 `https://*.getvela.app/*`，它覆盖 `getvela.app` 本身及其下的每个名字。只有上级域名的模式（对 `signthis.getvela.app` 而言的 `https://getvela.app/*`），或只有 rpId 之下某个名字的模式，都不覆盖它。IP 地址和公共后缀永远不被接受。在 Chromium 159 上测得（Vela spec 114）。页面只申请正好的模式，每个 rpId 一个：通配模式还会覆盖那个域名下现在和将来的每台其他主机。
 - 页面在一次点击里申请这些权限：使用者允许在用的 rpId 时（尚未允许的那些，在一次 Chrome 提示里）、加入一个 rpId 时，或请求到达而它的 rpId 缺少权限时。对这个请求选择拒绝，答复 `wrong_rp` / `no_host_permission`。
@@ -190,7 +190,7 @@ Wrangler 从配置文件所在的文件夹解析其中的路径，所以 `deploy
 | 所见非所签 | 页面用它显示的值来组装挑战码（SPEC 第 4 节） | — |
 | 看见了但看不懂 | 不透明标记和认得的形状（SPEC 第 4 节） | 页面不认得的形状会完整显示，但没有解释。不透明的值会被标出，不会被解码。使用者可以请解释器来解释（SPEC 第 4.1 节） |
 | 钓鱼站使用真页面 | 页面显示被签内容和核实过的来源；这个来源不是该 rpId 的网站时，说明请求来自哪里；请求经由任何人都能做出的链接而来时，给出提醒（[CHANNELS.zh.md](CHANNELS.zh.md) 第 2.1 节） | 人仍然可能批准一笔显示得很清楚的恶意交易 |
-| 页面被复制到别的主机 | 它只为那台主机及其所在的域名签名（第 2 节）：副本用不到它不在其下的域名的钥匙 | — |
+| 页面被复制到别的主机 | 它只为那台主机的名字签名（第 2 节）：副本用不到别的域名的钥匙，包括上级域名的 | — |
 | 另一个 App 注册了同样的 `signthis-<app>` scheme | 请求方验证每一个答复 | 它能截走答复（请求方永远等不到），不能伪造答复 |
 | 被注入的页面外泄数据 | CSP 在被哈希的字节里 | — |
 | 能改动页面的浏览器扩展 | 网页部署上没有：任何网页都防不了这件事。页面看到自己被改动时会说出来（SPEC 第 4.4 节），但它只看得到一部分改动。扩展的页面不能被其他扩展改动（第 1.3 节） | 在网页部署上，使用者给了该网站访问权限的扩展，可以改动页面显示的内容，也可以替换页面用来请求 passkey 的函数，让 passkey 签下别的东西。它在页面之前运行，而且在同一个环境里，所以页面之后做的任何检查，都不能用来对付存心作恶的扩展。每一个网页钱包都是如此。没有这个风险的地方：Chrome 扩展；手机上系统浏览器的会话，那里不运行桌面扩展；不运行扩展的浏览器配置文件或无痕窗口；还需要一把浏览器之外的钥匙的账户，例如 AirKeys 作为第二个所有者 |

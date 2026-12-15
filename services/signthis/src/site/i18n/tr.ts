@@ -59,7 +59,7 @@ export const strings: Strings = {
   ownDeploy: "Kendi alan adınız",
   ownDeployNote: ": aynı dosyaları oraya koyun. Hash değişmez.",
   ownExtension: "Chrome uzantısı",
-  ownExtensionNote: " (bu depodan derlenir): başka uzantılar onun sayfasını değiştiremez. Varsayılan olarak Vela Wallet'ın `getvela.app` alan adını kullanır; denetlediğiniz herhangi bir alan adını da kabul eder.",
+  ownExtensionNote: " (bu depodan derlenir): başka uzantılar onun sayfasını değiştiremez. Varsayılan olarak Vela Wallet'ın `getvela.app` ve `signthis.getvela.app` alan adlarını kullanır; denetlediğiniz herhangi bir alan adını da kabul eder.",
   cardSpec: "İstek, tarif, yanıt",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Yayımlama, bütünlük, tehditler",
@@ -207,7 +207,7 @@ export const strings: Strings = {
   devTitle: "Entegrasyon",
   devLead: "Cüzdanınız, sözleşmenin kontrol edeceği sınamayı zaten hesaplıyor. İmza sayfasına o sınamanın tarifini ve beklediğiniz değeri gönderin.",
   devOwn:
-    "signthis.dev bir tanıtımdır. Gerçek hesaplar için [sayfayı kendi alan adınızda yayınlayın](doc:deploy) ya da Chrome uzantısını bu depodan derleyip yükleyin. Başka uzantılar onun sayfasını değiştiremez. Varsayılan olarak Vela Wallet'ın `getvela.app` alan adını kullanır, denetlediğiniz herhangi bir alan adını da `rpId` olarak kabul eder. Bir geçiş anahtarını yalnızca ait olduğu alan adındaki sayfalar kullanabilir.",
+    "signthis.dev bir tanıtımdır. Gerçek hesaplar için [sayfayı kendi alan adınızda yayınlayın](doc:deploy) ya da Chrome uzantısını bu depodan derleyip yükleyin. Başka uzantılar onun sayfasını değiştiremez. Varsayılan olarak Vela Wallet'ın `getvela.app` ve `signthis.getvela.app` alan adlarını kullanır, denetlediğiniz herhangi bir alan adını da `rpId` olarak kabul eder. Bir geçiş anahtarını yalnızca ait olduğu alan adındaki sayfalar kullanabilir.",
   ruleLabel: "Kural",
   rule: "İstek, sınamanın (challenge) nelerden oluştuğunu söyler. Sayfa her parçayı gösterir, sınamayı kendisi oluşturur ve yalnızca onu imzalar.",
   devForTitle: "Kimler için",
@@ -237,7 +237,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1, SIGNTHIS-PROTOCOL-001 olarak yayımlandı.",
+  footerStatus: "SignThis, SIGNTHIS-PROTOCOL-002'yi izler.",
   docContents: "İçindekiler",
 };
 

@@ -8,10 +8,11 @@
  *   method and every component schema uses only keywords the validators implement; every worked
  *   example's params and result validate against the method's own schemas; every error a method
  *   lists is a component error.
- * - SIGNTHIS-PROTOCOL-001: both JSON Schemas use only implemented keywords; the README's worked
- *   example validates; the normative files (services/signthis SPEC.md, CHANNELS.md, DEPLOY.md)
- *   hash to the LAST revision of normative.json — an edit without an appended revision fails
- *   (the specification is append-only).
+ * - SIGNTHIS-PROTOCOL-001 and -002: both JSON Schemas use only implemented keywords; each README's
+ *   worked example validates; the normative files (services/signthis SPEC.md, CHANNELS.md,
+ *   DEPLOY.md) hash to the LAST revision of -002's normative.json — an edit without an appended
+ *   revision fails (the specification is append-only); -001's text, kept where its last revision
+ *   says (`at`), hashes to that revision; -002's schemas are -001's but for `$id` and `title`.
  * - ELUME-API-001 (openapi.json): every component schema uses only implemented keywords; every
  *   200 declares a schema; every example in it validates.
  * - The validator bites: a broken copy of an example is refused (self-test).
@@ -86,12 +87,17 @@ function supported(label, schema, root) {
 	}
 }
 
-// --- SIGNTHIS-PROTOCOL-001 ----------------------------------------------------------------------
-{
-	const dir = 'docs/spec/SIGNTHIS-PROTOCOL-001';
+// --- SIGNTHIS-PROTOCOL-001 and -002 -----------------------------------------------------------
+/**
+ * One SignThis protocol identifier: its schemas, its worked example, and its normative text as the
+ * last revision of its normative.json records it. A revision may name where the files are kept
+ * (`at`: SIGNTHIS-PROTOCOL-001's text, kept byte for byte once -002 holds the canonical place).
+ */
+function signThisProtocol(id) {
+	const dir = `docs/spec/${id}`;
 	const request = readJson(`${dir}/request.schema.json`);
 	const answer = readJson(`${dir}/answer.schema.json`);
-	expectNone('SIGNTHIS-PROTOCOL-001: both schemas use only implemented keywords', [
+	expectNone(`${id}: both schemas use only implemented keywords`, [
 		...supported('request', request, request),
 		...supported('answer', answer, answer)
 	]);
@@ -100,18 +106,34 @@ function supported(label, schema, root) {
 	const blocks = [...readme.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => JSON.parse(m[1]));
 	const exampleRequest = blocks.find((b) => b.method === 'get');
 	const exampleAnswer = blocks.find((b) => b.signer);
-	expectNone('SIGNTHIS-PROTOCOL-001: the worked example request conforms', exampleRequest ? validate(request, exampleRequest) : ['not found']);
-	expectNone('SIGNTHIS-PROTOCOL-001: the worked example answer conforms', exampleAnswer ? validate(answer, exampleAnswer) : ['not found']);
+	expectNone(`${id}: the worked example request conforms`, exampleRequest ? validate(request, exampleRequest) : ['not found']);
+	expectNone(`${id}: the worked example answer conforms`, exampleAnswer ? validate(answer, exampleAnswer) : ['not found']);
 	const record = readJson(`${dir}/normative.json`);
 	const last = record.revisions.at(-1);
 	const drift = record.files.flatMap((file) => {
+		const path = last.at?.[file] ?? file;
 		// Line endings as committed (a Windows checkout may convert them).
-		const sha = createHash('sha256').update(read(file).replace(/\r\n/g, '\n')).digest('hex');
+		const sha = createHash('sha256').update(read(path).replace(/\r\n/g, '\n')).digest('hex');
 		return sha === last.sha256[file]
 			? []
-			: [`${file} is ${sha}, the last revision (${last.date}, ${last.kind}) records ${last.sha256[file]}: append a revision to normative.json saying why, or make the change SIGNTHIS-PROTOCOL-002`];
+			: [`${path} is ${sha}, the last revision (${last.date}, ${last.kind}) records ${last.sha256[file]}: append a revision to normative.json saying why, or make the change a new identifier`];
 	});
-	expectNone('SIGNTHIS-PROTOCOL-001: the normative text is the last recorded revision', drift);
+	expectNone(`${id}: the normative text is the last recorded revision`, drift);
+	return { request, answer };
+}
+
+{
+	const v1 = signThisProtocol('SIGNTHIS-PROTOCOL-001');
+	const v2 = signThisProtocol('SIGNTHIS-PROTOCOL-002');
+	// -002 changes one rule, not a message: its schemas are -001's but for their own name.
+	const named = ({ $id, title, ...rest }) => JSON.stringify(rest);
+	expectNone('SIGNTHIS-PROTOCOL-002: both schemas are SIGNTHIS-PROTOCOL-001\'s but for $id and title', [
+		...(named(v1.request) === named(v2.request) ? [] : ['request.schema.json differs']),
+		...(named(v1.answer) === named(v2.answer) ? [] : ['answer.schema.json differs'])
+	]);
+	// Both name the same canonical files; -001's are kept elsewhere once -002 holds them.
+	const files = (id) => readJson(`docs/spec/${id}/normative.json`).files.join(' ');
+	expectNone('SIGNTHIS-PROTOCOL-001 and -002 record the same normative files', files('SIGNTHIS-PROTOCOL-001') === files('SIGNTHIS-PROTOCOL-002') ? [] : ['the lists differ']);
 }
 
 // --- ELUME-API-001 ------------------------------------------------------------------------------

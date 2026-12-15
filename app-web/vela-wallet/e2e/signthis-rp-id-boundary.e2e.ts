@@ -21,9 +21,10 @@
  * it cannot; with the file absent it cannot.
  *
  * Owner decision 2 (2026-12-15): the web SignThis serves only `signthis.getvela.app`; legacy
- * `getvela.app` keys only in the extension. Not built yet: the test that SignThis refuses
- * `getvela.app` is marked `test.fail` and the browser's own position (any page of
- * `signthis.getvela.app` can still use `getvela.app`) is shown as a control.
+ * `getvela.app` keys only in the extension. Built in SignThis (SIGNTHIS-PROTOCOL-002: a web page
+ * signs only for its own host name): the test that SignThis refuses `getvela.app` passes, and the
+ * browser's own position (any page of `signthis.getvela.app` can still use `getvela.app`) is
+ * shown as a control.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash, createPublicKey, randomBytes, verify, webcrypto } from 'node:crypto';
@@ -661,27 +662,27 @@ test.describe('decision 2 — the web SignThis and the two rpIds', () => {
 		}
 	});
 
-	// Owner decision 2 (2026-12-15), not built yet: the web SignThis refuses rpId getvela.app before
-	// any WebAuthn call. Today it accepts the request and offers to sign, so this test fails —
-	// `test.fail` keeps the suite green and turns red the day SignThis refuses (then drop the mark).
-	test.fail(
-		'PENDING: the web SignThis refuses a request for rpId getvela.app, before WebAuthn',
-		async () => {
-			const s = await scene('browser');
-			try {
-				await openSignThis(s);
-				const { request } = sample('transfer', LEGACY_RP, hex(s.legacy.credentialId));
-				await s.page.evaluate(
-					(r) => (window as unknown as Attacked).__attacker.postToSignThis(r),
-					JSON.stringify(request)
-				);
-				await expect.poll(() => responses(s.page), { timeout: 10_000 }).toHaveLength(1);
-				const answer = JSON.parse((await responses(s.page))[0]);
-				expect(answer.error.code).toBe('wrong_rp');
-				await expectUntouched(s.authenticator);
-			} finally {
-				await s.context.close();
-			}
+	// Owner decision 2 (2026-12-15), built in SignThis (SIGNTHIS-PROTOCOL-002, DEPLOY §2): the web
+	// SignThis refuses rpId getvela.app before any WebAuthn call, and says where those keys sign.
+	test('the web SignThis refuses a request for rpId getvela.app, before WebAuthn', async () => {
+		const s = await scene('browser');
+		try {
+			const signthis = await openSignThis(s);
+			const { request } = sample('transfer', LEGACY_RP, hex(s.legacy.credentialId));
+			await s.page.evaluate(
+				(r) => (window as unknown as Attacked).__attacker.postToSignThis(r),
+				JSON.stringify(request)
+			);
+			await expect.poll(() => responses(s.page), { timeout: 10_000 }).toHaveLength(1);
+			const answer = JSON.parse((await responses(s.page))[0]);
+			expect(answer.error).toEqual({ code: 'wrong_rp', reason: 'rp_id_differs' });
+			expect(answer.signer.rpId).toBe(NEW_RP);
+			await expect(signthis.locator('body')).toContainText(
+				'For passkeys of getvela.app, use the SignThis extension for Chrome.'
+			);
+			await expectUntouched(s.authenticator);
+		} finally {
+			await s.context.close();
 		}
-	);
+	});
 });

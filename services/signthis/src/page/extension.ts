@@ -2,25 +2,25 @@
 //
 // The extension holds the same sign.html, script and stylesheet as the web deployment, byte for
 // byte, so the page decides where it runs when it runs: `location.protocol === "chrome-extension:"`.
-// There the rpId is a setting kept in chrome.storage.local (settings.ts for the rules), and Chrome
-// lets the page use it only while the extension holds host permission for https://<rpId>.
+// There the rpIds are a setting kept in chrome.storage.local (settings.ts for the rules), and Chrome
+// lets the page use each only while the extension holds a host permission covering https://<rpId>.
 //
 // The extension has no background script: everything here runs in sign.html itself.
 //
-//   chrome.storage.local    the rpId the person chose ("storage" permission, no install warning)
-//   chrome.permissions      host permission for that rpId, asked for on the person's click; and
+//   chrome.storage.local    the rpIds the person chose ("storage" permission, no install warning)
+//   chrome.permissions      host permission for each rpId, asked for on the person's click; and
 //                           the optional "nativeMessaging", asked for the first time a desktop app
 //                           uses its channel (CHANNELS.md §5)
 //   chrome.runtime          connectNative: the connection to an app's native messaging host
 //   chrome.tabs.create      opens sign.html in a tab when the toolbar icon shows it as a popup
 //
-// The page never takes an rpId from a request, and never falls back to its own host name (in an
-// extension that is the extension id).
+// The page signs only for an rpId of its list, never one a request brings, and never falls back to
+// its own host name (in an extension that is the extension id).
 
 /// <reference lib="dom" />
 
 import type { PortLike } from "./channel-native.ts";
-import { permissionPattern, RP_ID_KEY, rpIdFromStorage } from "./settings.ts";
+import { MAX_RP_IDS, permissionPattern, RP_ID_KEY, RP_IDS_KEY, type RpIds, rpIdsFromStorage } from "./settings.ts";
 
 /** What chrome.permissions takes: host patterns, API permissions, or both. */
 export interface PermissionSet {
@@ -42,7 +42,7 @@ export interface ChromeLike {
   };
   storage?: {
     local: {
-      get(key: string): Promise<Record<string, unknown>>;
+      get(keys: string | string[]): Promise<Record<string, unknown>>;
       set(items: Record<string, unknown>): Promise<void>;
     };
   };
@@ -58,7 +58,7 @@ export interface ChromeLike {
 /** What became of a request for host permission. */
 export type Grant = "granted" | "refused" | "error";
 
-/** The rpId setting and its permission, for one extension. Every method resolves; none throws. */
+/** The rpIds setting and its permissions, for one extension. Every method resolves; none throws. */
 export class ExtensionSettings {
   constructor(private readonly chrome: ChromeLike) {}
 
@@ -68,22 +68,22 @@ export class ExtensionSettings {
   }
 
   /**
-   * The rpId in use: the stored choice, else DEFAULT_RP_ID. "" when the setting cannot be read:
-   * the core then answers `wrong_rp` / `no_rp_id` rather than sign under a guessed rpId.
+   * The rpIds in use, in order: the stored choice, else DEFAULT_RP_IDS. [] when the setting cannot
+   * be read: the core then answers `wrong_rp` / `no_rp_id` rather than sign under a guessed rpId.
    */
-  async load(): Promise<{ rpId: string; chosen: boolean }> {
+  async load(): Promise<RpIds> {
     try {
       if (this.chrome.storage === undefined) {
-        return { rpId: "", chosen: false };
+        return { rpIds: [], chosen: false };
       }
-      const items = await this.chrome.storage.local.get(RP_ID_KEY);
-      return rpIdFromStorage(items[RP_ID_KEY]);
+      const items = await this.chrome.storage.local.get([RP_IDS_KEY, RP_ID_KEY]);
+      return rpIdsFromStorage(items[RP_IDS_KEY], items[RP_ID_KEY]);
     } catch {
-      return { rpId: "", chosen: false };
+      return { rpIds: [], chosen: false };
     }
   }
 
-  /** True while the extension holds host permission for this rpId. */
+  /** True while Chrome lets the extension use this rpId (a held pattern covers https://<rpId>). */
   async permitted(rpId: string): Promise<boolean> {
     if (rpId === "" || this.chrome.permissions === undefined) {
       return false;
@@ -96,16 +96,17 @@ export class ExtensionSettings {
   }
 
   /**
-   * Asks Chrome for host permission for this rpId. MUST be called in a click handler with nothing
-   * awaited before it: Chrome accepts the request only during a user gesture. Chrome shows its own
-   * prompt ("Read and change your data on <rpId>") unless the permission is already held.
+   * Asks Chrome for the exact host permission of each rpId, all in one prompt. MUST be called in a
+   * click handler with nothing awaited before it: Chrome accepts the request only during a user
+   * gesture. Chrome shows its own prompt ("Read and change your data on <rpId>") unless every
+   * permission is already held.
    */
-  grant(rpId: string): Promise<Grant> {
-    if (this.chrome.permissions === undefined) {
+  grant(rpIds: readonly string[]): Promise<Grant> {
+    if (this.chrome.permissions === undefined || rpIds.length === 0) {
       return Promise.resolve("error");
     }
     try {
-      return this.chrome.permissions.request({ origins: [permissionPattern(rpId)] }).then(
+      return this.chrome.permissions.request({ origins: rpIds.map(permissionPattern) }).then(
         (granted) => (granted ? "granted" : "refused"),
         () => "error",
       );
@@ -115,28 +116,45 @@ export class ExtensionSettings {
   }
 
   /**
-   * Makes `rpId` the setting, on the person's click (same rule as grant()): asks for its host
-   * permission first and stores it only when Chrome grants it, so a refused permission leaves the
-   * rpId as it was. Then gives back the permission of the rpId it replaces, which is no longer used.
+   * Adds `rpId` to the end of the list, on the person's click (same rule as grant()): asks for its
+   * host permission first and stores the list only when Chrome grants it, so a refused permission
+   * leaves the list as it was. No other rpId's permission is touched.
    */
-  async choose(rpId: string, previous: string): Promise<Grant> {
-    const grant = await this.grant(rpId);
+  async add(rpId: string, current: readonly string[]): Promise<Grant> {
+    const grant = await this.grant([rpId]);
     if (grant !== "granted" || this.chrome.storage === undefined) {
       return grant === "granted" ? "error" : grant;
     }
+    if (current.includes(rpId)) return "granted";
+    if (current.length >= MAX_RP_IDS) return "error";
     try {
-      await this.chrome.storage.local.set({ [RP_ID_KEY]: rpId });
+      await this.chrome.storage.local.set({ [RP_IDS_KEY]: [...current, rpId] });
     } catch {
       return "error";
     }
-    if (previous !== "" && previous !== rpId) {
-      try {
-        await this.chrome.permissions?.remove({ origins: [permissionPattern(previous)] });
-      } catch {
-        // A permission left behind is unused: the page signs only under the stored rpId.
-      }
-    }
     return "granted";
+  }
+
+  /**
+   * Takes `rpId` out of the list, on the person's click, then gives back its host permission, which
+   * is no longer used. The last rpId cannot be removed (the page would sign for none).
+   */
+  async remove(rpId: string, current: readonly string[]): Promise<"removed" | "error"> {
+    const rest = current.filter((r) => r !== rpId);
+    if (rest.length === current.length || rest.length === 0 || this.chrome.storage === undefined) {
+      return "error";
+    }
+    try {
+      await this.chrome.storage.local.set({ [RP_IDS_KEY]: rest });
+    } catch {
+      return "error";
+    }
+    try {
+      await this.chrome.permissions?.remove({ origins: [permissionPattern(rpId)] });
+    } catch {
+      // A permission left behind is unused: the page signs only for the rpIds of its list.
+    }
+    return "removed";
   }
 
   // ---- native messaging (CHANNELS.md §5) ----

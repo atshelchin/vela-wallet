@@ -402,6 +402,12 @@ details.hex[open] > summary {
   border: 2px dashed var(--opaque);
 }
 
+/* Who asks, when the browser verified it (a postMessage origin): a plain line, not a caution. */
+.asker-line {
+  margin: 6px 0;
+  overflow-wrap: anywhere;
+}
+
 /* ---- the slip: what is signed ----
    A slip of paper torn from a pad: its top and bottom edges perforated (a mask, no image), a
    hairline over its small print, generous margins. No shadow, no rounded card. */
@@ -2009,6 +2015,35 @@ dialog.code-view::backdrop {
 .rp-default {
   margin-left: 0.4em;
   white-space: nowrap;
+}
+
+/* The list of rpIds: each domain marked, a little smaller than a lone figure so two fit. */
+.rp-list {
+  list-style: none;
+  padding: 0;
+}
+
+.rp-item {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.settings .rp-list .v {
+  font-size: clamp(1.3rem, 1rem + 1.6vw, 1.9rem);
+}
+
+.rp-ok {
+  font-weight: 600;
+}
+
+.rp-remove {
+  font-size: 0.875rem;
+  vertical-align: middle;
+}
+
+p.rp-default,
+.rp-first {
+  margin: 6px 0 0;
 }
 
 .rp-note {

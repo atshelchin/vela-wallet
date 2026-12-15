@@ -56,7 +56,7 @@ export const strings: Strings = {
   ownDeploy: "你自己的域名",
   ownDeployNote: "：把这同一份文件放上去，哈希不变。",
   ownExtension: "Chrome 扩展",
-  ownExtensionNote: "（可从本仓库构建后加载）：其他扩展改不了它的页面。它默认使用 Vela Wallet 的 `getvela.app`，也可以设成任何你掌控的域名。",
+  ownExtensionNote: "（可从本仓库构建后加载）：其他扩展改不了它的页面。它默认使用 Vela Wallet 的 `getvela.app`和`signthis.getvela.app`，也可以设成任何你掌控的域名。",
   cardSpec: "请求、配方、答复",
   cardChannels: "URL、postMessage、Lumen Code",
   cardDeploy: "发布、完整性、威胁",
@@ -195,7 +195,7 @@ export const strings: Strings = {
   devTitle: "接入",
   devLead: "你的钱包本来就要算出合约将会核验的挑战码。把这个挑战码的配方和你期望的值发给签名页就行。",
   devOwn:
-    "signthis.dev 只是演示。真实账户请[把签名页部署在你自己的域名上](doc:deploy)，或者从本仓库构建并加载 Chrome 扩展。其他扩展改不了它的页面。它默认使用 Vela Wallet 的 `getvela.app`，也可以把任何你掌控的域名设为 `rpId`。通行密钥只能由它所属域名下的页面使用。",
+    "signthis.dev 只是演示。真实账户请[把签名页部署在你自己的域名上](doc:deploy)，或者从本仓库构建并加载 Chrome 扩展。其他扩展改不了它的页面。它默认使用 Vela Wallet 的 `getvela.app`和`signthis.getvela.app`，也可以把任何你掌控的域名设为 `rpId`。通行密钥只能由它所属域名下的页面使用。",
   ruleLabel: "协议的规则",
   rule: "请求说明挑战码由什么组成。签名页显示每一个组成部分，自己组装出挑战码，并且只签它。",
   devForTitle: "给谁用",
@@ -223,7 +223,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1 已作为 SIGNTHIS-PROTOCOL-001 发布。",
+  footerStatus: "SignThis 遵循 SIGNTHIS-PROTOCOL-002。",
   docContents: "目录",
 };
 

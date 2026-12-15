@@ -1,14 +1,11 @@
 // Which rpId the page signs for on the web (DEPLOY.md §2), as pure rules: no DOM here.
 //
-// The request names the rpId. The page signs for it when its host is that domain or a name under
-// it, label by label (signthis.getvela.app signs for getvela.app; evilgetvela.app does not). A
-// request that names none is signed for the host name, and so is one that names the host name.
-// Any other rpId must be a domain by the rule below; anything else is wrong_rp / rp_id_differs.
-//
-// This gives a host nothing it did not have: WebAuthn lets any page on that host use those rpIds,
-// so the keys the page can reach are fixed by where its files are put, not by the request.
-//
-// The Chrome extension does not use these rules: its rpId is the person's setting (settings.ts).
+// A web page signs only for its own host name (SIGNTHIS-PROTOCOL-002). A request that names none
+// is signed for the host name, and so is one that names the host name. Any other rpId is
+// wrong_rp / rp_id_differs before anything is shown or asked: a domain the host is under too,
+// although WebAuthn would let the page use it (signthis.getvela.app does not sign for
+// getvela.app). The passkeys of such a parent domain are reached through the Chrome extension,
+// whose rpIds are the person's setting (settings.ts); the page says so (parentRpId).
 
 import { parseRpId } from "./settings.ts";
 
@@ -38,11 +35,20 @@ export function isDomainRpId(rpId: string): boolean {
 
 /**
  * The rpId the page on `host` signs for, given the rpId the request names (undefined: none), or
- * null when it may not: the core then answers wrong_rp / rp_id_differs (core PageRpId).
+ * null when it may not: the core then answers wrong_rp / rp_id_differs (core PageRpId). Only the
+ * host name (SIGNTHIS-PROTOCOL-002; under -001 a domain the host is under was signed for too).
  */
 export function webRpId(named: string | undefined, host: string): string | null {
-  if (named === undefined || named === host) return host;
-  return isDomainRpId(named) && hostUnder(host, named) ? named : null;
+  return named === undefined || named === host ? host : null;
+}
+
+/**
+ * True when `named` is a domain that `host` is under, other than the host name: an rpId the browser
+ * would let the page use, which the page refuses all the same. Its passkeys sign in the Chrome
+ * extension, and the page's words after the refusal say so.
+ */
+export function parentRpId(named: string | undefined, host: string): named is string {
+  return named !== undefined && named !== host && isDomainRpId(named) && hostUnder(host, named);
 }
 
 /**

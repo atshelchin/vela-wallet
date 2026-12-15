@@ -1,6 +1,6 @@
-# SignThis channels v1
+# SignThis channels v2
 
-Part of SIGNTHIS-PROTOCOL-001 ([SPEC.md](SPEC.md), status).
+Part of SIGNTHIS-PROTOCOL-002 ([SPEC.md](SPEC.md), status). The channels are v1's, unchanged.
 
 How a request reaches the signing page and how the answer returns. The request and the answer themselves are defined in [SPEC.md](SPEC.md); a channel only carries them and never changes their meaning.
 
@@ -78,7 +78,7 @@ The requester opens `<signing page>#ch=post` with `window.open`, then:
 
 **The Chrome extension** ([DEPLOY.md](DEPLOY.md) §1.3). The requester opens `chrome-extension://<id>/sign.html#ch=post`. Chrome keeps `window.opener` for it, and `event.origin` of the page's messages is `chrome-extension://<id>`: the requester accepts only the origin it pins. When the extension is not installed, the window shows Chrome's error page and no `ready` arrives, so the requester SHOULD give up after a short time.
 
-A Safari extension has no `window.opener`, so this channel does not reach it. Not defined in v1.
+A Safari extension has no `window.opener`, so this channel does not reach it. Not defined in this protocol.
 
 ### 2.1 Who asks
 
@@ -103,7 +103,7 @@ The page keeps no list of requesters. It states who asks, as a fact, from what t
 
 [Lumen Code](https://github.com/mondaylabsltd/lumen-code/blob/main/docs/PROTOCOL.md) carries data from a screen to a camera: one side shows an animated code, the other films it. No network, no pairing.
 
-In v1 the page uses it for three things:
+The page uses it for three things:
 
 | Use | The page shows | The page films |
 | --- | --- | --- |

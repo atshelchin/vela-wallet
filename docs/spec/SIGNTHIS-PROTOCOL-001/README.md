@@ -4,8 +4,8 @@
 | --- | --- |
 | Identifier | SIGNTHIS-PROTOCOL-001 |
 | Protocol version | `v: 1` in every request and answer |
-| Status | Published 14 December 2026 (spec 111 D16) |
-| Normative text | `services/signthis/SPEC.md` (the request, the recipe, what the page shows and refuses, the answer), `services/signthis/CHANNELS.md` (how a request reaches the page and the answer returns), `services/signthis/DEPLOY.md` (versions, integrity, identities, the rpId, threats); and §4 of this page (what a requester of Vela accounts checks). English is authoritative; `SPEC.zh.md`, `CHANNELS.zh.md` and `DEPLOY.zh.md` are translations. |
+| Status | Published 14 December 2026 (spec 111 D16). For new releases replaced on 15 December 2026 by [SIGNTHIS-PROTOCOL-002](../SIGNTHIS-PROTOCOL-002/README.md), which changes one rule (a web page signs only for its own host name); this protocol stays published, unchanged, and valid for the releases that implement it |
+| Normative text | `services/signthis/SPEC.md` (the request, the recipe, what the page shows and refuses, the answer), `services/signthis/CHANNELS.md` (how a request reaches the page and the answer returns), `services/signthis/DEPLOY.md` (versions, integrity, identities, the rpId, threats); and §4 of this page (what a requester of Vela accounts checks). English is authoritative; `SPEC.zh.md`, `CHANNELS.zh.md` and `DEPLOY.zh.md` are translations. Since 15 December 2026 those files hold SIGNTHIS-PROTOCOL-002's text; this protocol's, at its last revision, is kept byte for byte in [`text/`](text/) (`normative.json`, revision 5). |
 | Machine-readable | [`request.schema.json`](request.schema.json), [`answer.schema.json`](answer.schema.json) (JSON Schema 2020-12) |
 | Record of the text | [`normative.json`](normative.json): the SHA-256 of each normative file as published |
 | Implementations | the page: `services/signthis` (its web deployments and its Chrome extension); a requester: the Vela core (`rust/crates/vela-core/src/signthis/`) and the web wallet |
@@ -103,6 +103,10 @@ The releases a Vela build accepts today (`rust/crates/vela-core/src/signthis/pin
 | --- | --- | --- | --- |
 | `624cc5a61d77c893e058363f7b51bd8f0b465396b88aa7fdbfcc82d8dd5e131f` | `25768ce` | every web endpoint, the extension | yes (the launch version) |
 | `3226f51ea3223bd6b89af56cb2e9061fdcaa4f302c63467b993b12609bff6895` | `d405c34` | every web endpoint, the extension | no |
+
+Later releases implement SIGNTHIS-PROTOCOL-002 and are listed on its page (§7 there): the first is
+`0f236eeb85f3507c5dff25cd312777e00c394f98bcefb49eb483b8c1a5165cc6`. A requester tells them apart by `H`
+(SIGNTHIS-PROTOCOL-002 §3); the messages are the same.
 
 **Identities** — the origin the browser writes into `clientDataJSON` for each kind of deployment:
 
@@ -308,3 +312,9 @@ files that has no such entry. Nothing published is rewritten.
   count in Chromium 159; DEPLOY §2 now says exactly what Chrome accepts, and the page asks only for
   exact patterns (`normative.json`, revision 4). No request or answer changes meaning, and nothing
   v1 accepted is refused: an extension that kept one rpId is a list of one.
+- **2026-12-15, kept** (Vela spec 114, owner decision O1). SIGNTHIS-PROTOCOL-002 is published: v1
+  with one rule changed, a web page signs only for its own host name. It now holds
+  `services/signthis`'s SPEC.md, CHANNELS.md and DEPLOY.md; v1's text at revision 4 is kept byte for
+  byte in [`text/`](text/), and `normative.json` revision 5 records where (its hashes are revision
+  4's). Their links to EXAMPLES.md and TOKENS.md are relative to `services/signthis`, where those
+  files are. Nothing in v1 changed.

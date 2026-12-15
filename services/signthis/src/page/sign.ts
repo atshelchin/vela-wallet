@@ -10,10 +10,10 @@
 //      as a code, films the reply and assembles the same answer (airkeys.ts, airkeys-screen.ts).
 //
 // The same bytes run in every web deployment and in the Chrome extension (DEPLOY.md §1.3, §1.6).
-// On the web the rpId is the one the request names, when the host is that domain or under it, and
-// otherwise the host name (rp-id.ts, DEPLOY.md §2). In the extension the rpId is a setting, and
-// Chrome must have given the extension host permission for it (extension.ts); opened with no
-// request, the page shows that setting.
+// On the web the rpId is the host name, and a request that names another is refused (rp-id.ts,
+// DEPLOY.md §2). In the extension the rpIds are a setting, a list; a request is signed for the one
+// it names when that is in the list, and Chrome must have given the extension host permission for
+// it (extension.ts); opened with no request, the page shows that setting.
 //
 // Requests are handled one at a time, in order of arrival.
 //
@@ -46,6 +46,7 @@ import { nativeScreen, permissionScreen, settingsScreen } from "./settings-view.
 import { pageVersion } from "./version.ts";
 import { type CredentialsLike, runCeremony } from "./webauthn.ts";
 import { webRpId } from "./rp-id.ts";
+import { extensionRpId } from "./settings.ts";
 import { credentialChanges, documentChanges, mergeChanges, type PageChange } from "./changed.ts";
 
 // ---- what changed the page (changed.ts), looked at first ----
@@ -81,23 +82,37 @@ function storage(): Storage | null {
 let s: Strings = stringsFor(chooseLocale(navigator.languages ?? [navigator.language], rememberedLocale(storage())));
 
 const version = pageVersion(document);
-/** The extension's rpId setting when the page runs from the extension package; null on the web. */
+/** The extension's rpIds setting when the page runs from the extension package; null on the web. */
 const extension = extensionSettings(location.protocol, (globalThis as { chrome?: unknown }).chrome);
 // signer.version is a label (SPEC §6); a page that is not a built sign.html says so.
 // signer.rpId is the rpId an answer reports when the request's could not be used: on the web the
-// host name, in the extension its setting, read again for each request (handle()). An answer to a
-// request the page accepted reports the rpId it used (Prepared.rpId).
+// host name, in the extension the first of its list, read again for each request (handle()). An
+// answer to a request the page accepted reports the rpId it used (Prepared.rpId).
 const signer: Signer = { version: version ?? "unknown", rpId: extension === null ? location.hostname : "" };
+/** The extension's rpIds, read again for each request (handle()); unused on the web. */
+let rpIds: readonly string[] = [];
 
 /**
- * The rpId prepare() signs for (core PageRpId): in the extension its setting; on the web the
- * request's, when the host is that domain or under it, else the host name (rp-id.ts). A page with
- * no host name (a file) has no rpId: wrong_rp / no_rp_id.
+ * The rpId prepare() signs for (core PageRpId): in the extension the one the request names when
+ * it is in the list, the first when it names none (settings.ts); on the web the host name, whatever
+ * else a request names (rp-id.ts). A page with no host name (a file), or an extension whose list
+ * cannot be read, has no rpId: wrong_rp / no_rp_id. `seen` receives the rpId the request named.
  */
-function pageRpId(): PageRpId {
-  if (extension !== null || location.hostname === "") return signer.rpId;
+function pageRpId(seen: (named: string | undefined) => void): PageRpId {
+  if (extension !== null) {
+    if (rpIds.length === 0) return "";
+    const list = rpIds;
+    return (named) => {
+      seen(named);
+      return extensionRpId(named, list);
+    };
+  }
+  if (location.hostname === "") return "";
   const host = location.hostname;
-  return (named) => webRpId(named, host);
+  return (named) => {
+    seen(named);
+    return webRpId(named, host);
+  };
 }
 
 const app = document.getElementById("app")!;
@@ -216,7 +231,8 @@ async function withAirKeys(incoming: Incoming, p: Prepared, signer: Signer, offe
   }
 }
 
-function deliver(incoming: Incoming, answer: object, p: Prepared | null, rpId: string = signer.rpId): void {
+/** `named`: the rpId the request named, when it was read (the words of a wrong_rp answer use it). */
+function deliver(incoming: Incoming, answer: object, p: Prepared | null, rpId: string = signer.rpId, named?: string): void {
   const bytes = encodeAnswer(answer);
   const delivery = incoming.reply(bytes);
   const text = new TextDecoder().decode(bytes);
@@ -237,9 +253,9 @@ function deliver(incoming: Incoming, answer: object, p: Prepared | null, rpId: s
               void scan();
             },
           };
-    const result = resultScreen(s, outcomeOf(s, answer, p?.method ?? null, rpId), text, incoming.destination, delivery, actions);
+    const result = resultScreen(s, outcomeOf(s, answer, p?.method ?? null, rpId, named, extension !== null), text, incoming.destination, delivery, actions);
     if (shown !== null) append(result, shown.element);
-    // In the extension the rpId is a setting the person can change: point to it.
+    // In the extension the rpIds are a setting the person can change: point to it.
     if (wrongRp) append(result, h("p", {}, h("a", { class: "button", href: "sign.html", target: "_blank", rel: "noopener" }, s.t.settings.open)));
     return result;
   });
@@ -248,18 +264,23 @@ function deliver(incoming: Incoming, answer: object, p: Prepared | null, rpId: s
 
 async function handle(incoming: Incoming): Promise<void> {
   if (extension !== null) {
-    signer.rpId = (await extension.load()).rpId;
+    rpIds = (await extension.load()).rpIds;
+    signer.rpId = rpIds[0] ?? "";
   }
   if ("error" in incoming.request) {
     deliver(incoming, errorAnswer({}, signer, incoming.request.code ?? "malformed", incoming.request.error), null);
     return;
   }
   let p: Prepared;
+  let named: string | undefined;
   try {
-    p = prepare(incoming.request.bytes, pageRpId());
+    p = prepare(
+      incoming.request.bytes,
+      pageRpId((rp) => (named = rp)),
+    );
   } catch (error) {
     if (error instanceof RequestError) {
-      deliver(incoming, errorAnswer({ id: error.id, requestHash: error.requestHash }, signer, error.code, error.reason), null);
+      deliver(incoming, errorAnswer({ id: error.id, requestHash: error.requestHash }, signer, error.code, error.reason), null, signer.rpId, named);
     } else {
       deliver(incoming, errorAnswer({}, signer, "failed", "internal_error"), null);
     }
@@ -453,7 +474,8 @@ async function startNative(settings: NonNullable<typeof extension>, app: string)
     location.reload();
     return;
   }
-  const rpId = (await settings.load()).rpId;
+  // `ready` states one rpId (CHANNELS.md §5): the first of the list, the one a request naming none is signed for.
+  const rpId = (await settings.load()).rpIds[0] ?? "";
   const session = new NativeSession(
     {
       connect: (name) => settings.connectNative(name),

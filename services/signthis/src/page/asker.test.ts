@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { LOCALE_CODES } from "../locale/locales.ts";
-import { type AskerNote, askerNote, askerText, isSiteOf } from "./asker.ts";
+import { type AskerNote, askerCaution, askerNote, askerText, isSiteOf } from "./asker.ts";
 import type { Requester } from "./channel.ts";
 import { stringsFor } from "./i18n.ts";
 
@@ -55,7 +55,7 @@ describe("what the page says about who asks", () => {
     expect(askerNote(origin("http://localhost:8788"), "localhost")).toBeNull();
   });
 
-  test("postMessage from any other origin: that it is not a site of the rpId", () => {
+  test("postMessage from any other origin: where it comes from (the wallet asking for signthis.getvela.app's keys too)", () => {
     for (const o of ["https://evilgetvela.app", "https://getvela.app.evil", "http://wallet.getvela.app", "https://wallet.getvela.app", "null"]) {
       const rpId = o === "https://wallet.getvela.app" ? "signthis.getvela.app" : "getvela.app";
       expect(askerNote(origin(o), rpId)).toEqual({ kind: "other-origin", origin: o });
@@ -83,6 +83,14 @@ describe("what the page says about who asks", () => {
   test("an unreadable address: nothing (it is answered malformed, never shown)", () => {
     expect(askerNote({ kind: "unknown" }, "getvela.app")).toBeNull();
   });
+
+  test("a postMessage origin is a plain line, a fact the browser verified; every other line is a caution", () => {
+    expect(askerCaution({ kind: "other-origin", origin: "https://wallet.getvela.app" })).toBe(false);
+    expect(askerCaution({ kind: "extension", origin: EXTENSION })).toBe(false);
+    for (const note of [{ kind: "link", app: "vela" }, { kind: "link", app: null }, { kind: "camera" }, { kind: "paste" }, { kind: "native", host: "dev.signthis.example" }] as AskerNote[]) {
+      expect(askerCaution(note)).toBe(true);
+    }
+  });
 });
 
 describe("the words", () => {
@@ -90,33 +98,33 @@ describe("the words", () => {
   const zh = stringsFor("zh-CN");
 
   test("English: a statement of fact, nothing to tick", () => {
-    expect(askerText(en, { kind: "other-origin", origin: "https://evil.example" }, "getvela.app")).toBe("This request comes from https://evil.example, which is not a site of getvela.app.");
-    expect(askerText(en, { kind: "extension", origin: EXTENSION }, "getvela.app")).toBe(`This request comes from ${EXTENSION}, a browser extension, not a site of getvela.app.`);
-    expect(askerText(en, { kind: "link", app: "vela" }, "getvela.app")).toBe("Anyone can make a link to this page. The answer goes to the app that opens signthis-vela:// links.");
-    expect(askerText(en, { kind: "link", app: null }, "getvela.app")).toBe("Anyone can make a link to this page, and this one names no app.");
+    expect(askerText(en, { kind: "other-origin", origin: "https://wallet.getvela.app" })).toBe("Request from https://wallet.getvela.app.");
+    expect(askerText(en, { kind: "extension", origin: EXTENSION })).toBe(`Request from ${EXTENSION}, a browser extension.`);
+    expect(askerText(en, { kind: "link", app: "vela" })).toBe("Anyone can make a link to this page. The answer goes to the app that opens signthis-vela:// links.");
+    expect(askerText(en, { kind: "link", app: null })).toBe("Anyone can make a link to this page, and this one names no app.");
     expect(en.text(en.t.passkeysOf, { rpId: "getvela.app" })).toBe("Signs with the passkeys of getvela.app");
-    expect(askerText(en, { kind: "camera" }, "getvela.app")).toBe("Anyone can show this page a code. The answer is shown as a code, for whoever films it.");
-    expect(askerText(en, { kind: "paste" }, "getvela.app")).toBe("Anyone can give you text to paste. The answer is shown here, for you to copy.");
-    expect(askerText(en, { kind: "native", host: "dev.signthis.example" }, "getvela.app")).toBe("Any program on this computer can register as dev.signthis.example. The answer goes back to it.");
+    expect(askerText(en, { kind: "camera" })).toBe("Anyone can show this page a code. The answer is shown as a code, for whoever films it.");
+    expect(askerText(en, { kind: "paste" })).toBe("Anyone can give you text to paste. The answer is shown here, for you to copy.");
+    expect(askerText(en, { kind: "native", host: "dev.signthis.example" })).toBe("Any program on this computer can register as dev.signthis.example. The answer goes back to it.");
   });
 
   test("Chinese", () => {
-    expect(askerText(zh, { kind: "other-origin", origin: "https://evil.example" }, "getvela.app")).toBe("这个请求来自 https://evil.example，它不是 getvela.app 的站点。");
-    expect(askerText(zh, { kind: "link", app: "vela" }, "getvela.app")).toBe("任何人都能做出打开本页的链接。答复交给打开 signthis-vela:// 链接的应用。");
+    expect(askerText(zh, { kind: "other-origin", origin: "https://wallet.getvela.app" })).toBe("请求来自 https://wallet.getvela.app。");
+    expect(askerText(zh, { kind: "link", app: "vela" })).toBe("任何人都能做出打开本页的链接。答复交给打开 signthis-vela:// 链接的应用。");
   });
 
   test("every language fills every line, with the values in it", () => {
     const notes: AskerNote[] = [{ kind: "other-origin", origin: "https://o.example" }, { kind: "extension", origin: EXTENSION }, { kind: "link", app: "zz9" }, { kind: "link", app: null }];
     for (const code of LOCALE_CODES) {
       const s = stringsFor(code);
-      const [other, extension, named, none] = notes.map((note) => askerText(s, note, "r.example"));
-      expect(`${code}: ${other!.includes("https://o.example") && other!.includes("r.example")}`).toBe(`${code}: true`);
-      expect(`${code}: ${extension!.includes(EXTENSION) && extension!.includes("r.example")}`).toBe(`${code}: true`);
+      const [other, extension, named, none] = notes.map((note) => askerText(s, note));
+      expect(`${code}: ${other!.includes("https://o.example") && !/[{}⚠]/.test(other!)}`).toBe(`${code}: true`);
+      expect(`${code}: ${extension!.includes(EXTENSION) && !/[{}⚠]/.test(extension!)}`).toBe(`${code}: true`);
       expect(`${code}: ${named!.includes("signthis-zz9://")}`).toBe(`${code}: true`);
       expect(`${code}: ${none!.length > 0 && !/[{}]/.test(none!)}`).toBe(`${code}: true`);
       expect(`${code}: ${s.text(s.t.passkeysOf, { rpId: "r.example" }).includes("r.example")}`).toBe(`${code}: true`);
-      for (const note of [{ kind: "camera" }, { kind: "paste" }] as AskerNote[]) expect(`${code}: ${askerText(s, note, "r.example").length > 10}`).toBe(`${code}: true`);
-      expect(`${code}: ${askerText(s, { kind: "native", host: "dev.signthis.zz9" }, "r.example").includes("dev.signthis.zz9")}`).toBe(`${code}: true`);
+      for (const note of [{ kind: "camera" }, { kind: "paste" }] as AskerNote[]) expect(`${code}: ${askerText(s, note).length > 10}`).toBe(`${code}: true`);
+      expect(`${code}: ${askerText(s, { kind: "native", host: "dev.signthis.zz9" }).includes("dev.signthis.zz9")}`).toBe(`${code}: true`);
     }
   });
 });

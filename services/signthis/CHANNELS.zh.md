@@ -1,6 +1,6 @@
-# SignThis 通道 v1
+# SignThis 通道 v2
 
-SIGNTHIS-PROTOCOL-001 的一部分（见 [SPEC.zh.md](SPEC.zh.md) 的状态说明）。
+SIGNTHIS-PROTOCOL-002 的一部分（见 [SPEC.zh.md](SPEC.zh.md) 的状态说明）。各通道与 v1 相同，原样不变。
 
 > 本文是 [CHANNELS.md](CHANNELS.md) 的中文译本。两者不一致时以英文版为准。
 
@@ -80,7 +80,7 @@ signthis://sign-result?r=<base64url(答复)>            否则
 
 **Chrome 扩展**（见 [DEPLOY.zh.md](DEPLOY.zh.md) 第 1.3 节）。请求方打开 `chrome-extension://<id>/sign.html#ch=post`。Chrome 为它保留 `window.opener`，签名页消息的 `event.origin` 是 `chrome-extension://<id>`：请求方只接受它钉住的那个源。扩展没有安装时，窗口显示 Chrome 的错误页，收不到 `ready`，所以请求方应当在短时间后放弃。
 
-Safari 扩展没有 `window.opener`，这条通道到不了它。v1 不定义。
+Safari 扩展没有 `window.opener`，这条通道到不了它。本协议不定义。
 
 ### 2.1 谁在请求
 
@@ -105,7 +105,7 @@ Safari 扩展没有 `window.opener`，这条通道到不了它。v1 不定义。
 
 [Lumen Code](https://github.com/mondaylabsltd/lumen-code/blob/main/docs/PROTOCOL.md) 把数据从屏幕传到摄像头：一方显示动态码，另一方拍下它。不联网，不配对。
 
-v1 里页面在三处用它：
+页面在三处用它：
 
 | 用途 | 页面显示 | 页面拍摄 |
 | --- | --- | --- |

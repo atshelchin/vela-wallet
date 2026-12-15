@@ -1,6 +1,7 @@
-// SIGNTHIS-PROTOCOL-001 conformance, the page's side (spec 111 D16): what this page accepts and
-// what it answers, against the specification's JSON Schemas in
-// docs/spec/SIGNTHIS-PROTOCOL-001/ (request.schema.json, answer.schema.json).
+// SIGNTHIS-PROTOCOL-002 conformance, the page's side (spec 111 D16, spec 114): what this page
+// accepts and what it answers, against the specification's JSON Schemas in
+// docs/spec/SIGNTHIS-PROTOCOL-002/ (request.schema.json, answer.schema.json). They are
+// SIGNTHIS-PROTOCOL-001's but for their names (checked below): -002 changes a rule, no message.
 //
 // - Every request the page accepts (prepare() returns) among SignThis's vectors and the
 //   development samples validates against the request schema: the schema allows everything the
@@ -22,7 +23,8 @@ import { samples } from "./samples.ts";
 import { assertSupported, validate } from "../../../scripts/spec/json-schema.mjs";
 
 const ROOT = join(import.meta.dir, "..");
-const SPEC = join(ROOT, "..", "..", "docs", "spec", "SIGNTHIS-PROTOCOL-001");
+const SPEC = join(ROOT, "..", "..", "docs", "spec", "SIGNTHIS-PROTOCOL-002");
+const SPEC_001 = join(ROOT, "..", "..", "docs", "spec", "SIGNTHIS-PROTOCOL-001");
 const readJson = (path: string): unknown => JSON.parse(readFileSync(path, "utf8"));
 const requestSchema = readJson(join(SPEC, "request.schema.json")) as Record<string, unknown>;
 const answerSchema = readJson(join(SPEC, "answer.schema.json")) as Record<string, unknown>;
@@ -194,5 +196,17 @@ describe("every answer the page builds is an answer the schema allows", () => {
     expect(validate(answerSchema, { ...answer, result: {} }).length).toBeGreaterThan(0);
     const { error: _error, ...neither } = answer;
     expect(validate(answerSchema, neither).length).toBeGreaterThan(0);
+  });
+});
+
+describe("SIGNTHIS-PROTOCOL-002's schemas", () => {
+  test("are SIGNTHIS-PROTOCOL-001's but for $id and title: the messages did not change", () => {
+    for (const name of ["request.schema.json", "answer.schema.json"]) {
+      const { $id: id2, title: title2, ...v2 } = readJson(join(SPEC, name)) as Json;
+      const { $id: id1, title: title1, ...v1 } = readJson(join(SPEC_001, name)) as Json;
+      expect(v2).toEqual(v1);
+      expect([id1, id2]).toEqual([`urn:vela:spec:SIGNTHIS-PROTOCOL-001:${name.split(".")[0]}`, `urn:vela:spec:SIGNTHIS-PROTOCOL-002:${name.split(".")[0]}`]);
+      expect(title2).not.toBe(title1);
+    }
   });
 });

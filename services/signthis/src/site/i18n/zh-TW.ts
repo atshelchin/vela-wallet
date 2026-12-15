@@ -55,7 +55,7 @@ export const strings: Strings = {
   ownDeploy: "你自己的網域",
   ownDeployNote: "：把同一份檔案放上去，雜湊值不會變。",
   ownExtension: "Chrome 擴充功能",
-  ownExtensionNote: "（可從本儲存庫建置後載入）：其他擴充功能改不了它的頁面。它預設使用 Vela Wallet 的 `getvela.app`，也可以設成任何你掌控的網域。",
+  ownExtensionNote: "（可從本儲存庫建置後載入）：其他擴充功能改不了它的頁面。它預設使用 Vela Wallet 的 `getvela.app`和`signthis.getvela.app`，也可以設成任何你掌控的網域。",
   cardSpec: "請求、配方、回覆",
   cardChannels: "URL、postMessage、Lumen Code",
   cardDeploy: "發布、完整性、威脅",
@@ -194,7 +194,7 @@ export const strings: Strings = {
   devTitle: "整合",
   devLead: "你的錢包本來就會計算合約要驗證的挑戰碼。把這個挑戰碼的配方，連同你預期的值，一起送給簽署頁面。",
   devOwn:
-    "signthis.dev 只是示範。真實帳戶請[把簽署頁部署在你自己的網域上](doc:deploy)，或從本儲存庫建置並載入 Chrome 擴充功能。其他擴充功能改不了它的頁面。它預設使用 Vela Wallet 的 `getvela.app`，也可以把任何你掌控的網域設為 `rpId`。通行密鑰只能由它所屬網域下的頁面使用。",
+    "signthis.dev 只是示範。真實帳戶請[把簽署頁部署在你自己的網域上](doc:deploy)，或從本儲存庫建置並載入 Chrome 擴充功能。其他擴充功能改不了它的頁面。它預設使用 Vela Wallet 的 `getvela.app`和`signthis.getvela.app`，也可以把任何你掌控的網域設為 `rpId`。通行密鑰只能由它所屬網域下的頁面使用。",
   ruleLabel: "協定的規則",
   rule: "請求說明挑戰碼由什麼組成。頁面顯示每一個部分，自己組出挑戰碼，而且只簽署它。",
   devForTitle: "適用對象",
@@ -222,7 +222,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1 已發布為 SIGNTHIS-PROTOCOL-001。",
+  footerStatus: "SignThis 遵循 SIGNTHIS-PROTOCOL-002。",
   docContents: "目錄",
 };
 

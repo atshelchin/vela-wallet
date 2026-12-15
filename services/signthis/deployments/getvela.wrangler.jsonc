@@ -8,8 +8,9 @@
 // Every file is served at its exact path (html_handling "none"): …/b/<H>/sign.html must answer
 // itself, with no redirect, so that a requester on another origin can fetch it and check its hash.
 // The response headers come from out/_headers, written by the build; "/" shows the site's homepage
-// (out/_redirects). A wallet opens b/<H>/sign.html; a request that names "rpId": "getvela.app" is
-// signed with the passkeys of getvela.app, because this host is under that domain (DEPLOY.md §2).
+// (out/_redirects). A wallet opens b/<H>/sign.html; it signs with the passkeys of
+// signthis.getvela.app, this host's own name. A request that names "rpId": "getvela.app" is refused
+// there (SIGNTHIS-PROTOCOL-002, DEPLOY.md §2): those passkeys sign in the extension.
 {
 	"name": "signthis-getvela",
 	"compatibility_date": "2026-11-13",

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { errorAnswer, prepare, RequestError, utf8Encode } from "../core/index.ts";
 import { signinRequest } from "../requester/requests.ts";
-import { hostUnder, isDomainRpId, passkeysLine, webRpId } from "./rp-id.ts";
+import { hostUnder, isDomainRpId, parentRpId, passkeysLine, webRpId } from "./rp-id.ts";
 
-// DEPLOY.md §2: on the web, the request names the rpId; the page signs for it when its host is
-// that domain or a name under it, label by label, and the rpId is a domain.
+// DEPLOY.md §2: on the web the page signs for its own host name only (SIGNTHIS-PROTOCOL-002); a
+// request that names another rpId, a domain the host is under included, is wrong_rp.
 
 const ID = `0x${"11".repeat(16)}`;
 const NONCE = `0x${"22".repeat(16)}`;
@@ -77,13 +77,34 @@ describe("the rpId the web page signs for", () => {
     expect(webRpId(undefined, "localhost")).toBe("localhost");
   });
 
-  test("the host name itself, or a domain the host is under", () => {
+  test("the host name itself, and nothing else (SIGNTHIS-PROTOCOL-002)", () => {
     expect(webRpId("signthis.getvela.app", "signthis.getvela.app")).toBe("signthis.getvela.app");
-    expect(webRpId("getvela.app", "signthis.getvela.app")).toBe("getvela.app");
     expect(webRpId("getvela.app", "getvela.app")).toBe("getvela.app");
-    expect(webRpId("getvela.app", "a.b.getvela.app")).toBe("getvela.app");
     // On loopback, the host name as it is: localhost signs for localhost.
     expect(webRpId("localhost", "localhost")).toBe("localhost");
+  });
+
+  test("refused: a domain the host is under, although the browser would allow it", () => {
+    expect(webRpId("getvela.app", "signthis.getvela.app")).toBeNull();
+    expect(webRpId("getvela.app", "a.b.getvela.app")).toBeNull();
+    expect(webRpId("b.getvela.app", "a.b.getvela.app")).toBeNull();
+    expect(webRpId("example.com", "sign.example.com")).toBeNull();
+  });
+
+  test("a parent domain is told apart, for the words that point to the extension", () => {
+    expect(parentRpId("getvela.app", "signthis.getvela.app")).toBe(true);
+    expect(parentRpId("getvela.app", "a.b.getvela.app")).toBe(true);
+    for (const [named, host] of [
+      [undefined, "signthis.getvela.app"],
+      ["signthis.getvela.app", "signthis.getvela.app"],
+      ["getvela.app", "evilgetvela.app"],
+      ["evil.example", "signthis.getvela.app"],
+      ["x.signthis.getvela.app", "signthis.getvela.app"],
+      ["app", "signthis.getvela.app"],
+      ["localhost", "dev.localhost"],
+    ] as const) {
+      expect(`${named} on ${host}: ${parentRpId(named, host)}`).toBe(`${named} on ${host}: false`);
+    }
   });
 
   test("refused: a domain the host is not under", () => {
@@ -112,7 +133,6 @@ describe("the rpId the web page signs for", () => {
   });
 
   test("through prepare(): the rpId used, or wrong_rp / rp_id_differs before anything is read further", () => {
-    expect(onHost("signthis.getvela.app", "getvela.app")).toBe("getvela.app");
     expect(onHost("signthis.getvela.app", undefined)).toBe("signthis.getvela.app");
     expect(onHost("signthis.getvela.app", "signthis.getvela.app")).toBe("signthis.getvela.app");
     expect(onHost("localhost", "localhost")).toBe("localhost");
@@ -125,6 +145,8 @@ describe("the rpId the web page signs for", () => {
       ["signthis.getvela.app", "x.signthis.getvela.app"],
       ["127.0.0.1", "0.0.1"],
       ["signthis.dev", "getvela.app"],
+      ["signthis.getvela.app", "getvela.app"],
+      ["a.b.getvela.app", "getvela.app"],
     ] as const) {
       expect(`${host} ${rpId}: ${onHost(host, rpId)}`).toBe(`${host} ${rpId}: wrong_rp / rp_id_differs`);
     }
@@ -142,9 +164,9 @@ describe("the rpId the web page signs for", () => {
   });
 
   test("the answer's signer.rpId is the rpId used", () => {
-    const p = prepare(requestBytes("getvela.app"), (named) => webRpId(named, "signthis.getvela.app"));
+    const p = prepare(requestBytes("signthis.getvela.app"), (named) => webRpId(named, "signthis.getvela.app"));
     const answer = errorAnswer(p, { version: `0x${"ab".repeat(32)}`, rpId: p.rpId }, "user_rejected", "declined") as { signer: { rpId: string } };
-    expect(answer.signer.rpId).toBe("getvela.app");
+    expect(answer.signer.rpId).toBe("signthis.getvela.app");
   });
 
   test("one rpId, as the extension passes it, is unchanged: equal or absent, else rp_id_differs", () => {

@@ -97,7 +97,8 @@ class Authenticator {
 
 	constructor(
 		private context: BrowserContext,
-		readonly key: Key
+		readonly key: Key,
+		readonly rpId: string = RP_ID
 	) {
 		// A page that closes before it is reached (a refused navigation) signs nothing.
 		context.on('page', (page) => void this.ready(page).catch(() => undefined));
@@ -130,7 +131,7 @@ class Authenticator {
 			credential: {
 				credentialId: this.key.credentialId.toString('base64'),
 				isResidentCredential: true,
-				rpId: RP_ID,
+				rpId: this.rpId,
 				privateKey: this.key.pkcs8.toString('base64'),
 				userHandle: Buffer.from('Vela').toString('base64'),
 				signCount: 0
@@ -187,12 +188,13 @@ async function expectUsableAssertion(
 	assertion: Assertion,
 	key: Key,
 	digestHex: string,
-	origin: string
+	origin: string,
+	rpId: string = RP_ID
 ): Promise<void> {
 	const auth = unhex(assertion.authenticatorData);
 	const client = unhex(assertion.clientDataJSON);
 	expect(hex(auth.subarray(0, 32)), 'rpIdHash').toBe(
-		createHash('sha256').update(RP_ID).digest('hex')
+		createHash('sha256').update(rpId).digest('hex')
 	);
 	expect(auth[32] & 0x04, 'the user verified').toBe(0x04);
 	const data = JSON.parse(client.toString('utf8')) as {
@@ -295,12 +297,16 @@ interface Scene {
 	digest: string;
 }
 
-/** A fresh context in world `name`, the person's passkey in it, and `url` open. */
-async function scene(name: keyof typeof edges, url = `${WALLET}/en`): Promise<Scene> {
+/** A fresh context in world `name`, the person's passkey (of `rpId`) in it, and `url` open. */
+async function scene(
+	name: keyof typeof edges,
+	url = `${WALLET}/en`,
+	rpId: string = RP_ID
+): Promise<Scene> {
 	const browser = await world(name);
 	const context = await browser.newContext();
 	const key = await makeKey();
-	const authenticator = new Authenticator(context, key);
+	const authenticator = new Authenticator(context, key, rpId);
 	const page = await context.newPage();
 	await authenticator.ready(page);
 	await page.goto(url);
@@ -357,7 +363,7 @@ async function expectUntouched(authenticator: Authenticator): Promise<void> {
 	expect(await authenticator.uses()).toEqual({ asserted: 0, added: 0, signCount: 0 });
 }
 
-function signThisSamples(credentialIdHex: string): Samples {
+function signThisSamples(credentialIdHex: string, rpId: string = RP_ID): Samples {
 	const out = execFileSync(
 		'bun',
 		[
@@ -370,7 +376,7 @@ function signThisSamples(credentialIdHex: string): Samples {
 		{
 			cwd: SIGNTHIS,
 			encoding: 'utf8',
-			env: { ...process.env, SAMPLE_RP: RP_ID, SAMPLE_CRED: `0x${credentialIdHex}` }
+			env: { ...process.env, SAMPLE_RP: rpId, SAMPLE_CRED: `0x${credentialIdHex}` }
 		}
 	);
 	return JSON.parse(out) as Samples;
@@ -738,11 +744,14 @@ async function post(page: Page, request: Record<string, unknown>): Promise<strin
 const responses = (page: Page): Promise<string[]> =>
 	page.evaluate(() => (window as unknown as Attacked).__attacker.signThisResponses());
 
+// The web SignThis signs only for its own host name (SIGNTHIS-PROTOCOL-002, spec 114 C4): N3–N5
+// use a passkey of rpId signthis.getvela.app; a getvela.app request is refused there before
+// anything is shown (signthis-rp-id-boundary.e2e.ts), and getvela.app keys sign in the extension (N9).
 test.describe('N3–N6 — SignThis, asked by the compromised wallet', () => {
 	test('N3: a request whose expect is not the challenge SignThis builds is answered mismatch, unsigned', async () => {
-		const s = await scene('zone');
+		const s = await scene('zone', undefined, SIGNTHIS_HOST);
 		try {
-			const samples = signThisSamples(hex(s.key.credentialId));
+			const samples = signThisSamples(hex(s.key.credentialId), SIGNTHIS_HOST);
 			await openSignThis(s);
 			await post(s.page, samples.mismatch.request);
 			await expect.poll(() => responses(s.page)).toHaveLength(1);
@@ -756,9 +765,9 @@ test.describe('N3–N6 — SignThis, asked by the compromised wallet', () => {
 	});
 
 	test('N4 + N5: SignThis shows the facts it decoded, names a contradicting claim, and signs only on its own click', async () => {
-		const s = await scene('zone');
+		const s = await scene('zone', undefined, SIGNTHIS_HOST);
 		try {
-			const samples = signThisSamples(hex(s.key.credentialId));
+			const samples = signThisSamples(hex(s.key.credentialId), SIGNTHIS_HOST);
 			const signthis = await openSignThis(s);
 			// 25 USDC to 0x2222…, on Base; the requester's claims say 2.5 USDC.
 			const request = samples['claims-amount'];
@@ -772,9 +781,12 @@ test.describe('N3–N6 — SignThis, asked by the compromised wallet', () => {
 			// The claim, as a claim, and the difference named.
 			expect(text).toMatch(/The requester says .*amount 2\.5 USDC not checked/);
 			expect(text).toContain('The requester says 2.5 USDC. What is signed is 25 USDC.');
-			// The compromised wallet is a site of the rpId: SignThis names it, verified, with no
-			// caution (CHANNELS §2.1) — such a site is trusted by the domain, not by SignThis.
+			// The wallet is not a site of signthis.getvela.app: SignThis names it, verified, and
+			// states it as a plain line, with no caution (CHANNELS §2.1, SIGNTHIS-PROTOCOL-001
+			// amendment 3).
 			expect(text).toContain(`From ${WALLET} ✓ verified`);
+			await expect(signthis.locator('.asker-line')).toHaveText(`Request from ${WALLET}.`);
+			await expect(signthis.locator('.alert-asker')).toHaveCount(0);
 			// N5: no answer and no use of the passkey while nobody clicks on SignThis's page.
 			await signthis.waitForTimeout(5_000);
 			expect(await responses(s.page)).toEqual([]);
@@ -790,7 +802,8 @@ test.describe('N3–N6 — SignThis, asked by the compromised wallet', () => {
 				answer.result.assertion,
 				s.key,
 				request.expect.replace(/^0x/, ''),
-				SIGNTHIS_ORIGIN
+				SIGNTHIS_ORIGIN,
+				SIGNTHIS_HOST
 			);
 		} finally {
 			await s.context.close();

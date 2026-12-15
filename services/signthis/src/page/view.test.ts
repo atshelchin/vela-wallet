@@ -104,6 +104,15 @@ describe("strings", () => {
     expect(explain(s, "user_rejected", "timeout", "")).toEqual([en.t.explain.timeout]);
     expect(explain(s, "wrong_rp", "", "signthis.dev")).toEqual(["The request is for the passkeys of another site; this page signs for signthis.dev."]);
     expect(explain(s, "wrong_rp", "", "")).toEqual([en.t.explain.wrong_rp_none]);
+    // On the web, a domain the host is under: refused, and its passkeys sign in the extension (DEPLOY.md §2).
+    expect(explain(s, "wrong_rp", "rp_id_differs", "signthis.getvela.app", "getvela.app")).toEqual([
+      "This page signs only for signthis.getvela.app. For passkeys of getvela.app, use the SignThis extension for Chrome.",
+    ]);
+    expect(explain(s, "wrong_rp", "rp_id_differs", "signthis.getvela.app", "evil.example")).toEqual([
+      "The request is for the passkeys of another site; this page signs for signthis.getvela.app.",
+    ]);
+    // In the extension, an rpId not in its list.
+    expect(explain(s, "wrong_rp", "rp_id_differs", "getvela.app", "example.com", true)).toEqual(["This extension is not set up for the passkeys of example.com."]);
     expect(outcomeOf(s, { v: 1, result: {} }, "get", "x")).toEqual({ ok: true, method: "get", explanation: [] });
     expect(outcomeOf(s, { v: 1, error: { code: "mismatch", reason: "bytes_differ" } }, null, "x")).toEqual({
       ok: false,

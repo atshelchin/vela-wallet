@@ -169,9 +169,9 @@ export interface Dict {
   /** {rpId}: under who asked, for `get`, when the rpId is not the page's host name (SPEC §4) */
   passkeysOf: string;
   // Who asks, above the slip (CHANNELS.md §2.1). A statement: nothing to acknowledge.
-  /** {origin} {rpId}: postMessage from an origin that is not a site of the rpId */
+  /** {origin}: postMessage from an origin that is not a site of the rpId; a plain fact, no caution */
   askerOrigin: string;
-  /** {origin} {rpId}: postMessage from a browser extension */
+  /** {origin}: postMessage from a browser extension; a plain fact, no caution */
   askerExtension: string;
   /** {app}: a link that names an app */
   askerLink: string;
@@ -354,6 +354,10 @@ export interface Dict {
     wrong_rp_none: string;
     /** {rpId}: the extension has no host permission for its rpId (DEPLOY.md §2) */
     wrong_rp_permission: string;
+    /** {rpId} {host}: on the web, a domain the host is under; its passkeys sign in the extension (DEPLOY.md §2) */
+    wrong_rp_parent: string;
+    /** {rpId}: in the extension, an rpId not in its list; the settings link follows */
+    wrong_rp_list: string;
     mismatch: string;
     refused: string;
     not_discoverable: string;
@@ -485,8 +489,10 @@ export interface Dict {
     isDefault: string;
     /** In place of the rpId when none can be read. */
     none: string;
-    /** One sentence on getvela.app, the default. */
+    /** One sentence on Vela Wallet's domains, the default list. */
     vela: string;
+    /** Under the list when it holds several: a request that names none uses the first. */
+    firstNote: string;
     /** The rule: a domain you control; another domain, other keys. */
     advice: string;
     allowed: string;
@@ -497,12 +503,17 @@ export interface Dict {
     chromeWords: string;
     askTitle: string;
     askBody: string;
+    /** The label of the field that adds a domain. */
     changeLabel: string;
     change: string;
-    /** {from} */
-    confirm: string;
     /** {to} */
-    switchTo: string;
+    addTo: string;
+    /** The button on a row of the list. */
+    remove: string;
+    /** {rpId}: what removing it means */
+    removeConfirm: string;
+    /** {rpId} */
+    removeIt: string;
     cancel: string;
     /** {rpId} */
     same: string;

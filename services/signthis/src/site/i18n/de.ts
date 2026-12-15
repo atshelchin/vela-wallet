@@ -59,7 +59,7 @@ export const strings: Strings = {
   ownDeploy: "Ihre eigene Domain",
   ownDeployNote: ": Legen Sie dieselben Dateien dort ab. Der Hash bleibt gleich.",
   ownExtension: "Die Chrome-Erweiterung",
-  ownExtensionNote: " (aus diesem Repository gebaut): Andere Erweiterungen können ihre Seite nicht verändern. Sie nutzt standardmäßig `getvela.app` von Vela Wallet und nimmt jede Domain an, die Sie kontrollieren.",
+  ownExtensionNote: " (aus diesem Repository gebaut): Andere Erweiterungen können ihre Seite nicht verändern. Sie nutzt standardmäßig `getvela.app` und `signthis.getvela.app` von Vela Wallet und nimmt jede Domain an, die Sie kontrollieren.",
   cardSpec: "Anfrage, Rezept, Antwort",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Hosting, Integrität, Bedrohungen",
@@ -213,7 +213,7 @@ export const strings: Strings = {
   devLead:
     "Ihre Wallet berechnet bereits die Challenge, die ihr Smart Contract prüfen wird. Schicken Sie der Signierseite das Rezept dieser Challenge und den Wert, den Sie erwarten.",
   devOwn:
-    "signthis.dev ist eine Demonstration. Für echte Konten [betreiben Sie die Seite auf Ihrer eigenen Domain](doc:deploy) oder bauen die Chrome-Erweiterung aus diesem Repository und laden sie. Andere Erweiterungen können ihre Seite nicht verändern. Sie nutzt standardmäßig `getvela.app` von Vela Wallet und nimmt jede Domain, die Sie kontrollieren, als `rpId` an. Ein Passkey kann nur von Seiten auf der Domain verwendet werden, zu der er gehört.",
+    "signthis.dev ist eine Demonstration. Für echte Konten [betreiben Sie die Seite auf Ihrer eigenen Domain](doc:deploy) oder bauen die Chrome-Erweiterung aus diesem Repository und laden sie. Andere Erweiterungen können ihre Seite nicht verändern. Sie nutzt standardmäßig `getvela.app` und `signthis.getvela.app` von Vela Wallet und nimmt jede Domain, die Sie kontrollieren, als `rpId` an. Ein Passkey kann nur von Seiten auf der Domain verwendet werden, zu der er gehört.",
   ruleLabel: "Die Regel",
   rule: "Die Anfrage gibt an, woraus die Challenge besteht. Die Seite zeigt jeden Bestandteil, bildet die Challenge selbst und signiert nur diese.",
   devForTitle: "Für",
@@ -244,7 +244,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1 ist als SIGNTHIS-PROTOCOL-001 veröffentlicht.",
+  footerStatus: "SignThis folgt SIGNTHIS-PROTOCOL-002.",
   docContents: "Inhalt",
 };
 

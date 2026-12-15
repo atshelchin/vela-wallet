@@ -55,7 +55,7 @@ export const strings: Strings = {
   ownDeploy: "自分のドメイン",
   ownDeployNote: "：同じファイルをそこに置きます。ハッシュは変わりません。",
   ownExtension: "Chrome 拡張機能",
-  ownExtensionNote: "（このリポジトリからビルドして読み込めます）：ほかの拡張機能は、この拡張機能のページを変更できません。既定では Vela Wallet の `getvela.app` を使い、自分の管理するどのドメインにも変えられます。",
+  ownExtensionNote: "（このリポジトリからビルドして読み込めます）：ほかの拡張機能は、この拡張機能のページを変更できません。既定では Vela Wallet の `getvela.app`と`signthis.getvela.app` を使い、自分の管理するどのドメインにも変えられます。",
   cardSpec: "リクエスト、レシピ、応答",
   cardChannels: "URL、postMessage、Lumen Code",
   cardDeploy: "公開、完全性、脅威",
@@ -195,7 +195,7 @@ export const strings: Strings = {
   devTitle: "組み込み",
   devLead: "ウォレットはすでに、コントラクトが確認するチャレンジを計算しています。署名ページには、そのチャレンジのレシピと、期待する値を送ります。",
   devOwn:
-    "signthis.dev はデモです。実際のアカウントには、[署名ページを自分のドメインに置く](doc:deploy)か、このリポジトリから Chrome 拡張機能をビルドして読み込んでください。ほかの拡張機能は、この拡張機能のページを変更できません。既定では Vela Wallet の `getvela.app` を使い、自分の管理するどのドメインでも `rpId` にできます。パスキーは、それが属するドメイン上のページからしか使えません。",
+    "signthis.dev はデモです。実際のアカウントには、[署名ページを自分のドメインに置く](doc:deploy)か、このリポジトリから Chrome 拡張機能をビルドして読み込んでください。ほかの拡張機能は、この拡張機能のページを変更できません。既定では Vela Wallet の `getvela.app`と`signthis.getvela.app` を使い、自分の管理するどのドメインでも `rpId` にできます。パスキーは、それが属するドメイン上のページからしか使えません。",
   ruleLabel: "ルール",
   rule: "リクエストは、チャレンジが何から作られるかを示します。ページはそのすべてを表示し、チャレンジを自ら組み立て、それだけに署名します。",
   devForTitle: "対象",
@@ -223,7 +223,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1はSIGNTHIS-PROTOCOL-001として公開されています。",
+  footerStatus: "SignThis は SIGNTHIS-PROTOCOL-002 に従います。",
   docContents: "目次",
 };
 

@@ -46,6 +46,21 @@
 				"services/signthis/CHANNELS.md": "2fd029371ad23454a7667724ce5db668287c501401f3bf34a48cd8cda74cb083",
 				"services/signthis/DEPLOY.md": "ec36ef5eecc2f98abb2937ca4843195cdb6dda61889b622fdb2033d01f9c49fb"
 			}
+		},
+		{
+			"date": "2026-12-15",
+			"kind": "kept",
+			"note": "SIGNTHIS-PROTOCOL-002 (published the same day) now holds services/signthis's SPEC.md, CHANNELS.md and DEPLOY.md. v1's text, as revision 4 records it, is kept byte for byte where `at` says, and stays valid for the releases that implement v1. Nothing in it changed: the hashes are revision 4's.",
+			"sha256": {
+				"services/signthis/SPEC.md": "8bc9b530dbf21b40a7eb4a8ea67cd2010a058625f3f83b78fd3ada533e4ca6b8",
+				"services/signthis/CHANNELS.md": "2fd029371ad23454a7667724ce5db668287c501401f3bf34a48cd8cda74cb083",
+				"services/signthis/DEPLOY.md": "ec36ef5eecc2f98abb2937ca4843195cdb6dda61889b622fdb2033d01f9c49fb"
+			},
+			"at": {
+				"services/signthis/SPEC.md": "docs/spec/SIGNTHIS-PROTOCOL-001/text/SPEC.md",
+				"services/signthis/CHANNELS.md": "docs/spec/SIGNTHIS-PROTOCOL-001/text/CHANNELS.md",
+				"services/signthis/DEPLOY.md": "docs/spec/SIGNTHIS-PROTOCOL-001/text/DEPLOY.md"
+			}
 		}
 	]
 }

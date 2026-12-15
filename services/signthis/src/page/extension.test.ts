@@ -3,6 +3,7 @@ import { errorAnswer, prepare, RequestError, utf8Encode } from "../core/index.ts
 import { signinRequest } from "../requester/requests.ts";
 import type { PortLike } from "./channel-native.ts";
 import { type ChromeLike, extensionSettings, ExtensionSettings, isExtensionPage, type PermissionSet } from "./extension.ts";
+import { DEFAULT_RP_IDS, extensionRpId } from "./settings.ts";
 
 const ID = "abcdefghijklmnopabcdefghijklmnop";
 
@@ -19,10 +20,11 @@ function fakeChrome(options: { stored?: Record<string, unknown>; granted?: strin
     runtime,
     storage: {
       local: {
-        async get(key) {
-          calls.push(`get ${key}`);
+        async get(keys) {
+          const list = typeof keys === "string" ? [keys] : keys;
+          calls.push(`get ${list.join(" ")}`);
           if (options.storageFails) throw new Error("storage off");
-          return key in store ? { [key]: store[key] } : {};
+          return Object.fromEntries(list.filter((key) => key in store).map((key) => [key, store[key]]));
         },
         async set(items) {
           calls.push(`set ${JSON.stringify(items)}`);
@@ -86,91 +88,119 @@ describe("where the page runs", () => {
 
   test("an extension page without chrome.storage reads as no rpId (wrong_rp), never as its host name", async () => {
     const settings = extensionSettings("chrome-extension:", { runtime: { id: ID } })!;
-    expect(await settings.load()).toEqual({ rpId: "", chosen: false });
+    expect(await settings.load()).toEqual({ rpIds: [], chosen: false });
     expect(await settings.permitted("getvela.app")).toBe(false);
-    expect(await settings.grant("getvela.app")).toBe("error");
-    expect(await extensionSettings("chrome-extension:", undefined)!.load()).toEqual({ rpId: "", chosen: false });
+    expect(await settings.grant(["getvela.app"])).toBe("error");
+    expect(await extensionSettings("chrome-extension:", undefined)!.load()).toEqual({ rpIds: [], chosen: false });
   });
 });
 
-describe("the default rpId", () => {
-  test("with nothing stored the rpId is getvela.app", async () => {
-    const { chrome } = fakeChrome();
-    expect(await new ExtensionSettings(chrome).load()).toEqual({ rpId: "getvela.app", chosen: false });
+describe("the default rpIds", () => {
+  test("with nothing stored the rpIds are getvela.app and signthis.getvela.app, in that order", async () => {
+    const { chrome, calls } = fakeChrome();
+    expect(await new ExtensionSettings(chrome).load()).toEqual({ rpIds: ["getvela.app", "signthis.getvela.app"], chosen: false });
+    expect(calls).toEqual(["get rpIds rpId"]);
   });
 
-  test("the default needs its permission like any other rpId", async () => {
+  test("each needs its own permission, like any other rpId", async () => {
     const without = fakeChrome();
     expect(await new ExtensionSettings(without.chrome).permitted("getvela.app")).toBe(false);
     expect(without.calls).toEqual(["contains https://getvela.app/*"]);
-    const withIt = fakeChrome({ granted: ["https://getvela.app/*"] });
-    expect(await new ExtensionSettings(withIt.chrome).permitted("getvela.app")).toBe(true);
+    const one = new ExtensionSettings(fakeChrome({ granted: ["https://getvela.app/*"] }).chrome);
+    expect(await one.permitted("getvela.app")).toBe(true);
+    expect(await one.permitted("signthis.getvela.app")).toBe(false);
   });
 
   test("a setting that cannot be read is no rpId", async () => {
     const { chrome } = fakeChrome({ storageFails: true });
-    expect(await new ExtensionSettings(chrome).load()).toEqual({ rpId: "", chosen: false });
+    expect(await new ExtensionSettings(chrome).load()).toEqual({ rpIds: [], chosen: false });
+  });
+
+  test("an earlier release's one rpId is read as a list of that one; the list, once stored, wins", async () => {
+    expect(await new ExtensionSettings(fakeChrome({ stored: { rpId: "example.com" } }).chrome).load()).toEqual({ rpIds: ["example.com"], chosen: true });
+    expect(await new ExtensionSettings(fakeChrome({ stored: { rpId: "example.com", rpIds: ["a.example", "getvela.app"] } }).chrome).load()).toEqual({
+      rpIds: ["a.example", "getvela.app"],
+      chosen: true,
+    });
   });
 });
 
-describe("granting the permission", () => {
+describe("granting the permissions", () => {
   test("granted, refused, or an error", async () => {
-    expect(await new ExtensionSettings(fakeChrome().chrome).grant("getvela.app")).toBe("granted");
-    expect(await new ExtensionSettings(fakeChrome({ answer: false }).chrome).grant("getvela.app")).toBe("refused");
-    expect(await new ExtensionSettings(fakeChrome({ answer: "throw" }).chrome).grant("getvela.app")).toBe("error");
-    expect(await new ExtensionSettings(fakeChrome({ answer: "reject" }).chrome).grant("getvela.app")).toBe("error");
+    expect(await new ExtensionSettings(fakeChrome().chrome).grant(["getvela.app"])).toBe("granted");
+    expect(await new ExtensionSettings(fakeChrome({ answer: false }).chrome).grant(["getvela.app"])).toBe("refused");
+    expect(await new ExtensionSettings(fakeChrome({ answer: "throw" }).chrome).grant(["getvela.app"])).toBe("error");
+    expect(await new ExtensionSettings(fakeChrome({ answer: "reject" }).chrome).grant(["getvela.app"])).toBe("error");
+    expect(await new ExtensionSettings(fakeChrome().chrome).grant([])).toBe("error");
+  });
+
+  test("several at once: one request of the exact patterns, never a wildcard", async () => {
+    const { chrome, calls, granted } = fakeChrome();
+    expect(await new ExtensionSettings(chrome).grant(["getvela.app", "signthis.getvela.app"])).toBe("granted");
+    expect(calls).toEqual(["request https://getvela.app/* https://signthis.getvela.app/*"]);
+    expect([...granted]).toEqual(["https://getvela.app/*", "https://signthis.getvela.app/*"]);
   });
 
   test("the request reaches Chrome synchronously, inside the click", () => {
     const { chrome, calls } = fakeChrome();
-    const settings = new ExtensionSettings(chrome);
-    void settings.grant("getvela.app");
+    void new ExtensionSettings(chrome).grant(["getvela.app"]);
     expect(calls).toEqual(["request https://getvela.app/*"]);
     const second = fakeChrome();
-    void new ExtensionSettings(second.chrome).choose("example.com", "getvela.app");
+    void new ExtensionSettings(second.chrome).add("example.com", ["getvela.app"]);
     expect(second.calls).toEqual(["request https://example.com/*"]);
   });
 });
 
-describe("changing the rpId", () => {
-  test("asks for the new permission first, then stores, then gives back the old permission", async () => {
-    const { chrome, calls, store, granted } = fakeChrome({ granted: ["https://getvela.app/*"] });
+describe("adding and removing an rpId", () => {
+  test("adding asks for its permission first, then stores the list; no other permission is touched", async () => {
+    const { chrome, calls, store, granted } = fakeChrome({ granted: ["https://getvela.app/*", "https://signthis.getvela.app/*"] });
     const settings = new ExtensionSettings(chrome);
-    expect(await settings.choose("example.com", "getvela.app")).toBe("granted");
-    expect(calls).toEqual(["request https://example.com/*", 'set {"rpId":"example.com"}', "remove https://getvela.app/*"]);
-    expect(store).toEqual({ rpId: "example.com" });
-    expect([...granted]).toEqual(["https://example.com/*"]);
-    expect(await settings.load()).toEqual({ rpId: "example.com", chosen: true });
+    expect(await settings.add("example.com", ["getvela.app", "signthis.getvela.app"])).toBe("granted");
+    expect(calls).toEqual(["request https://example.com/*", 'set {"rpIds":["getvela.app","signthis.getvela.app","example.com"]}']);
+    expect(store).toEqual({ rpIds: ["getvela.app", "signthis.getvela.app", "example.com"] });
+    expect([...granted].sort()).toEqual(["https://example.com/*", "https://getvela.app/*", "https://signthis.getvela.app/*"]);
+    expect(await settings.load()).toEqual({ rpIds: ["getvela.app", "signthis.getvela.app", "example.com"], chosen: true });
   });
 
   test("a refused permission changes nothing", async () => {
     const { chrome, calls, store } = fakeChrome({ answer: false, granted: ["https://getvela.app/*"] });
     const settings = new ExtensionSettings(chrome);
-    expect(await settings.choose("example.com", "getvela.app")).toBe("refused");
+    expect(await settings.add("example.com", ["getvela.app", "signthis.getvela.app"])).toBe("refused");
     expect(calls).toEqual(["request https://example.com/*"]);
     expect(store).toEqual({});
-    expect(await settings.load()).toEqual({ rpId: "getvela.app", chosen: false });
+    expect(await settings.load()).toEqual({ rpIds: ["getvela.app", "signthis.getvela.app"], chosen: false });
     expect(await settings.permitted("getvela.app")).toBe(true);
   });
 
-  test("storage that fails after the grant is an error and the rpId stays", async () => {
+  test("storage that fails after the grant is an error and the list stays", async () => {
     const { chrome, calls } = fakeChrome({ storageFails: true });
-    expect(await new ExtensionSettings(chrome).choose("example.com", "getvela.app")).toBe("error");
-    expect(calls).toEqual(["request https://example.com/*", 'set {"rpId":"example.com"}']);
+    expect(await new ExtensionSettings(chrome).add("example.com", ["getvela.app"])).toBe("error");
+    expect(calls).toEqual(["request https://example.com/*", 'set {"rpIds":["getvela.app","example.com"]}']);
   });
 
-  test("going back to getvela.app stores it as a choice", async () => {
+  test("an earlier release's one rpId: adding keeps it", async () => {
     const { chrome, store } = fakeChrome({ stored: { rpId: "example.com" } });
     const settings = new ExtensionSettings(chrome);
-    expect(await settings.choose("getvela.app", "example.com")).toBe("granted");
-    expect(store).toEqual({ rpId: "getvela.app" });
-    expect(await settings.load()).toEqual({ rpId: "getvela.app", chosen: true });
+    const { rpIds } = await settings.load();
+    expect(await settings.add("signthis.getvela.app", rpIds)).toBe("granted");
+    expect(store.rpIds).toEqual(["example.com", "signthis.getvela.app"]);
   });
 
-  test("no permission is removed when there was no previous rpId", async () => {
-    const { chrome, calls } = fakeChrome({ stored: { rpId: "bad value" } });
-    expect(await new ExtensionSettings(chrome).choose("example.com", "")).toBe("granted");
-    expect(calls.some((c) => c.startsWith("remove"))).toBe(false);
+  test("removing stores the list without it, then gives back its permission only", async () => {
+    const { chrome, calls, store, granted } = fakeChrome({ granted: ["https://getvela.app/*", "https://signthis.getvela.app/*"] });
+    const settings = new ExtensionSettings(chrome);
+    expect(await settings.remove("getvela.app", ["getvela.app", "signthis.getvela.app"])).toBe("removed");
+    expect(calls).toEqual(['set {"rpIds":["signthis.getvela.app"]}', "remove https://getvela.app/*"]);
+    expect(store).toEqual({ rpIds: ["signthis.getvela.app"] });
+    expect([...granted]).toEqual(["https://signthis.getvela.app/*"]);
+  });
+
+  test("the last rpId, or one not in the list, cannot be removed", async () => {
+    const { chrome, calls } = fakeChrome();
+    const settings = new ExtensionSettings(chrome);
+    expect(await settings.remove("getvela.app", ["getvela.app"])).toBe("error");
+    expect(await settings.remove("example.com", ["getvela.app", "signthis.getvela.app"])).toBe("error");
+    expect(calls).toEqual([]);
   });
 });
 
@@ -235,13 +265,22 @@ describe("the toolbar icon", () => {
 describe("what a requester sees from the extension (SPEC §6)", () => {
   const signer = (rpId: string) => ({ version: `0x${"ab".repeat(32)}`, rpId });
 
-  test("a request for another rpId is wrong_rp / rp_id_differs, before any permission is asked", () => {
+  test("a request for an rpId not in the list is wrong_rp / rp_id_differs, before any permission is asked", () => {
     const { request } = signinRequest("example.com", `0x${"11".repeat(16)}`, `0x${"22".repeat(16)}`);
-    expect(() => prepare(utf8Encode(JSON.stringify(request)), "getvela.app")).toThrow(RequestError);
+    const list = (named: string | undefined) => extensionRpId(named, DEFAULT_RP_IDS);
+    expect(() => prepare(utf8Encode(JSON.stringify(request)), list)).toThrow(RequestError);
     try {
-      prepare(utf8Encode(JSON.stringify(request)), "getvela.app");
+      prepare(utf8Encode(JSON.stringify(request)), list);
     } catch (error) {
       expect([(error as RequestError).code, (error as RequestError).reason]).toEqual(["wrong_rp", "rp_id_differs"]);
+    }
+  });
+
+  test("a request for any rpId of the list is signed for that rpId", () => {
+    const list = (named: string | undefined) => extensionRpId(named, DEFAULT_RP_IDS);
+    for (const rpId of DEFAULT_RP_IDS) {
+      const { request } = signinRequest(rpId, `0x${"11".repeat(16)}`, `0x${"22".repeat(16)}`);
+      expect(prepare(utf8Encode(JSON.stringify(request)), list).rpId).toBe(rpId);
     }
   });
 

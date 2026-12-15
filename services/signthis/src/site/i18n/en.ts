@@ -61,7 +61,7 @@ export const strings = {
   ownDeploy: "Your own domain",
   ownDeployNote: ": put these same files there. The hash does not change.",
   ownExtension: "The Chrome extension",
-  ownExtensionNote: " (built from this repository): other extensions cannot change its page. It defaults to `getvela.app`, for Vela Wallet, and accepts any domain you control.",
+  ownExtensionNote: " (built from this repository): other extensions cannot change its page. It defaults to `getvela.app` and `signthis.getvela.app`, for Vela Wallet, and accepts any domain you control.",
   cardSpec: "Request, recipe, answer",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Hosting, integrity, threats",
@@ -208,7 +208,7 @@ export const strings = {
   devLead:
     "Your wallet already computes the challenge its contract will check. Send the signing page the recipe of that challenge and the value you expect.",
   devOwn:
-    "signthis.dev is a demonstration. For real accounts, [deploy the page on your own domain](doc:deploy), or build the Chrome extension from this repository and load it. Other extensions cannot change its page. It defaults to `getvela.app`, for Vela Wallet, and accepts any domain you control as `rpId`. A passkey can only be used by pages on the domain it belongs to.",
+    "signthis.dev is a demonstration. For real accounts, [deploy the page on your own domain](doc:deploy), or build the Chrome extension from this repository and load it. Other extensions cannot change its page. It defaults to `getvela.app` and `signthis.getvela.app`, for Vela Wallet, and accepts any domain you control as `rpId`. A passkey can only be used by pages on the domain it belongs to.",
   ruleLabel: "The rule",
   rule: "The request says what the challenge is made of. The page shows every part, builds the challenge itself, and signs only that.",
   devForTitle: "For",
@@ -237,7 +237,7 @@ export const strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1 is published as SIGNTHIS-PROTOCOL-001.",
+  footerStatus: "SignThis follows SIGNTHIS-PROTOCOL-002.",
   docContents: "Contents",
 };
 

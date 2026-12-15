@@ -1,0 +1,21 @@
+{
+	"$comment": "SIGNTHIS-PROTOCOL-002's record of its normative text (README.md \u00a78). Append-only: an edit of a listed file within SIGNTHIS-PROTOCOL-002 (a clarification, an erratum) appends a revision with the new SHA-256 of every file and why; a published revision is never changed. scripts/spec/check-interface-specs.mjs fails when the files do not hash to the last revision. A change to what a request or answer means, or a refusal of one 002 accepts, is SIGNTHIS-PROTOCOL-003 instead.",
+	"spec": "SIGNTHIS-PROTOCOL-002",
+	"files": [
+		"services/signthis/SPEC.md",
+		"services/signthis/CHANNELS.md",
+		"services/signthis/DEPLOY.md"
+	],
+	"revisions": [
+		{
+			"date": "2026-12-15",
+			"kind": "published",
+			"note": "Protocol v2 published as SIGNTHIS-PROTOCOL-002 (Vela spec 114, owner decision O1): SIGNTHIS-PROTOCOL-001 at revision 4 with one rule changed, DEPLOY \u00a72 (with SPEC \u00a71 and \u00a76): a web page signs only for its own host name; a request naming another rpId, a domain the host is under included, is wrong_rp / rp_id_differs before anything is shown or asked. Messages unchanged (v: 1).",
+			"sha256": {
+				"services/signthis/SPEC.md": "66a8a53ea90cabee4e49ad1f2c08c34e675ee14694437848c08ddd2fbbfb6081",
+				"services/signthis/CHANNELS.md": "461a574f4cce7ece7c205f66805818724b5547fe6c1f4ff0b426cea6e67c169c",
+				"services/signthis/DEPLOY.md": "d676b077a7018b9503383ecdafd1190f38ace38c77430bdd0f8db318d4e6a078"
+			}
+		}
+	]
+}

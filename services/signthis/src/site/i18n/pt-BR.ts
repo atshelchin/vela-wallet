@@ -59,7 +59,7 @@ export const strings: Strings = {
   ownDeploy: "Seu próprio domínio",
   ownDeployNote: ": coloque estes mesmos arquivos nele. O hash não muda.",
   ownExtension: "A extensão do Chrome",
-  ownExtensionNote: " (compilada a partir deste repositório): outras extensões não conseguem alterar a página dela. Usa por padrão `getvela.app`, da Vela Wallet, e aceita qualquer domínio que você controle.",
+  ownExtensionNote: " (compilada a partir deste repositório): outras extensões não conseguem alterar a página dela. Usa por padrão `getvela.app` e `signthis.getvela.app`, da Vela Wallet, e aceita qualquer domínio que você controle.",
   cardSpec: "Solicitação, receita, resposta",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Publicação, integridade, ameaças",
@@ -210,7 +210,7 @@ export const strings: Strings = {
   devLead:
     "Sua carteira já calcula o desafio que o contrato dela vai conferir. Envie à página de assinatura a receita desse desafio e o valor que você espera.",
   devOwn:
-    "signthis.dev é uma demonstração. Para contas reais, [publique a página no seu próprio domínio](doc:deploy) ou compile a extensão do Chrome a partir deste repositório e carregue-a. Outras extensões não conseguem alterar a página dela. Ela usa por padrão `getvela.app`, da Vela Wallet, e aceita como `rpId` qualquer domínio que você controle. Uma chave de acesso só pode ser usada por páginas do domínio a que pertence.",
+    "signthis.dev é uma demonstração. Para contas reais, [publique a página no seu próprio domínio](doc:deploy) ou compile a extensão do Chrome a partir deste repositório e carregue-a. Outras extensões não conseguem alterar a página dela. Ela usa por padrão `getvela.app` e `signthis.getvela.app`, da Vela Wallet, e aceita como `rpId` qualquer domínio que você controle. Uma chave de acesso só pode ser usada por páginas do domínio a que pertence.",
   ruleLabel: "A regra",
   rule: "A solicitação diz do que o desafio é feito. A página mostra cada parte, monta o desafio por conta própria e assina só isso.",
   devForTitle: "Para",
@@ -240,7 +240,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "O SignThis v1 foi publicado como SIGNTHIS-PROTOCOL-001.",
+  footerStatus: "O SignThis segue o SIGNTHIS-PROTOCOL-002.",
   docContents: "Sumário",
 };
 

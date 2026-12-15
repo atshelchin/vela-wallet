@@ -59,7 +59,7 @@ export const strings: Strings = {
   ownDeploy: "Domain Anda sendiri",
   ownDeployNote: ": taruh file yang sama ini di sana. Hash-nya tidak berubah.",
   ownExtension: "Ekstensi Chrome",
-  ownExtensionNote: " (dibangun dari repositori ini): ekstensi lain tidak dapat mengubah halamannya. Secara bawaan ekstensi ini memakai `getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan.",
+  ownExtensionNote: " (dibangun dari repositori ini): ekstensi lain tidak dapat mengubah halamannya. Secara bawaan ekstensi ini memakai `getvela.app` dan `signthis.getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan.",
   cardSpec: "Permintaan, resep, jawaban",
   cardChannels: "URL, postMessage, Lumen Code",
   cardDeploy: "Publikasi, integritas, ancaman",
@@ -211,7 +211,7 @@ export const strings: Strings = {
   devLead:
     "Dompet Anda sudah menghitung challenge yang akan diperiksa kontraknya. Kirimkan ke halaman penandatanganan resep challenge tersebut dan nilai yang Anda harapkan.",
   devOwn:
-    "signthis.dev adalah demonstrasi. Untuk akun sungguhan, [pasang halaman di domain Anda sendiri](doc:deploy), atau bangun ekstensi Chrome dari repositori ini lalu muat. Ekstensi lain tidak dapat mengubah halamannya. Secara bawaan ekstensi ini memakai `getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan sebagai `rpId`. Kunci sandi hanya bisa dipakai oleh halaman di domain tempatnya terdaftar.",
+    "signthis.dev adalah demonstrasi. Untuk akun sungguhan, [pasang halaman di domain Anda sendiri](doc:deploy), atau bangun ekstensi Chrome dari repositori ini lalu muat. Ekstensi lain tidak dapat mengubah halamannya. Secara bawaan ekstensi ini memakai `getvela.app` dan `signthis.getvela.app` milik Vela Wallet, dan menerima domain apa pun yang Anda kendalikan sebagai `rpId`. Kunci sandi hanya bisa dipakai oleh halaman di domain tempatnya terdaftar.",
   ruleLabel: "Aturannya",
   rule:
     "Permintaan menyebutkan dari apa challenge disusun. Halaman menampilkan setiap bagiannya, menyusun challenge sendiri, dan hanya menandatangani challenge itu.",
@@ -243,7 +243,7 @@ export const strings: Strings = {
 
 
   // ---- footer and document pages ----
-  footerStatus: "SignThis v1 telah diterbitkan sebagai SIGNTHIS-PROTOCOL-001.",
+  footerStatus: "SignThis mengikuti SIGNTHIS-PROTOCOL-002.",
   docContents: "Daftar isi",
 };
 

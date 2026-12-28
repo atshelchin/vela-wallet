@@ -520,6 +520,16 @@ function liveReceiveQr(model: ReceiveQrModel, inputs: FlowsLiveInputs): ReceiveQ
 	const watch = receiveWatchLine(inputs);
 	return {
 		...model,
+		offerArbitrumUsdc:
+			notice === undefined &&
+			scope === undefined &&
+			inputs.balance.address?.toLowerCase() === identity.address.toLowerCase() &&
+			showsFiat(inputs.space) &&
+			chainId === 42161 &&
+			token?.token_address?.toLowerCase() === '0xaf88d065e77c8cc2239327c5edb3a432268e5831' &&
+			token.decimals === 6 &&
+			token.symbol === 'USDC' &&
+			!token.spam,
 		...(watch === undefined ? {} : { watch }),
 		...(notice === undefined ? {} : { notice }),
 		title,

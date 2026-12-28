@@ -32,6 +32,24 @@ function model(network: ReceiveQrModel['network']): ReceiveQrModel {
 
 const switchOf = (el: Element) => el.querySelector<HTMLButtonElement>('[role="switch"]');
 
+it('keeps external USDC routes collapsed, static and isolated from the wallet', () => {
+	const { container } = render(ReceiveQr, {
+		props: { model: { ...model(undefined), offerArbitrumUsdc: true } }
+	});
+	const details = container.querySelector('details');
+	expect(details?.open).toBe(false);
+	expect(details?.textContent).toContain('may earn fees');
+	const links = Array.from(container.querySelectorAll('details a'));
+	expect(links.map((link) => link.getAttribute('href'))).toEqual([
+		'https://www.bitpont.com/swap/arbitrum/eth/usdc/#swap-workspace',
+		'https://www.bitpont.com/bridge/polygon/usdc/arbitrum/usdc/#bridgeTicket'
+	]);
+	for (const link of links) {
+		expect(link.getAttribute('target')).toBe('_blank');
+		expect(link.getAttribute('rel')).toBe('noreferrer noopener');
+	}
+});
+
 describe('ReceiveQr — the include-network switch', () => {
 	it('off: the switch reads unchecked and no hint is drawn', () => {
 		const { container } = render(ReceiveQr, {

@@ -166,10 +166,46 @@
 				<Button variant="secondary" onclick={onexplorer}>{model.viewOnExplorer}</Button>
 			{/if}
 		</div>
+
+		{#if model.offerArbitrumUsdc && !model.notice && !model.watch?.received}
+			<details class="funding" lang="en">
+				<summary>Get USDC on Arbitrum One via Bitpont</summary>
+				<p>
+					Bitpont is an external service and may earn fees. Check that the receiving address matches
+					this wallet before signing.
+				</p>
+				<a
+					href="https://www.bitpont.com/swap/arbitrum/eth/usdc/#swap-workspace"
+					target="_blank"
+					rel="noreferrer noopener">Swap ETH on Arbitrum One</a
+				>
+				<a
+					href="https://www.bitpont.com/bridge/polygon/usdc/arbitrum/usdc/#bridgeTicket"
+					target="_blank"
+					rel="noreferrer noopener">Bridge USDC from Polygon</a
+				>
+			</details>
+		{/if}
 	</div>
 {/snippet}
 
 <style>
+	.funding {
+		color: var(--color-fg-base);
+		font-size: calc(var(--text-sm) * var(--text-scale, 1));
+	}
+
+	.funding summary {
+		cursor: pointer;
+	}
+
+	.funding a {
+		display: block;
+		padding-block: var(--space-sm);
+		text-decoration: underline;
+		color: inherit;
+	}
+
 	.qr {
 		display: flex;
 		flex-direction: column;

@@ -112,6 +112,31 @@ describe('the code screen (T482)', () => {
 		expect(qr.account.lines.join('')).toBe(identity.address);
 	});
 
+	it('offers funding only on a live Arbitrum USDC receive code for the same wallet', () => {
+		const usdc = {
+			...USDC_BNB,
+			chain_id: 42161,
+			decimals: 6,
+			token_address: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831'
+		};
+		const offered = (changes: Partial<FlowsLiveInputs>) => {
+			const live = withLiveFlow(buildFlowState('r3', fm, identicon), {
+				...inputs,
+				selectedToken: usdc,
+				...changes
+			});
+			if (live.sheet?.kind !== 'receive-qr') throw new Error('expected a receive code');
+			return live.sheet.model.offerArbitrumUsdc;
+		};
+		expect(offered({})).toBe(true);
+		expect(offered({ selectedToken: USDC_BNB })).toBe(false);
+		expect(offered({ selectedToken: { ...usdc, token_address: identity.address } })).toBe(false);
+		expect(offered({ selectedToken: { ...usdc, spam: true } })).toBe(false);
+		expect(offered({ space: 'testnet' })).toBe(false);
+		expect(offered({ balance: { ...BALANCE, address: null } })).toBe(false);
+		expect(offered({ balance: { ...BALANCE, address: '0x1234' } })).toBe(false);
+	});
+
 	it('the asset variant is about the held token: symbol, chain, contract, its own mark', () => {
 		const live = withLiveFlow(buildFlowState('r3', fm, identicon), {
 			...inputs,

@@ -233,6 +233,47 @@ describe('the include-network switch (spec 090)', () => {
 		}
 	});
 
+	it.each([false, true])(
+		'ignores a previous wallet’s Arbitrum USDC code (network %s)',
+		(include) => {
+			const core = payCore();
+			try {
+				core.send(start);
+				const selectedToken = {
+					...USDC_BNB,
+					chain_id: 42161,
+					decimals: 6,
+					token_address: '0xaf88d065e77c8cC2239327C5EDb3A432268e5831'
+				};
+				core.send(receiveAssetPicked({ selectedToken }, true));
+				const pay = core.send({ type: 'include_network_changed', include });
+				const receive = (address: string) => {
+					const live = withLiveFlow(buildFlowState('r3', fm, identicon), {
+						...inputs,
+						selectedToken,
+						pay,
+						identity: { ...identity, address },
+						balance: { ...BALANCE, address }
+					});
+					if (live.sheet?.kind !== 'receive-qr') throw new Error('r3 shows the code');
+					return live.sheet.model;
+				};
+				const ready = receive(identity.address);
+				expect(ready.offerArbitrumUsdc).toBe(true);
+				expect(ready.code).toEqual(encodeQr(pay.qr_value));
+
+				const next = '0x2222222222222222222222222222222222222222';
+				const switching = receive(next);
+				expect(switching.offerArbitrumUsdc).toBe(false);
+				expect(switching.network).toBeUndefined();
+				expect(switching.code).toEqual(encodeQr(next));
+				expect(switching.share?.code).toEqual(encodeShareQr(next));
+			} finally {
+				core.free();
+			}
+		}
+	);
+
 	it('an answer about another network is not drawn: the bare address, no switch', () => {
 		const core = payCore();
 		try {

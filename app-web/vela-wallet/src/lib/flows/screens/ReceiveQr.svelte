@@ -167,22 +167,19 @@
 			{/if}
 		</div>
 
-		{#if model.offerArbitrumUsdc && !model.notice && !model.watch?.received}
-			<details class="funding" lang="en">
-				<summary>Get USDC on Arbitrum One via Bitpont</summary>
-				<p>
-					Bitpont is an external service and may earn fees. Check that the receiving address matches
-					this wallet before signing.
-				</p>
+		{#if model.usdcFunding && !model.notice && !model.watch?.received}
+			<details class="funding">
+				<summary>{model.usdcFunding.summary}</summary>
+				<p>{model.usdcFunding.notice}</p>
 				<a
 					href="https://www.bitpont.com/swap/arbitrum/eth/usdc/#swap-workspace"
 					target="_blank"
-					rel="noreferrer noopener">Swap ETH on Arbitrum One</a
+					rel="noreferrer noopener">{model.usdcFunding.swap}</a
 				>
 				<a
 					href="https://www.bitpont.com/bridge/polygon/usdc/arbitrum/usdc/#bridgeTicket"
 					target="_blank"
-					rel="noreferrer noopener">Bridge USDC from Polygon</a
+					rel="noreferrer noopener">{model.usdcFunding.bridge}</a
 				>
 			</details>
 		{/if}

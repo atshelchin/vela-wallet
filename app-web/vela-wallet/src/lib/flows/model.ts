@@ -246,7 +246,7 @@ export interface AddressCardModel {
 
 export interface ReceiveQrModel {
 	/** Offered only on the active wallet's native Arbitrum USDC screen. */
-	offerArbitrumUsdc?: boolean;
+	usdcFunding?: { summary: string; notice: string; swap: string; bridge: string };
 	/** "Use this address to receive assets on Ethereum" / "… to receive USDT …". */
 	title: string;
 	closeLabel: string;

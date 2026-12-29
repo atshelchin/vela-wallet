@@ -524,7 +524,8 @@ function liveReceiveQr(model: ReceiveQrModel, inputs: FlowsLiveInputs): ReceiveQ
 	const watch = receiveWatchLine(inputs);
 	return {
 		...model,
-		offerArbitrumUsdc:
+		usdcFunding:
+			fm !== undefined &&
 			(pay === undefined || current) &&
 			notice === undefined &&
 			scope === undefined &&
@@ -534,7 +535,14 @@ function liveReceiveQr(model: ReceiveQrModel, inputs: FlowsLiveInputs): ReceiveQ
 			token?.token_address?.toLowerCase() === '0xaf88d065e77c8cc2239327c5edb3a432268e5831' &&
 			token.decimals === 6 &&
 			token.symbol === 'USDC' &&
-			!token.spam,
+			!token.spam
+				? {
+						summary: fm['receive.usdcFunding.summary'],
+						notice: fm['receive.usdcFunding.notice'],
+						swap: fm['receive.usdcFunding.swap'],
+						bridge: fm['receive.usdcFunding.bridge']
+					}
+				: undefined,
 		...(watch === undefined ? {} : { watch }),
 		...(notice === undefined ? {} : { notice }),
 		title,

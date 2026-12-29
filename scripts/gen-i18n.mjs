@@ -1728,10 +1728,11 @@ for (let i = 1; i < PATHS.length; i++) {
 //   ceremonyLegacy}`, `settings.signthis.legacyNeedsExtension`,
 //   `keyChange.refused.{mixedRpIds, rpIdUnknown}`, `settingsModals.keys.change`
 //   ×12 for moving to new passkeys): 1366 paths, 1272 leaves, 94 branches.
-if (PATHS.length !== 1366) fail(`expected 1366 paths (1272 leaf + 94 branch), got ${PATHS.length}`);
-if (leafSet.size !== 1272) fail(`expected 1272 leaf paths, got ${leafSet.size}`);
+// Receive: + receive.usdcFunding (summary, notice, swap, bridge).
+if (PATHS.length !== 1371) fail(`expected 1371 paths (1276 leaf + 95 branch), got ${PATHS.length}`);
+if (leafSet.size !== 1276) fail(`expected 1276 leaf paths, got ${leafSet.size}`);
 
-if (branchSet.size !== 94) fail(`expected 94 branch paths, got ${branchSet.size}`);
+if (branchSet.size !== 95) fail(`expected 95 branch paths, got ${branchSet.size}`);
 
 /** Pack a bit-per-path bitmap, LSB first within each byte. */
 function packBits(bits) {

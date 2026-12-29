@@ -432,6 +432,12 @@
   "searchNetworkEmpty": "没有匹配「{{query}}」的网络",
   "qrTitleNetwork": "使用这个地址接收 {{network}} 上的资产",
   "qrTitleAsset": "使用这个地址接收 {{network}} 上的 {{symbol}}",
+  "usdcFunding": {
+   "summary": "通过 Bitpont 获取 Arbitrum One 上的 USDC",
+   "notice": "Bitpont 是第三方服务，可能会收取手续费。签名前，请核对收款地址是否与此钱包的地址一致。",
+   "swap": "在 Arbitrum One 上将 ETH 兑换为 USDC",
+   "bridge": "将 Polygon 上的 USDC 跨链转入 Arbitrum One"
+  },
   "shareCardNetworkNote": "仅支持 {{network}} 网络付款",
   "tokenContract": "代币合约",
   "includeNetwork": "附带网络信息",

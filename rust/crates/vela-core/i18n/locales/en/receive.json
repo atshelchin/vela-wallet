@@ -27,6 +27,12 @@
     "searchNetworkEmpty": "No networks match “{{query}}”",
     "qrTitleNetwork": "Use this address to receive assets on {{network}}",
     "qrTitleAsset": "Use this address to receive {{symbol}} on {{network}}",
+    "usdcFunding": {
+      "summary": "Get USDC on Arbitrum One via Bitpont",
+      "notice": "Bitpont is an external service and may earn fees. Before signing, check that the receiving address matches this wallet.",
+      "swap": "Swap ETH on Arbitrum One",
+      "bridge": "Bridge USDC from Polygon"
+    },
     "shareCardNetworkNote": "{{network}} payments only",
     "tokenContract": "Token contract",
     "includeNetwork": "Include network",

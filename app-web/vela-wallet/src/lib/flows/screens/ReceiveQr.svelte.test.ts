@@ -33,13 +33,22 @@ function model(network: ReceiveQrModel['network']): ReceiveQrModel {
 const switchOf = (el: Element) => el.querySelector<HTMLButtonElement>('[role="switch"]');
 
 it('keeps external USDC routes collapsed, static and isolated from the wallet', () => {
+	const usdcFunding = {
+		summary: '通过 Bitpont 获取 USDC',
+		notice: 'Bitpont 可能会收取手续费。请核对收款地址。',
+		swap: '兑换 ETH',
+		bridge: '跨链转入 USDC'
+	};
 	const { container } = render(ReceiveQr, {
-		props: { model: { ...model(undefined), offerArbitrumUsdc: true } }
+		props: { model: { ...model(undefined), usdcFunding } }
 	});
 	const details = container.querySelector('details');
 	expect(details?.open).toBe(false);
-	expect(details?.textContent).toContain('may earn fees');
+	expect(details?.hasAttribute('lang')).toBe(false);
+	expect(details?.querySelector('summary')?.textContent).toBe(usdcFunding.summary);
+	expect(details?.querySelector('p')?.textContent).toBe(usdcFunding.notice);
 	const links = Array.from(container.querySelectorAll('details a'));
+	expect(links.map((link) => link.textContent)).toEqual([usdcFunding.swap, usdcFunding.bridge]);
 	expect(links.map((link) => link.getAttribute('href'))).toEqual([
 		'https://www.bitpont.com/swap/arbitrum/eth/usdc/#swap-workspace',
 		'https://www.bitpont.com/bridge/polygon/usdc/arbitrum/usdc/#bridgeTicket'

@@ -126,15 +126,23 @@ describe('the code screen (T482)', () => {
 				...changes
 			});
 			if (live.sheet?.kind !== 'receive-qr') throw new Error('expected a receive code');
-			return live.sheet.model.offerArbitrumUsdc;
+			return live.sheet.model.usdcFunding;
 		};
-		expect(offered({})).toBe(true);
-		expect(offered({ selectedToken: USDC_BNB })).toBe(false);
-		expect(offered({ selectedToken: { ...usdc, token_address: identity.address } })).toBe(false);
-		expect(offered({ selectedToken: { ...usdc, spam: true } })).toBe(false);
-		expect(offered({ space: 'testnet' })).toBe(false);
-		expect(offered({ balance: { ...BALANCE, address: null } })).toBe(false);
-		expect(offered({ balance: { ...BALANCE, address: '0x1234' } })).toBe(false);
+		expect(offered({})?.notice).toContain('may earn fees');
+		const zh = offered({ fm: resolveWalletFlowMessages('zh') });
+		expect(zh?.notice).toContain('手续费');
+		expect(zh?.notice).toContain('收款地址');
+		expect(zh?.swap).toContain('兑换');
+		expect(zh?.bridge).toContain('跨链');
+		expect(offered({ fm: undefined })).toBeUndefined();
+		expect(offered({ selectedToken: USDC_BNB })).toBeUndefined();
+		expect(
+			offered({ selectedToken: { ...usdc, token_address: identity.address } })
+		).toBeUndefined();
+		expect(offered({ selectedToken: { ...usdc, spam: true } })).toBeUndefined();
+		expect(offered({ space: 'testnet' })).toBeUndefined();
+		expect(offered({ balance: { ...BALANCE, address: null } })).toBeUndefined();
+		expect(offered({ balance: { ...BALANCE, address: '0x1234' } })).toBeUndefined();
 	});
 
 	it('the asset variant is about the held token: symbol, chain, contract, its own mark', () => {
@@ -259,12 +267,12 @@ describe('the include-network switch (spec 090)', () => {
 					return live.sheet.model;
 				};
 				const ready = receive(identity.address);
-				expect(ready.offerArbitrumUsdc).toBe(true);
+				expect(ready.usdcFunding).toBeDefined();
 				expect(ready.code).toEqual(encodeQr(pay.qr_value));
 
 				const next = '0x2222222222222222222222222222222222222222';
 				const switching = receive(next);
-				expect(switching.offerArbitrumUsdc).toBe(false);
+				expect(switching.usdcFunding).toBeUndefined();
 				expect(switching.network).toBeUndefined();
 				expect(switching.code).toEqual(encodeQr(next));
 				expect(switching.share?.code).toEqual(encodeShareQr(next));

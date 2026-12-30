@@ -208,6 +208,32 @@ describe('the include-network switch (spec 090)', () => {
 		}
 	});
 
+	it.each([false, true])(
+		'uses the new wallet for both codes while the same asset is selected (network %s)',
+		(include) => {
+			const core = payCore();
+			try {
+				core.send(start);
+				const at = { ...inputs, selectedToken: USDC_BNB };
+				core.send(receiveAssetPicked(at, true));
+				const pay = core.send({ type: 'include_network_changed', include });
+				const address = '0x2222222222222222222222222222222222222222';
+				const qr = withLiveFlow(buildFlowState('r3', fm, identicon), {
+					...at,
+					pay,
+					identity: { ...identity, address },
+					balance: { ...BALANCE, address }
+				});
+				if (qr.sheet?.kind !== 'receive-qr') throw new Error('r3 shows the code');
+				expect(qr.sheet.model.code).toEqual(encodeQr(address));
+				expect(qr.sheet.model.share?.code).toEqual(encodeShareQr(address));
+				expect(qr.sheet.model.network).toBeUndefined();
+			} finally {
+				core.free();
+			}
+		}
+	);
+
 	it('an answer about another network is not drawn: the bare address, no switch', () => {
 		const core = payCore();
 		try {

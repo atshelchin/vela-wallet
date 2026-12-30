@@ -513,6 +513,10 @@ function liveReceiveQr(model: ReceiveQrModel, inputs: FlowsLiveInputs): ReceiveQ
 	const pay = inputs.pay;
 	const current =
 		pay !== undefined &&
+		// During a wallet switch the asset can stay the same. In address mode
+		// the core's copy payload names the recipient even for a network QR.
+		pay.mode === 'address' &&
+		pay.copy_payload.toLowerCase() === identity.address.toLowerCase() &&
 		pay.qr_value !== '' &&
 		pay.asset.chain_id === chainId &&
 		pay.asset.token_address === (token?.token_address ?? null);
